@@ -391,7 +391,7 @@ static NSTextField *label(NSString *s,CGFloat size,NSFontWeight weight,int color
     NSTask *task=[NSTask new];self.server=task;
     task.executableURL=[NSURL fileURLWithPath:@"/usr/bin/python3"];
     task.currentDirectoryURL=[NSURL fileURLWithPath:self.folder];
-    task.arguments=@[@"-B",@"-u",@"控制台/server.py",@"--desktop"];
+    task.arguments=@[@"-B",@"-u",@"app/server.py",@"--desktop"];
     NSPipe *control=[NSPipe pipe],*events=[NSPipe pipe];
     self.control=control.fileHandleForWriting;
     task.standardInput=control;task.standardOutput=events;task.standardError=NSFileHandle.fileHandleWithNullDevice;
@@ -402,7 +402,7 @@ static NSTextField *label(NSString *s,CGFloat size,NSFontWeight weight,int color
             if(self.server!=t)return;
             self.key=nil;self.control=nil;
             if(self.quitting){[NSApp replyToApplicationShouldTerminate:YES];return;}
-            [self failed:t.terminationStatus==48?@"已有工作台占用本机服务。请先退出旧版共生，再重试。":@"未能启动。请确认 P5 已连接，应用仍与「控制台」在同一目录，并允许访问该磁盘。"];
+            [self failed:t.terminationStatus==48?@"已有工作台占用本机服务。请先退出旧版共生，再重试。":@"未能启动。请确认 P5 已连接，应用仍与「app」文件夹在同一目录，并允许访问该磁盘。"];
         });
     };
     NSError *err=nil;

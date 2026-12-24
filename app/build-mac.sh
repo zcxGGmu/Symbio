@@ -3,7 +3,7 @@ set -eu
 cd "${0:A:h}/.."
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
-name='共生 · Symbio.app'
+name='Symbio.app'
 dest="$tmp/$name/Contents"
 mkdir -p "$dest/MacOS" "$dest/Resources"
 cat >"$dest/Info.plist" <<'PLIST'
@@ -20,13 +20,13 @@ cat >"$dest/Info.plist" <<'PLIST'
 <key>NSHighResolutionCapable</key><true/>
 </dict></plist>
 PLIST
-/usr/bin/clang -fobjc-arc -framework Cocoa -framework WebKit -fmodules-cache-path="$tmp/cache" 控制台/Symbio.m -o "$dest/MacOS/Symbio"
+/usr/bin/clang -fobjc-arc -framework Cocoa -framework WebKit -fmodules-cache-path="$tmp/cache" app/Symbio.m -o "$dest/MacOS/Symbio"
 # Package the same vector mark used in the workbench as a native app icon.
 cat >"$tmp/icon.m" <<'ICON'
 #import <Cocoa/Cocoa.h>
 int main(int argc,char **argv){
  @autoreleasepool {
-  NSImage *img=[[NSImage alloc] initWithContentsOfFile:@"控制台/symbio.svg"];
+  NSImage *img=[[NSImage alloc] initWithContentsOfFile:@"app/symbio.svg"];
   if(!img)return 1;
   NSMutableData *icons=[NSMutableData dataWithBytes:"icns0000" length:8];
   const char *kinds[]={"icp4","ic11","icp5","ic12","ic07","ic13","ic08","ic14","ic09","ic10"};

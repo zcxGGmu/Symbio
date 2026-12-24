@@ -75,7 +75,7 @@ class SymbioInterface(unittest.TestCase):
 
     def test_local_links_and_unpublished_files(self):
         project=server.BASE.parent
-        for p in [project/'先读我.md',project/'研究'/'共生-Symbio-架构与验收.md']:
+        for p in [project/'先读我.md',project/'docs'/'共生-Symbio-架构与验收.md']:
             for target in re.findall(r'\]\(([^)]+)\)',p.read_text()):
                 if not target.startswith('http'):
                     self.assertTrue((p.parent/target).is_file(),target)

@@ -20,8 +20,8 @@ ASSETS={
     '/visuals.js':('visuals.js','application/javascript'),
     '/symbio.svg':('symbio.svg','image/svg+xml'),
     '/style.css':('style.css','text/css'),
-    '/study':('../研究/个人Agent系统研究与搭建蓝图.html','text/html'),
-    '/projects':('../研究/个人Agent工作台_GitHub对照研究.html','text/html')
+    '/study':('../docs/个人Agent系统研究与搭建蓝图.html','text/html'),
+    '/projects':('../docs/个人Agent工作台_GitHub对照研究.html','text/html')
 }
 
 class Local(BaseHTTPRequestHandler):
@@ -47,7 +47,7 @@ class Local(BaseHTTPRequestHandler):
         key=getattr(self.server,'desktop_key',None)
         if key and self.path in ('/','/study','/projects'):
             if not secrets.compare_digest(self.headers.get('X-Symbio-Desktop','').encode(),key.encode()):
-                return self.send('请在访达中打开「共生 · Symbio.app」。','text/plain',403)
+                return self.send('请在访达中打开「Symbio.app」。','text/plain',403)
         if self.path.startswith('/frame/') and self.headers.get('Host')==self.origin():
             if self.headers.get('Sec-Fetch-Site')!='same-origin' or self.headers.get('Sec-Fetch-Dest')!='iframe':
                 return self.send({},code=403)
@@ -137,7 +137,7 @@ if __name__=='__main__':
         print('已请求停止共生 · Symbio，待保存与服务退出后再弹出磁盘。')
         sys.exit(0)
     if sys.argv[1:]!=['--desktop'] or sys.stdin.isatty() or sys.stdout.isatty():
-        sys.exit('请在访达中打开「共生 · Symbio.app」。')
+        sys.exit('请在访达中打开「Symbio.app」。')
     try: server=ThreadingHTTPServer(('127.0.0.1',18761),Local)
     except OSError:sys.exit(48)
     server.daemon_threads=False

@@ -13,8 +13,8 @@ import time
 
 BASE=Path(__file__).resolve().parent
 ROOT=BASE.parent
-WORK=ROOT/'工作区'
-sys.path.insert(0,str(ROOT/'DSH核心'))
+WORK=ROOT/'workspace'
+sys.path.insert(0,str(ROOT/'dsh-core'))
 import dsh_route
 
 mutex=threading.Lock()

@@ -429,32 +429,32 @@ body{background:#f5f8f7}header{background:linear-gradient(110deg,#0b3835,#0a594d
 </thead>
 <tbody>
 <tr>
-<td>启动工作台.command 与 控制台/server.py</td>
+<td>启动工作台.command 与 app/server.py</td>
 <td>用系统 Python 标准库启动 127.0.0.1:18761，默认浏览器打开</td>
 <td>服务只监听本机，避免在线托管。浏览器只处理界面</td>
 </tr>
 <tr>
-<td>控制台/desk.py</td>
+<td>app/desk.py</td>
 <td>任务、版本、移交、有效期、检索、审批、Markdown 导出</td>
 <td>关键状态变更由程序检查，避免模型凭一句话宣布完成</td>
 </tr>
 <tr>
-<td>控制台/scenes.py 与 工作区/.dsh/skills/</td>
+<td>app/scenes.py 与 workspace/.dsh/skills/</td>
 <td>问题表、阶段、十个平台清单和七份指导</td>
 <td>输入结构和业务写法可以分别调整</td>
 </tr>
 <tr>
-<td>工作区/AGENTS.md</td>
+<td>workspace/AGENTS.md</td>
 <td>跨场景的简短通用约束</td>
 <td>每轮由 DSH 加载工作区指令，业务规则只装入当前场景那一份</td>
 </tr>
 <tr>
-<td>控制台/engine.py 与 本地路由.yml</td>
+<td>app/engine.py 与 本地路由.yml</td>
 <td>启动本地推理，向 DSH 传入一次性 profile 配置和任务，收回草稿</td>
 <td>使用独立环境，未修改现有桌面版模型、全局设置或会话</td>
 </tr>
 <tr>
-<td>控制台/verify.py</td>
+<td>app/verify.py</td>
 <td>文本规则提示，含分秒值、首个目标时长、班次冲突、单季编号差集等</td>
 <td>具体问题由程序指出，人对照原件后确认。无法自动证明事实</td>
 </tr>
@@ -549,7 +549,7 @@ body{background:#f5f8f7}header{background:linear-gradient(110deg,#0b3835,#0a594d
 </tbody>
 </table></div>
 <p><strong>结论。</strong> 能稳定收到草稿，跟草稿能直接采用，是两档不同的验收。单纯加强提示，仍不能保证条件判断可靠。本地模型适合整理、提问、拟稿。数字、岗位硬约束、授权和外部行动需靠单独核验。核对提示采用文本匹配，有误报和漏报，无法阻止本人误勾选。</p>
-<p>另有 13 组本地自动测试，覆盖七场景创建与导出、无依据验收、版本冲突、确认后修改、候选来源、跨域隔离、到期、停用、驳回、起草期间改稿、移交、既有导出文件保护、上下文上限、草稿与确认分离及提示确认。可在项目目录运行 <code>python3 -B 控制台/test_desk.py</code>。运行 <code>python3 -B 控制台/试跑.py</code> 能以虚构材料重新调用本地模型，测试输出不会写入正式资料。</p>
+<p>另有 13 组本地自动测试，覆盖七场景创建与导出、无依据验收、版本冲突、确认后修改、候选来源、跨域隔离、到期、停用、驳回、起草期间改稿、移交、既有导出文件保护、上下文上限、草稿与确认分离及提示确认。可在项目目录运行 <code>python3 -B app/test_desk.py</code>。运行 <code>python3 -B app/试跑.py</code> 能以虚构材料重新调用本地模型，测试输出不会写入正式资料。</p>
 <h2 id="ch24">六、要长期使用，还要补哪些能力</h2>
 <h3 id="ch25">同级开放，按对所有场景都有用的能力扩展</h3>
 <div class="table"><table>

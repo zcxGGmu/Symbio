@@ -6,22 +6,22 @@
 !/先读我.md
 !/启动工作台.command
 !/停止工作台.command
-!/共生 · Symbio.app/
-!/控制台/
-!/DSH核心/
-!/工作区/
-!/研究/
+!/Symbio.app/
+!/app/
+!/dsh-core/
+!/workspace/
+!/docs/
 
 # Only the seven built-in workflows and the common instructions are source files.
-/工作区/*
-!/工作区/AGENTS.md
-!/工作区/.dsh/
-/工作区/.dsh/*
-!/工作区/.dsh/skills/
-/工作区/.dsh/skills/*
-!/工作区/.dsh/skills/desk-*/
-/工作区/.dsh/skills/desk-*/*
-!/工作区/.dsh/skills/desk-*/SKILL.md
+/workspace/*
+!/workspace/AGENTS.md
+!/workspace/.dsh/
+/workspace/.dsh/*
+!/workspace/.dsh/skills/
+/workspace/.dsh/skills/*
+!/workspace/.dsh/skills/desk-*/
+/workspace/.dsh/skills/desk-*/*
+!/workspace/.dsh/skills/desk-*/SKILL.md
 
 /.symbio-git/
 /luanyujia-workbench/

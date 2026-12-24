@@ -12,11 +12,11 @@
 git clone https://github.com/zcxGGmu/Symbio.git
 cd Symbio
 /usr/bin/python3 -c 'import yaml'
-/bin/zsh 控制台/build-mac.sh
-open "共生 · Symbio.app"
+/bin/zsh app/build-mac.sh
+open "Symbio.app"
 ```
 
-如果 Python 提示缺少 yaml，可先执行 `/usr/bin/python3 -m pip install --user PyYAML`。仓库也包含已构建的 Mac 应用包，构建脚本会从源码重新生成并在本机签名。请保留应用旁边的控制台、DSH核心、工作区和研究目录，移动时一起移动。文档中的 P5 是开发时使用的外置盘，运行不要求同名磁盘。
+如果 Python 提示缺少 yaml，可先执行 `/usr/bin/python3 -m pip install --user PyYAML`。仓库也包含已构建的 Mac 应用包，构建脚本会从源码重新生成并在本机签名。请保留应用旁边的 `app`、`dsh-core`、`workspace` 和 `docs` 目录，移动时一起移动。文档中的 P5 是开发时使用的外置盘，运行不要求同名磁盘。
 
 ## 选择一个场景
 
@@ -45,17 +45,17 @@ open "共生 · Symbio.app"
 
 | 目录 | 内容 |
 | --- | --- |
-| [控制台](控制台/) | Mac 客户端、画布、本机服务、原生会话、任务和记忆逻辑及测试 |
-| [工作区](工作区/) | 共用行为指令与七组场景技能 |
-| [DSH核心](DSH核心/) | 读取桌面版远程模型配置的适配器和兼容模板 |
-| [研究](研究/) | 设计依据、项目对照、历次验收及离线阅读文档 |
+| [app](app/) | Mac 客户端、画布、本机服务、原生会话、任务和记忆逻辑及测试 |
+| [workspace](workspace/) | 共用行为指令与七组场景技能 |
+| [dsh-core](dsh-core/) | 读取桌面版远程模型配置的适配器和兼容模板 |
+| [docs](docs/) | 设计依据、项目对照、历次验收及离线阅读文档 |
 
 在项目根目录运行以下命令。Python 测试使用临时资料和模拟模型，网格测试需要支持现代 JavaScript 的 Node.js。
 
 ```sh
-cd 控制台
+cd app
 /usr/bin/python3 -B -m unittest test_desk test_v2 test_symbio test_remote test_chat test_board test_client
 node test_grid.cjs
 ```
 
-完整用法见 [先读我.md](先读我.md)，技术细节见 [架构与验收](研究/共生-Symbio-架构与验收.md)。场景组织及组件设计参考了[淋雨家工作台](https://github.com/mashanglinyu/luanyujia-workbench)。共生可从独立的项目目录运行。
+完整用法见 [先读我.md](先读我.md)，技术细节见 [架构与验收](docs/共生-Symbio-架构与验收.md)。场景组织及组件设计参考了[淋雨家工作台](https://github.com/mashanglinyu/luanyujia-workbench)。共生可从独立的项目目录运行。

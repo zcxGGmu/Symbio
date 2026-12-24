@@ -61,7 +61,7 @@ class MacClient(unittest.TestCase):
         self.assertFalse(self.thread.is_alive())
 
     def test_window_bundle(self):
-        p=server.BASE.parent/'共生 · Symbio.app'/'Contents'
+        p=server.BASE.parent/'Symbio.app'/'Contents'
         info=plistlib.loads((p/'Info.plist').read_bytes())
         self.assertEqual(info['CFBundleShortVersionString'],'4.0')
         self.assertFalse(info.get('LSUIElement'))
