@@ -1,0 +1,88 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 732" width="1200" height="732" role="img" aria-labelledby="title description">
+  <title id="title">共生 · Symbio 的运行架构</title>
+  <desc id="description">Mac 端由 AppKit 承载窗口和侧栏，WebKit 显示场景画布与 DSH 原生会话。Python 本机服务管理任务、授权、记忆与本机数据，并协调 DSH Web 和无界面任务。DSH 按桌面版配置通过 HTTPS 访问所选远程服务。</desc>
+  <defs>
+    <linearGradient id="ocean" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#075d57"/><stop offset="1" stop-color="#0a474a"/>
+    </linearGradient>
+    <marker id="arrow" markerUnits="userSpaceOnUse" markerWidth="14" markerHeight="14" refX="11" refY="7" orient="auto-start-reverse">
+      <path d="M2 2 L11 7 L2 12" fill="none" stroke="#34746e" stroke-linejoin="round" stroke-linecap="round" stroke-width="2.8"/>
+    </marker>
+    <style>
+      text{font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif;font-size:21px;fill:#395653}
+      .label{font-size:19px;font-weight:600;letter-spacing:1px;fill:#24665e}
+      .heading{font-size:26px;font-weight:650;fill:#142f30}
+      .minor{font-size:18px;fill:#4d6c69}
+      .dark{fill:white}.dim{fill:#ceebe4}
+      .box{fill:#fff;stroke:#c4dbd5;stroke-width:1.8}
+      .arrow{fill:none;stroke:#34746e;stroke-width:2.7;marker-end:url(#arrow)}
+      .both{marker-start:url(#arrow)}
+      .icon{fill:none;stroke:currentColor;stroke-width:2.6;stroke-linejoin:round;stroke-linecap:round}
+    </style>
+  </defs>
+  <rect width="1200" height="732" rx="24" fill="#ffffff"/>
+  <rect x="14" y="14" width="804" height="704" rx="22" fill="#f3f9f7" stroke="#b8d7cd" stroke-width="2"/>
+  <rect x="954" y="14" width="232" height="704" rx="22" fill="#fff9ef" stroke="#e5c99a" stroke-width="2" stroke-dasharray="7 6"/>
+  <g class="icon" color="#216e62" transform="translate(45 38)">
+    <rect x="0" y="0" width="29" height="19" rx="3"/><path d="M14 20v5m-7 0h15"/>
+  </g>
+  <text x="88" y="59" class="label">你的 Mac</text>
+  <text x="787" y="59" text-anchor="end" class="minor">本机服务只监听 127.0.0.1</text>
+  <text x="1070" y="59" text-anchor="middle" class="label" style="fill:#88531d">远程服务</text>
+
+  <rect x="44" y="86" width="744" height="138" rx="17" class="box"/>
+  <text x="72" y="130" class="heading">共生客户端</text>
+  <text x="758" y="129" class="minor" text-anchor="end">Symbio.app</text>
+  <path d="M73 151H759" stroke="#deebe7" stroke-width="2"/>
+  <text x="72" y="194">AppKit　窗口、侧栏与快捷键</text>
+  <text x="452" y="194">WebKit　场景画布与原生会话</text>
+
+  <path d="M208 230V292" class="arrow both"/>
+  <text x="226" y="268" class="minor">任务与布局</text>
+  <path d="M618 230V292" class="arrow both"/>
+  <text x="635" y="268" class="minor">嵌入会话</text>
+
+  <rect x="44" y="298" width="328" height="178" rx="17" class="box"/>
+  <text x="72" y="342" class="heading">本机服务</text>
+  <text x="341" y="342" class="minor" text-anchor="end">Python</text>
+  <text x="72" y="390">任务版本、记忆与协作授权</text>
+  <text x="72" y="431">会话管理、输入预览与备份</text>
+
+  <path d="M378 393H442" class="arrow both"/>
+  <text x="410" y="375" class="minor" text-anchor="middle">调度</text>
+  <rect x="448" y="298" width="340" height="178" rx="17" fill="url(#ocean)"/>
+  <text x="474" y="342" class="heading dark">DeepSeek Harness</text>
+  <text x="474" y="390" class="dim">Web　场景原生会话</text>
+  <text x="474" y="431" class="dim">Headless　起草、复盘与对话</text>
+
+  <path d="M208 482V545" class="arrow both"/>
+  <text x="226" y="521" class="minor">本机读写</text>
+  <path d="M618 545V482" class="arrow"/>
+  <text x="635" y="521" class="minor">启动时读取</text>
+  <rect x="44" y="551" width="328" height="138" rx="17" class="box"/>
+  <text x="72" y="593" class="heading">本地资料</text>
+  <text x="72" y="633">任务、会话、记忆与回执</text>
+  <text x="72" y="665">布局、清单与便笺</text>
+  <rect x="448" y="551" width="340" height="138" rx="17" class="box"/>
+  <text x="474" y="593" class="heading">指令与配置</text>
+  <text x="474" y="633">工作区规则与场景技能</text>
+  <text x="474" y="665">DSH 桌面版的服务和模型</text>
+
+  <text x="869" y="345" text-anchor="middle" class="label">HTTPS</text>
+  <path d="M795 365H947" class="arrow"/>
+  <path d="M947 409H795" class="arrow"/>
+  <text x="869" y="445" text-anchor="middle" class="minor">返回结果</text>
+  <g text-anchor="middle">
+    <g class="icon" color="#975f23" transform="translate(1038 170)">
+      <path d="M15 45C-4 45-5 18 14 17C18-4 51-3 53 22C70 23 69 45 51 45Z" stroke-width="3.5"/>
+    </g>
+    <text x="1070" y="273" class="heading">所选模型服务</text>
+    <text x="1070" y="320" style="fill:#875723">接收本次请求</text>
+    <path d="M984 348H1156" stroke="#e6cfae" stroke-width="2"/>
+    <text x="1070" y="394">场景指令与消息</text>
+    <text x="1070" y="431">必要的会话历史</text>
+    <text x="1070" y="468">本轮引用的材料</text>
+    <text x="1070" y="603" class="minor">计费和数据留存</text>
+    <text x="1070" y="633" class="minor">取决于服务商</text>
+  </g>
+</svg>
