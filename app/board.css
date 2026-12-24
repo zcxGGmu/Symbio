@@ -151,3 +151,6 @@ body.enlarged #studio:before{content:'';position:fixed;inset:0;z-index:30;backgr
  .desktop body.arranged{--width:calc(100% - 24px)}
  .desktop body{--width:calc(100% - 32px)}
 }
+
+#studio[hidden],#production[hidden],#boardbar[hidden]{display:none!important}
+#production{width:100%;margin:0 auto}

@@ -24,7 +24,7 @@ class LocalDeskTest(unittest.TestCase):
             t=action(self.payload(key))
             self.assertIn(SCENES[key]['name'],desk.build(t)[0])
             self.assertTrue(Path(desk.export_card(t)).is_file())
-        self.assertEqual(len(desk.snapshot()['tasks']),7)
+        self.assertEqual(len(desk.snapshot()['tasks']),8)
     def test_unverified(self):
         for i in ({'proof':''},{'text':''},{'checks':[0,1]}):
             t=dict(self.payload(),state='已验收',text='稿件',checks=[0,1,2],proof='已核对')
@@ -80,7 +80,7 @@ class LocalDeskTest(unittest.TestCase):
         with self.assertRaises(ValueError):desk.export_card(card)
         self.assertEqual(p.read_text(),'我写的新内容')
     def test_audits(self):
-        pairs={'review':'导致','read':'第33页','invest':'周转率','video':'0:00-0:60','film':'','career':'未提及，符合','radar':''}
+        pairs={'review':'导致','read':'第33页','invest':'周转率','video':'0:00-0:60','film':'','career':'未提及，符合','radar':'','media':'已发布'}
         for key,v in pairs.items():
             t=action(dict(self.payload(key),text=v))
             self.assertTrue(t['flags'],key)

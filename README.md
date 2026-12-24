@@ -3,7 +3,7 @@
 </p>
 <h1 align="center">共生 · Symbio</h1>
 <p align="center"><strong>把一次对话变成能继续做的任务，把做过的事变成下次能用的经验。</strong></p>
-<p align="center">macOS 个人工作台　·　七个独立场景　·　DeepSeek Harness 原生会话　·　本机存储</p>
+<p align="center">macOS 个人工作台　·　八个独立场景　·　DeepSeek Harness 原生会话　·　本机存储</p>
 <p align="center">
   <strong><a href="https://github.com/zcxGGmu/Symbio/releases/download/v4.0.1/Symbio-4.0.1-macOS-arm64.dmg">下载 macOS 安装包 · v4.0.1</a></strong>　·　Apple Silicon　·　12.7 MB<br>
   <a href="https://github.com/zcxGGmu/Symbio/releases/tag/v4.0.1">版本说明</a>　·　
@@ -25,7 +25,7 @@
 
 ## 场景与功能
 
-按 `⌘0` 回到总览，按 `⌘1` 到 `⌘7` 切换场景。每个场景都有自己的会话、布局和记忆。你可以在这里整理资料、起草内容、跟踪进度。交易、投递简历、联系客户等外部操作需由你自己完成。
+按 `⌘0` 回到总览，按 `⌘1` 到 `⌘8` 切换场景。每个场景都有自己的会话、布局和记忆。你可以在这里整理资料、起草内容、跟踪进度。交易、投递简历、联系客户等外部操作需由你自己完成。
 
 | 快捷键 | 场景 | 可以从这件事开始 | 下次接着用 |
 | --- | --- | --- | --- |
@@ -36,6 +36,11 @@
 | `⌘5` | 传统岗位转行 | 比较设备维护和质检岗位的硬条件 | 证照要求、班次、可验证的经历和回访 |
 | `⌘6` | 影视收藏 | 核对同名作品的年份和剪辑版 | 版本、缺集、音轨、字幕和观后笔记 |
 | `⌘7` | 副业雷达 | 把围观、询价和实际付费分开统计 | 试做成本、交付工时和停止条件 |
+| `⌘8` | 自媒体工作台 | 记选题、写母稿，交接视频制作 | 关联成片、校对平台稿、按期复盘 |
+
+### 本地源码版的创作工作台
+
+按 ⌘4 或 ⌘8 点「一键成片」，预览并确认选题后，DSH 一次生成口播母稿与分镜。Symbio 在本机调用 Qwen3-TTS 配音、ComfyUI 制作画面、WhisperX 对齐中文字幕，再精渲横竖两版视频。也可以分步制作，先看样片再精渲。参见[本机配音与一键成片](docs/creator-studio/voice.md)。审片回传后，可导出小红书图文、抖音竖版和 B 站横版发布包。详见[创作工作台指南](docs/creator-studio/README.md)与[光影示例和本机工具](docs/creator-studio/film.md)。本次更新适用于本目录的 Symbio.app，已发布的 DMG 保持原版本。
 
 「内容类视频制作」仍在规划中。新会话请从[开发手册与交接说明](docs/content-video-studio/README.md)开始，本地可打开[开发看板](docs/content-video-studio/index.html)查看任务、设计和验收进度。
 

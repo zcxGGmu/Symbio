@@ -13,6 +13,9 @@ TITLE='<title>'+BRAND+'</title>'
 # Pinned to the local, offline search script in the GitHub comparison report.
 PROJECT_FILTER='sha256-pden4FSyAd0piudGPPnC5bNrjGnJSz2GB2dmQMX0e8s='
 ASSETS={
+    **{'/voice-'+s+'.mp3':('voice-'+s+'.mp3','audio/mpeg') for s in ('Serena','Vivian','Uncle_Fu')},
+    '/maker.js':('maker.js','application/javascript'),
+    '/maker.css':('maker.css','text/css'),
     '/':('index.html','text/html'),
     '/source_manager.js':('source_manager.js','application/javascript'),
     '/daily.js':('daily.js','application/javascript'),
@@ -50,7 +53,45 @@ class Local(BaseHTTPRequestHandler):
             "img-src 'self' data:; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
         self.end_headers()
         self.wfile.write(b)
+    def media_stream(self,token,name):
+        import production
+        try:p=production.stream(token,name)
+        except (ValueError,KeyError,OSError):return self.send({},code=404)
+        return self.media_file(p)
+    def media_file(self,p):
+        import mimetypes
+        size=p.stat().st_size
+        start,end=0,size-1
+        if self.headers.get('Range'):
+            match=re.fullmatch(r'bytes=([0-9]{1,18})-([0-9]{0,18})',self.headers['Range'])
+            if not match:return self.send({},code=416)
+            start=int(match[1])
+            if match[2]:end=min(end,int(match[2]))
+            if not 0<=start<=end:return self.send({},code=416)
+        partial=bool(self.headers.get('Range'))
+        self.send_response(206 if partial else 200)
+        self.send_header('Content-Type',mimetypes.guess_type(p.name)[0] or 'application/octet-stream')
+        self.send_header('Accept-Ranges','bytes')
+        self.send_header('Content-Length',str(end-start+1))
+        if partial:self.send_header('Content-Range',f'bytes {start}-{end}/{size}')
+        self.send_header('Cache-Control','no-store')
+        self.send_header('Cross-Origin-Resource-Policy','same-origin')
+        self.send_header('X-Content-Type-Options','nosniff')
+        self.end_headers()
+        try:
+            with p.open('rb') as f:
+                f.seek(start)
+                while start<=end:
+                    chunk=f.read(min(256*1024,end-start+1))
+                    if not chunk:break
+                    self.wfile.write(chunk)
+                    start+=len(chunk)
+        except (BrokenPipeError,ConnectionResetError):pass
+
     def do_GET(self):
+        match=re.fullmatch(r'/production/([a-f0-9]{48})/([A-Za-z0-9.]+)',self.path)
+        if match and self.headers.get('Host')==self.origin():
+            return self.media_stream(*match.groups())
         # The desktop bootstrap secret is delivered once over the parent pipe,
         # never through a cookie, environment variable, URL or command line.
         key=getattr(self.server,'desktop_key',None)
@@ -70,16 +111,22 @@ class Local(BaseHTTPRequestHandler):
             return
         if self.headers.get('Host')!=self.origin() or self.path not in ASSETS:return self.send({},code=404)
         path,kind=ASSETS[self.path]
+        if kind=='audio/mpeg':return self.media_file(BASE/path)
         body=(BASE/path).read_text(encoding='utf-8')
         if self.path=='/':
             body=body.replace('TOKEN_PLACEHOLDER',TOKEN)
             if key:body=body.replace('<html lang="zh-CN">','<html lang="zh-CN" class="desktop">')
         self.send(body,kind)
     def do_POST(self):
-        if self.path!='/api' or self.headers.get('Host')!=self.origin() or self.headers.get('Origin')!='http://'+self.origin() or not secrets.compare_digest(self.headers.get('X-Local',''),TOKEN):
+        if self.path not in ('/api','/maker-file') or self.headers.get('Host')!=self.origin() or self.headers.get('Origin')!='http://'+self.origin() or not secrets.compare_digest(self.headers.get('X-Local',''),TOKEN):
             return self.send({'error':'请从本机控制台重新打开。'},code=403)
         try:
             n=int(self.headers.get('Content-Length',0))
+            if self.path=='/maker-file':
+                import production
+                args={k:self.headers.get('X-Maker-'+k,'') for k in ('practice','id','rev','version','slot','ext')}
+                args['size']=n
+                return self.send(production.upload(args,self.rfile))
             if not 0<n<=512000:raise ValueError('请求大小超出限制。')
             data=json.loads(self.rfile.read(n))
             if isinstance(data,dict) and data.get('op')=='shutdown':
@@ -99,12 +146,16 @@ class Local(BaseHTTPRequestHandler):
         self.send(result)
 
 def prepare_stop():
+    import production
+    if production.ACTIVE:raise ValueError('视频仍在制作，请等待完成或取消。')
     import conversations
     import daily
     if any(t.is_alive() for t in tuple(daily.WORKERS.values())):
         raise ValueError('正在生成日报，完成后再退出。')
     if desk.engine.mutex.locked() or conversations.RUNNING:
         raise ValueError('模型仍在工作，请在结束后停止。')
+    import studio_comfy
+    studio_comfy.shutdown()
     native_host.stop_all()
 
 def supervise(server,commands,notices):

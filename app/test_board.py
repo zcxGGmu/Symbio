@@ -24,7 +24,7 @@ class Boards(unittest.TestCase):
         self.addCleanup(w.close)
         return w
 
-    def test_fourteen_boards(self):
+    def test_all_scene_boards(self):
         for zone in [False,True]:
             for scene in desk.SCENES:
                 b=read(scene,zone)
@@ -117,8 +117,8 @@ class Boards(unittest.TestCase):
                 w=host.Web(scene,practice,'http://127.0.0.1:18762')
                 scopes.add(w.port)
                 w.close()
-        self.assertEqual(len(scopes),14)
-        self.assertEqual(len(host.origins().split()),14)
+        self.assertEqual(len(scopes),16)
+        self.assertEqual(len(host.origins().split()),16)
 
     def test_legacy_copy_respects_refs_and_route_and_never_changes_original(self):
         w=self.worker()

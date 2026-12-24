@@ -39,7 +39,7 @@ class Remote(unittest.TestCase):
                fields=['素材甲','','',''],source='/private/test/不可发送',
                state='已验收' if accepted else '进行中',text='成果' if accepted else '',
                proof='验收依据' if accepted else '',checks=list(range(len(s['checks']))) if accepted else []))
-    def test_all_seven(self):
+    def test_all_scenes(self):
         for key in desk.SCENES:
             with self.subTest(key=key):
                 t=self.card(key)
@@ -49,7 +49,7 @@ class Remote(unittest.TestCase):
                 d=desk.action(dict(t,op='draft',ticket=p['ticket']))
                 self.assertEqual(d['lastRun']['model'],'v4')
                 self.assertEqual(d['state'],'待验收')
-        self.assertEqual(self.run_model.call_count,7)
+        self.assertEqual(self.run_model.call_count,8)
     def test_no_ticket(self):
         with self.assertRaises(ValueError):desk.action(dict(self.card(),op='draft'))
         self.run_model.assert_not_called()
@@ -90,7 +90,7 @@ class Remote(unittest.TestCase):
         entries[0]['config']={'provider':'deepseek-account','model':'deepseek-flash','reasoningEffort':'high'}
         path.write_text(json.dumps(entries+list(extras)))
 
-    def test_account_route_is_scoped_for_all_seven_scenes_and_headless(self):
+    def test_account_route_is_scoped_for_all_scenes_and_headless(self):
         import native_host
         self.account()
         core,_=engine.profile()

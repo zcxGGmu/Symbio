@@ -55,6 +55,9 @@ def audit(t):
             if end!=target: flags.append(f'材料首个时长为 {target} 秒，草稿最晚时间码为 {end} 秒。如为完整分镜，请检查缺段或超时。')
         if not re.search('许可|授权|自制|自有|原创|公有领域',raw):
             flags.append('尚无清楚的素材权利记录。“未发布”不能证明有权使用。')
+    elif key=='media':
+        if not t['fields'][1]:flags.append('请补充出处和素材授权。')
+        if '已发布' in out and not t.get('source'):flags.append('请核实作品链接或标识。')
     elif key=='career':
         if re.search(r'(未提及|不详|未说明|无资料|未知|不明确).{0,18}(通过|符合|满足)',out):
             flags.append('有缺失条件被列为通过的可能。通勤、薪资、排班和资格未说明时应列为待问。')

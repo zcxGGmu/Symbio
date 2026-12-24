@@ -387,7 +387,7 @@ function routeCard(r){
 function runtimePanel(){
  modal(`<div class="stack"><h2>DSH 核心</h2>${routeCard(S.runtime)}
  <p>模型和凭据由 DSH 桌面版管理。此处显示当前配置。打开工作台、记录资料、检索记忆都不会请求模型。</p>
- <div class="line"><h3>七个并列场景</h3><small>各自绑定原生会话、布局与记忆</small></div>
+ <div class="line"><h3>八个并列场景</h3><small>各自绑定原生会话、布局与记忆</small></div>
  <div class="routeList">${Object.entries(S.scenes).map(([k,s])=>button('toScene',s.name,k)).join('')}</div>
  <h3>本地组件</h3><div class="coreParts">
  ${[['任务记录',S.tasks.length+' 项','版本与验收'],['长期记忆',S.memories.filter(m=>m.active).length+' 条有效','按场景匹配'],['协作箱',S.letters.length+' 次移交','摘要与授权'],['成长记录',S.patterns.length+' 组重复问题','反馈与修订']].map(([name,n,hint])=>`<div><b>${name}</b><span>${n}</span><small>${hint}</small></div>`).join('')}
@@ -439,14 +439,15 @@ function feedback(m,t){
 }
 function help(){
  setMain(heading('指南与备份','共生 · Symbio '+S.version+'　/　'+(practice?'隔离练习区':'正式资料库'),button('backup','创建本地备份','','primary'))+
- `<div class="columns"><section class="panel help"><h2>人与智能，共同进化</h2><p class="info">你决定什么值得记住，共生帮你在下次任务中找回它。工作台的七个场景可以分别积累，也能通过协作箱传递你选出的摘要。</p>
- <h3>原生 DSH 与工作区</h3><p>点侧栏任一场景，使用 DeepSeek Harness 自带的输入框、会话侧栏和模型选择。点「引用」核对任务或记忆，只会放进输入框。点「摘取」可取选中文字或最后可见的答复，转为任务、记忆候选或追加到第一张便笺。原生会话中已经发送的内容无法跟随授权撤回。带授权摘要的资料仍使用「经典对话」。</p>
+ `<div class="columns"><section class="panel help"><h2>人与智能，共同进化</h2><p class="info">你决定什么值得记住，共生帮你在下次任务中找回它。工作台的八个场景可以分别积累，也能通过协作箱传递你选出的摘要。</p>
+ <h3>自媒体与视频制作</h3><p>⌘8 建立选题与母稿，交给 ⌘4 接收。预览 DSH 请求后拆分镜头。选择 ComfyUI 时，可先「仅生成首帧」。在「素材」导入已获授权的图片、视频或录音，也可导出配音单，在对话中用 Sound 配音后接收 WAV。在制作计划选择 WhisperX 对齐中文口播。审看横竖两版样片，再精渲、验收、回传并关联平台稿。导出发布包后仍需手动发布。本机已有示例时，在练习区点「光影示例」或「载入示例」。</p>
+ <h3>原生 DSH 与工作区</h3><p>点「组件」或「DSH 会话」进入组件工作台，使用 DeepSeek Harness 自带的输入框、会话侧栏和模型选择。点「引用」核对任务或记忆，只会放进输入框。点「摘取」可取选中文字或最后可见的答复，转为任务、记忆候选或追加到第一张便笺。原生会话中已经发送的内容无法跟随授权撤回。带授权摘要的资料仍使用「经典对话」。</p>
  <h3>按场景摆放组件</h3><p>通过「添加组件」选择需要的面板。拖住标题栏移动，拖右下角缩放。点面板的「⋯」可以填入精确位置和大小，或移除组件。移除只隐藏组件。点「布局」可锁定、撤销、重新排列或恢复默认。窄屏单列有独立的顺序和高度。布局与便笺自动保存在本机。退出前请等保存结束。</p>
  <h3>01　先试再用</h3><p>在侧栏切换到练习区，在任一场景新建任务并填入练习。正式库与练习区的数据和统计分开。退出客户端重新打开，默认回到正式库。</p>
  <h3>02　留下一条长期记忆</h3><p>可以先写一个领域目标，也可以在验收后由模型提炼。填写内容、例外和依据，在长期记忆页批准。清空复查日可长期使用。常驻优先参与匹配，其他条目按主题和内容匹配。预览输入可以核对实际采用的版本。在任务中点「查原文与指定记忆」可直接核实原文，手动指定本轮仅可用的条目。</p>
  <h3>03　核对、验收、改进</h3><p>写好材料后先保存。勾选真正核对过的检查项并写明依据。若有提示，先存成待验收，核实再确认。已验收记录可评价起草所用记忆。两次独立任务标记同一个问题后，在成长记录查看建议，也可主动选择同一场景的一至五张卡复盘。问题名称可自定义，填入同一名称能看见重复出现的改动。</p>
  <h3>04　把工作交给另一场景</h3><p>从任务发起协作，只传手写摘要与用途。目标场景在协作箱接收，验收后返回脱敏回执。修改来源或撤回会冻结关联使用。已保存文件、历史和手工复制仍会留存。</p>
- <h3>05　保护资料</h3><p>数据在本机明文保存。备份只包含当前资料区的布局、便笺、清单、两种会话、任务、记忆、评价和导出，另附校验清单。请定期复制到其他可信本地磁盘。原生 DSH 会把你发送的消息、相关历史和主动附上的材料交给远程模型。请先核对内容。模型输出可能有误，需要人工核验。</p></section>
+ <h3>05　保护资料</h3><p>数据在本机明文保存。备份包含当前资料区的布局、便笺、清单、两种会话、任务、记忆、评价、导出文稿和创作记录。请单独备份「视频工程」和「发布包」文件夹，包含原始素材、口播和成片。请定期复制到其他可信本地磁盘。原生 DSH 会把你发送的消息、相关历史和主动附上的材料交给远程模型。请先核对内容。模型输出可能有误，需要人工核验。</p></section>
  <aside><section class="panel"><h2>当前资料区</h2><p class="info">${S.tasks.length} 项任务 · ${S.memories.length} 条记忆 · ${S.letters.length} 次协作</p><div class="tip">对话、起草与复盘通过 DSH 远程处理。侧栏可查看模型和服务商。断网时仍可手工整理、查阅和备份。</div><hr><div class="research"><a href="/study" target="_blank" rel="noreferrer">系统研究与搭建蓝图 ↗</a><a href="/projects" target="_blank" rel="noreferrer">GitHub 项目对照研究 ↗</a></div></section></aside></div>`,'help')
 }
 async function switchZone(next){
@@ -608,11 +609,13 @@ window.SymbioDesktop={
        if(!leave())return
        await sync()
        scene=name;keyword='';filter='';home()
-     }else if(name==='new')await doAction('new',scene)
+     }else if(name==='new'&&Maker.active())Maker.create()
+     else if(name==='new')await doAction('new',scene)
      else if(name==='save'&&Review.active())await Review.saveNow()
      else if(name==='save'&&view==='edit')await doAction('save','')
      else if(name==='catalog'||name==='layout'){
        if(Review.active())Review.board()
+       if(Maker.active())Maker.components()
        const button=document.querySelector('#boardbar [data-board="'+name+'"]')
        if(!scene||view==='help'||!button)toast('请先进入一个场景。')
        else button.click()

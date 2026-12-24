@@ -18,7 +18,8 @@ static NSArray *scenes(void) {
              @[@"video",@"视频制作",@"video",@0x9166b8],
              @[@"career",@"传统岗位转行",@"briefcase",@0x507f94],
              @[@"film",@"影视收藏",@"film",@0xb16277],
-             @[@"radar",@"副业雷达",@"dot.radiowaves.left.and.right",@0x278789]];
+             @[@"radar",@"副业雷达",@"dot.radiowaves.left.and.right",@0x278789],
+             @[@"media",@"自媒体工作台",@"rectangle.3.group",@0x007965]];
 }
 static NSArray *tools(void) {
     return @[@[@"rules",@"长期记忆",@"square.stack.3d.up"],
@@ -117,7 +118,7 @@ static NSTextField *label(NSString *s,CGFloat size,NSFontWeight weight,int color
 - (void)layout {
     [super layout];
     CGFloat h=self.bounds.size.height,w=self.bounds.size.width;
-    CGFloat step=MIN(41,floor((h-215)/12.0));
+    CGFloat step=MIN(41,floor((h-225)/(1.0+scenes().count+tools().count)));
     self.logo.frame=NSMakeRect(17,15,32,32);
     self.brand.frame=NSMakeRect(56,20,w-62,24);
     CGFloat y=60;
@@ -334,7 +335,7 @@ static NSTextField *label(NSString *s,CGFloat size,NSFontWeight weight,int color
     }else if(a.targetFrame&&web==self.board){
         NSInteger port=url.port.integerValue;
         allow=(local&&[url.path hasPrefix:@"/frame/"])||
-            ([url.scheme isEqual:@"http"]&&[url.host isEqual:@"127.0.0.1"]&&port>=28770&&port<=28783)||
+            ([url.scheme isEqual:@"http"]&&[url.host isEqual:@"127.0.0.1"]&&port>=28770&&port<=28785)||
             [url.absoluteString isEqual:@"about:blank"];
     }
     answer(allow?WKNavigationActionPolicyAllow:WKNavigationActionPolicyCancel);

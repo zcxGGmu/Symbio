@@ -45,7 +45,8 @@ class SymbioInterface(unittest.TestCase):
         self.assertIn(server.TOKEN,page)
         self.assertEqual(headers['Cache-Control'],'no-store')
         assets=set(re.findall(r'(?:src|href)="([^"]+)"',page))
-        self.assertEqual(assets,{'/style.css','/symbio.svg','/visuals.js','/app.js','/chat.js','/chat.css','/grid.js','/board.js','/board.css','/review.js','/review-art.js','/review.css','/source_manager.js','/daily.js','/daily.css'})
+        self.assertEqual(assets,{'/style.css','/symbio.svg','/visuals.js','/app.js','/chat.js','/chat.css','/grid.js','/board.js','/board.css','/review.js','/review-art.js','/review.css','/source_manager.js','/daily.js','/daily.css','/maker.js'})
+        self.assertEqual(self.get('/maker.css')[0],200)
         for url in assets:
             status,headers,body=self.get(url)
             self.assertEqual(status,200)
@@ -58,8 +59,20 @@ class SymbioInterface(unittest.TestCase):
     def test_all_scenes_have_art(self):
         visuals=self.get('/visuals.js')[2]
         self.assertEqual(set(re.findall(r"^ (\w+):\['#",visuals,flags=re.M)),set(desk.SCENES))
-        self.assertEqual(len(desk.SCENES),7)
+        self.assertEqual(len(desk.SCENES),8)
         self.assertNotRegex(visuals,r'https?://')
+
+    def test_local_speaker_previews(self):
+        for speaker in ('Serena','Vivian','Uncle_Fu'):
+            con=http.client.HTTPConnection('127.0.0.1',self.port,timeout=4)
+            try:
+                con.request('GET','/voice-'+speaker+'.mp3',headers={'Range':'bytes=0-31'})
+                r=con.getresponse()
+                self.assertEqual(r.status,206)
+                self.assertEqual(r.getheader('Content-Type'),'audio/mpeg')
+                self.assertEqual(len(r.read()),32)
+            finally:con.close()
+        self.assertEqual(self.get('/voice-custom.mp3')[0],404)
 
     def test_offline_documents(self):
         for url in ('/study','/projects'):

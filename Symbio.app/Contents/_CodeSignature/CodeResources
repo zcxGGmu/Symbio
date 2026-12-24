@@ -11,6 +11,15 @@
 	</dict>
 	<key>files2</key>
 	<dict>
+		<key>Helpers/StudioArt</key>
+		<dict>
+			<key>cdhash</key>
+			<data>
+			T5N3qC/f2P7cMQv5YnZ7Qu7qCH0=
+			</data>
+			<key>requirement</key>
+			<string>cdhash H"4f9377a82fdfd8fedc310bf962767b42eeea087d"</string>
+		</dict>
 		<key>Resources/Symbio.icns</key>
 		<dict>
 			<key>hash2</key>

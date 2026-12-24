@@ -21,6 +21,7 @@ const icon=(name,n=18)=>`<svg width="${n}" height="${n}" class="ic" viewBox="0 0
 
 // Each scene has an individual cut-paper illustration, with one shared footprint.
 const sceneArt={
+ media:['#84dac6','#088c76','#136755','#d4efe8','选题与多平台交付',`<rect x="5" y="9" rx="7" width="48" height="40" fill="url(#paint-media)"/><path d="M7 20H51M21 20V47" stroke="white" stroke-width="3"/><path d="M32 26L44 34L32 41Z" fill="white"/>`],
  review:['#57cfad','#128673','#0e605b','#caf4df','记录与反思',`
   <g transform="rotate(-10 30 30)"><rect x="10" y="9" width="37" height="46" rx="7" fill="var(--d)"/>
   <rect x="13" y="7" width="33" height="45" rx="5" fill="#f5fffc"/>

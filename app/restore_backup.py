@@ -4,9 +4,9 @@ from pathlib import Path
 from datetime import datetime
 if __name__=='__main__' and sys.flags.isolated:
     sys.path.insert(0,str(Path(__file__).resolve().parent))
-import boards,native_host,engine,daily
+import boards,native_host,engine,daily,production
 
-ENTRY=re.compile(r'(?:review/[a-f0-9]{16}\.json|(?:任务|经验|评价)/[a-f0-9]{16}/[0-9]{6}\.json|会话/(?:review|read|invest|video|career|film|radar)/[a-f0-9]{16}\.json|导出/[a-z]+/[a-f0-9]{16}-v[1-9][0-9]*\.md)')
+ENTRY=re.compile(r'(?:review/[a-f0-9]{16}\.json|(?:任务|经验|评价)/[a-f0-9]{16}/[0-9]{6}\.json|会话/(?:review|read|invest|video|career|film|radar|media)/[a-f0-9]{16}\.json|导出/[a-z]+/[a-f0-9]{16}-v[1-9][0-9]*\.md)')
 
 def restore(file,output):
     folder=output/('已恢复-'+datetime.now().strftime('%Y%m%d-%H%M%S-')+uuid.uuid4().hex[:6])
@@ -22,7 +22,7 @@ def restore(file,output):
             native=native_host.archive_path(rel)
             layout=len(rel.parts)==2 and rel.parts[0]=='布局' and rel.stem in native_host.SCOPES and rel.suffix=='.json'
             limit=512000000 if native else 14000000 if name.startswith('会话/') else 2000000
-            if str(rel)!=name or not (ENTRY.fullmatch(name) or native or layout or daily.archive_path(rel)) or archive.getinfo(name).file_size>limit:
+            if str(rel)!=name or not (ENTRY.fullmatch(name) or production.DOC.fullmatch(name) or native or layout or daily.archive_path(rel)) or archive.getinfo(name).file_size>limit:
                 raise ValueError('发现不是共生 · Symbio 记录的文件，已停止恢复。')
         folder.mkdir(mode=0o700,exist_ok=False,parents=True)
         try:
@@ -32,7 +32,9 @@ def restore(file,output):
                     raise ValueError('文件内容与清单不匹配。')
                 if name.endswith('.json'):
                     obj=json.loads(data)
-                    if name=='review/daily/keywords.json':
+                    if name.startswith('创作/'):
+                        production.validate(obj,Path(name).stem)
+                    elif name=='review/daily/keywords.json':
                         if not isinstance(obj,dict):
                             raise ValueError('日报关键词设置无效。')
                         daily.topics.rule(obj)

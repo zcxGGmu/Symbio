@@ -64,7 +64,7 @@ class SceneChat(unittest.TestCase):
         self.assertFalse(desk.DATA.exists())
         self.process.assert_not_called()
 
-    def test_seven_separate_bindings_and_separate_practice(self):
+    def test_separate_scene_bindings_and_separate_practice(self):
         ids=set()
         for practice in (False,True):
             for scene in desk.SCENES:
@@ -75,9 +75,9 @@ class SceneChat(unittest.TestCase):
                 self.assertEqual(opened(scene,practice),x)
                 self.assertNotIn('archive',json.dumps(x))
                 self.assertNotIn('fake-secret',json.dumps(x))
-        self.assertEqual(len(ids),14)
+        self.assertEqual(len(ids),16)
         self.assertNotIn('turns',json.dumps(base.state()))
-        self.assertEqual(self.process.call_count,14)
+        self.assertEqual(self.process.call_count,16)
 
     def test_native_resume_new_and_history(self):
         a=send(opened(),'虚构的代号')

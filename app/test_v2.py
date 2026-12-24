@@ -62,7 +62,7 @@ class Workflows(unittest.TestCase):
                 move(work,'withdraw')
                 with self.assertRaises(ValueError):prompt(work)
                 pairs+=1
-        self.assertEqual(pairs,42)
+        self.assertEqual(pairs,56)
     def test_21_memory_cases(self):
         n=0
         for k in SCENES:
@@ -76,7 +76,7 @@ class Workflows(unittest.TestCase):
                 self.assertEqual(m['rule'] in prompt(t),expected)
                 self.assertNotIn(m['rule'],prompt(t,False))
                 n+=1
-        self.assertEqual(n,21)
+        self.assertEqual(n,24)
     def test_practice_isolation(self):
         t=task('read','虚构',True)
         note('read','专用代号',practice=True)
@@ -120,7 +120,7 @@ class Workflows(unittest.TestCase):
         self.assertNotIn(t['text'],prompt(t))
         fake=accept(task())
         with self.assertRaises(ValueError):act(dict(d,**rid(fake)))
-    def test_evolve_all_seven(self):
+    def test_evolve_all_scenes(self):
         for k in SCENES:
             signal=LESSONS[k][0]
             t=accept(task(k),signal)
@@ -349,8 +349,8 @@ class Workflows(unittest.TestCase):
         self.assertIn('130%',out[1])
         for raw in ('营收分别为0与100元','净利润分别为1亿元和5万元','应收账款分别为15和20万元以及其他','营收分别为1和2和3元'):
             self.assertFalse(pair_checks(raw))
-    def test_seven_real_draft_checks(self):
-        samples={'review':('停止预留读书时间','无效做法'),
+    def test_all_scene_draft_checks(self):
+        samples={'media':('已发布','授权'),'review':('停止预留读书时间','无效做法'),
                  'read':('反例是另一位赊账的老客','削弱原主张'),
                  'invest':('期末应收增长230%，同比0%。','130%'),
                  'video':('两分钟样片 00:10-00:30','30 秒'),

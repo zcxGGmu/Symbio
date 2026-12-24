@@ -22,6 +22,9 @@ cat >"$dest/Info.plist" <<'PLIST'
 </dict></plist>
 PLIST
 /usr/bin/clang -fobjc-arc -framework Cocoa -framework WebKit -fmodules-cache-path="$tmp/cache" app/Symbio.m -o "$dest/MacOS/Symbio"
+mkdir -p "$dest/Helpers"
+/usr/bin/clang -O2 -fobjc-arc -framework Cocoa -fmodules-cache-path="$tmp/cache" app/StudioArt.m -o "$dest/Helpers/StudioArt"
+/usr/bin/codesign --force -s - "$dest/Helpers/StudioArt"
 # Package the same vector mark used in the workbench as a native app icon.
 cat >"$tmp/icon.m" <<'ICON'
 #import <Cocoa/Cocoa.h>

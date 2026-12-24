@@ -46,7 +46,7 @@ with patch.object(engine.dsh_route,'DSH',profile):
         assert plugins['llm-pi-ai']['disabled']
         assert 'credentials' not in plugins
 profile.unlink()
-assert len(desk.SCENES)==7 and not desk.action(dict(op='state'))['tasks']
+assert len(desk.SCENES)==8 and not desk.action(dict(op='state'))['tasks']
 for scene in desk.SCENES:
     assert (engine.WORK/'.dsh/skills'/('desk-'+scene)/'SKILL.md').is_file()
     assert desk.action(dict(op='boardOpen',scene=scene))['rev']==0

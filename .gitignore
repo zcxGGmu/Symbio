@@ -12,7 +12,7 @@
 !/workspace/
 !/docs/
 
-# Only the seven built-in workflows and the common instructions are source files.
+# Only the eight built-in workflows and the common instructions are source files.
 /workspace/*
 !/workspace/AGENTS.md
 !/workspace/.dsh/

@@ -157,6 +157,10 @@ def save(d,restored=None):
         proof=clean(d.get('proof',''),1200),checks=d.get('checks',[]),platforms=d.get('platforms',[]),
         signal=clean(d.get('signal',''),60),fix=clean(d.get('fix',''),240),parent=old.get('parent',''),event='本人保存',
         used=old.get('used',[]),recall=old.get('recall',[]),grants=old.get('grants',[]))
+    if scene=='media':
+        import production
+        t['identity']=old.get('identity','default') if old else production.load(production.PROFILE).get('current','default')
+        check(d.get('identity',t['identity'])==t['identity'],'频道已切换，请刷新后再保存。')
     if 'handoff' in old:t['handoff']=old['handoff']
     if old.get('lastRun'):t['lastRun']=old['lastRun']
     check(t['title'] and t['state'] in STATES and t['step'] in s['steps'],'缺少标题或阶段无效。')
@@ -409,7 +413,14 @@ def reflect(d):
 
 def snapshot():
     routing=engine.status()
-    return dict(journal().snapshot(),scenes=SCENES,states=STATES,platforms=PLATFORMS,
+    state=journal().snapshot()
+    # Editing a draft should not move its episode number.
+    episodes=(x for x in state['tasks'] if x['scene']=='media')
+    numbers={}
+    for item in sorted(episodes,key=lambda t:(read('任务',t['id'],1)['at'],t['id'])):
+        key=item.get('identity','default')
+        numbers[key]=item['episode']=numbers.get(key,0)+1
+    return dict(state,scenes=SCENES,states=STATES,platforms=PLATFORMS,
                 practice=getattr(ZONE,'practice',False),available=routing['configured'],runtime=routing,
                 busy=engine.mutex.locked(),version='4.0.1' if engine.STORAGE != engine.ROOT else '4.0')
 
@@ -422,10 +433,13 @@ def backup():
     entries={}
     tmp=dest.with_suffix('.part')
     with zipfile.ZipFile(tmp,'x',zipfile.ZIP_DEFLATED) as z:
-        for group in ('任务','经验','评价','导出','会话','布局','原生会话','review'):
+        for group in ('任务','经验','评价','导出','会话','布局','原生会话','review','创作'):
             for f in sorted((base/group).rglob('*')):
                 if not f.is_file() or f.name.startswith('.') or f.is_symlink():continue
                 if f.suffix not in ('.json','.md','.zstd'):continue
+                if group=='创作':
+                    import production
+                    if not production.DOC.fullmatch(str(f.relative_to(base))) or f.parent.is_symlink():continue
                 if group=='review':
                     import daily
                     if f.parent==base/'review':
@@ -479,6 +493,12 @@ def action(d):
         if op in ('chatOpen','chatPreview','chatSend','chatNew','chatSelect'):
             import conversations
             return conversations.dispatch(d)
+        if op in ('studioPreview','studioGenerate'):
+            import studio_ai
+            return studio_ai.action(d)
+        if op.startswith('maker'):
+            import production
+            return production.action(d)
         if op=='draft':return draft(d)
         if op in ('reflect','previewReflect'):return reflect(d)
         if op in ('dailyState','dailyRead','dailySchedule','dailyGenerate','dailyKeywords','dailyPreview','dailySources'):

@@ -3,7 +3,7 @@ import atexit, http.client, json, os, re, secrets, shutil, subprocess, tempfile,
 from pathlib import Path
 import desk, engine, dialogue, conversations
 
-SCOPES=('review','read','invest','video','career','film','radar')
+SCOPES=('review','read','invest','video','career','film','radar','media')
 PORT=28770
 LOCK=threading.RLock()
 WORKERS={}
@@ -73,7 +73,7 @@ def make_route(scene,store,documents,origin,focus,notice):
 class Web:
     def __init__(self,scene,practice,origin):
         self.scene,self.practice,self.origin=scene,practice,origin
-        self.port=PORT+SCOPES.index(scene)+len(SCOPES)*int(practice)
+        self.port=PORT+(14+int(practice) if scene=='media' else SCOPES.index(scene)+7*int(practice))
         self.base=desk.root()
         self.disk=self.base/'原生会话'/scene
         self.tmp=Path(tempfile.mkdtemp(prefix='symbio-web-'+scene+'-'))

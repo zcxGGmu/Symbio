@@ -1,0 +1,334 @@
+{
+  "schema": "symbio.video.plan.example-1",
+  "simulation": true,
+  "executable": false,
+  "project": "V024",
+  "source": {
+    "scene": "media",
+    "displayNumber": "024",
+    "sourceRev": 3,
+    "summary": "微光读书第 024 期。用 45 秒演示一次合书复述。以读者提问开场，先讲划线，再写下一个观点和一个例子，结尾留一个问题。",
+    "scope": "仅制作横、竖版及 SRT",
+    "until": "2026-12-31"
+  },
+  "timeline": {
+    "fps": 30,
+    "frames": 1350,
+    "shots": [
+      {
+        "id": "S01",
+        "name": "开场提问",
+        "inFrame": 0,
+        "outFrameExclusive": 240,
+        "text": "先别翻书。想想昨天读过的那一章，你能说出一个观点吗？",
+        "intent": "窗前摊开的书，晨光越过书页。"
+      },
+      {
+        "id": "S02",
+        "name": "划线的错觉",
+        "inFrame": 240,
+        "outFrameExclusive": 540,
+        "text": "我以前读到喜欢的地方，就画一道线。第二天再看，满页都很眼熟。",
+        "intent": "移近书页，标记逐行亮起。"
+      },
+      {
+        "id": "S03",
+        "name": "合书复述",
+        "inFrame": 540,
+        "outFrameExclusive": 960,
+        "text": "后来我试着合上书，在纸上写下一个观点、一个例子，再翻回去对照。",
+        "intent": "留白卡片上依次写出观点和例子。"
+      },
+      {
+        "id": "S04",
+        "name": "留个问题",
+        "inFrame": 960,
+        "outFrameExclusive": 1350,
+        "text": "今天读完一页，给自己三十秒。你记住了什么？又有哪一句，需要回到书里确认？",
+        "intent": "合上的书留在桌上，晨光慢慢变亮。"
+      }
+    ],
+    "cues": [
+      {
+        "inFrame": 0,
+        "outFrameExclusive": 60,
+        "text": "先别翻书。"
+      },
+      {
+        "inFrame": 60,
+        "outFrameExclusive": 150,
+        "text": "想想昨天读过的那一章"
+      },
+      {
+        "inFrame": 150,
+        "outFrameExclusive": 240,
+        "text": "你能说出一个观点吗？"
+      },
+      {
+        "inFrame": 240,
+        "outFrameExclusive": 330,
+        "text": "我以前读到喜欢的地方"
+      },
+      {
+        "inFrame": 330,
+        "outFrameExclusive": 420,
+        "text": "就画一道线。"
+      },
+      {
+        "inFrame": 420,
+        "outFrameExclusive": 540,
+        "text": "第二天再看，满页都很眼熟。"
+      },
+      {
+        "inFrame": 540,
+        "outFrameExclusive": 630,
+        "text": "后来我试着合上书"
+      },
+      {
+        "inFrame": 630,
+        "outFrameExclusive": 750,
+        "text": "在纸上写下一个观点"
+      },
+      {
+        "inFrame": 750,
+        "outFrameExclusive": 840,
+        "text": "一个例子"
+      },
+      {
+        "inFrame": 840,
+        "outFrameExclusive": 960,
+        "text": "再翻回去对照。"
+      },
+      {
+        "inFrame": 960,
+        "outFrameExclusive": 1110,
+        "text": "今天读完一页，给自己三十秒。"
+      },
+      {
+        "inFrame": 1110,
+        "outFrameExclusive": 1200,
+        "text": "你记住了什么？"
+      },
+      {
+        "inFrame": 1200,
+        "outFrameExclusive": 1350,
+        "text": "又有哪一句，需要回到书里确认？"
+      }
+    ]
+  },
+  "steps": [
+    {
+      "step": 1,
+      "name": "拆解分镜",
+      "op": "plan.shots",
+      "adapter": "DSH",
+      "dependsOn": [],
+      "inputDescription": "已确认摘要与口播稿 · v3",
+      "expectedOutput": "shots.json",
+      "proposedArgs": {
+        "duration_ms": 45000,
+        "shots": 4
+      },
+      "scopeDescription": "仅发送本轮确认的文字，不包含本机路径。"
+    },
+    {
+      "step": 2,
+      "name": "检查本地素材",
+      "op": "asset.probe",
+      "adapter": "ffprobe",
+      "dependsOn": [
+        1
+      ],
+      "inputDescription": "A01 / A04 / VO01",
+      "expectedOutput": "assets.json",
+      "proposedArgs": {
+        "scope": "V024",
+        "rights": "confirmed"
+      },
+      "scopeDescription": "本机只读，限定本项目素材。"
+    },
+    {
+      "step": 3,
+      "name": "生成第二镜底图",
+      "op": "image.generate",
+      "adapter": "ComfyUI",
+      "dependsOn": [
+        1,
+        2
+      ],
+      "inputDescription": "窗边书页，清晨暖光，俯拍",
+      "expectedOutput": "S02.png",
+      "proposedArgs": {
+        "shot": "S02",
+        "preset": "page-v1"
+      },
+      "scopeDescription": "本机工作目录，禁止上传原片。"
+    },
+    {
+      "step": 4,
+      "name": "制作动态书页",
+      "op": "motion.generate",
+      "adapter": "ComfyUI",
+      "dependsOn": [
+        3
+      ],
+      "inputDescription": "S02.png",
+      "expectedOutput": "S02.mp4",
+      "proposedArgs": {
+        "from_ms": 8000,
+        "to_ms": 18000,
+        "fps": 30
+      },
+      "scopeDescription": "本地执行。素材缺失时暂停，不能自行切换云端。"
+    },
+    {
+      "step": 5,
+      "name": "整理用户录音",
+      "op": "voice.prepare",
+      "adapter": "FFmpeg",
+      "dependsOn": [
+        1,
+        2
+      ],
+      "inputDescription": "VO01 · 本人录音",
+      "expectedOutput": "voice.wav",
+      "proposedArgs": {
+        "language": "zh",
+        "source": "local"
+      },
+      "scopeDescription": "本机录音，不发送到语音服务。"
+    },
+    {
+      "step": 6,
+      "name": "对齐并导出字幕",
+      "op": "caption.align",
+      "adapter": "WhisperX",
+      "dependsOn": [
+        5
+      ],
+      "inputDescription": "voice.wav + 口播稿",
+      "expectedOutput": "captions.srt",
+      "proposedArgs": {
+        "language": "zh",
+        "lines": 13
+      },
+      "scopeDescription": "本机推理，确认中文对齐模型已就绪。"
+    },
+    {
+      "step": 7,
+      "name": "编排卡片和时间轴",
+      "op": "timeline.compose",
+      "adapter": "Remotion",
+      "dependsOn": [
+        2,
+        4,
+        6
+      ],
+      "inputDescription": "四镜画面 + 字幕时间码",
+      "expectedOutput": "timeline.json + S03.mp4",
+      "proposedArgs": {
+        "fps": 30,
+        "duration_frames": 1350
+      },
+      "scopeDescription": "仅执行预装模板，禁止模型传入代码。"
+    },
+    {
+      "step": 8,
+      "name": "合成双比例样片",
+      "op": "render.preview",
+      "adapter": "FFmpeg",
+      "dependsOn": [
+        7
+      ],
+      "inputDescription": "timeline.json + voice.wav",
+      "expectedOutput": "proof-v1-H/V.mp4",
+      "proposedArgs": {
+        "sizes": [
+          "960x540",
+          "540x960"
+        ],
+        "preview": true
+      },
+      "scopeDescription": "本机写入新版本，保留上一版。"
+    },
+    {
+      "step": 9,
+      "name": "核对样片",
+      "op": "quality.check",
+      "adapter": "ffprobe + DSH",
+      "dependsOn": [
+        8
+      ],
+      "inputDescription": "双比例样片 · v1",
+      "expectedOutput": "report-v1.json",
+      "proposedArgs": {
+        "frames": 1350,
+        "seconds": 45
+      },
+      "scopeDescription": "仅回传获准的文字统计，画面和声音留在本地。"
+    }
+  ],
+  "approvals": {
+    "plan": false,
+    "sendTextToTTS": false,
+    "proof": false,
+    "final": false,
+    "delivery": false
+  },
+  "delivery": {
+    "exports": [
+      {
+        "channel": "B站",
+        "size": [
+          1920,
+          1080
+        ],
+        "namePattern": "024-H-v{rev}.mp4"
+      },
+      {
+        "channel": "抖音",
+        "size": [
+          1080,
+          1920
+        ],
+        "namePattern": "024-V-v{rev}.mp4"
+      }
+    ],
+    "captions": "024-v{rev}.srt",
+    "publish": false
+  },
+  "revisionExamples": [
+    {
+      "intent": "重做第2镜书页",
+      "rerun": [
+        3,
+        4,
+        7,
+        8,
+        9
+      ],
+      "reuse": [
+        1,
+        2,
+        5,
+        6
+      ]
+    },
+    {
+      "intent": "只调整全片字幕字号",
+      "rerun": [
+        7,
+        8,
+        9
+      ],
+      "reuse": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ]
+    }
+  ]
+}
