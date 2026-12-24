@@ -1,0 +1,158 @@
+'use strict'
+// The model gets only numbered excerpts shown in the one-turn preview.
+const Research=(()=>{
+ const pointer=r=>({kind:'knowledge',id:r.id,version:r.version,epoch:r.epoch||1})
+ const version=r=>r.versions[r.version-1]
+ const ref=(r,run)=>({...pointer(r),...(run?{run:run.id}:{quote:version(r).body.slice(0,1600).trim(),offset:0})})
+ const steps=['轨迹与案例','提取与归纳','封装为方法','结构与依赖','评测与失败样本','运行与治理']
+ const currentRun=(r,id)=>(r.runs||[]).find(run=>run.id===id&&run.current)
+ const safe=r=>!['已撤回','已忽略'].includes(r.state)&&!!version(r).body
+ function tools(r,b){
+   if(!safe(r))return ''
+   return b('study','DSH 深读','chat','','kn-primary')+b('compare','对照')+b('lab','实测')+b('remember','提炼记忆')
+ }
+ function runView(r,run,b){
+   const valid=run.current
+   return `<div class="ks-run"><div class="kn-caption">${valid?'研读记录 · 引文已逐字匹配，结论待核':'历史记录 · 依据已变更，暂停复用'}</div>
+   <h2>${html(run.question)}</h2>
+   <small>${html(run.model)}　·　${html(run.at.slice(0,16).replace('T',' '))}　·　${run.refs.length} 段材料</small>
+   ${run.claims.map(c=>{
+     const p=run.refs[c.index-1]
+     return `<section class="ks-claim"><strong>${c.index}　${html(p.title)}</strong>
+       <div class="ks-pair"><div><small>作者主张或观察</small><p>${html(c.claim)}</p></div><div><small>证据边界</small><p>${html(c.limit)}</p></div></div>
+       <blockquote>${html(c.quote)}</blockquote>${b('cite','原文 v'+p.version+' · 第 '+p.line+' 行 · '+p.coverage,'file',run.id+':'+c.index)}</section>`
+   }).join('')}
+   <div class="ks-findings">${[['inference','模型推断'],['counter','反例与变量'],['test','最小实验']].map(([k,title])=>'<div><small>'+title+'</small><p>'+html(run[k])+'</p></div>').join('')}</div>
+   ${valid?b('lab','交给 Agent 实测','next',run.id)+b('remember','提炼记忆候选','rules',run.id):''}</div>`
+ }
+ function views(r,b){
+   const runs=(r.runs||[]).slice().reverse(),labs=r.experiments||[]
+   return (runs.length?'<div id="ksRuns">'+runs.map(v=>runView(r,v,b)).join('')+'</div>':'')+
+   (labs.length?`<div class="ks-run"><div class="kn-caption">Agent 项目汇总　 /　${labs.length} 条记录</div><h2>实测与反例</h2>
+     ${labs.map(n=>`<details><summary>${html(n.title)}　·　v${n.rev}　${n.valid?'':'来源待核'}</summary><div class="kn-copy">${Review.markdown(n.body)}</div>
+       ${b('experiment','在 Agent 项目汇总中打开','next',n.id)}</details>`).join('')}</div>`:'')+
+   (labs.length||r.method?`<div class="ks-run"><div class="kn-caption">经验整理　 /　仅保存文字，不运行脚本</div><h2>从实测到可复用方法</h2>
+   <div class="ks-method">${steps.map((s,i)=>`<details><summary>0${i+1}　${s}　<small>${r.method?.[i]?'已记录':'待补充'}</small></summary><p>${html(r.method?.[i]||'暂无记录')}</p></details>`).join('')}</div>
+   ${b('method','整理方法','write')}</div>`:'')
+ }
+ function cite(r,key){
+   const [id,i]=key.split(':'),run=r.runs.find(v=>v.id===id),part=run.refs[Number(i)-1],claim=run.claims.find(v=>v.index===Number(i))
+   const n=part.quote.indexOf(claim.quote)
+   modal(`<div class="stack"><h2>${html(part.title)}</h2><small>原始快照 v${part.version}　·　第 ${part.line} 行　·　${html(part.locator)}　·　${html(part.coverage)}</small>
+     <pre>${html(part.quote.slice(0,n))}<mark>${html(claim.quote)}</mark>${html(part.quote.slice(n+claim.quote.length))}</pre>
+     <p>${run.current?'引文在本次选段内。请核对上下文与模型判断。':'材料发生变化，仅保留当时的选段。'}</p></div>`)
+ }
+ function exercise(x,run,call){
+   const r=x.doc
+   modal(`<div class="stack"><h2>记录 Agent 实测</h2>
+     <p>将保存到「Agent 项目汇总」，在此处显示同一份结果。可以先写计划，实测后再补结果。</p>
+     ${field('ksQuestion','待验证的问题',run?.question||r.question||version(r).title,0,'','text',300)}
+     ${field('ksPlan','步骤与预期',run?.test||'',3,'怎样的结果会改变判断？','text',3000)}
+     ${field('ksEnv','仓库、版本与环境','',2,'','text',4000)}
+     ${field('ksOutcome','实际结果与失败样本','',3,'未运行时留空','text',4000)}
+     ${field('ksVerdict','结论与反例','',2,'','text',4000)}</div>`,'保存到 Agent 项目汇总',async()=>{
+       const note=await call(x,'Experiment',{...ptr(r),basis:ref(r,run),question:val('ksQuestion'),
+         plan:val('ksPlan'),environment:val('ksEnv'),outcome:val('ksOutcome'),verdict:val('ksVerdict')})
+       x.actions.note(note)
+     })
+ }
+ function memory(r,run){
+   const v=version(r),basis=ref(r,run)
+   const text=run?run.inference:basis.quote
+   memoryForm({scene:'review',scope:'knowledge',kind:'判断',basis,topic:(run?.question||r.question||v.title).slice(0,65),
+     raw:run?run.refs.map(p=>p.quote).join('\n\n'):text,rule:text.slice(0,250),except:run?.counter.slice(0,170)||'',
+     evidence:('知识收集 · '+v.title+' · v'+r.version+' · '+v.coverage+(run?' · 研读 '+run.at:'')).slice(0,320)},'note')
+ }
+ async function picker(x,call,compare,done){
+   const r=x.doc
+   const all=await call(x,'List')
+   if(!$('kn')||x.doc!==r)return
+   const others=all.rows.filter(p=>p.id!==r.id&&p.coverage!=='仅标题'&&!['已忽略','已撤回'].includes(p.state))
+   const parts=[]
+   let seq=0
+   const selection=getSelection()
+   const selected=$('knBody').contains(selection.anchorNode)?selection.toString().trim():''
+   const add=(item,initial='')=>{
+     const id=++seq,v=version(item)
+     const one={id,item}
+     parts.push(one)
+     const box=document.createElement('section')
+     box.className='ks-excerpt'
+     box.innerHTML=`<small>${html(v.title)}　·　v${item.version}　·　${html(v.coverage)}　·　${v.body.length} 字</small>
+       ${field('ksText'+id,'连续原文',initial||v.body.slice(0,3200),5,'','text',8000)}
+       <div class="row"><button type="button" class="ksChoose">定位原文</button>${id>1?'<button type="button" class="ksRemove">移除</button>':''}</div>
+       <div class="ksFull" hidden><small>选中下方任意连续文字，再点击「使用选段」。</small><pre tabindex="0">${html(v.body)}</pre><button type="button">使用选段</button></div>`
+     $('ksParts').append(box)
+     const full=box.querySelector('.ksFull')
+     box.querySelector('.ksChoose').onclick=()=>{full.hidden=!full.hidden}
+     full.querySelector('button').onclick=()=>{
+       const s=getSelection()
+       if(!full.querySelector('pre').contains(s.anchorNode)||!s.toString().trim())return alert('请先选择连续原文。')
+       const quote=s.toString().trim()
+       if(quote.length>8000)return alert('选段超过 8000 字。')
+       $('ksText'+id).value=quote;full.hidden=true
+     }
+     if(id>1)box.querySelector('.ksRemove').onclick=()=>{parts.splice(parts.indexOf(one),1);box.remove()}
+   }
+   modal(`<div class="stack"><h2>${compare?'对照阅读':'选择研读材料'}</h2>
+     <p>首段默认取所选文字或前 3,200 字。可缩短选段，或定位到其他段落。个人批注、历史会话和本地路径不会自动附加。</p>
+     ${field('ksQuery','研究问题',r.question||'这份材料的核心主张是什么？哪些证据仍不充分？',2,'','text',300)}
+     <div id="ksParts"></div>
+     <label>加入对照材料<select id="ksMore">${[r,...others].map(p=>'<option value="'+p.id+'">'+html(p.id===r.id?'当前材料的另一段':p.title)+'</option>').join('')}</select></label>
+     <div class="row"><button type="button" id="ksAppend">＋ 添加选段</button><button type="button" id="ksLocal">仅在本机对照</button></div>
+     <div id="ksCompare"></div></div>`,'预览发送内容',async()=>{
+       const d={...ptr(r),question:val('ksQuery'),parts:parts.map(p=>({...pointer(p.item),quote:val('ksText'+p.id)}))}
+       const preview=await call(x,'Preview',d)
+       confirmRead(x,r,d,preview,call,done)
+     })
+   add(r,version(r).body.includes(selected)?selected:'')
+   $('ksAppend').onclick=async()=>{
+     if(parts.length>=4)return alert('最多选择 4 段。')
+     const id=val('ksMore'),box=$('ksParts')
+     try{
+       const item=id===r.id?r:await call(x,'Read',{id})
+       if(box.isConnected&&parts.length<4)add(item)
+     }catch(err){alert(err.message)}
+   }
+   $('ksLocal').onclick=()=>{
+     $('ksCompare').innerHTML='<h3>本机对照 · 未发送</h3><div class="ks-pair">'+parts.map(p=>
+       '<div><b>'+html(version(p.item).title)+'</b><p>'+html(val('ksText'+p.id))+'</p></div>').join('')+'</div>'
+     $('ksCompare').scrollIntoView({block:'nearest'})
+   }
+   if(compare&&others.length)$('ksMore').selectedIndex=1
+ }
+ function confirmRead(x,r,d,p,call,done){
+   modal(`<div class="stack"><h2>核对本轮深读</h2>
+     <p>${p.ticket?html(p.runtime.model)+' · '+html(p.runtime.host)+' · 单轮请求 1 次，可能产生费用。':html(p.runtime.error)}</p>
+     <p>只发送下方指令与所选材料。模型回答保留为研读记录，不会自动写入记忆。</p>
+     <details><summary>系统指令</summary><pre>${html(p.instructions)}</pre></details>
+     <pre>${html(p.prompt)}</pre><small id="ksProgress">来源变化后需要重新预览。</small></div>`,
+     p.ticket?'确认并深读一次':'',async()=>{
+       const progress=$('ksProgress')
+       progress.textContent='DSH 正在研读，关闭窗口不会取消本次请求。'
+       try{
+         const result=await call(x,'Study',{...d,ticket:p.ticket})
+         if(result.invalid){
+           if(progress.isConnected&&$('pop').open)modal('<div class="stack"><h2>引文或格式未通过核对</h2><p>未写入书架，未自动重试。可手动复制原始回答。</p><pre>'+html(result.raw)+'</pre></div>')
+           else toast('引用核对未通过，未写入研读记录。')
+           return
+         }
+         await done(x,r)
+         toast('研读结果已存本机，请核对引文和结论。')
+       }catch(e){if(progress.isConnected)progress.textContent=e.message;throw e}
+     })
+ }
+ function action(x,a,k,call,done,update){
+   const r=x.doc,run=k?currentRun(r,k):null
+   if(a==='experiment')return x.actions.note(r.experiments.find(n=>n.id===k))
+   if(a==='cite')return cite(r,k)
+   if(x.v!==r.version||!safe(r))return
+   if(a==='remember')return memory(r,run)
+   if(a==='lab')return exercise(x,run,call)
+   if(a==='study'||a==='compare')return picker(x,call,a==='compare',done)
+   if(a==='method')return modal('<div class="stack"><h2>整理可复用方法</h2><small>仅保存为个人研究笔记，不会自动执行或加入记忆。</small>'+
+     steps.map((s,i)=>field('ksStep'+i,s,r.method?.[i]||'',3,'','text',3000)).join('')+'</div>','保存方法',
+     ()=>update(x,{method:steps.map((_,i)=>val('ksStep'+i))}))
+ }
+ return {tools,views,action}
+})()

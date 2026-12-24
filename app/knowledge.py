@@ -157,6 +157,10 @@ def update(d):
                 row[k]=value
     check(row['subject'] and row['state'] in STATES and row['kind'] in KINDS,'请核对主题、状态和类型。')
     desk.valid_date(row['reviewAt'])
+    if 'method' in patch:
+        check(isinstance(patch['method'],list) and len(patch['method'])==6,'请检查方法记录。')
+        previous['method']=row.get('method',[])
+        row['method']=[clean(s,3000) for s in patch['method']]
     if 'star' in patch:row['star']=patch['star'] is True
     if 'body' in patch:
         old=version(row)
@@ -191,12 +195,13 @@ def listing(d):
         try:
             row=read(p.stem)
             v=version(row)
-            info={k:x for k,x in row.items() if k not in ('versions','events','notes')}
+            info={k:x for k,x in row.items() if k not in ('versions','events','notes','runs','method')}
             info.update({k:x for k,x in v.items() if k not in ('body','at')})
             info['created']=row['versions'][0]['at']
             info['count']=len(row['versions'])
             if query:
-                text=fold(' '.join(map(str,info.values()))+' '+v['body']+' '+row['notes'])
+                text=fold(' '.join(map(str,info.values()))+' '+v['body']+' '+row['notes']+' '+' '.join(row.get('method',[]))+' '+
+                          ' '.join(run['question'] for run in row.get('runs',[])))
                 if not all(q in text for q in query):continue
                 body=fold(v['body'])
                 pos=next((body.find(q) for q in query if q in body),-1)

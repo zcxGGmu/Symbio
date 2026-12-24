@@ -69,6 +69,7 @@ const Knowledge=(()=>{
  async function init(x,saved){
    await list(x)
    if(current!==x)return
+   if(x.actions.source){x.filter='全部';await read(x,x.actions.source);await status(x);return}
    const recent=x.rows.find(r=>r.id===saved.last&&['研读中','待验证'].includes(r.state))
    if(recent){
      x.filter='全部'
@@ -148,6 +149,7 @@ const Knowledge=(()=>{
      <div class="kn-summary">${[v.author,r.kind,v.coverage,v.publication||'本地 v'+x.v,v.locator||v.at.slice(0,10)].filter(Boolean).map(html).join('　·　')}</div>
      <div class="kn-tools">${live?button('edit','整理','write')+button('star',r.star?'取消收藏':'收藏','star','',r.star?'on':'')+button('state',r.state)+
      (r.state==='收件箱'?button('keep','开始研读','','','kn-primary')+button('later','稍后')+button('ignore','忽略'):''):button('use','将此版设为当前','','','kn-primary')}
+     ${active?Research.tools(r,button):''}
      ${v.url?'<a href="'+html(v.url)+'" rel="noopener noreferrer">原始链接 ↗</a>':''}</div>
      ${!live?'<p class="kn-callout">正在查看历史或待核版本。笔记和研读操作仅对当前版本开放。</p>':''}
      ${live&&r.pending?'<div class="kn-callout">发现其他版本 '+button('version','核对 v'+r.pending,'',r.pending)+'</div>':''}
@@ -155,7 +157,7 @@ const Knowledge=(()=>{
      ${live&&r.notes?'<h2>我的判断与反例</h2><div class="kn-copy">'+Review.markdown(r.notes)+'</div>':''}
      <h2>${html(v.coverage)}</h2>
      <div class="kn-copy" id="knBody">${v.body?Review.markdown(v.body):'<p>当前只保存了链接。请打开原始链接，使用「整理」补充想要研读的原文。</p>'}</div>
-     <div id="knResearch"></div></div>`
+     <div id="knResearch">${live?Research.views(r,button):''}</div></div>`
    $('knSources').innerHTML=`<div class="kn-linehead"><b>依据与版本</b>${button('side','收起依据','close','','only')}</div>
      <small>资料范围</small><p>${html(v.coverage)}　·　${v.body.length} 字</p>
      <small>收集入口</small>${r.via.map(i=>'<p>'+html(i)+'</p>').join('')}
@@ -276,6 +278,14 @@ const Knowledge=(()=>{
    layout(x);remember(x)
    const r=x.doc
    if(!r)return
+   if(['study','compare','lab','experiment','remember','cite','method'].includes(a)){
+     return Research.action(x,a,k,call,async(x,r)=>{
+       if(x===current&&x.doc?.id===r.id){
+         await read(x,r.id);await list(x)
+         $('ksRuns')?.scrollIntoView({block:'start'})
+       }
+     },update)
+   }
    if(a==='version'){x.v=Number(k);render(x);return}
    if(a==='use'&&confirm('切换当前版本后，旧依据需要重新核对。继续吗？'))return update(x,{use:x.v})
    if(a==='star')return update(x,{star:!r.star})

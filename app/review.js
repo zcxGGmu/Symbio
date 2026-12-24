@@ -85,7 +85,15 @@ const Review=(()=>{
    }
    if(x.knowledge){
      Daily.close()
-     Knowledge.open(x.zone,{back:()=>go(''),chat:(set)=>{
+     const source=x.source
+     x.source=''
+     Knowledge.open(x.zone,{source,note:n=>{
+       if(!n||space!==x)return
+       const old=x.notes.find(t=>t.id===n.id)
+       const doc=old?.rev>n.rev?old:n
+       x.notes=[doc,...x.notes.filter(t=>t.id!==doc.id)]
+       go('agents',doc,false,true)
+     },back:()=>go(''),chat:(set)=>{
        if(set!==undefined&&x.chat!==set){x.chat=set;toolbar();Board.showReviewChat()}
        return !!x.chat
      }})
@@ -169,7 +177,7 @@ const Review=(()=>{
    const x=space,n=x.doc
    if(x.feed)return btn('refresh','刷新','refresh')
    if(!n)return ''
-   return tool('star',n.star?'取消收藏':'收藏','star','',n.star?'rv-star':'')+
+   return (n.research?btn('research','研究原文','back'):'')+tool('star',n.star?'取消收藏':'收藏','star','',n.star?'rv-star':'')+
      btn('preview',x.preview?'编辑':'阅读',x.preview?'write':'help')+
      btn('talk','问 DSH','chat','','rv-on')+tool('more','更多操作','dots')
  }
@@ -421,6 +429,7 @@ const Review=(()=>{
    if(space!==x||!shown)return
    const row=x.notes.find(r=>r.id===k)
    switch(a){
+    case 'research':x.source=note.research.id;go('',null,'knowledge');break
     case 'overview':x.tab='recent';go('');break
     case 'next':x.question=(x.question+1)%prompts.length;render();break
     case 'answer':openDraft(draft(k,prompts[x.question][1]));break
