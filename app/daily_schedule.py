@@ -62,13 +62,17 @@ def descriptor(value):
     import daily
     hour,minute=map(int,value.split(':'))
     at=daily.clock().replace(hour=hour,minute=minute,second=0).astimezone()
-    if engine.STORAGE==engine.ROOT:
-        command=['/usr/bin/python3','-B']
-    else:
-        command=[sys.executable,'-I','-S','-B']
-    return dict(Label=LABEL,ProgramArguments=command+[str(engine.BASE/'daily.py'),'--scheduled'],
+    contents=engine.ROOT/'Symbio.app'/'Contents' if engine.STORAGE==engine.ROOT else engine.ROOT.parents[1]
+    command=[str(contents/'MacOS'/'Symbio'),'--scheduled']
+    return dict(Label=LABEL,ProgramArguments=command,AssociatedBundleIdentifiers=['local.symbio.workbench'],
                 RunAtLoad=True,StartCalendarInterval=dict(Hour=at.hour, Minute=at.minute),
                 StartInterval=1800,ProcessType='Background',Umask=0o077)
+
+
+def legacy_command():
+    # Recognize only the earlier interpreter command targeting this exact instance.
+    args=['/usr/bin/python3','-B'] if engine.STORAGE==engine.ROOT else [sys.executable,'-I','-S','-B']
+    return args+[str(engine.BASE/'daily.py'),'--scheduled']
 
 
 def ctl(*args):
@@ -82,9 +86,23 @@ def registered():
         return False
 
 
+def execution():
+    # A loaded LaunchAgent can still fail to start its interpreter or read the disk.
+    try:
+        p=subprocess.run(['/bin/launchctl','print',DOMAIN+'/'+LABEL],capture_output=True,timeout=5)
+        if p.returncode:
+            return False,None
+        code=re.search(rb'last exit code = (\d+)',p.stdout)
+        return True,int(code[1]) if code else None
+    except (OSError,subprocess.TimeoutExpired):
+        return False,None
+
+
 def status():
     config=settings()
-    return dict(config,registered=config['enabled'] and registered())
+    loaded,code=(execution() if config['enabled'] and AGENT.is_file() and not AGENT.is_symlink()
+                 else (False,None))
+    return dict(config,registered=loaded,failed=loaded and code not in (0,None))
 
 
 def configure(enabled, value):
@@ -100,12 +118,13 @@ def configure(enabled, value):
         if previous:
             try:
                 current=plistlib.loads(previous)
-                desk.check(current['Label']==LABEL and current['ProgramArguments']==descriptor(value)['ProgramArguments'],
+                desk.check(current['Label']==LABEL and current['ProgramArguments'] in (descriptor(value)['ProgramArguments'],legacy_command()),
                            '已有其他版本的同名登录项，未覆盖。')
             except (KeyError,plistlib.InvalidFileException,TypeError):
                 raise ValueError('登录项配置无法识别，未覆盖。') from None
         loaded=registered()
-        if enabled and old==dict(enabled=True,time=value) and loaded:
+        if (enabled and old==dict(enabled=True,time=value) and loaded and previous
+                and current==descriptor(value) and not status()['failed']):
             return status()
         if loaded:
             desk.check(ctl('bootout',DOMAIN+'/'+LABEL),'无法停止当前日报计划。')

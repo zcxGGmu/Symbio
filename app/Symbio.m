@@ -493,8 +493,32 @@ static NSTextField *label(NSString *s,CGFloat size,NSFontWeight weight,int color
     [self menus];[self buildWindow];[self start:nil];
 }
 @end
+// Run the same bundled interpreter and working directory as the desktop. This
+// entry point has no window, network listener, or user-supplied script path.
+static int scheduledEdition(void) {
+    NSBundle *bundle=NSBundle.mainBundle;
+    BOOL packaged=[[bundle objectForInfoDictionaryKey:@"SymbioStandalone"] boolValue];
+    NSTask *task=[NSTask new];
+    if(packaged){
+        task.executableURL=[bundle.resourceURL URLByAppendingPathComponent:@"runtime/bin/python3.12"];
+        task.currentDirectoryURL=[bundle.resourceURL URLByAppendingPathComponent:@"payload" isDirectory:YES];
+        task.arguments=@[@"-I",@"-S",@"-B",@"app/daily.py",@"--scheduled"];
+    }else{
+        task.executableURL=[NSURL fileURLWithPath:@"/usr/bin/python3"];
+        task.currentDirectoryURL=bundle.bundleURL.URLByDeletingLastPathComponent;
+        task.arguments=@[@"-B",@"app/daily.py",@"--scheduled"];
+    }
+    task.standardInput=NSFileHandle.fileHandleWithNullDevice;
+    task.standardOutput=NSFileHandle.fileHandleWithNullDevice;
+    task.standardError=NSFileHandle.fileHandleWithNullDevice;
+    if(![task launchAndReturnError:NULL])return 72;
+    [task waitUntilExit];
+    return task.terminationStatus;
+}
+
 int main(int argc,const char *argv[]) {
     @autoreleasepool {
+        if(argc==2&&!strcmp(argv[1],"--scheduled"))return scheduledEdition();
         if(argc==2&&!strcmp(argv[1],"--quit")){
             for(NSRunningApplication *other in [NSRunningApplication runningApplicationsWithBundleIdentifier:NSBundle.mainBundle.bundleIdentifier]){
                 if(other.processIdentifier!=NSProcessInfo.processInfo.processIdentifier&&[other.bundleURL isEqual:NSBundle.mainBundle.bundleURL])

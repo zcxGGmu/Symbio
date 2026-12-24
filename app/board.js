@@ -151,6 +151,7 @@ const Board=(()=>{
    if(refresh)document.querySelectorAll('#main,.widgetBody').forEach(x=>x.scrollTop=0)
  }
  function showReviewChat(){
+   const restore=Daily.bookmark()
    const visible=Review.chatOpen()
    if(full)expand('')
    panel('native').hidden=!visible
@@ -158,6 +159,7 @@ const Board=(()=>{
    if(visible){
      build('native');header('native');mount()
    }else if(frames.get(scope()))frames.get(scope()).el.hidden=true
+   restore()
  }
  function position(rows){
    let y0=0

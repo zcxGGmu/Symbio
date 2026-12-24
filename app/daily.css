@@ -59,7 +59,7 @@
 .dn-cover small,.dn-cover p{font-family:-apple-system,"PingFang SC",sans-serif;gap:8px;font-size:13px;font-weight:450;line-height:1.6;letter-spacing:.035em;color:#d6eae2}
 .dn-cover small{color:#edd8a9;font-size:13px}
 .dn-cover i,.dn-cover p span{display:inline-block;width:3px;height:3px;background:#91b4aa;border-radius:50%;margin:0 4px}
-#notebook .dn-cover .dn-word{white-space:nowrap}
+#notebook #dn .dn-word{white-space:nowrap}
 #notebook .dn-cover h2{font-family:var(--display);font-size:clamp(25px,3.6cqw,37px);font-weight:700;letter-spacing:.02em;line-height:1.43;width:75%;margin:15px 0 19px;text-wrap:balance;color:#fbfbf3}
 .dn-inner{max-width:800px;margin:0 auto;font-size:var(--body);letter-spacing:.018em}
 #dn .dn-thesis{position:relative;margin:clamp(23px,3.1cqw,36px) 0 24px;padding:0 0 0 21px}
@@ -78,14 +78,14 @@
 .dn-quick:has(:nth-child(4)){grid-template-columns:repeat(2,1fr)}
 #notebook #dn .dn-quick button{display:flex;align-items:stretch;flex-direction:column;justify-content:flex-start;gap:9px;white-space:normal;text-align:left;padding:15px 16px;border-radius:12px;background:var(--dnt);color:var(--dnc);border:1px solid transparent}
 #notebook #dn .dn-quick button:hover{border-color:var(--dnc)}
-.dn-quick span{display:flex;align-items:center;gap:9px;font-weight:580;font-size:13px}
+.dn-quick button>span{display:flex;align-items:center;gap:9px;font-weight:580;font-size:13px}
 .dn-quick i,.dn-cat em,#dnRefs em{font:italic 600 17px/1.3 Georgia,serif;letter-spacing:.015em}
-.dn-quick b{line-height:1.65;font-weight:550;font-size:1.09em;color:var(--ink)}
+.dn-quick b{text-wrap:balance;line-height:1.65;font-weight:550;font-size:1.09em;color:var(--ink)}
 .dn-quick svg{margin-left:auto;opacity:.7}
 .dn-part,#dnRefs{border-top:1px solid var(--line);padding:32px 0 36px}
 .dn-cat{font-weight:600;font-size:14px;color:var(--dnc);gap:10px}
 .dn-cat em{display:inline-flex;align-items:center;justify-content:center;width:36px;height:30px;border-radius:7px;background:var(--dnt)}
-#dn .dn-part h3,#dnRefs h3{font-family:var(--display);font-size:1.61em;line-height:1.48;font-weight:700;margin:12px 0 24px;color:var(--ink)}
+#dn .dn-part h3,#dnRefs h3{text-wrap:balance;font-family:var(--display);font-size:1.61em;line-height:1.48;font-weight:700;margin:12px 0 24px;color:var(--ink)}
 .dn-item{margin:23px 0}
 .dn-item h4{font-size:1.12em;font-weight:620;line-height:1.6;color:var(--ink);margin:0 0 7px}
 .dn-item p,.dn-analysis p{line-height:1.97;color:var(--text)}

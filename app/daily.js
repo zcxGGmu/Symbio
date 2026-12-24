@@ -85,8 +85,9 @@ const Daily=(()=>{
  function controls(x){
    const s=x.state,c=s.schedule,ok=s.entries[0]?.date===s.today
    const problem=s.status.date===s.today&&s.status.stage==='error'
-   const label=!c?'练习区 · 手动生成':!c.enabled?'设置每日生成':(c.registered?'每天 ':'仅客户端内 · ')+c.time+' 北京时间'
-   return (x.zone?'<small>'+label+'</small>':button('schedule',label,'clock','','dn-time'+(c.enabled&&c.registered?' dn-enabled':'')))+
+   const label=!c?'练习区 · 手动生成':!c.enabled?'设置每日生成':(c.failed?'后台异常 · ':c.registered?'每天 ':'仅客户端内 · ')+c.time+' 北京时间'
+   return (x.zone?'<small>'+label+'</small>':button('schedule',label,'clock','','dn-time'+(c.enabled&&c.registered&&!c.failed?' dn-enabled':'')))+
+     (c?.failed?'<p class="dn-alert">上次后台运行失败，请检查资料盘、登录项及 DSH。客户端打开时也会补试。</p>':'')+
      (ok?'<div class="dn-saved">'+glyph('check',15)+' 今日已归档</div>':s.active?'<div class="dn-working">'+html(s.status.message||'正在生成…')+'</div>':
      (problem?'<p class="dn-alert">'+html(s.status.message)+'</p>':'')+button('generate',problem?'重试今日日报':'生成今日日报','news','','dn-primary'))
  }
@@ -123,7 +124,7 @@ const Daily=(()=>{
    const total=r.sections.reduce((sum,s)=>sum+s.items.length,0)
    const length=r.sections.reduce((sum,s)=>sum+s.analysis.length+s.watch.length+s.items.reduce((n,e)=>n+e.fact.length,0),r.thesis.length)
    const refs=[]
-   const contents=r.sections.map((s,i)=>'<button data-daily="jump" data-key="part'+i+'" class="dn-color'+i+'"><span><i>'+two(i+1)+'</i>'+html(s.category)+glyph('down',13)+'</span><b>'+html(s.heading)+'</b></button>').join('')
+   const contents=r.sections.map((s,i)=>'<button data-daily="jump" data-key="part'+i+'" class="dn-color'+i+'"><span><i>'+two(i+1)+'</i>'+html(s.category)+glyph('down',13)+'</span><b>'+headline(s.heading)+'</b></button>').join('')
    const sections=r.sections.map((s,i)=>{
      const items=s.items.map(item=>{
        const chips=item.sources.map(source=>{
@@ -133,7 +134,7 @@ const Daily=(()=>{
        }).join('')
        return '<div class="dn-item"><h4>'+html(item.title)+'</h4><p>'+html(item.fact)+'</p><div class="dn-links">'+chips+'</div></div>'
      }).join('')
-     return '<section class="dn-part dn-color'+i+'" id="part'+i+'"><div class="dn-cat"><em>'+two(i+1)+'</em>'+html(s.category)+'</div><h3>'+html(s.heading)+'</h3>'+items+
+     return '<section class="dn-part dn-color'+i+'" id="part'+i+'"><div class="dn-cat"><em>'+two(i+1)+'</em>'+html(s.category)+'</div><h3>'+headline(s.heading)+'</h3>'+items+
        '<div class="dn-analysis"><b>'+glyph('target',17)+' 深度解读</b><p>'+html(s.analysis)+'</p><p class="dn-watch"><strong>后续观察</strong>'+html(s.watch)+'</p></div></section>'
    }).join('')
    const sources=refs.map((ref,i)=>'<a href="'+html(ref.url)+'" rel="noreferrer noopener"><em>'+two(i+1)+'</em><span><b>'+html(ref.title)+'</b><small>'+html(ref.source)+'　·　'+html(ref.at.slice(0,16).replace('T',' '))+'　·　'+html(ref.kind)+'</small></span>'+glyph('arrow')+'</a>').join('')
@@ -180,12 +181,28 @@ const Daily=(()=>{
       toast(result.enabled?(result.registered?'已启用每日生成':'计划未运行，请核对登录项'):'已关闭自动生成')
     })
  }
+ // Restore the visible paragraph after toggling the native DSH pane or font.
+ function bookmark(){
+   const box=$('dnScroll')
+   if(!current||!box||!box.scrollTop)return ()=>{}
+   const selector='.dn-cover,.dn-thesis,.dn-quick,.dn-cat,.dn-part h3,.dn-item,.dn-analysis,#dnRefs h3,#dnRefs a,.dn-colophon'
+   const top=box.getBoundingClientRect().top
+   const anchors=Array.from(box.querySelectorAll(selector))
+   const i=anchors.findIndex(n=>n.getBoundingClientRect().bottom>top)
+   if(i<0)return ()=>{}
+   const offset=anchors[i].getBoundingClientRect().top-top
+   const saved=current
+   return ()=>{
+     if(current!==saved||!$('dnScroll'))return
+     const next=$('dnScroll')
+     const anchor=next.querySelectorAll(selector)[i]
+     if(anchor)next.scrollTop+=anchor.getBoundingClientRect().top-next.getBoundingClientRect().top-offset
+   }
+ }
  function position(x){
-   const area=$('dnScroll')
-   const ratio=area.scrollTop/Math.max(1,area.scrollHeight-area.clientHeight)
+   const restore=bookmark()
    paint(x)
-   const next=$('dnScroll')
-   next.scrollTop=ratio*(next.scrollHeight-next.clientHeight)
+   restore()
  }
  async function action(x,act,key){
    if(['back','feed','notes'].includes(act)){x.actions[act]();return}
@@ -236,5 +253,5 @@ const Daily=(()=>{
    if(!target||!current)return
    action(current,target.dataset.daily,target.dataset.key).catch(e=>toast(e.message))
  })
- return {open,close}
+ return {open,close,bookmark}
 })()

@@ -7,6 +7,6 @@
 <key>CFBundleShortVersionString</key><string>4.0</string>
 <key>CFBundleVersion</key><string>40</string>
 <key>CFBundleIconFile</key><string>Symbio.icns</string>
-<key>NSRemovableVolumesUsageDescription</key><string>共生需要在 P5 上读取工作区和保存你的会话、任务与布局。</string>
+<key>NSRemovableVolumesUsageDescription</key><string>共生需要在本机磁盘读取工作区和保存你的会话、任务与布局。</string>
 <key>NSHighResolutionCapable</key><true/>
 </dict></plist>

@@ -56,6 +56,7 @@ class DailyTest(unittest.TestCase):
         self.replace(desk,'DATA',self.root/'store')
         self.replace(schedule,'AGENT',self.root/'agent.plist')
         self.replace(schedule,'ctl',return_value=False)
+        self.replace(schedule,'execution',return_value=(True,0))
         self.replace(daily,'clock',return_value=NOW)
         self.replace(engine,'profile',return_value=({'info':{'model':'DSH'}},None))
         self.llm=self.replace(engine,'run',side_effect=[PICK,WRITE])
@@ -180,6 +181,10 @@ class DailyTest(unittest.TestCase):
         self.assertTrue(schedule.configure(True,'08:00')['registered'])
         spec=plistlib.loads(schedule.AGENT.read_bytes())
         self.assertEqual(spec['ProgramArguments'][-1],'--scheduled')
+        self.assertTrue(spec['ProgramArguments'][0].endswith('/Contents/MacOS/Symbio'))
+        schedule.execution.return_value=True,2
+        self.assertTrue(schedule.status()['failed'])
+        schedule.execution.return_value=True,0
         self.assertEqual(spec['StartCalendarInterval']['Hour'],NOW.astimezone().hour)
         self.assertEqual(daily.run(now=NOW-timedelta(minutes=1),automatic=True),'waiting')
         with patch.object(daily,'start') as run:
