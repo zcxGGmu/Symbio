@@ -19,6 +19,14 @@
 3. **推送**　核实远程地址、目标分支和即将推送的全部提交。默认同步当前分支对应的上游，本项目主线为 `origin/main`。不要顺带推送无关提交。遇到远程更新时先获取并核对差异，在隔离环境中处理可安全合并的变更，禁止强推。
 4. **核实**　从远程重新读取目标分支，确认其指向本次提交或已包含该提交。核对本地剩余差异。向用户报告提交号、远程分支、验证结果和未同步项。推送失败时保留本地提交，排查并重试，仍受阻则说明原因，不能将本地提交当成远程同步成功。
 
+## P5 外接盘上的 Git 维护
+
+仅本机 P5 的 exFAT 工作区适用。这里的 `.symbio-git` 会受到 macOS 生成的 `._` 附属文件影响。普通克隆不需要这些设置。
+
+- 本仓库单独设置了 `maintenance.auto=false`、`gc.auto=0`、`fetch.unpackLimit=2147483647`，避免日常提交或拉取自动生成新的包索引。松散对象会增加磁盘占用。不要在其他会话开发时手动执行 `git gc` 或 `git repack`。
+- 本机 `.symbio-git/hooks/reference-transaction` 是[清理工具](tools/git_appledouble.py)的独立副本。分支引用更新成功后，工具只隔离 Git 对象和引用目录中有对应文件且带 AppleDouble 标识的附属文件。原始内容和路径记录保存在 `.symbio-git/appledouble-backup/`。不要覆盖已有的其他钩子。
+- 手工打包、从其他机器拷贝仓库或再次看到 `._pack-*.idx` 报错时，先用 `python3 -IB tools/git_appledouble.py .symbio-git` 预览。确认后加 `--apply` 隔离，再运行 `git --git-dir=.symbio-git --work-tree=. update-server-info --force` 和 `git --git-dir=.symbio-git --work-tree=. fsck --full --no-dangling`。不要清空索引、删除真实数据包或全盘清理。
+
 ## 项目入口
 
 - 测试按任务选择。在 `app/` 运行 `python3 -B -m unittest discover` 可验证 Python 套件，在根目录运行 `node app/test_grid.cjs` 可验证布局。
