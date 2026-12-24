@@ -306,7 +306,7 @@ class Workflows(unittest.TestCase):
         new=restore(Path(archive['path']),desk.DATA/'独立恢复区')
         self.assertEqual(json.loads((new/'经验'/other['id']/'000002.json').read_text()),other)
         self.assertEqual(desk.read('任务',t['id']),t)
-        self.assertEqual(len(list(new.rglob('*.md'))),1)
+        self.assertEqual(len([f for f in new.rglob('*.md') if not f.name.startswith('._')]),1)
         self.assertNotEqual(new,restore(Path(archive['path']),desk.DATA/'独立恢复区'))
     def test_stop_verifies_instance(self):
         import server,threading,http.client

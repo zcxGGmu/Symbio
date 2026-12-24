@@ -1,0 +1,228 @@
+"""Local, revisioned research sources. Discovery and reading use separate actions."""
+from contextlib import contextmanager
+from datetime import datetime
+import fcntl
+import hashlib
+import json
+import re
+import unicodedata
+from urllib.parse import urlsplit
+
+import desk
+import native_host
+import review
+from desk import check, clean, ident
+
+STATES = ('收件箱', '研读中', '待验证', '已归档', '稍后', '已忽略', '已撤回')
+KINDS = ('论文', '文章', '项目', '日报与新闻', '实测', '个人笔记')
+COVERAGE = ('仅标题', '摘要', '节选', '本人提供全文', '实测记录', '日报转述')
+ARCHIVE = re.compile(r'review/knowledge/[a-f0-9]{16}\.json')
+
+
+def now():
+    return datetime.now().astimezone().isoformat(timespec='seconds')
+
+
+def fold(text):
+    return unicodedata.normalize('NFKC', text).casefold()
+
+
+def address(url):
+    if not url:
+        return ''
+    check(not re.search(r'[\s<>\\\x00-\x1f\x7f]',url), '链接不能包含空格或控制字符。')
+    parts = urlsplit(url)
+    check(parts.scheme=='https' and parts.hostname and parts.netloc.lower()==parts.hostname,
+          '请使用不含账号和端口的 HTTPS 链接。')
+    review.sources.domain(parts.hostname)
+    return review.article_url(url,url)
+
+
+def canonical(url):
+    u = urlsplit(url)
+    if u.hostname in ('arxiv.org','www.arxiv.org','export.arxiv.org'):
+        m = re.fullmatch(r'/(?:abs|pdf|html)/(\d{4}\.\d{4,5})(v\d+)?(?:\.pdf)?/?',u.path)
+        if m:
+            return 'arxiv:'+m[1], m[2] or ''
+    if u.hostname in ('doi.org','dx.doi.org'):
+        return 'doi:'+u.path.strip('/').lower(), ''
+    return url.rstrip('/'), ''
+
+
+def base():
+    p = review.storage()/'knowledge'
+    check(not p.is_symlink(), '知识目录不能使用链接。')
+    return p
+
+
+@contextmanager
+def writing():
+    with desk.LOCK:
+        p=base()
+        p.mkdir(parents=True,exist_ok=True)
+        path=p/'.write.lock'
+        check(not path.is_symlink(),'知识目录锁无效。')
+        with path.open('ab') as f:
+            fcntl.flock(f,fcntl.LOCK_EX)
+            yield
+
+
+def write(path, obj):
+    data=json.dumps(obj,ensure_ascii=False,separators=(',',':')).encode()
+    check(len(data)<=1900000 and not path.is_symlink(), '文件过大或路径异常，未覆盖旧资料。')
+    native_host.atomic(path,data)
+
+
+def validate(obj, name):
+    check(obj['id']==ident(name) and type(obj['rev']) is int and obj['rev']>0 and
+          obj['state'] in STATES and obj['kind'] in KINDS and obj['versions'] and
+          1<=obj['version']<=len(obj['versions']), '知识记录格式错误。')
+    for v in obj['versions']:
+        check(v['coverage'] in COVERAGE and clean(v['title'],250) and isinstance(v['body'],str)
+              and address(v['url'])==v['url'],'知识版本损坏。')
+    return obj
+
+
+def read(key):
+    p=base()/(ident(key)+'.json')
+    check(p.is_file() and not p.is_symlink(),'未找到材料，请刷新书架。')
+    return validate(json.loads(p.read_text('utf-8')),key)
+
+
+def version(item):
+    return item['versions'][item['version']-1]
+
+
+def commit(item):
+    item.update(at=now(),rev=item['rev']+1)
+    write(base()/(item['id']+'.json'),validate(item,item['id']))
+    return item
+
+
+def require(d):
+    item=read(d['id'])
+    check(item['rev']==d['rev'],'材料已更新。请先复制未保存内容，刷新后再核对。')
+    return item
+
+
+def capture(data, via='手动收集', automatic=False):
+    url=address(clean(data.get('url',''),1500))
+    body=clean(data.get('body',''),100000)
+    check(url or body,'请粘贴链接或原文。')
+    title=clean(data.get('title',''),250) or (body.splitlines()[0][:120] if body else url[:180])
+    key,publication=canonical(url)
+    key=key or 'text:'+hashlib.sha256(body.encode()).hexdigest()
+    uid=hashlib.sha256(key.encode()).hexdigest()[:16]
+    snap=dict(title=title,body=body,url=url,publication=publication,at=now(),
+              author=clean(data.get('author',''),200),locator=clean(data.get('locator',''),200),
+              coverage=data.get('coverage','节选') if body else '仅标题')
+    check(snap['coverage'] in COVERAGE and not (body and snap['coverage']=='仅标题'),'请选择原文范围。')
+    if (base()/(uid+'.json')).exists():
+        row=read(uid)
+        check(row['key']==key,'来源编号冲突，请保留原文。')
+        changed=False
+        if via not in row['via']:
+            row['via'].append(via)
+            changed=True
+        # An incoming abstract must never supersede a curated transcription.
+        duplicate=any(v['publication']==publication and (not body or v['body']==body)
+                      for v in row['versions'])
+        if not duplicate and row['state'] not in ('已撤回','已忽略'):
+            row['versions'].append(snap)
+            row['pending']=len(row['versions'])
+            changed=True
+        return commit(row) if changed else row
+    kind=data.get('kind') or ('论文' if key.startswith(('arxiv:','doi:')) else '文章')
+    item=dict(id=uid,rev=0,key=key,version=1,pending=0,versions=[snap],via=[via],
+              state='收件箱' if automatic else '研读中',kind=kind,star=False,
+              subject=clean(data.get('subject',''),80) or 'AI 前沿',tags=clean(data.get('tags',''),240),
+              reason=clean(data.get('reason',''),200),question=clean(data.get('question',''),300),
+              reviewAt='',notes='',events=[])
+    return commit(item)
+
+
+def update(d):
+    row=require(d)
+    patch=d['patch']
+    previous={}
+    for k,n in [('subject',80),('tags',240),('question',300),('state',10),('kind',12),
+                ('notes',20000),('reviewAt',10)]:
+        if k in patch:
+            value=clean(patch[k],n)
+            if row[k]!=value:
+                previous[k]=row[k]
+                row[k]=value
+    check(row['subject'] and row['state'] in STATES and row['kind'] in KINDS,'请核对主题、状态和类型。')
+    desk.valid_date(row['reviewAt'])
+    if 'star' in patch:row['star']=patch['star'] is True
+    if 'body' in patch:
+        old=version(row)
+        snap=dict(old,at=now(),body=clean(patch['body'],100000),title=clean(patch['title'],250),
+                  author=clean(patch.get('author',''),200),locator=clean(patch.get('locator',''),200),
+                  coverage=patch['coverage'])
+        if not snap['body']:snap['coverage']='仅标题'
+        check(snap['title'] and (snap['body'] or snap['url']) and
+              (not snap['body'] or snap['coverage']!='仅标题'),'请填写标题与原文范围。')
+        if dict(snap,at=old['at'])!=old:
+            row['versions'].append(snap)
+            previous['version']=row['version']
+            row['version']=len(row['versions'])
+    if 'use' in patch:
+        n=patch['use']
+        check(type(n) is int and 1<=n<=len(row['versions']),'版本无效。')
+        previous['version']=row['version']
+        row['version']=n
+        if n==row['pending']:row['pending']=0
+    if 'version' in previous or 'state' in previous and '已撤回' in (previous['state'],row['state']):
+        row['epoch']=row.get('epoch',1)+1
+    if previous:row['events'].append(dict(at=now(),before=previous))
+    return commit(row)
+
+
+def listing(d):
+    query=fold(clean(d.get('q',''),300)).split()
+    rows=[]
+    bad=0
+    for p in base().glob('*.json'):
+        if not re.fullmatch('[a-f0-9]{16}',p.stem):continue
+        try:
+            row=read(p.stem)
+            v=version(row)
+            info={k:x for k,x in row.items() if k not in ('versions','events','notes')}
+            info.update({k:x for k,x in v.items() if k not in ('body','at')})
+            info['created']=row['versions'][0]['at']
+            info['count']=len(row['versions'])
+            if query:
+                text=fold(' '.join(map(str,info.values()))+' '+v['body']+' '+row['notes'])
+                if not all(q in text for q in query):continue
+                pos=next((fold(v['body']).find(q) for q in query if q in fold(v['body'])),0)
+                info['snippet']=v['body'][max(0,pos-14):pos+55]
+            rows.append(info)
+        except (ValueError,KeyError,TypeError,IndexError,OSError):
+            bad+=1
+    return dict(rows=sorted(rows,key=lambda r:r['at'],reverse=True),bad=bad)
+
+
+def from_daily(d):
+    import daily
+    report=daily.read(daily.storage(),d['date'],d.get('edition',''))
+    for i,section in enumerate(report['sections'],1):
+        for j,event in enumerate(section['items'],1):
+            for source in event['sources']:
+                if source['url']==d['url']:
+                    via='日报 '+d['date']+' '+(d.get('edition') or '主刊')+f' · {i}.{j}'
+                    return capture(dict(title=source['title'],url=d['url'],body=event['fact'],
+                        author=source['source'],kind='日报与新闻',coverage='日报转述',locator=via),via)
+    raise ValueError('本期没有找到对应出处。')
+
+
+def action(d):
+    check(d['scene']=='review','请进入个人复盘。')
+    op=d['op']
+    if op=='knowledgeList':return listing(d)
+    if op=='knowledgeRead':return read(d['id'])
+    with writing():
+        if op=='knowledgeAdd':return capture(d)
+        if op=='knowledgeDaily':return from_daily(d)
+        if op=='knowledgeUpdate':return update(d)
+        raise ValueError('未知的知识操作。')

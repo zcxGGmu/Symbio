@@ -473,7 +473,11 @@ def backup():
                     import daily
                     if f.parent==base/'review':
                         if not re.fullmatch(r'[a-f0-9]{16}\.json',f.name) or f.parent.is_symlink():continue
-                    elif not daily.archive_path(f.relative_to(base)) or f.resolve()!=base.resolve()/f.relative_to(base):continue
+                    else:
+                        import knowledge
+                        rel=f.relative_to(base)
+                        if f.resolve()!=base.resolve()/rel:continue
+                        if not (daily.archive_path(rel) or knowledge.ARCHIVE.fullmatch(str(rel))):continue
                 if group=='原生会话':
                     import native_host
                     if not native_host.archive_path(f.relative_to(base)):continue
@@ -533,6 +537,9 @@ def action(d):
         if op in ('dailyState','dailyRead','dailySchedule','dailyGenerate','dailyKeywords','dailyPreview','dailySources'):
             import daily
             return daily.action(d)
+        if op.startswith('knowledge'):
+            import knowledge
+            return knowledge.action(d)
         if op=='reviewNews':
             import review
             return review.news(d)
