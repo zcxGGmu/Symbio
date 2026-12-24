@@ -116,7 +116,7 @@ AI 会话、起草和复盘推理需要另装 DeepSeek Harness（DSH）。安装
 <details>
 <summary>开发者入口 · 从源码启动或构建自己的 DMG</summary>
 
-开始开发前请阅读[项目开发约定](AGENTS.md)。每完成一项独立工作，就验证、提交并同步到远程，保留其他会话的改动。
+在编辑器或 Codex 中直接打开包含 `Symbio.app`、`app/` 和 `docs/` 的独立仓库根目录。若当前位于多个项目的共同上级目录，请先进入 `Symbio/`。用 `git rev-parse --show-toplevel` 核对位置，阅读[项目开发约定](AGENTS.md)。每完成一项独立工作，就验证、提交并同步到远程，保留其他会话的改动。
 
 源码版使用相邻的项目文件和系统 Python。仓库中的启动器针对 arm64、macOS 27.0 构建。需要重新编译时，请先安装 Xcode 命令行工具（`xcode-select --install`）。检查 `/usr/bin/python3 -c 'import yaml'`，如缺少依赖，使用同一解释器安装 PyYAML。
 
@@ -128,7 +128,7 @@ cd Symbio
 open ./Symbio.app
 ```
 
-源码版移动时请保留整个项目目录。制作独立分发包见[构建与验证](app/packaging/README.md)。
+移动源码版时请先保存编辑并退出，保留整个项目目录及隐藏的 Git 元数据。核对本机 Git 配置、原生会话工作区和备份恢复记录中的绝对路径。已启用的每日新闻任务按资料目录注册，迁移时需核对新位置的启动路径、时间和运行状态，避免新旧任务重复执行。制作独立分发包见[构建与验证](app/packaging/README.md)。
 
 </details>
 

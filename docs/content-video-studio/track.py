@@ -141,7 +141,14 @@ def render_md(file):
             blocks.append(f'<h{n}>'+inline(s[n:].strip(),file)+f'</h{n}>')
         elif s.startswith('> '):
             handoff=' id="handoff"' if file=='README.md' and not any('id="handoff"' in b for b in blocks) else ''
-            blocks.append('<blockquote'+handoff+'>'+inline(s[2:],file)+'</blockquote>')
+            # The copy button reads one blockquote's textContent, including paragraph breaks.
+            quote=[s[2:]]
+            while i<len(lines) and (lines[i]=='>' or lines[i].startswith('> ')):
+                quote.append(lines[i][2:])
+                i+=1
+            paragraphs='\n'.join(quote).split('\n\n')
+            body='\n\n'.join('<p>'+inline(p,file)+'</p>' for p in paragraphs)
+            blocks.append('<blockquote'+handoff+'>'+body+'</blockquote>')
         elif s.startswith('- '):
             blocks.append('<p class="bullet">'+inline(s[2:],file)+'</p>')
         else:

@@ -8,7 +8,7 @@
 
 ## 开始前与多会话协作
 
-1. 在项目根目录检查分支、上游、当前提交、暂存区、工作区和未跟踪文件。常规克隆使用 `git`。本机若使用 `.symbio-git`，则用 `git --git-dir=.symbio-git --work-tree=.`。不要在已有仓库中重新初始化 Git。
+1. 在独立的 Symbio 项目根目录工作。先用 `git rev-parse --show-toplevel` 核对根目录，再用 `git status -sb -uall`、`git branch -vv`、`git log -1`、`git diff` 和 `git diff --cached` 检查起点。根目录应包含本文件、`app/`、`docs/`、`dsh-core/` 与 `workspace/`。若旧会话停在包含多个项目的上级目录，先进入 `Symbio/`。不要在上级目录执行 `--work-tree=.` 或重新初始化 Git。
 2. 记录起点及本次负责的文件。跨轮次核对本会话已完成且尚未同步的工作，包括新文件和必要依赖。不能只看最后一轮，也不能把所有未提交修改都归给当前会话。
 3. 只提交本次工作。共享文件按差异块选取，已有他人暂存内容时使用独立暂存区或隔离工作树。不要全量暂存、清空暂存区、覆盖或回退他人的修改。排除凭据、私人资料、模型权重、临时文件和无关产物。
 
@@ -21,11 +21,11 @@
 
 ## P5 外接盘上的 Git 维护
 
-仅本机 P5 的 exFAT 工作区适用。这里的 `.symbio-git` 会受到 macOS 生成的 `._` 附属文件影响。普通克隆不需要这些设置。
+仅本机 P5 的 exFAT 工作区适用。原仓库元数据已迁入项目根目录的标准 `.git/`，使用普通 `git` 命令。`.symbio-git` 是指向 `.git` 的本地兼容链接，供旧脚本使用。上级目录的旧文件入口只为已有会话保留。请通过新目录编辑文件，避免替换兼容链接。项目内隐藏的跨项目研究链接仅供查阅，勿沿链接修改其他项目。普通克隆沿用自己的 Git 配置。
 
 - 本仓库单独设置了 `maintenance.auto=false`、`gc.auto=0`、`fetch.unpackLimit=2147483647`，避免日常提交或拉取自动生成新的包索引。松散对象会增加磁盘占用。不要在其他会话开发时手动执行 `git gc` 或 `git repack`。
-- 本机 `.symbio-git/hooks/reference-transaction` 是[清理工具](tools/git_appledouble.py)的独立副本。分支引用更新成功后，工具只隔离 Git 对象和引用目录中有对应文件且带 AppleDouble 标识的附属文件。原始内容和路径记录保存在 `.symbio-git/appledouble-backup/`。不要覆盖已有的其他钩子。
-- 手工打包、从其他机器拷贝仓库或再次看到 `._pack-*.idx` 报错时，先用 `python3 -IB tools/git_appledouble.py .symbio-git` 预览。确认后加 `--apply` 隔离，再运行 `git --git-dir=.symbio-git --work-tree=. update-server-info --force` 和 `git --git-dir=.symbio-git --work-tree=. fsck --full --no-dangling`。不要清空索引、删除真实数据包或全盘清理。
+- 本机 `.git/hooks/reference-transaction` 是[清理工具](tools/git_appledouble.py)的独立副本。分支引用更新成功后，工具只隔离 Git 对象和引用目录中有对应文件且带 AppleDouble 标识的附属文件。原始内容和路径记录保存在 `.git/appledouble-backup/`。不要覆盖已有的其他钩子。
+- 手工打包、从其他机器拷贝仓库或再次看到 `._pack-*.idx` 报错时，先用 `python3 -IB tools/git_appledouble.py .git` 预览。确认后加 `--apply` 隔离，再运行 `git update-server-info --force` 和 `git fsck --full --no-dangling`。不要清空索引、删除真实数据包或全盘清理。
 
 ## 项目入口
 
