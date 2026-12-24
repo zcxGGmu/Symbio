@@ -4,6 +4,7 @@
 !/.gitattributes
 !/AGENTS.md
 !/README.md
+!/README.en.md
 !/USER_GUIDE.md
 !/start.command
 !/stop.command
