@@ -118,3 +118,11 @@ body.kn-mode.kn-dark {--ink:#dfe9e8;--muted:#9aadae;--paper:#172023;--wash:#121a
 .ks-excerpt .row{margin-top:9px}
 .ksFull pre{user-select:text;-webkit-user-select:text;max-height:320px}
 #kn #ksRuns{scroll-margin-top:25px}
+#kn .kn-linehead b{flex:none;white-space:nowrap}
+#kn .kn-linehead{flex-wrap:wrap}
+#kn #ksDecisionFilter{width:auto;max-width:140px;background:var(--wash);padding:4px 8px}
+#kn .ks-compare{border-bottom:1px solid var(--line);padding:8px 0 22px}
+#kn .ks-compare .ks-pair h4{margin:8px 0}
+#kn .ks-compare .ks-pair p{max-height:360px;overflow:auto}
+#kn .ks-compare .kn-callout p{font-size:15px;margin:6px 0;white-space:pre-wrap}
+#kn .kn-more{margin:10px auto;display:flex;color:var(--accent)}

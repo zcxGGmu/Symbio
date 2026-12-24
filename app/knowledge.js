@@ -52,10 +52,10 @@ const Knowledge=(()=>{
    $('knQuery').oninput=e=>{
      if(e.isComposing)return
      clearTimeout(x.debounce);x.seq++
-     x.q=e.target.value;x.filter='全部';x.tab='全部'
+     x.q=$('knQuery').value;x.filter='全部';x.tab='全部';x.limit=40
      x.debounce=setTimeout(()=>list(x).catch(e=>toast(e.message)),180)
    }
-   $('knQuery').oncompositionend=()=>$('knQuery').oninput({})
+   $('knQuery').oncompositionend=$('knQuery').oninput
    const grip=document.querySelector('.kn-grip')
    grip.onpointerdown=e=>{
      grip.setPointerCapture(e.pointerId)
@@ -109,6 +109,14 @@ const Knowledge=(()=>{
    if(states.includes(x.filter))return rows.filter(r=>r.state===x.filter)
    return x.q?rows:rows.filter(r=>!['已忽略','已撤回'].includes(r.state))
  }
+ function visible(x,rows){
+   if(x.tab==='最近')return rows.slice(0,30)
+   return rows.slice(0,x.limit||40)
+ }
+ function nextPage(x,rows){
+   const left=rows.length-(x.limit||40)
+   return x.tab!=='最近'&&left>0?button('more','显示更多 · 还有 '+left+' 份','','','kn-more'):''
+ }
  function row(x,r){
    return `<button data-kn="read" class="kn-entry ${x.doc?.id===r.id?'chosen':''}" data-value="${r.id}" title="${html(r.title)}"><span>${r.star?'★ ':''}${html(r.title)}</span><small>${html(r.snippet||[r.author||r.kind,r.at.slice(5,10),r.pending?'新版待核':''].filter(Boolean).join(' · '))}</small></button>`
  }
@@ -130,17 +138,17 @@ const Knowledge=(()=>{
    $('knTabs').innerHTML=`<div class="kn-tabs">${['主题','全部','最近'].map(t=>button('tab',t,'',t,t===x.tab?'on':'')).join('')}</div>
      <div class="kn-pair"><select id="knFilter" aria-label="资料状态">${options(['全部',...states,'已收藏','待复查'],x.filter)}</select>
      <select id="knKind" aria-label="资料类型">${options(['全部类型',...kinds],x.kind)}</select></div>`
-   $('knFilter').onchange=()=>{x.filter=val('knFilter');x.doc=null;render(x)}
-   $('knKind').onchange=()=>{x.kind=val('knKind');x.doc=null;render(x)}
-   $('knItems').innerHTML=(x.tab==='主题'?tree(x,rows):rows.slice(0,x.tab==='最近'?30:rows.length).map(r=>row(x,r)).join(''))||
+   $('knFilter').onchange=()=>{x.filter=val('knFilter');x.limit=40;x.doc=null;render(x)}
+   $('knKind').onchange=()=>{x.kind=val('knKind');x.limit=40;x.doc=null;render(x)}
+   $('knItems').innerHTML=(x.tab==='主题'?tree(x,rows):visible(x,rows).map(r=>row(x,r)).join('')+nextPage(x,rows))||
      '<div class="kn-muted">当前筛选没有资料<br>'+button('clear','清除筛选')+'</div>'
  }
  function page(x){
    const rows=chosen(x),r=x.doc
    if(!r){
-     $('knPage').innerHTML=`<div class="kn-paper"><div class="kn-caption">研究书架　 /　${today()}</div><h1>${x.q?'搜索结果':x.filter}</h1>
+     $('knPage').innerHTML=`<div class="kn-paper"><div class="kn-caption">研究书架　 /　${today()}</div><h1>${x.q?'搜索结果':x.tab==='最近'?'最近更新':x.filter}</h1>
        ${x.bad?'<p>有 '+x.bad+' 条记录无法读取，原件已保留。</p>':''}
-       ${rows.length?`<div class="kn-summary">${rows.length} 份材料　·　${x.rows.filter(v=>v.state==='待验证').length} 项待验证</div>${rows.map(v=>`<button class="kn-line" data-kn="read" data-value="${v.id}"><small>${html(v.kind)}　·　${html(v.author||v.subject)}　 ${v.at.slice(0,10)}</small><strong>${html(v.title)}</strong><span>${html(v.snippet||v.question||v.reason||v.coverage)}</span></button>`).join('')}`:
+       ${rows.length?`<div class="kn-summary">${x.tab==='最近'?Math.min(30,rows.length):rows.length} 份材料　·　${x.rows.filter(v=>v.state==='待验证').length} 项待验证</div>${visible(x,rows).map(v=>`<button class="kn-line" data-kn="read" data-value="${v.id}"><small>${html(v.kind)}　·　${html(v.author||v.subject)}　 ${v.at.slice(0,10)}</small><strong>${html(v.title)}</strong><span>${html(v.snippet||v.question||v.reason||v.coverage)}</span></button>`).join('')}${nextPage(x,rows)}`:
        `<div class="kn-start">${ReviewArt.art('knowledge')}<h2>${x.rows.length||x.q?'这里暂时没有材料':'从一个想弄清的问题开始'}</h2>
        <p>${x.rows.length||x.q?'调整左侧筛选，或添加一份新材料。':'订阅 AI 前沿、论文与项目更新，或粘贴一段原文。只有你确认后，才会交给 DSH 研读。'}</p><div>${x.rows.length||x.q?button('clear','查看全部'):button('feeds','选择公开订阅','rss')}${button('add','手动收集','plus','','kn-primary')}</div></div>`}</div>`
      return
@@ -182,6 +190,8 @@ const Knowledge=(()=>{
    const doc=await call(x,'Read',{id})
    if(x!==current||request!==x.request)return
    x.doc=doc;x.v=doc.version;x.drawer=false
+   const index=chosen(x).findIndex(r=>r.id===id)
+   if(index>=(x.limit||40))x.limit=40*Math.ceil((index+1)/40)
    render(x,resume.version===x.v?resume.pos:0)
    $('knItems').querySelector('.chosen')?.scrollIntoView({block:'nearest'})
  }
@@ -220,7 +230,7 @@ const Knowledge=(()=>{
    if(!editing)$('knURL').oninput=()=>{if(/arxiv\.org|doi\.org/i.test(val('knURL')))$('knType').value='论文'}
  }
  function clear(x){
-   x.q='';$('knQuery').value='';x.kind='全部类型';x.filter='全部';x.tab='全部';x.doc=null
+   x.limit=40;x.q='';$('knQuery').value='';x.kind='全部类型';x.filter='全部';x.tab='全部';x.doc=null
  }
  async function status(x){
    const s=await call(x,'Status')
@@ -264,7 +274,13 @@ const Knowledge=(()=>{
    if(a==='shelf'){
      if($('kn').clientWidth<790){x.hidden=false;x.drawer=!x.drawer}else x.hidden=!x.hidden
    }
-   if(a==='tab'){x.tab=k;x.filter='全部';x.kind='全部类型';x.doc=null;render(x);return}
+   if(a==='more'){
+     const top=$('knItems').scrollTop,scroll=$('knPage').scrollTop
+     x.limit=(x.limit||40)+40;shelf(x);$('knItems').scrollTop=top
+     if(!x.doc){page(x);$('knPage').scrollTop=scroll}
+     return
+   }
+   if(a==='tab'){x.tab=k;x.limit=40;x.filter='全部';x.kind='全部类型';x.doc=null;render(x);return}
    if(a==='branch'){x.tree.has(k)?x.tree.delete(k):x.tree.add(k);shelf(x);return}
    if(a==='index'){x.doc=null;render(x);return}
    if(a==='read')return read(x,k)
@@ -320,6 +336,15 @@ const Knowledge=(()=>{
  document.addEventListener('keydown',e=>{
    const x=current
    if(!x||e.isComposing||$('pop').open)return
+   if(['ArrowDown','ArrowUp'].includes(e.key)&&(e.target.id==='knQuery'||e.target.closest('#knItems'))){
+     const choices=[...$('knItems').querySelectorAll('button')]
+     if(!choices.length)return
+     const pos=choices.indexOf(document.activeElement)
+     e.preventDefault()
+     if(e.key==='ArrowUp'&&pos<=0)$('knQuery').focus()
+     else choices[Math.min(choices.length-1,pos+(e.key==='ArrowDown'?1:-1))].focus()
+     return
+   }
    if(e.metaKey&&e.key.toLowerCase()==='k'){
      e.preventDefault();if(x.focus)action(x,'focus','');x.drawer=true;x.hidden=false;layout(x);$('knQuery').focus()
    }else if(e.key==='Escape'){

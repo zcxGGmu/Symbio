@@ -145,7 +145,7 @@ const Research=(()=>{
          parts:parts.map(p=>({...pointer(p.item),quote:val('ksText'+p.id)}))})
        if(e.target.isConnected)$('pop').close()
        await done(x,r)
-       $('ksDecisionFilter')?.scrollIntoView({block:'center'})
+       $('ksDecisionFilter')?.closest('.ks-run').scrollIntoView({block:'start'})
        toast('对照已保存到本机，未调用模型。')
      }catch(err){alert(err.message)}finally{e.target.disabled=false}
    }

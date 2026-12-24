@@ -1,0 +1,58 @@
+'use strict'
+// Exercise the real reader's event handlers without a network, model or WebKit.
+const assert=require('node:assert/strict')
+const fs=require('node:fs'),vm=require('node:vm')
+const events={},elements={},requests=[]
+const document={querySelector:$,body:{classList:{add(){},remove(){},toggle(){}}},addEventListener(name,fn){events[name]=fn}}
+function $(id){
+ return elements[id]??={id,clientWidth:1120,style:{setProperty(){}},classList:{},scrollTop:0,
+  querySelector(key){return $(id+key)},setAttribute(){},closest(){},focus(){document.activeElement=this}}
+}
+const rows=Array.from({length:94},(_,i)=>({id:String(i),title:'材料 '+i,kind:'论文',subject:'记忆',state:'收件箱',at:'2026-01-01'}))
+let debounce
+const env=vm.createContext({document,$,busy:false,matchMedia:()=>({matches:false}),desktopState(){},
+ html:String,options:()=>'',Review:{stamp:()=>'',ico:()=>''},clearTimeout(){},
+ setTimeout(fn,ms){if(ms===180)debounce=fn},
+ localStorage:{getItem:()=>null,setItem(){}},toast:assert.fail,
+ async api(op,data){
+  if(op==='knowledgeList'){requests.push(data.q);return {rows}}
+  if(op==='knowledgeStatus'||op==='knowledgeEnter')return {results:[]}
+  assert.fail(op)
+ }})
+const reader=vm.runInContext(fs.readFileSync(require.resolve('./knowledge.js'),'utf8')+'\nKnowledge',env)
+function click(kn,value=''){events.click({target:{closest:()=>({dataset:{kn,value}})}})}
+function count(key){return ($(key).innerHTML.match(/data-kn="read"/g)||[]).length}
+async function verify(){
+ reader.open('practice',{chat:()=>false})
+ await new Promise(resolve=>setImmediate(resolve))
+ assert.equal(count('knItems'),40)
+ $('knPage').scrollTop=237
+ click('more')
+ assert.equal(count('knPage'),80)
+ assert.equal($('knPage').scrollTop,237)
+ click('more')
+ assert.equal(count('knItems'),94)
+ assert.doesNotMatch($('knPage').innerHTML,/data-kn="more"/)
+ click('tab','最近')
+ assert.equal(count('knItems'),30)
+ assert.equal(count('knPage'),30)
+ const input=$('knQuery')
+ input.value='jiyi'
+ input.oninput({isComposing:true})
+ assert.equal(debounce,undefined)
+ input.value='记忆'
+ input.oncompositionend({})
+ await debounce()
+ assert.deepEqual(requests,['','记忆'])
+ assert.equal(count('knPage'),40)
+ const first=$('first')
+ $('knItems').querySelectorAll=()=>[first]
+ input.focus()
+ events.keydown({target:input,key:'ArrowDown',isComposing:true})
+ assert.equal(document.activeElement,input)
+ events.keydown({target:input,key:'ArrowDown',preventDefault(){}})
+ assert.equal(document.activeElement,first)
+ reader.close()
+ console.log('OK: paging, scroll position, recent items, IME search and keyboard navigation')
+}
+verify().catch(err=>{console.error(err);process.exitCode=1})
