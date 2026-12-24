@@ -195,13 +195,14 @@ def listing(d):
         try:
             row=read(p.stem)
             v=version(row)
-            info={k:x for k,x in row.items() if k not in ('versions','events','notes','runs','method')}
+            info={k:x for k,x in row.items() if k not in ('versions','events','notes','runs','method','comparisons')}
             info.update({k:x for k,x in v.items() if k not in ('body','at')})
             info['created']=row['versions'][0]['at']
             info['count']=len(row['versions'])
             if query:
                 text=fold(' '.join(map(str,info.values()))+' '+v['body']+' '+row['notes']+' '+' '.join(row.get('method',[]))+' '+
-                          ' '.join(run['question'] for run in row.get('runs',[])))
+                          ' '.join(run['question'] for run in row.get('runs',[]))+' '+
+                          ' '.join(v['question']+' '+v['note'] for v in row.get('comparisons',[])))
                 if not all(q in text for q in query):continue
                 body=fold(v['body'])
                 pos=next((body.find(q) for q in query if q in body),-1)
@@ -238,6 +239,9 @@ def action(d):
         import knowledge_feeds
         return knowledge_feeds.action(d)
     if op=='knowledgeList':return listing(d)
+    if op=='knowledgeCompare':
+        import knowledge_study
+        with writing():return knowledge_study.compare(d)
     if op in ('knowledgePreview','knowledgeStudy','knowledgeExperiment','knowledgeRead'):
         import knowledge_study
         if op=='knowledgeRead':return knowledge_study.details(read(d['id']))

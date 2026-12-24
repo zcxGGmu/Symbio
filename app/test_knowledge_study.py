@@ -66,6 +66,16 @@ class Study(Store):
         with self.assertRaisesRegex(ValueError,'撤回'):self.call('Study',ticket=ticket,**self.input)
         self.assertNotIn('runs',self.call('Read',id=self.a['id']))
 
+    def test_local_comparison(self):
+        snapshot=self.call('Compare',**self.input,decision='待验证',note='检查不同分词器')
+        self.assertTrue(snapshot['comparisons'][0]['current'])
+        self.assertEqual(len(self.call('List',q='分词器')['rows']),1)
+        self.update(self.b,state='已撤回')
+        old=self.call('Read',id=self.a['id'])['comparisons'][0]
+        self.assertFalse(old['current'])
+        self.assertEqual(old['refs'][1]['quote'],'四字搜索')
+        self.run.assert_not_called()
+
     def test_untrusted_output(self):
         for c in [dict(index=4,quote='两字搜索'),dict(index=1,quote='杜撰'),dict(index=2,quote='四字搜索')]:
             self.answer['claims'][0].update(c)

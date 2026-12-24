@@ -131,6 +131,22 @@ def current(ref):
     return bind(ref)==ref
 
 
+DECISIONS=('待验证','已有','存在差距','暂不采用')
+
+
+def compare(d):
+    item,question,_,context=prepare(d)
+    check(len(context['refs'])>=2,'请增加一个对照选段。')
+    decision=d['decision']
+    check(decision in DECISIONS,'请选择当前判断。')
+    note=clean(d['note'],2400)
+    check(note,'请记录差异或待验证的问题。')
+    item.setdefault('comparisons',[]).append(dict(id=desk.uid(),at=library.now(),
+        question=question,refs=context['refs'],decision=decision,note=note))
+    library.commit(item)
+    return details(item)
+
+
 def experiment(d):
     item=library.require(d)
     ref=bind(d['basis'])
@@ -155,6 +171,12 @@ def details(item):
             run['current']=True
         except (KeyError,ValueError,TypeError,OSError):
             run['current']=False
+    for comparison in item.get('comparisons',[]):
+        try:
+            for ref in comparison['refs']:excerpt(source(ref),ref['quote'],ref['offset'])
+            comparison['current']=True
+        except (KeyError,ValueError,TypeError,OSError):
+            comparison['current']=False
     experiments=[]
     for p in review.storage().glob('*.json'):
         if not re.fullmatch('[a-f0-9]{16}',p.stem):continue

@@ -25,9 +25,22 @@ const Research=(()=>{
    <div class="ks-findings">${[['inference','模型推断'],['counter','反例与变量'],['test','最小实验']].map(([k,title])=>'<div><small>'+title+'</small><p>'+html(run[k])+'</p></div>').join('')}</div>
    ${valid?b('lab','交给 Agent 实测','next',run.id)+b('remember','提炼记忆候选','rules',run.id):''}</div>`
  }
+ function comparisons(r,b){
+   if(!r.comparisons?.length)return ''
+   return `<div class="ks-run"><div class="kn-linehead"><b>我的研究对照</b><select id="ksDecisionFilter" aria-label="筛选判断">${options(['全部判断','待验证','已有','存在差距','暂不采用'])}</select></div>
+   ${r.comparisons.slice().reverse().map(c=>`<section class="ks-compare" data-decision="${html(c.decision)}">
+     <h3>${html(c.question)}</h3><small>${html(c.at.slice(0,10))}　·　${c.current?'本人记录':'来源发生变化，请重新核对'}</small>
+     <div class="ks-pair">${c.refs.map((p,i)=>`<div><small>${i===0?'当前材料':'对照材料'} · v${p.version} · 第 ${p.line} 行</small>
+       <h4>${html(p.title)}</h4><p>${html(p.quote)}</p>${b('original','定位原版','file',p.id+':'+p.version+':'+p.line)}</div>`).join('')}</div>
+     <div class="kn-callout"><small>${html(c.decision)}</small><p>${html(c.note)}</p></div></section>`).join('')}</div>`
+ }
+ document.addEventListener('change',e=>{
+   if(e.target.id!=='ksDecisionFilter')return
+   for(const el of document.querySelectorAll('.ks-compare'))el.hidden=e.target.value!=='全部判断'&&e.target.value!==el.dataset.decision
+ })
  function views(r,b){
    const runs=(r.runs||[]).slice().reverse(),labs=r.experiments||[]
-   return (runs.length?'<div id="ksRuns">'+runs.map(v=>runView(r,v,b)).join('')+'</div>':'')+
+   return comparisons(r,b)+(runs.length?'<div id="ksRuns">'+runs.map(v=>runView(r,v,b)).join('')+'</div>':'')+
    (labs.length?`<div class="ks-run"><div class="kn-caption">Agent 项目汇总　 /　${labs.length} 条记录</div><h2>实测与反例</h2>
      ${labs.map(n=>`<details><summary>${html(n.title)}　·　v${n.rev}　${n.valid?'':'来源待核'}</summary><div class="kn-copy">${Review.markdown(n.body)}</div>
        ${b('experiment','在 Agent 项目汇总中打开','next',n.id)}</details>`).join('')}</div>`:'')+
@@ -100,7 +113,12 @@ const Research=(()=>{
      <div id="ksParts"></div>
      <label>加入对照材料<select id="ksMore">${[r,...others].map(p=>'<option value="'+p.id+'">'+html(p.id===r.id?'当前材料的另一段':p.title)+'</option>').join('')}</select></label>
      <div class="row"><button type="button" id="ksAppend">＋ 添加选段</button><button type="button" id="ksLocal">仅在本机对照</button></div>
-     <div id="ksCompare"></div></div>`,'预览发送内容',async()=>{
+     <div id="ksCompare"></div>
+     <div id="ksLocalNote" hidden>
+       ${select('ksDecision','我的判断',['待验证','已有','存在差距','暂不采用'])}
+       ${field('ksReason','现状、差异与复查条件','',3,'保留当时的判断，核对另一篇材料或实验后可再做一版对照。','text',2400)}
+       <button type="button" id="ksSaveLocal">保存本机对照</button>
+     </div></div>`,'预览发送内容',async()=>{
        const d={...ptr(r),question:val('ksQuery'),parts:parts.map(p=>({...pointer(p.item),quote:val('ksText'+p.id)}))}
        const preview=await call(x,'Preview',d)
        confirmRead(x,r,d,preview,call,done)
@@ -117,7 +135,19 @@ const Research=(()=>{
    $('ksLocal').onclick=()=>{
      $('ksCompare').innerHTML='<h3>本机对照 · 未发送</h3><div class="ks-pair">'+parts.map(p=>
        '<div><b>'+html(version(p.item).title)+'</b><p>'+html(val('ksText'+p.id))+'</p></div>').join('')+'</div>'
-     $('ksCompare').scrollIntoView({block:'nearest'})
+     $('ksLocalNote').hidden=false
+     $('ksCompare').scrollIntoView({block:'start'})
+   }
+   $('ksSaveLocal').onclick=async e=>{
+     e.target.disabled=true
+     try{
+       await call(x,'Compare',{...ptr(r),question:val('ksQuery'),decision:val('ksDecision'),note:val('ksReason'),
+         parts:parts.map(p=>({...pointer(p.item),quote:val('ksText'+p.id)}))})
+       if(e.target.isConnected)$('pop').close()
+       await done(x,r)
+       $('ksDecisionFilter')?.scrollIntoView({block:'center'})
+       toast('对照已保存到本机，未调用模型。')
+     }catch(err){alert(err.message)}finally{e.target.disabled=false}
    }
    if(compare&&others.length)$('ksMore').selectedIndex=1
  }

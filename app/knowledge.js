@@ -290,6 +290,16 @@ const Knowledge=(()=>{
        }
      },update)
    }
+   if(a==='original'){
+     const [id,v,line]=k.split(':')
+     await read(x,id)
+     if(current!==x||x.doc?.id!==id)return
+     x.v=Number(v);render(x)
+     const text=snap(x).body.split('\n')
+     modal('<div class="stack"><h2>'+html(snap(x).title)+'</h2><small>原文 v'+x.v+' · 第 '+Number(line)+' 行</small><pre>'+html(text.slice(0,Number(line)-1).join('\n'))+'\n<mark id="knAnchor">'+html(text[Number(line)-1])+'</mark>\n'+html(text.slice(Number(line)).join('\n'))+'</pre></div>')
+     $('knAnchor').scrollIntoView({block:'center'})
+     return
+   }
    if(a==='version'){x.v=Number(k);render(x);return}
    if(a==='use'&&confirm('切换当前版本后，旧依据需要重新核对。继续吗？'))return update(x,{use:x.v})
    if(a==='star')return update(x,{star:!r.star})
