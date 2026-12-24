@@ -66,6 +66,8 @@ const Daily=(()=>{
      const latest=state.entries[0]?.date||''
      const day=requested||(x.day&&x.day!==x.state?.entries[0]?.date&&state.entries.some(r=>r.date===x.day)?x.day:latest)
      const changed=day!==x.day||!x.state
+     const newIndex=state.today!==x.state?.today||state.invalid!==x.state?.invalid||
+       JSON.stringify(state.entries)!==JSON.stringify(x.state?.entries)
      let doc=day?x.doc:null
      if(day&&(changed||!doc))doc=await call(x,'dailyRead',{date:day})
      if(current!==x||seq!==x.serial)return
@@ -74,7 +76,12 @@ const Daily=(()=>{
      else{
        $('dnControls').innerHTML=controls(x)
        if(!$('dnScroll').querySelector('article'))$('dnScroll').innerHTML=placeholder(x)
-       if(!$('dnSearch')?.matches(':focus'))$('dnDates').innerHTML=dates(x)
+       if(newIndex){
+         $('dnCount').textContent=state.entries.length+' 期'
+         $('dnInvalid').textContent=state.invalid?'有 '+state.invalid+' 期归档暂时无法读取':''
+         $('dnInvalid').hidden=!state.invalid
+         $('dnDates').innerHTML=dates(x)
+       }
      }
    }catch(e){
      if(current!==x||seq!==x.serial)return
@@ -101,7 +108,7 @@ const Daily=(()=>{
    return Object.entries(months).map(([m,issues],i)=>{
      const expanded=x.search||x.day.startsWith(m)||!i
      return '<details '+(expanded?'open':'')+'><summary>'+glyph('right',14)+m.slice(0,4)+' 年 '+Number(m.slice(5))+' 月 <small>'+issues.length+'</small></summary>'+
-       issues.map(n=>'<button data-daily="read" data-key="'+n.date+'" aria-current="'+(x.day===n.date)+'"><time>'+n.date.slice(8)+' 日'+(n.date===x.state.today?'　今天':'')+'</time><b>'+html(n.title)+'</b></button>').join('')+'</details>'
+       issues.map(n=>'<button data-daily="read" data-key="'+n.date+'" aria-current="'+(x.day===n.date)+'"><time>'+n.date.slice(8)+' 日'+(n.date===x.state.today?'　今天':'')+'</time><b>'+headline(n.title)+'</b></button>').join('')+'</details>'
    }).join('')||'<p class="dn-none">'+(x.search?'未找到相关日报':'生成后按年月归档')+'</p>'
  }
  function placeholder(x){
@@ -113,9 +120,10 @@ const Daily=(()=>{
     (!x.zone?button('schedule','定时设置','clock'):'')+'</div>'
  }
  // Keep short Chinese words intact when a headline wraps in the split view.
+ const segmenter=Intl.Segmenter?new Intl.Segmenter('zh-CN',{granularity:'word'}):null
  function headline(title){
-   if(!Intl.Segmenter)return html(title)
-   const words=new Intl.Segmenter('zh-CN',{granularity:'word'}).segment(title)
+   if(!segmenter)return html(title)
+   const words=segmenter.segment(title)
    return Array.from(words,({segment,isWordLike})=>isWordLike&&segment.length<=7?
      '<span class="dn-word">'+html(segment)+'</span>':html(segment)).join('')
  }
@@ -139,8 +147,8 @@ const Daily=(()=>{
    }).join('')
    const sources=refs.map((ref,i)=>'<a href="'+html(ref.url)+'" rel="noreferrer noopener"><em>'+two(i+1)+'</em><span><b>'+html(ref.title)+'</b><small>'+html(ref.source)+'　·　'+html(ref.at.slice(0,16).replace('T',' '))+'　·　'+html(ref.kind)+'</small></span>'+glyph('arrow')+'</a>').join('')
    return '<article><div class="dn-cover">'+orb+
-    '<small>'+glyph('globe',17)+' AI 每日新闻 <i></i>'+dateName(r.date)+'</small><h2>'+headline(r.title)+'</h2>'+
-    '<p>'+total+' 个事件<span></span>'+refs.length+' 篇来源<span></span>约 '+Math.max(1,Math.ceil(length/400))+' 分钟读完</p></div>'+
+    '<small>'+glyph('globe',17)+' AI 每日新闻 <i></i>'+dateName(r.date)+'<span class="dn-cutoff">·　截至 '+html(r.cutoff.slice(11,16))+'</span></small><h2>'+headline(r.title)+'</h2>'+
+    '<p>'+total+' 个事件<span></span>'+refs.length+' 篇原文<span></span>约 '+Math.max(1,Math.ceil(length/400))+' 分钟读完</p></div>'+
     '<div class="dn-inner"><div class="dn-thesis"><h3>核心观点</h3><p>'+html(r.thesis)+'</p></div>'+
     '<div class="dn-quick" aria-label="本期目录">'+contents+'</div>'+sections+
     '<section id="dnRefs"><h3>原文出处 <small>'+refs.length+'</small></h3>'+sources+'</section>'+
@@ -153,9 +161,9 @@ const Daily=(()=>{
    const r=x.doc?.report
    root().innerHTML='<div id="dn" class="'+(prefs.night?'dn-night ':'')+(x.focus?'dn-focus ':'')+(x.drawer?'dn-drawer':'')+'" data-font="'+prefs.scale+'">'+
     '<div id="dnRail"><div class="dn-side-top">'+button('back','全部专题','back')+tool('rail','收起归档','rail')+'</div>'+
-    '<div class="dn-side-label"><b>日报归档</b><span>'+x.state.entries.length+' 期</span></div>'+
+    '<div class="dn-side-label"><b>日报归档</b><span id="dnCount">'+x.state.entries.length+' 期</span></div>'+
     '<div class="rv-search">'+glyph('search')+'<input id="dnSearch" type="search" value="'+html(x.search)+'" placeholder="搜索日期或标题" aria-label="搜索归档"></div>'+
-    '<div id="dnDates">'+dates(x)+'</div>'+(x.state.invalid?'<small class="dn-alert">有 '+x.state.invalid+' 期归档暂时无法读取</small>':'')+
+    '<div id="dnDates">'+dates(x)+'</div><small id="dnInvalid" class="dn-alert" '+(x.state.invalid?'':'hidden')+'>有 '+x.state.invalid+' 期归档暂时无法读取</small>'+
     '<div id="dnControls">'+controls(x)+'</div></div>'+
     '<div class="dn-work"><div class="dn-bar">'+tool('rail','切换日报归档','rail')+'<b>分析日报</b>'+button('feed','原始动态','')+button('notes','新闻笔记','')+
     '<div class="dn-spacer"></div>'+(!x.zone?tool('schedule','定时设置','clock'):'')+
