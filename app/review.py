@@ -1,6 +1,7 @@
 """Local review notebook. Public headlines use fixed sources, never notebook text."""
 from datetime import datetime, timedelta
 from email.utils import parsedate_to_datetime
+from html.parser import HTMLParser
 import json
 import re
 import subprocess
@@ -17,7 +18,15 @@ SOURCES = {
     '爱范儿': ('https://www.ifanr.com/feed', 'ifanr.com'),
     '36氪': ('https://www.36kr.com/feed', '36kr.com'),
     'OpenAI': ('https://openai.com/news/rss.xml', 'openai.com'),
+    'TechCrunch': ('https://techcrunch.com/category/artificial-intelligence/feed/', 'techcrunch.com'),
+    'The Decoder': ('https://the-decoder.com/feed/', 'the-decoder.com'),
+    'The Verge': ('https://www.theverge.com/rss/ai-artificial-intelligence/index.xml', 'theverge.com'),
+    'MIT 科技评论': ('https://www.technologyreview.com/topic/artificial-intelligence/feed/', 'technologyreview.com'),
+    'Google AI': ('https://blog.google/innovation-and-ai/technology/ai/rss/', 'blog.google'),
+    'DeepMind': ('https://deepmind.google/blog/rss.xml', 'deepmind.google'),
+    'MIT News': ('https://news.mit.edu/rss/topic/artificial-intelligence2', 'news.mit.edu'),
 }
+DOMESTIC = frozenset(('IT之家', '爱范儿', '36氪'))
 AI = re.compile(r'人工智能|大模型|智能体|生成式|深度学习|人形机器人|机器学习|神经网络|具身智能|推理模型|算力|'
                 r'(?<![a-z])ai(?![a-z])|openai|deepseek|深度求索|千问|豆包|智谱|大语言模型|'
                 r'chatgpt|gpt-|gemini|claude|anthropic|codex|copilot|agent|llm|grok|kimi|minimax', re.I)
@@ -88,47 +97,109 @@ def published(stamp):
     try:
         dt = parsedate_to_datetime(stamp)
     except (TypeError, ValueError, OverflowError):
-        dt = datetime.strptime(stamp, '%Y-%m-%d %H:%M:%S %z')
+        try:
+            dt = datetime.fromisoformat(stamp.replace('Z','+00:00'))
+        except ValueError:
+            dt = datetime.strptime(stamp, '%Y-%m-%d %H:%M:%S %z')
     if dt.tzinfo is None:
         raise ValueError('缺少时区')
     return dt.astimezone()
 
 
-def parse(source, raw):
-    if len(raw) > 3000000 or re.search(br'<!DOCTYPE|<!ENTITY', raw, re.I):
+class PlainText(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.parts = []
+        self.skip = 0
+
+    def handle_starttag(self, tag, attrs):
+        if tag in ('script','style','noscript','iframe','svg'):
+            self.skip += 1
+
+    def handle_endtag(self, tag):
+        if self.skip and tag in ('script','style','noscript','iframe','svg'):
+            self.skip -= 1
+
+    def handle_data(self, data):
+        if not self.skip:
+            self.parts.append(data)
+
+
+def excerpt(item):
+    # Only text distributed by the feed. No links, embeds or scripts are fetched.
+    for field, label in (('encoded','正文节选'),('content','正文节选'),
+                         ('description','摘要'),('summary','摘要')):
+        raw = item.findtext('{*}'+field, '')
+        if not raw.strip():
+            continue
+        parser = PlainText()
+        try:
+            parser.feed(raw[:80000])
+            parser.close()
+        except (ValueError, AssertionError):
+            continue
+        text = ' '.join(' '.join(parser.parts).split())
+        if text:
+            return text[:1800], label if len(text)>400 else '摘要'
+    return '', '标题'
+
+
+def trusted_link(source, link):
+    if source not in SOURCES or not isinstance(link, str) or re.search(r'[\\\s<>"`]', link):
+        return False
+    try:
+        url = urlsplit(link)
+    except ValueError:
+        return False
+    domain = SOURCES[source][1]
+    return (url.scheme == 'https' and url.netloc in (domain,'www.'+domain)
+            and url.path.startswith('/') and len(link)<=1000 and not url.query and not url.fragment)
+
+
+def parse(source, raw, detailed=False, now=None):
+    if len(raw)>3000000 or re.search(br'<!DOCTYPE|<!ENTITY', raw, re.I):
         raise ValueError('订阅格式不支持')
     root = ET.fromstring(raw.decode('utf-8-sig'))
-    if root.find('channel') is None:
+    atom = root.tag == '{http://www.w3.org/2005/Atom}feed'
+    if not atom and root.find('channel') is None:
         raise ValueError('订阅源格式错误')
-    domain = SOURCES[source][1]
     rows = []
-    now = datetime.now().astimezone()
-    for node in root.findall('./channel/item')[:100]:
-        title = ' '.join(node.findtext('title', '').split())[:250]
-        if not title or (source != 'OpenAI' and not AI.search(title)):
+    now = now or datetime.now().astimezone()
+    entries = root.findall('{*}entry' if atom else './channel/item')
+    for item in entries[:100]:
+        title = ' '.join(item.findtext('{*}title', '').split())[:250]
+        if not title or (source in DOMESTIC and not AI.search(title)):
             continue
         if source == '36氪' and re.search(r'不涉及|涨停|跌停|股价|证券部|公告称|龙虎榜|主力资金|净流入|净流出',title):
             continue
         try:
-            url = urlsplit(node.findtext('link', '').strip())
-            date = published(node.findtext('pubDate', '').strip())
+            if atom:
+                href = next((el.get('href','') for el in item.findall('{*}link')
+                             if el.get('rel','alternate')=='alternate'), '')
+                stamp = item.findtext('{*}published') or item.findtext('{*}updated', '')
+            else:
+                href = item.findtext('link', '')
+                stamp = item.findtext('pubDate', '')
+            url = urlsplit(href.strip())
+            date = published(stamp.strip()).astimezone(now.tzinfo)
         except (ValueError, OverflowError, TypeError):
             continue
-        if (url.scheme != 'https' or url.netloc not in (domain, 'www.'+domain)
-                or not url.path.startswith('/') or len(url.path)>900
-                or not now-timedelta(days=7) <= date <= now+timedelta(minutes=5)):
+        link = urlunsplit((url.scheme, url.netloc, url.path, '', ''))
+        if not trusted_link(source,link) or not now-timedelta(days=7) <= date <= now:
             continue
-        link = urlunsplit(('https', url.netloc, url.path, '', ''))
-        rows.append(dict(source=source, title=title, url=link, at=date.isoformat()))
+        row = dict(source=source, title=title, url=link, at=date.isoformat())
+        if detailed:
+            row['text'], row['kind'] = excerpt(item)
+        rows.append(row)
     return rows
 
 
-def fetch(source):
+def fetch(source, detailed=False, now=None):
     # Use macOS system certificates, no curl config, cookies, redirects or user inputs.
     raw = subprocess.run(['/usr/bin/curl','-q','--proto','=https','-fsS',
                           '--connect-timeout','14','--max-time','24','--max-filesize','3000000',
                           SOURCES[source][0]], timeout=26, capture_output=True, check=True).stdout
-    return parse(source, raw)
+    return parse(source, raw, detailed, now)
 
 
 def news(data):

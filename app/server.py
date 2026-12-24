@@ -14,6 +14,8 @@ TITLE='<title>'+BRAND+'</title>'
 PROJECT_FILTER='sha256-pden4FSyAd0piudGPPnC5bNrjGnJSz2GB2dmQMX0e8s='
 ASSETS={
     '/':('index.html','text/html'),
+    '/daily.js':('daily.js','application/javascript'),
+    '/daily.css':('daily.css','text/css'),
     '/review.js':('review.js','application/javascript'),
     '/review-art.js':('review-art.js','application/javascript'),
     '/review.css':('review.css','text/css'),
@@ -97,6 +99,9 @@ class Local(BaseHTTPRequestHandler):
 
 def prepare_stop():
     import conversations
+    import daily
+    if any(t.is_alive() for t in tuple(daily.WORKERS.values())):
+        raise ValueError('正在生成日报，完成后再退出。')
     if desk.engine.mutex.locked() or conversations.RUNNING:
         raise ValueError('模型仍在工作，请在结束后停止。')
     native_host.stop_all()
@@ -148,7 +153,12 @@ if __name__=='__main__':
     except OSError:sys.exit(48)
     server.daemon_threads=False
     server.desktop_key=secrets.token_hex(32)
+    import daily
+    stopped=threading.Event()
+    threading.Thread(target=daily.watch,args=(stopped,),name='daily-clock',daemon=True).start()
     threading.Thread(target=supervise,args=(server,sys.stdin,sys.stdout),daemon=True).start()
     try: server.serve_forever(poll_interval=.15)
     except KeyboardInterrupt: pass
-    finally: server.server_close()
+    finally:
+        stopped.set()
+        server.server_close()

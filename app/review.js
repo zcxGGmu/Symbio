@@ -17,7 +17,7 @@ const Review=(()=>{
   ['agents','哪个项目真的帮你节省了时间？'],['resume','今天，你解决了什么具体问题？'],
   ['news','哪条新消息值得继续追踪？']
  ]
- const sources=['IT之家','爱范儿','36氪','OpenAI']
+ const sources=['IT之家','爱范儿','36氪','OpenAI','TechCrunch','The Decoder','The Verge','MIT 科技评论','Google AI','DeepMind','MIT News']
  const strokes={
   chat:'M5 4h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-6 3V6a2 2 0 0 1 2-2ZM7 9h10M7 13h6',
   star:'m12 3 2.85 5.9 6.45 1-4.7 4.5 1.12 6.4L12 17.75 6.28 20.8l1.12-6.4-4.7-4.5 6.45-1Z',
@@ -52,7 +52,7 @@ const Review=(()=>{
    if(scene==='review')space=getSpace(practice)
    root().hidden=!shown
    document.body.classList.toggle('rv-mode',shown)
-   if(!shown)root().replaceChildren()
+   if(!shown){Daily.close();root().replaceChildren()}
  }
  function board(){
    components=true
@@ -78,6 +78,15 @@ const Review=(()=>{
      }
      return
    }
+   if(x.daily){
+     Daily.open(x.zone,{
+       back:()=>go(''), feed:()=>go('news',null,true), notes:()=>go('news',x.notes.find(n=>n.topic==='news'&&!n.archived),false,true),
+       discuss:(title,body)=>ask(draft('news',title,body)),
+       copy:(title,body,date)=>openDraft(draft('news',title,body,date))
+     })
+     return
+   }
+   Daily.close()
    root().innerHTML=x.topic?collection():overview()
    root().scrollTop=0
    if(x.topic){
@@ -106,7 +115,7 @@ const Review=(()=>{
     <div class="rv-line rv-section"><h2>我的专题</h2><span>`+x.notes.filter(n=>!n.archived).length+` 篇笔记</span></div>
     <div class="rv-topics">`+Object.entries(topics).map(([k,t])=>{
       const count=x.notes.filter(n=>n.topic===k&&!n.archived).length
-      return '<button class="rv-topic" data-rv="topic" data-value="'+k+'" '+swatch(k)+'><span class="rv-title">'+t[0]+'</span><span class="rv-desc">'+t[1]+'</span><span class="rv-count">'+(count?count+' 篇':k==='news'?'查看动态':'开始记录')+ico('next',14)+'</span>'+ReviewArt.art(k)+'</button>'
+      return '<button class="rv-topic" data-rv="topic" data-value="'+k+'" '+swatch(k)+'><span class="rv-title">'+t[0]+'</span><span class="rv-desc">'+t[1]+'</span><span class="rv-count">'+(count?count+' 篇':k==='news'?'阅读日报':'开始记录')+ico('next',14)+'</span>'+ReviewArt.art(k)+'</button>'
     }).join('')+`</div>
     <div class="rv-line rv-recent"><div class="rv-tabs">`+
       [['recent','最近更新','due'],['star','已收藏','star'],['archive','归档','archive']].map(([k,v,s])=>btn('tab',v,s,k,k===x.tab?'selected':'')).join('')+'</div>'+search()+'</div>'+
@@ -125,7 +134,7 @@ const Review=(()=>{
    return '<div class="rv-detail '+(x.collapse?'rv-collapse':x.showList?'rv-open-list':'')+'" '+swatch(k)+'>'+
     '<div class="rv-directory"><div class="rv-dirhead">'+btn('overview','全部专题','back','','rv-plain')+tool('fold','返回正文','close','','rv-narrow')+tool('blank','在「'+t[0]+'」中新建笔记','plus')+'</div>'+
     '<select aria-label="切换专题" id="rvTopic">'+optionsFor(k)+'</select>'+search()+
-    (k==='news'?btn('feed','最新动态','rss','',x.feed?'rv-feed-select selected':'rv-feed-select'):'')+
+    (k==='news'?btn('daily','分析日报','help','','rv-feed-select')+btn('feed','最新动态','rss','',x.feed?'rv-feed-select selected':'rv-feed-select'):'')+
     '<div class="rv-list" id="rvRows">'+list()+'</div></div>'+
     '<div class="rv-page"><div class="rv-pagebar">'+tool('fold',x.collapse?'展开目录':'收起目录','hide')+
     '<span class="rv-trail">'+t[0]+'</span><span id="rvStatus" role="status"></span>'+pageActions()+'</div>'+
@@ -186,9 +195,9 @@ const Review=(()=>{
    const paint=()=>{
      if(x!==space||!shown||!x.feed||!$('rvHeadlines'))return
      const data=x.headlines
-     let out='<div class="rv-news-head"><h2>AI 每日新闻</h2><p>最近 7 天 · 按发布时间排列</p>'+ReviewArt.art('news')+'</div>'+
+     let out='<div class="rv-news-head"><h2>AI 每日新闻</h2><p>原始动态 · 最近 7 天</p>'+ReviewArt.art('news')+'</div>'+
        '<div class="rv-sources">'+['',...sources].map(src=>btn('source',src||'全部来源','',src,(x.source||'')===src?'selected':'')).join('')+'</div>'
-     if(x.fetching)out+='<div class="rv-loading">正在更新公开订阅 · '+x.sourcesDone+' / 4</div>'
+     if(x.fetching)out+='<div class="rv-loading">正在更新公开订阅 · '+x.sourcesDone+' / '+sources.length+'</div>'
      if(data){
        const time=data.at?data.at.slice(0,16).replace('T',' '):''
        if(time)out+='<div class="rv-news-info">'+(data.offline?'上次缓存':'更新于')+' '+html(time)+'</div>'
@@ -287,7 +296,7 @@ const Review=(()=>{
    return {topic:k,title,body,date,rev:0,star:false,archived:false}
  }
  function go(k,doc=null,feed=false,preview=false){
-   Object.assign(space,{topic:k,doc,feed,preview,query:'',collapse:root().clientWidth<=570,showList:false})
+   Object.assign(space,{topic:k,doc,feed,preview,daily:feed==='daily',query:'',collapse:root().clientWidth<=570,showList:false})
    render()
  }
  function openDraft(n){
@@ -340,7 +349,7 @@ const Review=(()=>{
    await saveNow()
    const result=await api('reviewSave',{scene:'review',note:draft(k,title,text+'\n\n> '+from)},x.zone)
    if(x.loaded)x.notes.unshift(result)
-   Object.assign(x,{topic:k,doc:result,feed:false,preview:true,query:'',collapse:root().clientWidth<=570,showList:false})
+   Object.assign(x,{topic:k,doc:result,daily:false,feed:false,preview:true,query:'',collapse:root().clientWidth<=570,showList:false})
    components=false;home()
    toast('已保存到「'+topics[k][0]+'」。')
  }
@@ -372,7 +381,8 @@ const Review=(()=>{
     case 'answer':openDraft(draft(k,prompts[x.question][1]));break
     case 'new':create();break
     case 'tab':x.tab=k;render();break
-    case 'topic':go(k,x.notes.find(r=>r.topic===k&&!r.archived&&k!=='news'),k==='news',true);break
+    case 'daily':go('news',null,'daily');break
+    case 'topic':go(k,x.notes.find(r=>r.topic===k&&!r.archived&&k!=='news'),k==='news'?'daily':false,true);break
     case 'open':
       if(row.archived){
         modal('<div class="rv-paper"><small>已归档 · '+topics[row.topic][0]+'</small><h1>'+html(label(row))+'</h1>'+markdown(row.body)+'</div>','恢复到专题',async()=>{

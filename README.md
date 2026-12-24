@@ -37,6 +37,12 @@
 | `⌘6` | 影视收藏 | 核对同名作品的年份和剪辑版 | 版本、缺集、音轨、字幕和观后笔记 |
 | `⌘7` | 副业雷达 | 把围观、询价和实际付费分开统计 | 试做成本、交付工时和停止条件 |
 
+### AI 每日新闻（项目版）
+
+从「个人复盘 → 笔记库 → AI 每日新闻」打开阅读页。先读核心观点，按主题查看事实、解读和后续观察。每条新闻都有原文链接。支持深色阅读、调整字号、按年月检索、存为笔记和选段询问 DSH。
+
+点右上角时钟启用 macOS 每日计划，默认北京时间 08:00。共生从中外公开订阅中取材，DSH 的远程模型负责筛选、合并和撰写，可能产生费用。每期以 Markdown 和 JSON 归档到本机。详见[使用及定时设置](USER_GUIDE.md)。当前已发布的 4.0.1 安装包不含此功能。
+
 ### 把会话放在工作旁边
 
 [![视频制作场景。左侧是 DSH 原生会话与未发送的开场提问，右侧是三项任务与试听便笺](docs/images/studio.jpg)](docs/images/studio.jpg)
@@ -142,6 +148,7 @@ open ./Symbio.app
 | --- | --- |
 | Mac 窗口、快捷键与本机服务生命周期 | [Symbio.m](app/Symbio.m) · [server.py](app/server.py) |
 | DSH Web 原生会话如何按场景启动、引用和摘取 | [native_host.py](app/native_host.py) · [frame-bridge.js](app/frame-bridge.js) |
+| AI 日报采集、筛选、定时和阅读 | [daily.py](app/daily.py) · [daily_editor.py](app/daily_editor.py) · [daily_schedule.py](app/daily_schedule.py) · [daily.js](app/daily.js) |
 | DSH Headless 如何处理起草、复盘和经典对话 | [engine.py](app/engine.py) · [dialogue.py](app/dialogue.py) · [dsh_route.py](dsh-core/dsh_route.py) |
 | 任务版本、授权校验、记忆评估与组件布局 | [desk.py](app/desk.py) · [learning.py](app/learning.py) · [boards.py](app/boards.py) · [grid.js](app/grid.js) |
 | 自定义场景字段、验收项和助手工作方法 | [scenes.py](app/scenes.py) · [共用指令](workspace/AGENTS.md) · [各场景技能](workspace/.dsh/skills/) |

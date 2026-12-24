@@ -45,9 +45,12 @@ def status():
 def installed():
     return status()['configured']
 
-def profile(test=False):
+def profile(test=False, *, persona=None):
     route=dsh_route.load()
-    persona='You are a connection test.' if test else (WORK/'AGENTS.md').read_text(encoding='utf-8').strip()
+    if test:
+        persona='You are a connection test.'
+    elif persona is None:
+        persona=(WORK/'AGENTS.md').read_text(encoding='utf-8').strip()
     route['patch'].append(dict(id='system-prompt',config=dict(personaPrefix=persona)))
     route['patch'].extend(dict(id=k,disabled=True) for k in DISABLED)
     return route,persona

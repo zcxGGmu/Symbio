@@ -21,7 +21,7 @@ PYTHON_SHA = '048c169011966390a1532ff083434b22a8e2fbbf8d70d8a315f4ed1b65152ba2'
 YAML_URL = ('https://files.pythonhosted.org/packages/05/8e/'
             '961c0007c59b8dd7729d542c61a4d537767a59645b82a0b521206e1e25c2/pyyaml-6.0.3.tar.gz')
 YAML_SHA = 'd76623373421df22fb4cf8817020cbb7ef15c725b9d5e45f17e189bfc384190f'
-APP_FILES = """app.js review.py review.js review-art.js review.css board.css board.js boards.py chat.css chat.js conversations.py
+APP_FILES = """app.js daily.py daily_schedule.py daily_editor.py daily.js daily.css review.py review.js review-art.js review.css board.css board.js boards.py chat.css chat.js conversations.py
 desk.py dialogue.py engine.py frame-bridge.js grid.js index.html learning.py
 native_host.py restore_backup.py scenes.py server.py style.css symbio-web.cjs
 symbio.svg verify.py visuals.js""".split()

@@ -426,8 +426,11 @@ def backup():
             for f in sorted((base/group).rglob('*')):
                 if not f.is_file() or f.name.startswith('.') or f.is_symlink():continue
                 if f.suffix not in ('.json','.md','.zstd'):continue
-                if group=='review' and (not re.fullmatch(r'[a-f0-9]{16}\.json',f.name)
-                        or f.parent!=base/'review' or f.parent.is_symlink()):continue
+                if group=='review':
+                    import daily
+                    if f.parent==base/'review':
+                        if not re.fullmatch(r'[a-f0-9]{16}\.json',f.name) or f.parent.is_symlink():continue
+                    elif not daily.archive_path(f.relative_to(base)) or f.resolve()!=base.resolve()/f.relative_to(base):continue
                 if group=='原生会话':
                     import native_host
                     if not native_host.archive_path(f.relative_to(base)):continue
@@ -478,6 +481,9 @@ def action(d):
             return conversations.dispatch(d)
         if op=='draft':return draft(d)
         if op in ('reflect','previewReflect'):return reflect(d)
+        if op in ('dailyState','dailyRead','dailySchedule','dailyGenerate'):
+            import daily
+            return daily.action(d)
         if op=='reviewNews':
             import review
             return review.news(d)
