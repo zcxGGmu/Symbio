@@ -10,7 +10,11 @@ import threading
 import engine
 
 ID=re.compile('session-[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}')
-BUCKET=re.compile(r'[a-zA-Z0-9_.-]{1,245}')
+# DSH encodes non-ASCII UTF-16 units as ~XXXX and truncates its slug at
+# 251 characters, occasionally in the middle of the final escape.
+BUCKET=re.compile(r'(?=.{1,255}\Z)(?!\.{1,2}\Z)(?:[A-Za-z0-9_.-]+'
+                  r'|--(?:[A-Za-z0-9_.-]|~[0-9A-F]{4})+--'
+                  r'|(?=.{255}\Z)--(?:[A-Za-z0-9_.-]|~[0-9A-F]{4})*~[0-9A-F]{0,3}--)')
 FILENAME='session.v4.jsonl.zstd'
 MAX_ARCHIVE=6000000
 

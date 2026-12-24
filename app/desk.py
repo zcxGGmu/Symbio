@@ -422,10 +422,12 @@ def backup():
     entries={}
     tmp=dest.with_suffix('.part')
     with zipfile.ZipFile(tmp,'x',zipfile.ZIP_DEFLATED) as z:
-        for group in ('任务','经验','评价','导出','会话','布局','原生会话'):
+        for group in ('任务','经验','评价','导出','会话','布局','原生会话','review'):
             for f in sorted((base/group).rglob('*')):
                 if not f.is_file() or f.name.startswith('.') or f.is_symlink():continue
                 if f.suffix not in ('.json','.md','.zstd'):continue
+                if group=='review' and (not re.fullmatch(r'[a-f0-9]{16}\.json',f.name)
+                        or f.parent!=base/'review' or f.parent.is_symlink()):continue
                 if group=='原生会话':
                     import native_host
                     if not native_host.archive_path(f.relative_to(base)):continue
@@ -476,11 +478,17 @@ def action(d):
             return conversations.dispatch(d)
         if op=='draft':return draft(d)
         if op in ('reflect','previewReflect'):return reflect(d)
+        if op=='reviewNews':
+            import review
+            return review.news(d)
         if op=='probe':return engine.probe()
         if op=='backup':
             import native_host
             native_host.flush_all(ZONE.practice)
         with LOCK:
+            if op in ('reviewList','reviewSave'):
+                import review
+                return review.action(d)
             if op=='state':return snapshot()
             if op in ('boardOpen','boardSave','nativeQuote'):
                 import boards

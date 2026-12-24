@@ -133,6 +133,11 @@ class Web:
             if self.stopped:return
             try:
                 paths=logs(self.store)
+                # Do not silently discard live records if a future DSH release
+                # introduces a different directory encoding.
+                unknown=any(not valid_log(p) and not any(q.is_symlink() for q in
+                            (p,p.parent,p.parent.parent)) and p.is_file() and p.stat().st_size
+                            for p in self.store.glob('*/*/'+FILENAME))
                 for f in paths+([self.registry] if paths and self.registry.is_file() else []):
                     stamp=self.stamp(f)
                     if self.updated.get(f)==stamp or not stamp[1]:continue
@@ -149,6 +154,7 @@ class Web:
                     if val and NOTICE.fullmatch(val[1]):
                         self.notice=val[1]
                         atomic(self.base/'原生会话'/'notice.json',json.dumps({'seen':self.notice}).encode())
+                if unknown:raise ValueError()
                 self.warning=False
             except (OSError,ValueError):
                 self.warning=True

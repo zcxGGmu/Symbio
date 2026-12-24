@@ -286,9 +286,9 @@ function memoryForm(m={},mode='new'){
  const preset=m.scene||scene
  const src=m.sources||[]
  modal(`<div class="stack"><h2>${revision?'修订并重新送审':'记录一条长期记忆'}</h2>
- ${m.raw?`<details><summary>${mode==='chat'?'对话原文':'DSH 复盘初稿'} · 核对后再提交</summary><pre>${html(m.raw)}</pre></details>`:''}
+ ${m.raw?`<details><summary>${mode==='chat'?'对话原文':mode==='note'?'笔记原文':'DSH 复盘初稿'} · 核对后再提交</summary><pre>${html(m.raw)}</pre></details>`:''}
  ${src.length?`<div class="tip">依据　${src.map(p=>html(getTask(p.id)?.title||p.id)+' v'+p.rev).join('、')}</div>`:''}
- <div class="duo">${revision||src.length||mode==='chat'?`<label>场景<p>${sc(preset)}</p></label>`:sceneInput('mscene',preset)}${select('kind','类别',S.kinds,m.kind||'经验')}</div>
+ <div class="duo">${revision||src.length||mode==='chat'||mode==='note'?`<label>场景<p>${sc(preset)}</p></label>`:sceneInput('mscene',preset)}${select('kind','类别',S.kinds,m.kind||'经验')}</div>
  ${field('mtopic','主题',m.topic,0,'同场景、同类别下唯一','text',65)}
  ${field('mrule','要记住的事实、判断或做法',m.rule,3,'请用可以被核对的表述','text',250)}
  ${field('mex','例外、适用条件或反证',m.except,2,'什么情况应当忽略或推翻？','text',170)}
@@ -593,6 +593,7 @@ function desktopState(){
 window.SymbioDesktop={
  async closeState(){
    if(busy||pending||Chat.running())return 'busy'
+   if(!await Review.prepareExit())return 'saving'
    const board=await Board.prepareExit()
    if(board==='saving')return board
    if(dirty||Chat.hasDraft()||board==='draft'||($('pop').open&&$('content').querySelector('input,textarea,select')))return 'draft'
@@ -608,8 +609,10 @@ window.SymbioDesktop={
        await sync()
        scene=name;keyword='';filter='';home()
      }else if(name==='new')await doAction('new',scene)
+     else if(name==='save'&&Review.active())await Review.saveNow()
      else if(name==='save'&&view==='edit')await doAction('save','')
      else if(name==='catalog'||name==='layout'){
+       if(Review.active())Review.board()
        const button=document.querySelector('#boardbar [data-board="'+name+'"]')
        if(!scene||view==='help'||!button)toast('请先进入一个场景。')
        else button.click()

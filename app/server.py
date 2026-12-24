@@ -14,6 +14,9 @@ TITLE='<title>'+BRAND+'</title>'
 PROJECT_FILTER='sha256-pden4FSyAd0piudGPPnC5bNrjGnJSz2GB2dmQMX0e8s='
 ASSETS={
     '/':('index.html','text/html'),
+    '/review.js':('review.js','application/javascript'),
+    '/review-art.js':('review-art.js','application/javascript'),
+    '/review.css':('review.css','text/css'),
     '/board.js':('board.js','application/javascript'),
     '/board.css':('board.css','text/css'),
     '/grid.js':('grid.js','application/javascript'),

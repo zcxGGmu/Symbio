@@ -6,7 +6,7 @@ if __name__=='__main__' and sys.flags.isolated:
     sys.path.insert(0,str(Path(__file__).resolve().parent))
 import boards,native_host,engine
 
-ENTRY=re.compile(r'(?:(?:任务|经验|评价)/[a-f0-9]{16}/[0-9]{6}\.json|会话/(?:review|read|invest|video|career|film|radar)/[a-f0-9]{16}\.json|导出/[a-z]+/[a-f0-9]{16}-v[1-9][0-9]*\.md)')
+ENTRY=re.compile(r'(?:review/[a-f0-9]{16}\.json|(?:任务|经验|评价)/[a-f0-9]{16}/[0-9]{6}\.json|会话/(?:review|read|invest|video|career|film|radar)/[a-f0-9]{16}\.json|导出/[a-z]+/[a-f0-9]{16}-v[1-9][0-9]*\.md)')
 
 def restore(file,output):
     folder=output/('已恢复-'+datetime.now().strftime('%Y%m%d-%H%M%S-')+uuid.uuid4().hex[:6])
@@ -32,7 +32,10 @@ def restore(file,output):
                     raise ValueError('文件内容与清单不匹配。')
                 if name.endswith('.json'):
                     obj=json.loads(data)
-                    if name.startswith('布局/'):
+                    if name.startswith('review/'):
+                        import review
+                        review.validate(obj, Path(name).stem)
+                    elif name.startswith('布局/'):
                         if boards.validate(obj)['scene']!=Path(name).stem:raise ValueError('布局场景不正确。')
                     elif name.startswith('原生会话/'):
                         if not isinstance(obj,dict):raise ValueError('DSH 登记信息格式错误。')

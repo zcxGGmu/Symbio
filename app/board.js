@@ -57,6 +57,7 @@ const Board=(()=>{
  }
  function follow(where){
    const id=++serial,next=scope(),on=!!scene&&where!=='help'
+   Review.route(where)
    if(rec?.pending)flush(rec)
    if(drag)endDrag(null,true)
    if(full)expand('')
@@ -89,7 +90,8 @@ const Board=(()=>{
    }
  }
  function toolbar(){
-   $('boardbar').innerHTML='<div class="boardName"><b>'+html(sc(scene))+'</b><button id="boardStatus" data-board="retry"></button></div><div class="boardActions">'+
+   if(Review.active()){Review.toolbar();return}
+   $('boardbar').innerHTML='<div class="boardName">'+(scene==='review'?'<button class="bc" data-rv="library">复盘笔记</button>':'')+'<b>'+html(sc(scene))+'</b><button id="boardStatus" data-board="retry"></button></div><div class="boardActions">'+
     (compact.matches?control('jump','work','工作区','work'):'')+
     (editing?control('undo','','撤销','back'):'')+
     control('catalog','','添加组件','add','prominent')+
@@ -114,6 +116,10 @@ const Board=(()=>{
    const el=panel(k),wide=full===k
    let extras=''
    if(k==='native')extras=control('quote','','引用')+control('extract','','摘取')+control('reload','','重新连接 DSH','reload','only')
+   if(k==='native'&&Review.active()){
+     el.firstElementChild.innerHTML='<div class="rv-dsh-head">'+glyph('native',17)+'<b>DSH 原生会话</b><i id="nativeLamp"></i></div><div class="panelTools">'+extras+control('expand',k,wide?'还原会话':'展开会话',wide?'fold':'expand','only')+'<button class="bc only" aria-label="关闭会话面板" title="关闭会话面板" data-rv="chat">'+glyph('cross')+'</button></div>'
+     return
+   }
    if(k==='work'&&view!=='home')extras=control('return','','返回场景')
    if(k.startsWith('note'))extras='<small class="noteLength">'+(rec.b.notes[k]||'').length+' 字</small>'
    const name=keyTitle(k)
@@ -125,6 +131,13 @@ const Board=(()=>{
  function draw(refresh=false){
    if(!rec)return
    toolbar()
+   if(Review.active()){
+     editing=false
+     Chat.follow(view,false)
+     Review.render()
+     showReviewChat()
+     return
+   }
    $('studio').classList.toggle('locked',rec.b.locked)
    $('studio').classList.toggle('editing',editing)
    for(const k of Object.keys(catalog)){
@@ -136,6 +149,15 @@ const Board=(()=>{
    Chat.follow(view,enabled('classic'))
    position(rec.b[size()])
    if(refresh)document.querySelectorAll('#main,.widgetBody').forEach(x=>x.scrollTop=0)
+ }
+ function showReviewChat(){
+   const visible=Review.chatOpen()
+   if(full)expand('')
+   panel('native').hidden=!visible
+   $('studio').classList.toggle('rv-split',visible)
+   if(visible){
+     build('native');header('native');mount()
+   }else if(frames.get(scope()))frames.get(scope()).el.hidden=true
  }
  function position(rows){
    let y0=0
@@ -226,7 +248,7 @@ const Board=(()=>{
      f.el.querySelector('.startup')?.remove()
      f.online=true;f.id=v.id;lamp(f);return
    }
-   if(f.key!==scope()||!enabled('native'))return
+   if(f.key!==scope()||!(Review.active()?Review.chatOpen():enabled('native')))return
    if(v.event==='error')toast(v.message)
    if(v.event==='inserted')toast('已放入 DSH 输入框，请核对后再发送。')
    if(v.event==='extract'&&f.extractUntil>Date.now()){
@@ -239,7 +261,7 @@ const Board=(()=>{
      if(!f.online)continue
      try{
        const status=await api('nativeStatus',{scene:f.scene},f.practice)
-       if(f.el.hidden||f.key!==rec?.key||!enabled('native')){
+       if(f.el.hidden||f.key!==rec?.key||!(Review.active()?Review.chatOpen():enabled('native'))){
          if(!status.busy&&!status.warning&&f.draft===false&&Date.now()-f.last>240000){
            f.el.remove();frames.delete(f.key);continue
          }
@@ -258,16 +280,23 @@ const Board=(()=>{
    if(!v.text){toast('请在 DSH 内选中想保留的文字，再点「摘取」。');return}
    const from='共生 · '+sc(scene)+' · 原生 DSH '+String(v.id||'').slice(-8)
    modal('<div class="stack"><h2>摘取到'+html(sc(scene))+'</h2><small>'+html(from)+' · 请核对内容后保存</small>'+
-    select('saveKind','保存为',['任务草稿','记忆候选','追加到便笺'],'任务草稿')+
+    select('saveKind','保存为',[...(scene==='review'?['复盘笔记']:[]),'任务草稿','记忆候选','追加到便笺'],scene==='review'?'复盘笔记':'任务草稿')+
+    (scene==='review'?Review.topicSelect('rvCapture'):'')+
     field('capTitle','主题',v.text.split('\n')[0].slice(0,56),0,'','text',65)+
     field('capText','摘取的文字',v.text,9,'','text',40000)+'</div>','下一步',async()=>{
       const text=val('capText').trim(),title=val('capTitle').trim(),kind=val('saveKind')
       if(!text)throw Error('请保留要摘取的内容。')
+      if(kind==='复盘笔记'){
+        await Review.capture(val('rvCapture'),title,text,from)
+        return
+      }
       if(kind==='追加到便笺'){
         const value=[rec.b.notes.note,text].filter(Boolean).join('\n\n')
         if(value.length>16000)throw Error('便笺空间不足，请缩短内容或转为任务。')
+        if(Review.active())Review.board()
         if(!enabled('note'))add('note')
-        rec.b.notes.note=value;save();fill('note');header('note');jump('note')
+        rec.b.notes.note=value;save()
+        fill('note');header('note');jump('note')
         return
       }
       if(!leave())return
@@ -276,6 +305,9 @@ const Board=(()=>{
         edit({scene,title,source:from,text,state:'待验收',fields:['','','','']});dirty=true;jump('work')
       }else memoryForm({scene,kind:'经验',topic:title,rule:text.slice(0,250),evidence:from,raw:text},'chat')
    })
+   if($('rvCapture'))$('saveKind').onchange=()=>{
+     $('rvCapture').parentElement.hidden=val('saveKind')!=='复盘笔记'
+   }
  }
  function picker(){
    const tasks=scoped(S.tasks).filter(t=>!t.blocked&&!t.handoff&&!t.grants?.length)
@@ -287,7 +319,7 @@ const Board=(()=>{
  }
  async function quote(t,kind){
    const f=frames.get(scope())
-   if(!enabled('native')){
+   if(!enabled('native')&&!Review.active()){
      if(enabled('classic')&&kind==='task'&&current?.id===t.id){jump('classic');return Chat.quote()}
      throw Error('请先从「添加组件」加入 DSH 原生会话。')
    }
@@ -306,7 +338,7 @@ const Board=(()=>{
    document.body.classList.toggle('enlarged',!!k)
    if(prev&&panel(prev)){
      panel(prev).classList.remove('enlarged')
-     panel(prev).hidden=!enabled(prev)
+     panel(prev).hidden=Review.active()?!Review.chatOpen():!enabled(prev)
      if(rec)header(prev)
    }
    if(k){const el=build(k);el.classList.add('enlarged');el.hidden=false;header(k)}
@@ -486,7 +518,7 @@ const Board=(()=>{
      else if(editing){editing=false;draw()}
    }
  })
- compact.addEventListener('change',()=>{if(rec){endDrag(null,true);toolbar();position(rec.b[size()])}})
+ compact.addEventListener('change',()=>{if(rec&&!Review.active()){endDrag(null,true);toolbar();position(rec.b[size()])}})
  addEventListener('beforeunload',e=>{
    const pending=[...records.values()].filter(r=>r.pending||r.saving)
    if(pending.length){pending.forEach(flush);e.preventDefault();e.returnValue=''}
@@ -499,5 +531,9 @@ const Board=(()=>{
    if([...frames.values()].some(f=>f.draft&&f.online))return 'draft'
    return 'ready'
  }
- return {follow,jump,prepareExit}
+ function insertReview(text){
+   if(!Review.active()||!Review.chatOpen()||rec?.key!==scope())throw Error('请先打开复盘会话。')
+   post(frames.get(scope()),'insert',{text})
+ }
+ return {follow,jump,prepareExit,showReviewChat,insertReview}
 })()
