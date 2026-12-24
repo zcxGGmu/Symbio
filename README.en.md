@@ -8,7 +8,7 @@
   <a href="README.md">简体中文</a> · <strong>English</strong>
 </p>
 <p align="center">
-  <strong><a href="https://github.com/zcxGGmu/Symbio/releases/download/v4.0.1/Symbio-4.0.1-macOS-arm64.dmg">Download for Mac</a></strong>　·　<a href="#first-steps">Walkthrough</a>　·　<a href="#installation">Install</a>　·　<a href="USER_GUIDE.md">Guide (中文)</a>　·　<a href="https://github.com/zcxGGmu/Symbio/releases">Releases</a>
+  <strong><a href="https://github.com/zcxGGmu/Symbio/releases/download/v4.0.1/Symbio-4.0.1-macOS-arm64.dmg">Download for Mac</a></strong>　·　<a href="docs/site/">Website preview guide</a>　·　<a href="#first-steps">Walkthrough</a>　·　<a href="#installation">Install</a>　·　<a href="USER_GUIDE.md">Guide (中文)</a>　·　<a href="https://github.com/zcxGGmu/Symbio/releases">Releases</a>
 </p>
 
 ---

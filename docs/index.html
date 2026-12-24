@@ -1,0 +1,258 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#fbf7ef">
+  <title>共生 Symbio · Mac 上的个人 AI 工作台</title>
+  <meta name="description" content="用共生把 AI 对话转成任务，跨场景分享摘要，把验证过的做法留给下次。查看实际界面，体验工作流，下载 Apple Silicon 版。">
+  <meta property="og:title" content="Symbio 共生 · Personal AI workspace for Mac">
+  <meta property="og:description" content="让每次对话，都有下文。Pick up where the conversation left off.">
+  <meta property="og:image" content="https://raw.githubusercontent.com/zcxGGmu/Symbio/main/docs/images/symbio.jpg">
+  <link rel="icon" href="site/symbio.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="site/style.css">
+  <script src="site/main.js" defer></script>
+</head>
+<body>
+  <svg class="icons" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="i-apple" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M17.1 12.5c0-2 1.1-3.3 2.8-4.4-1-1.5-2.6-2.3-4.5-2.4-1.9-.1-3.1 1.1-4.1 1.1-1.1 0-2.4-1-4-1C4.7 5.8 2 8 2 12.3c0 2.7 1 5.5 2.4 7.5 1.1 1.5 2.1 3.2 3.9 3.1 1.4 0 2-1 4-1s2.4 1 4 1c1.7 0 2.8-1.6 3.8-3.2.7-1 1.2-2.1 1.6-3.2-2.7-1-4.6-2.1-4.6-4zM15.7.5C13.3.8 11 3 11.2 5.4c2.4.2 4.7-2.2 4.5-4.9z"/></symbol>
+    <symbol id="i-github" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M12 .7a11.6 11.6 0 0 0-3.67 22.6c.58.11.8-.25.8-.56v-2.17c-3.24.7-3.92-1.38-3.92-1.38-.53-1.35-1.29-1.7-1.29-1.7-1.06-.72.08-.7.08-.7 1.17.08 1.79 1.2 1.79 1.2 1.04 1.78 2.7 1.27 3.37.97.1-.75.4-1.27.74-1.56-2.59-.29-5.31-1.29-5.31-5.75 0-1.27.45-2.31 1.2-3.13-.12-.3-.52-1.48.12-3.09 0 0 .98-.31 3.2 1.2a11.2 11.2 0 0 1 5.82 0c2.22-1.51 3.19-1.2 3.19-1.2.65 1.61.24 2.8.12 3.09.75.82 1.2 1.86 1.2 3.13 0 4.47-2.72 5.45-5.31 5.74.42.36.79 1.07.79 2.16v3.19c0 .31.21.68.8.56A11.6 11.6 0 0 0 12 .7Z"/></symbol>
+    <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><ellipse cx="12" cy="12" rx="4.1" ry="9.5"/><path d="M3 12h18"/></symbol>
+    <symbol id="i-menu" viewBox="0 0 24 24"><path d="M3 8h18M3 16h18"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
+    <symbol id="i-play" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M10 8.5v7l5.7-3.5z" fill="currentColor"/></symbol>
+    <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.6"/><rect x="14" y="3" width="7" height="7" rx="1.6"/><rect x="3" y="14" width="7" height="7" rx="1.6"/><rect x="14" y="14" width="7" height="7" rx="1.6"/></symbol>
+    <symbol id="i-bubble" viewBox="0 0 24 24"><path d="M21 5v10q0 3-3 3H9l-6 4V5q0-3 3-3h12q3 0 3 3ZM7 8h10M7 12h6"/></symbol>
+    <symbol id="i-inbox" viewBox="0 0 24 24"><path d="M3 13 6 4h12l3 9v7H3ZM3 13h5l1 3h6l1-3h5"/></symbol>
+    <symbol id="i-layers" viewBox="0 0 24 24"><path d="m12 2 10 5-10 5L2 7ZM2 12l10 5 10-5M2 17l10 5 10-5"/></symbol>
+    <symbol id="i-layout" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M10 3v18M10 11h11"/></symbol>
+    <symbol id="i-zoom" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="7"/><path d="M8 10.5h5m-2.5-2.5v5m5 2.5 5.5 5.5"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="m4 12 5 5L20 6"/></symbol>
+    <symbol id="i-book" viewBox="0 0 24 24"><path d="M12 6q-5-3-10-2v15q5-1 10 2 5-3 10-2V4q-5-1-10 2v15"/></symbol>
+    <symbol id="i-film" viewBox="0 0 24 24"><rect x="2" y="5" width="14" height="14" rx="2"/><path d="m16 10 6-4v12l-6-4"/></symbol>
+    <symbol id="i-reset" viewBox="0 0 24 24"><path d="M3 5v6h6M4 10a8.5 8.5 0 1 1 1 7"/></symbol>
+  </svg>
+  <a href="#tour" class="skip" data-en="Skip to the tour">跳到工作台介绍</a>
+
+  <header id="home">
+    <a class="brand" href="#home"><img src="site/symbio.svg" width="36" height="36" alt="">Symbio</a>
+    <nav id="nav" aria-label="主导航" data-label="Main navigation">
+      <a href="#tour" data-en="Product">工作台</a>
+      <a href="#scenes" data-en="Workspaces">使用场景</a>
+      <a href="#faq" data-en="FAQ">常见问题</a>
+      <a href="https://github.com/zcxGGmu/Symbio/blob/main/USER_GUIDE.md" data-en="Guide (中文)">使用手册</a>
+    </nav>
+    <div class="tools">
+      <a href="https://github.com/zcxGGmu/Symbio" aria-label="GitHub" class="github"><svg class="icon" aria-hidden="true"><use href="#i-github"/></svg></a>
+      <button type="button" id="language" aria-label="Switch to English" data-label="切换到简体中文"><svg class="icon" aria-hidden="true"><use href="#i-globe"/></svg><span data-en="中文">EN</span></button>
+      <a class="small-cta solid" href="#download" data-en="Download">下载</a>
+      <button type="button" id="menu" aria-controls="nav" aria-expanded="false" aria-label="导航菜单" data-label="Navigation menu"><svg class="icon" aria-hidden="true"><use href="#i-menu"/></svg><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero" aria-labelledby="headline">
+      <picture>
+        <source media="(max-width: 650px)" srcset="site/valley-mobile.jpg">
+        <img src="site/valley.jpg" alt="" fetchpriority="high" width="1983" height="793">
+      </picture>
+      <div class="intro">
+        <p class="eyebrow" data-en="Personal AI workspace for Mac">共生 · 个人 AI 工作台</p>
+        <h1 id="headline"><span data-en="Pick up where the ">让每次对话，</span><em><span data-en="conversation left off">都有下文</span><svg class="flourish" aria-hidden="true" viewBox="0 0 300 16" preserveAspectRatio="none"><path d="M2 14C67 1 192 -5 298 10 206 5 92 7 2 14Z"/></svg></em><span data-en=".">。</span></h1>
+        <p class="summary"><span data-en="Turn a chat into a task. ">把 AI 对话变成任务，</span><span data-en="Keep what worked for next time.">把验证过的经验留给下一次。</span></p>
+        <div class="actions">
+          <a class="cta solid" href="https://github.com/zcxGGmu/Symbio/releases/download/v4.0.1/Symbio-4.0.1-macOS-arm64.dmg"><svg class="icon" aria-hidden="true"><use href="#i-apple"/></svg><span data-en="Download for Mac">下载 Mac 版</span></a>
+          <a class="cta ghost" href="#demo"><svg class="icon" aria-hidden="true"><use href="#i-play"/></svg><span data-en="Try the demo">体验演示</span></a>
+        </div>
+        <p class="meta">v4.0.1 <span>·</span> macOS 13+ <span>·</span> Apple Silicon</p>
+      </div>
+    </section>
+
+    <section class="tour wrap space" id="tour" aria-labelledby="tour-title">
+      <p class="eyebrow" data-en="The workspace">工作台一览</p>
+      <h2 id="tour-title" data-en="Keep the work beside the chat.">把对话放在工作旁边。</h2>
+      <div class="tabs" role="tablist" aria-label="界面截图" data-label="Screenshots">
+        <button role="tab" id="tab-overview" aria-controls="panel-overview" aria-selected="true" tabindex="0"><svg class="icon" aria-hidden="true"><use href="#i-grid"/></svg><span data-en="Overview">总览</span></button>
+        <button role="tab" id="tab-studio" aria-controls="panel-studio" aria-selected="false" tabindex="-1"><svg class="icon" aria-hidden="true"><use href="#i-bubble"/></svg><span data-en="Chat">原生会话</span></button>
+        <button role="tab" id="tab-handoff" aria-controls="panel-handoff" aria-selected="false" tabindex="-1"><svg class="icon" aria-hidden="true"><use href="#i-inbox"/></svg><span data-en="Handoffs">协作箱</span></button>
+        <button role="tab" id="tab-memory" aria-controls="panel-memory" aria-selected="false" tabindex="-1"><svg class="icon" aria-hidden="true"><use href="#i-layers"/></svg><span data-en="Memory">长期记忆</span></button>
+        <button role="tab" id="tab-components" aria-controls="panel-components" aria-selected="false" tabindex="-1"><svg class="icon" aria-hidden="true"><use href="#i-layout"/></svg><span data-en="Layout">自由布局</span></button>
+      </div>
+      <figure role="tabpanel" aria-labelledby="tab-overview" id="panel-overview">
+        <figcaption data-en="See work in progress, memories awaiting approval, and upcoming reviews.">从总览找到在办任务、待审记忆和快到期的复查。</figcaption>
+        <a class="screen" href="images/overview.jpg" aria-label="放大查看总览" data-label="Enlarge Overview">
+          <img src="images/overview.jpg" alt="Symbio · 总览" data-alt="Symbio · Overview" width="1580" height="1062" loading="lazy">
+          <svg class="icon" aria-hidden="true"><use href="#i-zoom"/></svg>
+        </a>
+      </figure>
+      <figure role="tabpanel" aria-labelledby="tab-studio" id="panel-studio" hidden>
+        <figcaption data-en="Select a line in DSH and save it to a task or sticky note beside the chat.">在 DSH 里选中一句话，直接摘到旁边的任务卡或便笺里。</figcaption>
+        <a class="screen" href="images/studio.jpg" aria-label="放大查看原生会话" data-label="Enlarge Chat">
+          <img src="images/studio.jpg" alt="Symbio · 原生会话" data-alt="Symbio · Chat" width="1580" height="1062" loading="lazy">
+          <svg class="icon" aria-hidden="true"><use href="#i-zoom"/></svg>
+        </a>
+      </figure>
+      <figure role="tabpanel" aria-labelledby="tab-handoff" id="panel-handoff" hidden>
+        <figcaption data-en="Send a reading summary to Video with a purpose, review criteria, and an expiry date.">把阅读摘要交给视频制作，写明用途、验收条件和截止日。</figcaption>
+        <a class="screen" href="images/handoff.jpg" aria-label="放大查看协作箱" data-label="Enlarge Handoffs">
+          <img src="images/handoff.jpg" alt="Symbio · 协作箱" data-alt="Symbio · Handoffs" width="1580" height="1062" loading="lazy">
+          <svg class="icon" aria-hidden="true"><use href="#i-zoom"/></svg>
+        </a>
+      </figure>
+      <figure role="tabpanel" aria-labelledby="tab-memory" id="panel-memory" hidden>
+        <figcaption data-en="Check the evidence and exceptions. Only memories you approve can be used in a new task.">逐条核对依据和例外。只有你批准的记忆，才能在新任务里使用。</figcaption>
+        <a class="screen" href="images/memory.jpg" aria-label="放大查看长期记忆" data-label="Enlarge Memory">
+          <img src="images/memory.jpg" alt="Symbio · 长期记忆" data-alt="Symbio · Memory" width="1580" height="1062" loading="lazy">
+          <svg class="icon" aria-hidden="true"><use href="#i-zoom"/></svg>
+        </a>
+      </figure>
+      <figure role="tabpanel" aria-labelledby="tab-components" id="panel-components" hidden>
+        <figcaption data-en="Choose from 11 components. Each workspace remembers its own layout.">从 11 种组件里挑选需要的工具，每个场景都能记住自己的布局。</figcaption>
+        <a class="screen" href="images/components.jpg" aria-label="放大查看自由布局" data-label="Enlarge Layout">
+          <img src="images/components.jpg" alt="Symbio · 自由布局" data-alt="Symbio · Layout" width="1580" height="1062" loading="lazy">
+          <svg class="icon" aria-hidden="true"><use href="#i-zoom"/></svg>
+        </a>
+      </figure>
+      <p class="fine" data-en="Symbio 4.0 · Chinese interface · Fictional examples">Symbio 4.0 实拍 · 虚构示例 · 点击放大</p>
+    </section>
+
+    <section class="demo" id="demo" aria-labelledby="demo-title">
+      <div class="wrap space split">
+        <div>
+          <p class="eyebrow" data-en="Interactive example">交互演示</p>
+          <h2 id="demo-title"><span data-en="From a book ">从一页书，</span><br><span data-en="to a video intro.">到一句开场白。</span></h2>
+          <p class="lead" data-en="Send a reading note to Video. Choose an opening, then see how your next script can use it.">把读书笔记交给视频制作，选一句喜欢的开场，看看它会怎样影响下一篇稿子。</p>
+          <p class="fine" data-en="A local simulation. No data is saved or sent to AI.">本页模拟操作，不保存资料，也不调用模型。</p>
+        </div>
+        <div class="paper">
+          <div class="paper-top">
+            <div class="steps" role="group" aria-label="演示步骤" data-label="Demo steps">
+              <button aria-pressed="true" data-en="Note">笔记</button>
+              <button aria-pressed="false" data-en="Script">开场</button>
+              <button aria-pressed="false" data-en="Memory">记忆</button>
+              <button aria-pressed="false" data-en="Reuse">复用</button>
+            </div>
+            <button class="reset" aria-label="从头体验" data-label="Start over"><svg class="icon" aria-hidden="true"><use href="#i-reset"/></svg></button>
+          </div>
+          <div id="example" aria-live="polite" aria-atomic="true">
+            <article>
+              <p class="source"><svg class="icon" aria-hidden="true"><use href="#i-book"/></svg><span data-en="Reading · Book notes">书籍阅读 · 读书笔记</span></p>
+              <h3 data-en="Why can’t I explain what I just read?">为什么刚读完，合上书却讲不出来？</h3>
+              <blockquote data-en="I recognize every sentence when I reread it. Can I recall the main point without looking?">重读时，每一句我都认得。可要是把书合上，我能讲清这一页的意思吗？</blockquote>
+              <p data-en="Send just this passage to Video. The rest of the note stays in Reading.">只把这段摘要交给「视频制作」，其余笔记留在阅读场景。</p>
+            </article>
+            <article hidden>
+              <p class="source"><svg class="icon" aria-hidden="true"><use href="#i-film"/></svg><span data-en="Video · Intro draft">视频制作 · 开场草稿</span></p>
+              <h3 data-en="Which opening would you keep?">试读两句，你会留下哪一句？</h3>
+              <div class="choices">
+                <button aria-pressed="true"><span data-en="Close the book. How many points from that last page can you recall?">现在合上书。刚才那一页，你还记得几个要点？</span><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg></button>
+                <button aria-pressed="false"><span data-en="I read this page three times last night. Today I can’t explain a word of it.">昨晚我把这页读了三遍。今天，却一句也讲不出来。</span><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg></button>
+              </div>
+            </article>
+            <article hidden>
+              <p class="source"><svg class="icon" aria-hidden="true"><use href="#i-layers"/></svg><span data-en="Memory · Awaiting approval">长期记忆 · 待批准</span></p>
+              <h3 data-en="Keep this idea for next time?">下次也这样开场吗？</h3>
+              <blockquote data-option="0" data-en="Give the viewer a quick test before explaining the idea.">先让观众做一次小测试，再解释背后的道理。</blockquote>
+              <blockquote data-option="1" data-en="Open with a personal story that surprised you, then explain what happened.">先说一件出乎自己意料的亲身经历，再解释原因。</blockquote>
+              <p data-en="Use for videos about learning. Skip it for reference guides.">适用于学习方法类视频。查资料的操作教程可以例外。</p>
+            </article>
+            <article hidden>
+              <p class="source"><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg><span data-en="New task · 1 memory applied">新任务 · 已引用 1 条记忆</span></p>
+              <h3 data-en="A new script about learning words">下一篇稿子，聊聊背单词。</h3>
+              <blockquote data-option="0" data-en="Cover up the translation. Can you use yesterday’s new word in a sentence?">先遮住中文释义。昨天刚背的那个单词，你能用它造个句子吗？</blockquote>
+              <blockquote data-option="1" data-en="Yesterday I got every word right on a quiz. Over breakfast today, I couldn’t use even one.">昨晚的单词测验我拿了满分。今天吃早饭时，却一个词也用不上。</blockquote>
+              <p data-en="The new draft uses the approach you approved. The original reading note stays in Reading.">新稿沿用了你批准的开场方式，原始读书笔记依然留在阅读场景。</p>
+            </article>
+          </div>
+          <button id="next" class="solid cta">
+            <span data-en="Send to Video">交给视频制作</span>
+            <span hidden data-en="Review this approach">提炼这条经验</span>
+            <span hidden data-en="Approve and try on a new task">批准并在新任务试用</span>
+            <span hidden data-en="Try another opening">换一种开场试试</span>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <section class="scenes wrap space" id="scenes" aria-labelledby="scenes-title">
+      <p class="eyebrow" data-en="Workspaces">使用场景</p>
+      <h2 id="scenes-title" data-en="A place for each project.">每件事，都有自己的空间。</h2>
+      <p class="lead" data-en="Each workspace keeps its own chats, layout, and memories. Press ⌘0 for the overview.">每个场景各自保留会话、布局和记忆。按 ⌘0 回到总览。</p>
+      <ul>
+        <li><kbd>⌘1</kbd><div><h3><span data-en="Personal review">个人复盘</span></h3><p data-en="Check whether last week’s experiment worked.">看看上周试的办法有没有用。</p></div></li>
+        <li><kbd>⌘2</kbd><div><h3><span data-en="Reading">书籍阅读</span></h3><p data-en="Compare your interpretation with the text.">回到原文，核对自己的理解。</p></div></li>
+        <li><kbd>⌘3</kbd><div><h3><span data-en="Investment research">投资体系</span></h3><p data-en="Revisit your thesis and the evidence against it.">回看最初的假设和反证。</p></div></li>
+        <li><kbd>⌘4</kbd><div><h3><span data-en="Video">视频制作</span></h3><p data-en="Pick up at the exact timecode you flagged.">从上次的试听时间码接着改稿。</p></div></li>
+        <li><kbd>⌘5</kbd><div><h3><span data-en="Career change">传统岗位转行</span></h3><p data-en="Match shifts and qualifications to experience.">比对班次、证照和工作经历。</p></div></li>
+        <li><kbd>⌘6</kbd><div><h3><span data-en="Film library">影视收藏</span></h3><p data-en="Track alternate cuts and missing episodes.">分清剪辑版，补齐缺集清单。</p></div></li>
+        <li><kbd>⌘7</kbd><div><h3><span data-en="Side projects">副业雷达</span></h3><p data-en="Weigh actual payments against hours spent.">对照实收和工时，决定是否继续。</p></div></li>
+        <li><kbd>⌘8</kbd><div><h3><span data-en="Creator studio">自媒体工作台</span><small data-en="Source only">仅源码版</small></h3><p data-en="Develop an idea into a script for Video.">从选题写到母稿，再交给视频制作。</p></div></li>
+      </ul>
+    </section>
+
+    <section class="faq wrap space split" id="faq" aria-labelledby="faq-title">
+      <div>
+        <p class="eyebrow" data-en="FAQ">常见问题</p>
+        <h2 id="faq-title" data-en="Before you start.">下载之前。</h2>
+        <a href="https://github.com/zcxGGmu/Symbio/blob/main/USER_GUIDE.md" data-en="Full user guide (中文)">查阅完整使用手册</a>
+      </div>
+      <div>
+        <details>
+          <summary data-en="Do I need DeepSeek Harness?">需要先安装 DeepSeek Harness 吗？</summary>
+          <p data-en="You can take notes, create tasks, share summaries, and back up your work right away. For AI chat, drafting, and review, install DeepSeek Harness (DSH) separately. Sign in, set the default model, then restart Symbio and press ⌘, to check your connection.">记便笺、建任务、跨场景交接和备份都能直接用。AI 对话、起草和复盘推理需要另装 DeepSeek Harness（DSH）桌面版。登录并选好默认模型后，重开共生，按 ⌘, 查看连接。</p>
+          <a href="https://www.deepseek.com/download/" data-en="Get DSH">下载 DSH</a>
+        </details>
+        <details>
+          <summary data-en="What does the AI provider receive?">我的资料会发给模型吗？</summary>
+          <p data-en="Conversations, tasks, memories, and backups are stored on your Mac without encryption. For remote inference, DSH sends instructions, messages, relevant history, and references to your chosen provider. This also applies to the practice library. Check for sensitive details, charges, and retention policies.">会话、任务、记忆和备份保存在 Mac 上，资料和备份未加密。使用 DSH 远程推理时，所选服务商会收到场景指令、消息、必要的历史和本轮引用。练习区也一样。发送前请核对敏感信息、费用和服务商的留存政策。</p>
+        </details>
+        <details>
+          <summary data-en="What changes when I build from source?">下载版和源码版有什么区别？</summary>
+          <p data-en="The 4.0.1 DMG includes the first seven workspaces. The source build adds Creator studio, daily AI news, and local video tools. Some features require additional software. The libraries are separate. Back up each one before moving your data.">4.0.1 安装包包含前七个场景。当前源码版增加自媒体工作台、AI 每日新闻和本机视频制作工具，部分功能需要额外依赖。两版资料不会自动同步，迁移前请分别备份。</p>
+          <a href="https://github.com/zcxGGmu/Symbio#readme" data-en="Read the project guide">查看项目文档</a>
+        </details>
+        <details>
+          <summary data-en="Which Macs and languages are supported?">支持哪些 Mac？界面有英文吗？</summary>
+          <p data-en="The 4.0.1 build runs on Apple Silicon Macs and targets macOS 13 or later. Testing does not cover every OS version. Intel Macs are unsupported. The app interface is in Chinese. This website and the README are available in English and Chinese.">4.0.1 适用于 Apple Silicon（M 系列），最低系统设为 macOS 13，未逐版验证。暂不支持 Intel Mac。客户端使用中文，官网和 README 提供中英文版本。</p>
+        </details>
+        <details id="verify">
+          <summary data-en="How do I verify and install the app?">怎样安装和校验下载的文件？</summary>
+          <p data-en="Save the DMG and checksum file in Downloads. Run the command below and look for OK. Open the disk image, drag Symbio.app to Applications, then eject the image. This build is ad hoc signed and has no Apple notarization. Follow Apple’s guidance only if you trust the source. Stop if macOS reports damage or malware.">把 DMG 和校验文件都放在「下载」目录。在终端运行下方命令，核对结果为 OK。打开 DMG，把 Symbio.app 拖到「应用程序」后推出磁盘映像。此版本为临时签名，未经 Apple 公证。仅在信任来源时按 Apple 说明操作，若系统提示文件损坏或含恶意软件，请停止安装。</p>
+          <pre><code>cd ~/Downloads
+shasum -a 256 -c Symbio-4.0.1-macOS-arm64.dmg.sha256</code></pre>
+          <a href="https://github.com/zcxGGmu/Symbio/releases/download/v4.0.1/Symbio-4.0.1-macOS-arm64.dmg.sha256" data-en="Checksum file">下载校验文件</a> ·
+          <a href="https://support.apple.com/zh-cn/102445" data-en="Apple guidance">Apple 说明</a>
+        </details>
+        <details>
+          <summary data-en="How do I back up and restore my library?">如何备份和恢复？</summary>
+          <p data-en="Press ⇧⌘B to back up the active library. The installed app stores data and backups in ~/Library/Application Support/Symbio/. Back up the main and practice libraries separately. Store external assets separately too. The restore tool creates a new copy and keeps the original records.">按 ⇧⌘B 备份当前资料区。安装版的资料和备份保存在 ~/Library/Application Support/Symbio/ 中。练习区和正式库要分别备份，外部素材需另存。恢复工具会新建副本，保留原记录。</p>
+          <a href="https://github.com/zcxGGmu/Symbio/blob/main/USER_GUIDE.md#本地存储和备份" data-en="Recovery guide (中文)">备份与恢复指南</a>
+        </details>
+      </div>
+    </section>
+
+    <section id="download" aria-labelledby="download-title">
+      <h2 id="download-title" data-en="Where did you leave off?">上次说到哪儿了？</h2>
+      <a class="cta solid" href="https://github.com/zcxGGmu/Symbio/releases/download/v4.0.1/Symbio-4.0.1-macOS-arm64.dmg"><svg class="icon" aria-hidden="true"><use href="#i-apple"/></svg><span data-en="Download for Mac">下载 Mac 版</span></a>
+      <p class="meta">v4.0.1 <span>·</span> Apple Silicon <span>·</span> macOS 13+ <span>·</span> 12.7 MB</p>
+      <p class="fine" data-en="Ad hoc signed. This build has no Apple notarization.">当前版本使用临时签名，未经 Apple 公证。</p>
+      <div class="release-links">
+        <a href="#verify" data-en="Installation">安装说明</a>
+        <a href="https://github.com/zcxGGmu/Symbio/releases/download/v4.0.1/Symbio-4.0.1-macOS-arm64.dmg.sha256">SHA-256</a>
+        <a href="https://github.com/zcxGGmu/Symbio/releases/tag/v4.0.1" data-en="Release notes">版本说明</a>
+      </div>
+    </section>
+  </main>
+  <footer>
+    <a class="brand" href="#home"><img src="site/symbio.svg" width="36" height="36" alt="">Symbio</a>
+    <a href="https://github.com/zcxGGmu/Symbio">GitHub</a>
+    <a href="https://github.com/zcxGGmu/Symbio/blob/main/README.en.md" data-en="简体中文 README">English README</a>
+    <a href="https://github.com/zcxGGmu/Symbio/issues" data-en="Report an issue">反馈问题</a>
+  </footer>
+
+  <dialog aria-label="界面大图" data-label="Screenshot viewer">
+    <form method="dialog"><button aria-label="关闭" data-label="Close"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button></form>
+    <div class="viewer" tabindex="0"><img alt="" width="1580" height="1062"></div>
+  </dialog>
+</body>
+</html>
