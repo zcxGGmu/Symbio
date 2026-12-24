@@ -32,8 +32,13 @@ def restore(file,output):
                     raise ValueError('文件内容与清单不匹配。')
                 if name.endswith('.json'):
                     obj=json.loads(data)
-                    if name.startswith('review/daily/'):
-                        daily.validate(obj, '-'.join(Path(name).parts[2:5]))
+                    if name=='review/daily/keywords.json':
+                        if not isinstance(obj,dict):
+                            raise ValueError('日报关键词设置无效。')
+                        daily.topics.rule(obj)
+                    elif name.startswith('review/daily/'):
+                        parts=Path(name).parts
+                        daily.validate(obj, '-'.join(parts[2:5]),parts[5] if len(parts)==7 else '')
                     elif name.startswith('review/'):
                         import review
                         review.validate(obj, Path(name).stem)

@@ -11,6 +11,7 @@ import xml.etree.ElementTree as ET
 
 import desk
 import native_host
+import news_topics
 
 TOPICS = ('news', 'invest', 'clarity', 'society', 'dialogue', 'reading', 'resume', 'agents')
 SOURCES = {
@@ -156,7 +157,7 @@ def trusted_link(source, link):
             and url.path.startswith('/') and len(link)<=1000 and not url.query and not url.fragment)
 
 
-def parse(source, raw, detailed=False, now=None):
+def parse(source, raw, detailed=False, now=None, focus=None):
     if len(raw)>3000000 or re.search(br'<!DOCTYPE|<!ENTITY', raw, re.I):
         raise ValueError('订阅格式不支持')
     root = ET.fromstring(raw.decode('utf-8-sig'))
@@ -168,7 +169,7 @@ def parse(source, raw, detailed=False, now=None):
     entries = root.findall('{*}entry' if atom else './channel/item')
     for item in entries[:100]:
         title = ' '.join(item.findtext('{*}title', '').split())[:250]
-        if not title or (source in DOMESTIC and not AI.search(title)):
+        if not title or (source in DOMESTIC and not AI.search(title) and not (focus and focus['include'])):
             continue
         if source == '36氪' and re.search(r'不涉及|涨停|跌停|股价|证券部|公告称|龙虎榜|主力资金|净流入|净流出',title):
             continue
@@ -188,18 +189,24 @@ def parse(source, raw, detailed=False, now=None):
         if not trusted_link(source,link) or not now-timedelta(days=7) <= date <= now:
             continue
         row = dict(source=source, title=title, url=link, at=date.isoformat())
-        if detailed:
+        if detailed or focus:
             row['text'], row['kind'] = excerpt(item)
+        if focus:
+            row=news_topics.filter_row(focus,row)
+            if not row:
+                continue
+            if not detailed:
+                del row['text'],row['kind']
         rows.append(row)
     return rows
 
 
-def fetch(source, detailed=False, now=None):
+def fetch(source, detailed=False, now=None, focus=None):
     # Use macOS system certificates, no curl config, cookies, redirects or user inputs.
     raw = subprocess.run(['/usr/bin/curl','-q','--proto','=https','-fsS',
                           '--connect-timeout','14','--max-time','24','--max-filesize','3000000',
                           SOURCES[source][0]], timeout=26, capture_output=True, check=True).stdout
-    return parse(source, raw, detailed, now)
+    return parse(source, raw, detailed, now, focus)
 
 
 def news(data):
@@ -207,6 +214,9 @@ def news(data):
     source = data.get('source')
     desk.check(isinstance(source, str) and source in SOURCES, '未知订阅来源。')
     with FEED_LOCKS[source]:
+        import daily
+        config=news_topics.load(daily.storage())
+        scope=news_topics.signature(config)
         cache = storage() / ('feed-'+str(list(SOURCES).index(source))+'.json')
         desk.check(not cache.is_symlink(), '新闻缓存路径无效。')
         now = datetime.now().astimezone()
@@ -214,7 +224,7 @@ def news(data):
         if cache.exists():
             try:
                 previous = json.loads(cache.read_text(encoding='utf-8'))
-                if (isinstance(previous, dict) and isinstance(previous.get('rows'), list)
+                if (isinstance(previous, dict) and previous.get('scope','')==scope and isinstance(previous.get('rows'), list)
                         and all(isinstance(r, dict) and r.get('source') == source and
                                 all(isinstance(r.get(k), str) for k in ('at','title','url'))
                                 and urlsplit(r['url']).netloc in (SOURCES[source][1], 'www.'+SOURCES[source][1])
@@ -230,9 +240,9 @@ def news(data):
         if data.get('cached'):
             return old
         try:
-            rows = fetch(source)
+            rows = fetch(source,focus=config) if scope else fetch(source)
         except (OSError, ValueError, subprocess.SubprocessError, ET.ParseError):
-            return dict(at=old.get('at',''), rows=old.get('rows',[]), offline=True)
-        result = dict(at=now.isoformat(), rows=rows, offline=False)
+            return dict(at=old.get('at',''), rows=old.get('rows',[]), offline=True,scope=scope)
+        result = dict(at=now.isoformat(), rows=rows, offline=False,scope=scope)
         native_host.atomic(cache, json.dumps(result, ensure_ascii=False).encode())
         return result

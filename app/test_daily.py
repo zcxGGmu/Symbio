@@ -213,5 +213,141 @@ class DailyTest(unittest.TestCase):
         self.assertEqual(daily.latest(self.base)['stage'],'ready')
 
 
+
+    def choose(self,include=(),exclude=(),mode='any',**kwargs):
+        return self.api('dailyKeywords',keywords=dict(include=list(include),exclude=list(exclude),mode=mode),**kwargs)
+
+    def single_story(self):
+        self.llm.side_effect=[json.dumps({'events':[[1]]}),
+                              json.dumps(dict(json.loads(WRITE),sections=[section('芯片',1)]))]
+        def events(name,*args,**kwargs):
+            if name!='OpenAI':
+                return []
+            return [dict(entry(name,1),title='Unrelated title',text='Not in the prompt'),
+                    dict(entry(name,2),title='New GPUs',text='Contains an exclusion'),
+                    dict(entry(name,3),title='A new architecture',text='New GPU design')]
+        self.fetch.side_effect=events
+
+    def test_bilingual_matching_and_exclusions(self):
+        kw=daily.topics
+        data=self.choose(['大模型','开源模型','算力芯片'],['招聘'])['keywords']
+        self.assertEqual(kw.matched(data,'An open-source model trained on 4 GPUs',''),['开源模型','算力芯片'])
+        self.assertEqual(kw.matched(data,'新进展','LLM 模型推理配合ＡＩ芯片'),['大模型','算力芯片'])
+        self.assertIsNone(kw.matched(data,'AGPUthing',''))
+        self.assertIsNone(kw.matched(data,'LLM','招聘'))
+        strict=self.choose(['Qwen','DeepSeek','QWEN'],mode='all')
+        self.assertIsNone(kw.matched(strict['keywords'],'Qwen4',''))
+        self.assertEqual(kw.matched(strict['keywords'],'QWEN4','DeepSeek-V4'),['Qwen','DeepSeek'])
+        self.assertEqual(self.choose(['deepseek','Qwen'],mode='all')['scope'],strict['scope'])
+        literal=self.choose(['C++'])['keywords']
+        self.assertIsNone(kw.matched(literal,'compiler',''))
+        self.assertEqual(kw.matched(literal,'C++',''),['C++'])
+
+    def test_invalid_keywords_do_not_silently_reset(self):
+        saved=self.choose(['GPU'])
+        for bad in ([' '], ['a'*41], ['https://example.com/'], ['a']*13,[None],['<a>']):
+            with self.assertRaises(ValueError):
+                self.choose(bad)
+        with self.assertRaises(ValueError):
+            self.choose(['GPU'],['gpu'])
+        with self.assertRaises(ValueError):
+            self.choose(['GPU'],mode='unknown')
+        self.assertEqual(self.api('dailyKeywords'),saved)
+        self.assertEqual(self.api('dailyKeywords',practice=True)['scope'],'')
+        self.choose(['芯片'],practice=True)
+        self.assertEqual(self.api('dailyKeywords'),saved)
+        (self.base/'keywords.json').write_text('null')
+        self.assertTrue(self.api('dailyState')['pref']['invalid'])
+        with self.assertRaises(ValueError):
+            daily.run()
+        self.llm.assert_not_called()
+        self.assertEqual(self.choose()['scope'],'')
+
+    def test_narrow_scope_automatic_single_article_and_preview(self):
+        self.single_story()
+        saved=self.choose(['算力芯片'],['exclusion'])
+        preview=self.api('dailyPreview',keywords=saved['keywords'])
+        self.assertEqual(preview['count'],1)
+        self.assertEqual(preview['rows'][0]['hits'],['算力芯片'])
+        self.llm.assert_not_called()
+        schedule.ctl.return_value=True
+        schedule.configure(True,'08:00')
+        self.assertEqual(daily.run(automatic=True),'ready')
+        self.assertEqual(self.llm.call_count,2)
+        for call in self.llm.call_args_list:
+            prompt=call.args[1]
+            self.assertNotIn('Not in the prompt',prompt)
+            self.assertNotIn('exclusion',prompt)
+            self.assertIn('New GPU design',prompt)
+            self.assertIn('算力芯片',prompt)
+        result=self.api('dailyRead',date=DAY)
+        self.assertEqual(len(result['report']['sections']),1)
+        self.assertIn('算力芯片',result['markdown'])
+        self.assertNotIn('exclusion',result['markdown'])
+        self.assertEqual(daily.run(automatic=True),'exists')
+
+    def test_empty_focus_stops_before_model(self):
+        self.single_story()
+        self.choose(['NoSuchTopic'])
+        with self.assertRaisesRegex(ValueError,'关键词没有匹配'):
+            daily.run()
+        self.llm.assert_not_called()
+        engine.profile.assert_not_called()
+        self.assertEqual(daily.index(self.base),([],0))
+        self.choose(['GPU'])
+        self.llm.side_effect=[json.dumps({'events':[]})]
+        with self.assertRaisesRegex(ValueError,'顺带提及'):
+            daily.run()
+        self.assertEqual(self.llm.call_count,1)
+        self.assertEqual(daily.index(self.base),([],0))
+
+    def test_supplement_preserves_original_and_restores(self):
+        self.assertEqual(daily.run(),'ready')
+        before=self.api('dailyRead',date=DAY)
+        pref=self.choose(['算力芯片'],['exclusion'])
+        self.single_story()
+        self.assertEqual(daily.run(automatic=True),'exists')
+        with self.assertRaises(ValueError):
+            self.api('dailyGenerate',scope='wrong')
+        self.assertEqual(daily.run(),'ready')
+        self.assertEqual(daily.run(),'exists')
+        self.assertEqual(before,self.api('dailyRead',date=DAY))
+        self.assertEqual(len(self.api('dailyState')['entries']),2)
+        edition='topic-'+pref['scope']
+        added=self.api('dailyRead',date=DAY,edition=edition)
+        self.assertEqual(added['report']['candidates'],1)
+        for bad in ('../','topic-../../test','topic-not-an-id','topic-all','topic-0123456789abcdef'):
+            with self.assertRaises(ValueError):
+                self.api('dailyRead',date=DAY,edition=bad)
+        _,prior=daily.recent(self.base,NOW.date()+timedelta(days=1),pref['keywords'])
+        self.assertEqual(prior,['A new architecture'])
+        backup=Path(self.api('backup')['path'])
+        restored=restore_backup.restore(backup,self.root/'restored')
+        with patch.object(desk,'DATA',restored):
+            self.assertEqual(self.api('dailyKeywords'),pref)
+            self.assertEqual(self.api('dailyRead',date=DAY,edition=edition),added)
+            self.assertEqual(self.api('dailyRead',date=DAY),before)
+
+    def test_focus_limits_feed_cache_and_allows_domestic_custom_terms(self):
+        feed='''<rss><channel><item><title>产品发布</title><link>https://ithome.com/new</link>
+        <pubDate>Thu, 24 Dec 2026 07:00:00 +0800</pubDate>
+        <description>全新 GPU 算力方案</description></item></channel></rss>'''.encode()
+        active=self.choose(['GPU'])
+        self.assertFalse(review.parse('IT之家',feed,now=NOW))
+        rows=review.parse('IT之家',feed,now=NOW,focus=active['keywords'])
+        self.assertNotIn('text',rows[0])
+        self.assertEqual(rows[0]['hits'],['GPU'])
+        self.fetch.return_value=rows
+        self.fetch.side_effect=None
+        self.assertEqual(self.api('reviewNews',source='IT之家')['rows'],rows)
+        self.assertEqual(self.api('reviewNews',source='IT之家',cached=True)['rows'],rows)
+        self.choose(['工作流自动化'])
+        self.assertFalse(self.api('reviewNews',source='IT之家',cached=True))
+        self.fetch.side_effect=OSError('offline')
+        self.assertFalse(self.api('reviewNews',source='IT之家')['rows'])
+        self.choose()
+        self.assertFalse(self.api('reviewNews',source='IT之家',cached=True))
+
+
 if __name__=='__main__':
     unittest.main()

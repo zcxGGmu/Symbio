@@ -2,6 +2,7 @@
 // The archive is read-only. Editing always creates a separate review note.
 const Daily=(()=>{
  const paths={
+  filter:'M3 4h18l-7 8v6l-4 2v-8Z',
   back:'M20 12H4m6-6-6 6 6 6',rail:'M3 4h18v16H3zM10 4v16M6.5 8v.1m0 3v.1',
   top:'M12 20V5m-6 6 6-6 6 6',down:'M12 4v15m-6-6 6 6 6-6',size:'M2 18 7 6l5 12M4 14h6m4-3c6-3 7 .5 7 2v5m0-5c-10-2-8 8-1 4',
   moon:'M20 15A9 9 0 0 1 9 3a9 9 0 1 0 11 12Z',sun:'M12 2v2m0 16v2m10-10h-2M4 12H2M5 5l1 1m12 12 1 1M5 19l1-1M18 6l1-1M17 12a5 5 0 1 1-10 0 5 5 0 0 1 10 0',
@@ -40,6 +41,138 @@ const Daily=(()=>{
    const level=localStorage.getItem('symbio.daily.font')
    if(['0','1','2'].includes(level))prefs.scale=Number(level)
  }catch{}
+ const describe=rule=>{
+   const words=rule.include.join('、')
+   const title=words?(rule.mode==='all'?'同时包含 ':'')+words:'全部领域'
+   return title+(rule.exclude.length?' · 排除 '+rule.exclude.length+' 词':'')
+ }
+ const filterName=pref=>pref.invalid?'请重设关键词':pref.scope?'关键词 · '+(pref.keywords.include.length||'已过滤'):'关键词'
+ function filterButton(pref){
+   return '<button data-daily="keywords" class="dn-filter '+(pref.scope?'is-filtered':'')+'" aria-label="关键词设置" title="'+html(describe(pref.keywords))+'">'+glyph('filter',15)+'<span>'+filterName(pref)+'</span></button>'
+ }
+ function editKeywords(zone,pref,after){
+   const original=pref.keywords
+   const words=[...original.include]
+   let mode=original.mode,version=0
+   const presets=pref.presets
+   const choices=Object.entries(presets).map(([key,aliases])=>'<button type="button" data-preset="'+html(key)+'" title="包含 '+html(aliases.join('、'))+'">'+glyph('check',13)+html(key)+'</button>').join('')
+   modal('<div class="dn-keywords"><div class="dk-caption">'+glyph('filter',16)+' AI 每日新闻'+(zone?' · 练习区':'')+'</div>'+
+     '<h2>关注关键词</h2><p>先在本地筛选标题和摘要，再由 DSH 判断报道是否切题。</p>'+
+     '<div class="dk-group"><div class="dk-row"><strong>关注领域</strong><button type="button" id="dkClear">恢复全部领域</button></div>'+
+     '<div class="dk-presets">'+choices+'</div><small>预设含中英文相关词。悬停可查看，例如「算力芯片」也匹配 GPU、TPU。</small></div>'+
+     '<div class="dk-group"><div class="dk-row"><strong>已选关键词 <small id="dkCount"></small></strong>'+
+     '<div class="dk-modes"><button type="button" data-mode="any">任意命中</button><button type="button" data-mode="all">同时命中</button></div></div>'+
+     '<div id="dkChips"></div><div class="dk-input"><input id="dkAdd" aria-label="自定义关键词" maxlength="490" placeholder="自定义关键词，如 DeepSeek、Qwen、端侧推理"><button type="button" id="dkPlus">添加</button></div>'+
+     '<label for="dkExclude">排除词 <small>选填，命中任一即排除</small></label>'+
+     '<input id="dkExclude" maxlength="490" value="'+html(original.exclude.join('、'))+'" placeholder="如 招聘、促销、课程，多个词用逗号分隔"></div>'+
+     '<div class="dk-preview"><div class="dk-row"><span id="dkInfo" role="status">近 36 小时 · 预览不调用模型</span><button id="dkPeek" type="button">'+glyph('search',14)+' 预览命中</button></div><div id="dkList"></div></div>'+
+     '<p class="dk-note">保存后立即筛选原始动态，下次生成日报时生效。原刊保留。生成时将命中词和公开资料发给 DSH。</p></div>',
+     '保存关键词',async()=>{
+       const result=await api('dailyKeywords',{scene:'review',keywords:read()},zone)
+       await after(result)
+       toast(result.scope?'关键词已保存，下次生成按新范围筛选。':'已恢复全部领域。')
+     })
+   const box=$('content').querySelector('.dn-keywords')
+   const input=$('dkAdd'),exclude=$('dkExclude'),peek=$('dkPeek'),info=$('dkInfo'),list=$('dkList')
+   const normalize=s=>s.normalize('NFKC').toLowerCase().trim().replace(/\s+/g,' ')
+   const find=term=>words.findIndex(w=>normalize(w)===normalize(term))
+   const split=text=>text.split(/[,，、;；\n]+/).map(w=>w.trim()).filter(Boolean)
+   function clearPreview(){
+     version++
+     info.textContent='近 36 小时 · 预览不调用模型'
+     peek.disabled=false;list.replaceChildren()
+   }
+   function draw(){
+     clearPreview()
+     box.querySelectorAll('[data-preset]').forEach(b=>b.setAttribute('aria-pressed',String(find(b.dataset.preset)>=0)))
+     if(words.length<2)mode='any'
+     box.querySelectorAll('[data-mode]').forEach(b=>{
+       b.setAttribute('aria-pressed',String(b.dataset.mode===mode))
+       b.disabled=words.length<2&&b.dataset.mode==='all'
+     })
+     $('dkCount').textContent=words.length+' / 12'
+     $('dkChips').innerHTML=words.map((word,i)=>'<button type="button" aria-label="移除 '+html(word)+'" data-remove="'+i+'">'+html(word)+'<span aria-hidden="true">×</span></button>').join('')||
+       '<small>全部领域 · 点选上方领域，或输入你想跟踪的词</small>'
+   }
+   function add(){
+     const additions=[]
+     for(const word of split(input.value)){
+       if(find(word)<0&&!additions.some(w=>normalize(word)===normalize(w)))additions.push(word)
+     }
+     if(words.length+additions.length>12)throw Error('最多关注 12 个词。')
+     if(additions.some(w=>Array.from(w).length>40))throw Error('每个词最多 40 个字符。')
+     if(input.value.trim()&&!split(input.value).length)throw Error('请输入有效关键词。')
+     if(input.value){words.push(...additions);input.value='';draw()}
+   }
+   function read(){
+     add()
+     return {include:[...words],mode,exclude:split(exclude.value)}
+   }
+   function warn(e){info.textContent=e.message}
+   input.oninput=exclude.oninput=clearPreview
+   input.onkeydown=e=>{
+     if(e.key==='Enter'&&!e.isComposing){e.preventDefault();try{add()}catch(err){warn(err)}}
+   }
+   box.onclick=e=>{
+     const b=e.target.closest('button')
+     if(!b||b===peek)return
+     try{
+       if(b.id==='dkClear'){words.length=0;input.value=exclude.value=''}
+       else if(b.id==='dkPlus'){add();input.focus();return}
+       else if(b.dataset.preset){
+         const idx=find(b.dataset.preset)
+         if(idx>=0)words.splice(idx,1)
+         else if(words.length>=12)throw Error('最多关注 12 个词。')
+         else words.push(b.dataset.preset)
+       }else if(b.dataset.mode)mode=b.dataset.mode
+       else if(b.dataset.remove!==undefined)words.splice(Number(b.dataset.remove),1)
+       draw()
+     }catch(error){warn(error)}
+   }
+   peek.onclick=async()=>{
+     let keywords
+     try{keywords=read()}catch(error){warn(error);return}
+     const token=++version
+     peek.disabled=true;info.textContent='正在检查中外公开订阅…';list.replaceChildren()
+     try{
+       const data=await api('dailyPreview',{scene:'review',keywords},zone)
+       if(token!==version||!box.isConnected)return
+       info.textContent=data.count?'近 36 小时 · '+data.count+' 条候选 · '+data.sources+' 个来源':
+         data.failed.length===data.totalSources?'未能连接订阅源，请检查网络。':'暂无新匹配，试试减少限制或更换关键词。'
+       list.innerHTML=data.rows.map(r=>'<a rel="noreferrer noopener" href="'+html(r.url)+'"><small>'+html(r.source)+'　'+html(r.hits.join(' · '))+'</small>'+html(r.title)+'</a>').join('')+
+         (data.failed.length?'<small>暂时未连接　'+html(data.failed.join('、'))+'</small>':'')
+       peek.scrollIntoView({block:'nearest'})
+     }catch(error){if(token===version)warn(error)}
+     finally{if(token===version)peek.disabled=false}
+   }
+   draw()
+ }
+ const issueKey=row=>row.date+(row.edition?'/'+row.edition:'')
+ const preferred=s=>s.entries.find(r=>r.date===s.today&&r.scope===s.pref.scope)
+ function rangeInfo(x){
+   const s=x.state,p=s.pref
+   if(p.invalid)return button('keywords','关键词设置异常，请重新保存','filter')
+   const current=x.doc?.report
+   const selected=preferred(s)
+   const lines=[]
+   if(p.scope)lines.push('<span class="dn-klabel">'+glyph('filter',14)+' '+html(describe(p.keywords))+'</span>')
+   if(current&&scopeOf(x)!==p.scope){
+     lines.push('<span>正在阅读'+(current.keywords?'专题 · '+html(describe(current.keywords)):'综合版')+'</span>')
+   }
+   if(s.active)lines.push('<span>'+html(s.status.message||'正在准备日报…')+'</span>')
+   else if(current&&!selected&&s.entries.some(r=>r.date===s.today)){
+     if(s.status.date===s.today&&s.status.stage==='error')lines.push('<span>'+html(s.status.message)+'</span>')
+     lines.push(button('generate',p.scope?'生成今日专题':'生成今日综合版','news','','dn-primary'))
+   }else if(selected&&current?.date===s.today&&issueKey(selected)!==x.day){
+     lines.push(button('read',p.scope?'查看今日专题':'查看今日综合版','go',issueKey(selected)))
+   }
+   return lines.join('')
+ }
+ const scopeOf=x=>x.state.entries.find(r=>issueKey(r)===x.day)?.scope
+ function syncFilters(x){
+   $('dnFilter').innerHTML=filterButton(x.state.pref)
+   $('dnRange').innerHTML=rangeInfo(x)
+ }
  function close(){
    if(current)clearTimeout(current.timer)
    current=null
@@ -63,18 +196,23 @@ const Daily=(()=>{
    try{
      const state=await call(x,'dailyState')
      if(current!==x||seq!==x.serial)return
-     const latest=state.entries[0]?.date||''
-     const day=requested||(x.day&&x.day!==x.state?.entries[0]?.date&&state.entries.some(r=>r.date===x.day)?x.day:latest)
+     const choice=preferred(state)
+     const latest=choice||state.entries[0]
+     const switchToChoice=choice&&(!x.state||x.state.pref.scope!==state.pref.scope||!preferred(x.state))
+     const selected=state.entries.find(row=>issueKey(row)===requested)||
+       (!switchToChoice&&state.entries.find(row=>issueKey(row)===x.day))||latest
+     const day=selected?issueKey(selected):''
      const changed=day!==x.day||!x.state
      const newIndex=state.today!==x.state?.today||state.invalid!==x.state?.invalid||
        JSON.stringify(state.entries)!==JSON.stringify(x.state?.entries)
      let doc=day?x.doc:null
-     if(day&&(changed||!doc))doc=await call(x,'dailyRead',{date:day})
+     if(day&&(changed||!doc))doc=await call(x,'dailyRead',{date:selected.date,edition:selected.edition})
      if(current!==x||seq!==x.serial)return
      x.day=day;x.doc=doc;x.state=state
      if(changed||!$('dnRail'))paint(x)
      else{
        $('dnControls').innerHTML=controls(x)
+       syncFilters(x)
        if(!$('dnScroll').querySelector('article'))$('dnScroll').innerHTML=placeholder(x)
        if(newIndex){
          $('dnCount').textContent=state.entries.length+' 期'
@@ -90,25 +228,25 @@ const Daily=(()=>{
    }finally{if(seq===x.serial)poll(x)}
  }
  function controls(x){
-   const s=x.state,c=s.schedule,ok=s.entries[0]?.date===s.today
+   const s=x.state,c=s.schedule,ok=!!preferred(s)
    const problem=s.status.date===s.today&&s.status.stage==='error'
    const label=!c?'练习区 · 手动生成':!c.enabled?'设置每日生成':(c.failed?'后台异常 · ':c.registered?'每天 ':'仅客户端内 · ')+c.time+' 北京时间'
    return (x.zone?'<small>'+label+'</small>':button('schedule',label,'clock','','dn-time'+(c.enabled&&c.registered&&!c.failed?' dn-enabled':'')))+
      (c?.failed?'<p class="dn-alert">上次后台运行失败，请检查资料盘、登录项及 DSH。客户端打开时也会补试。</p>':'')+
-     (ok?'<div class="dn-saved">'+glyph('check',15)+' 今日已归档</div>':s.active?'<div class="dn-working">'+html(s.status.message||'正在生成…')+'</div>':
+     (s.pref.invalid||(!ok&&s.entries.some(r=>r.date===s.today))?'':ok?'<div class="dn-saved">'+glyph('check',15)+' 今日已归档</div>':s.active?'<div class="dn-working">'+html(s.status.message||'正在生成…')+'</div>':
      (problem?'<p class="dn-alert">'+html(s.status.message)+'</p>':'')+button('generate',problem?'重试今日日报':'生成今日日报','news','','dn-primary'))
  }
  function dates(x){
    const months={}
    for(const row of x.state.entries){
-     if(x.search&&!(row.date+' '+row.title).toLowerCase().includes(x.search.trim().toLowerCase()))continue
+     if(x.search&&!(row.date+' '+row.title+' '+row.label).toLowerCase().includes(x.search.trim().toLowerCase()))continue
      const key=row.date.slice(0,7)
      ;(months[key]??=[]).push(row)
    }
    return Object.entries(months).map(([m,issues],i)=>{
      const expanded=x.search||x.day.startsWith(m)||!i
      return '<details '+(expanded?'open':'')+'><summary>'+glyph('right',14)+m.slice(0,4)+' 年 '+Number(m.slice(5))+' 月 <small>'+issues.length+'</small></summary>'+
-       issues.map(n=>'<button data-daily="read" data-key="'+n.date+'" aria-current="'+(x.day===n.date)+'"><time>'+n.date.slice(8)+' 日'+(n.date===x.state.today?'　今天':'')+'</time><b>'+headline(n.title)+'</b></button>').join('')+'</details>'
+       issues.map(n=>'<button data-daily="read" data-key="'+issueKey(n)+'" aria-current="'+(x.day===issueKey(n))+'"><time>'+n.date.slice(8)+' 日'+(n.date===x.state.today?'　今天':'')+'<em title="'+html(n.label)+'">'+(n.scope?'专题':'综合')+'</em></time><b>'+headline(n.title)+'</b></button>').join('')+'</details>'
    }).join('')||'<p class="dn-none">'+(x.search?'未找到相关日报':'生成后按年月归档')+'</p>'
  }
  function placeholder(x){
@@ -140,7 +278,8 @@ const Daily=(()=>{
          return '<a href="'+html(source.url)+'" title="'+html(source.title)+'" rel="noreferrer noopener">'+
             '<span>'+two(refs.length)+'</span> '+html(source.source)+glyph('arrow',12)+'</a>'
        }).join('')
-       return '<div class="dn-item"><h4>'+html(item.title)+'</h4><p>'+html(item.fact)+'</p><div class="dn-links">'+chips+'</div></div>'
+       const hits=[...new Set(item.sources.flatMap(src=>src.hits||[]))]
+     return '<div class="dn-item"><h4>'+html(item.title)+'</h4><p>'+html(item.fact)+'</p><div class="dn-links">'+chips+(hits.length?'<small>命中　'+html(hits.join(' · '))+'</small>':'')+'</div></div>'
      }).join('')
      return '<section class="dn-part dn-color'+i+'" id="part'+i+'"><div class="dn-cat"><em>'+two(i+1)+'</em>'+html(s.category)+'</div><h3>'+headline(s.heading)+'</h3>'+items+
        '<div class="dn-analysis"><b>'+glyph('target',17)+' 深度解读</b><p>'+html(s.analysis)+'</p><p class="dn-watch"><strong>后续观察</strong>'+html(s.watch)+'</p></div></section>'
@@ -152,7 +291,7 @@ const Daily=(()=>{
     '<div class="dn-inner"><div class="dn-thesis"><h3>核心观点</h3><p>'+html(r.thesis)+'</p></div>'+
     '<div class="dn-quick" aria-label="本期目录">'+contents+'</div>'+sections+
     '<section id="dnRefs"><h3>原文出处 <small>'+refs.length+'</small></h3>'+sources+'</section>'+
-    '<div class="dn-colophon"><b>本期采集说明</b><p>'+html(r.start.slice(0,16).replace('T',' '))+' 至 '+html(r.cutoff.slice(0,16).replace('T',' '))+'（北京时间），共筛选 '+r.candidates+' 条候选报道。</p>'+
+    '<div class="dn-colophon"><b>本期采集说明</b><p>本期范围　'+html(r.keywords?describe(r.keywords):'全部领域')+'</p><p>'+html(r.start.slice(0,16).replace('T',' '))+' 至 '+html(r.cutoff.slice(0,16).replace('T',' '))+'（北京时间），共筛选 '+r.candidates+' 条候选报道。</p>'+
     '<p>由 DSH 使用 '+html(r.model)+' 根据公开订阅材料归纳，解读和观察点属于推断，请以原文为准。</p>'+
     (r.failed.length?'<p>本次未连接　'+html(r.failed.join('、'))+'</p>':'')+'</div>'+
     '<div class="dn-end">'+button('top','回到顶部','top')+'</div></div></article>'
@@ -162,13 +301,13 @@ const Daily=(()=>{
    root().innerHTML='<div id="dn" class="'+(prefs.night?'dn-night ':'')+(x.focus?'dn-focus ':'')+(x.drawer?'dn-drawer':'')+'" data-font="'+prefs.scale+'">'+
     '<div id="dnRail"><div class="dn-side-top">'+button('back','全部专题','back')+tool('rail','收起归档','rail')+'</div>'+
     '<div class="dn-side-label"><b>日报归档</b><span id="dnCount">'+x.state.entries.length+' 期</span></div>'+
-    '<div class="rv-search">'+glyph('search')+'<input id="dnSearch" type="search" value="'+html(x.search)+'" placeholder="搜索日期或标题" aria-label="搜索归档"></div>'+
+    '<div class="rv-search">'+glyph('search')+'<input id="dnSearch" type="search" value="'+html(x.search)+'" placeholder="搜索日期、标题或关键词" aria-label="搜索归档"></div>'+
     '<div id="dnDates">'+dates(x)+'</div><small id="dnInvalid" class="dn-alert" '+(x.state.invalid?'':'hidden')+'>有 '+x.state.invalid+' 期归档暂时无法读取</small>'+
     '<div id="dnControls">'+controls(x)+'</div></div>'+
     '<div class="dn-work"><div class="dn-bar">'+tool('rail','切换日报归档','rail')+'<b>分析日报</b>'+button('feed','原始动态','')+button('notes','新闻笔记','')+
-    '<div class="dn-spacer"></div>'+(!x.zone?tool('schedule','定时设置','clock'):'')+
+    '<div class="dn-spacer"></div><div id="dnFilter">'+filterButton(x.state.pref)+'</div>'+(!x.zone?tool('schedule','定时设置','clock'):'')+
     tool('size','切换字号','size')+tool('theme',prefs.night?'浅色阅读':'深色阅读',prefs.night?'sun':'moon')+tool('focus',x.focus?'退出专注':'专注阅读',x.focus?'exit':'focus')+'</div>'+
-    '<div class="dn-progress"><i id="dnBar"></i></div><div id="dnScroll">'+(r?story(x):placeholder(x))+'</div>'+
+    '<div id="dnRange">'+rangeInfo(x)+'</div><div class="dn-progress"><i id="dnBar"></i></div><div id="dnScroll">'+(r?story(x):placeholder(x))+'</div>'+
     (r?'<div class="dn-footer">'+button('jump','原文出处','link','dnRefs')+'<div class="dn-spacer"></div>'+button('copy','复制全文','copy')+
       button('note','存为笔记','newmem')+button('ask','问 DSH','panel','','dn-primary')+'</div>':'')+'</div></div>'
    $('dnSearch').oninput=e=>{x.search=e.target.value;$('dnDates').innerHTML=dates(x)}
@@ -182,7 +321,7 @@ const Daily=(()=>{
    modal('<div class="stack"><h2>每日生成设置</h2><div class="checks"><label><input id="dnEnable" type="checkbox" '+(config.enabled?'checked':'')+'>每天自动生成中文日报</label></div>'+
     field('dnTime','生成时间（北京时间）',config.time,0,'','time')+
     '<p>启用后，共生会添加当前用户的 macOS 后台任务。客户端退出后仍可运行。需登录 Mac 并接入资料磁盘，电脑休眠或断网时会延后尝试。每天最多自动尝试 3 次。</p>'+
-    '<p>只将公开新闻材料交给 DSH 当前远程模型，每期通常两轮，校验失败可能重试并产生费用。已有日报不会覆盖，关闭计划会移除对应后台任务。</p>'+
+    '<p>将命中的公开新闻材料与命中词交给 DSH 当前远程模型，每期通常两轮，校验失败可能重试并产生费用。已有日报不会覆盖，关闭计划会移除对应后台任务。</p>'+
     '<small>订阅来源　'+html(x.state.sources.join('、'))+'</small></div>','保存设置',async()=>{
       const result=await call(x,'dailySchedule',{enabled:$('dnEnable').checked,time:val('dnTime')})
       await update(x)
@@ -215,6 +354,7 @@ const Daily=(()=>{
  async function action(x,act,key){
    if(['back','feed','notes'].includes(act)){x.actions[act]();return}
    if(act==='retry')return update(x)
+   if(act==='keywords'){editKeywords(x.zone,x.state.pref,()=>update(x));return}
    if(act==='schedule'){schedule(x);return}
    if(act==='read'){
      x.drawer=false;$('dn').classList.remove('dn-drawer')
@@ -223,8 +363,10 @@ const Daily=(()=>{
    }
    if(act==='generate'){
      if(x.state.active)return
-     modal('<div class="stack"><h2>生成今日日报</h2><p>DSH 会筛选公开新闻、合并同一事件并写出中文解读。当前远程模型可能计费，个人笔记不会发送。成功后按日期保存在本机。</p></div>','开始生成',async()=>{
-       await call(x,'dailyGenerate')
+     const pref=x.state.pref
+     if(pref.invalid){editKeywords(x.zone,pref,()=>update(x));return}
+     modal('<div class="stack"><h2>生成今日日报</h2><p>本次范围　'+html(describe(pref.keywords))+'</p><p>DSH 会根据通过筛选的公开材料和命中词撰写中文分析，远程模型可能计费。若今天已有其他范围的日报，将另存一版。</p></div>','开始生成',async()=>{
+       await call(x,'dailyGenerate',{scope:pref.scope})
        await update(x)
      })
      return
@@ -261,5 +403,5 @@ const Daily=(()=>{
    if(!target||!current)return
    action(current,target.dataset.daily,target.dataset.key).catch(e=>toast(e.message))
  })
- return {open,close,bookmark}
+ return {open,close,bookmark,editKeywords,describe}
 })()

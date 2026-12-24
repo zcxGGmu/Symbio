@@ -481,7 +481,7 @@ def action(d):
             return conversations.dispatch(d)
         if op=='draft':return draft(d)
         if op in ('reflect','previewReflect'):return reflect(d)
-        if op in ('dailyState','dailyRead','dailySchedule','dailyGenerate'):
+        if op in ('dailyState','dailyRead','dailySchedule','dailyGenerate','dailyKeywords','dailyPreview'):
             import daily
             return daily.action(d)
         if op=='reviewNews':

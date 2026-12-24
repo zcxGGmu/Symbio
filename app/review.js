@@ -190,12 +190,24 @@ const Review=(()=>{
    }
    return out+(code?'</code></pre>':'')
  }
- function loadFeed(x,refresh=false){
+ async function loadFeed(x,refresh=false){
    if(!$('rvHeadlines'))return
+   const visit=x.visit=(x.visit||0)+1
+   let pref
+   try{pref=await api('dailyKeywords',{scene:'review'},x.zone)}
+   catch(error){toast(error.message);return}
+   if(x!==space||visit!==x.visit||!$('rvHeadlines'))return
+   if(!x.pref||x.pref.scope!==pref.scope||pref.invalid){
+     x.feeds=new Map()
+     Object.assign(x,{headlines:null,fetching:false,fetched:0,source:''})
+   }
+   x.pref=pref
+   const feeds=x.feeds
    const paint=()=>{
-     if(x!==space||!shown||!x.feed||!$('rvHeadlines'))return
+     if(x!==space||!shown||!x.feed||!$('rvHeadlines')||feeds!==x.feeds)return
      const data=x.headlines
      let out='<div class="rv-news-head"><h2>AI 每日新闻</h2><p>原始动态 · 最近 7 天</p>'+ReviewArt.art('news')+'</div>'+
+       '<div class="rv-filters">'+btn('keywords','关键词','search','','rv-feed-select')+'<span>'+html(pref.invalid?'关键词设置异常，请重新保存':Daily.describe(pref.keywords))+'</span></div>'+
        '<div class="rv-sources">'+['',...sources].map(src=>btn('source',src||'全部来源','',src,(x.source||'')===src?'selected':'')).join('')+'</div>'
      if(x.fetching)out+='<div class="rv-loading">正在更新公开订阅 · '+x.sourcesDone+' / '+sources.length+'</div>'
      if(data){
@@ -210,19 +222,21 @@ const Review=(()=>{
            day=row.at.slice(0,10)
            out+='<div class="rv-news-day"><b>'+html(day===stamp()?'今天 · '+dateText(day):dateText(day))+'</b>'+btn('digest','整理为笔记','write',day,'rv-plain')+'</div>'
          }
-         out+='<div class="rv-headline"><div><small>'+html(row.source)+'　'+html(row.at.slice(11,16))+'</small><a rel="noreferrer noopener" href="'+html(row.url)+'">'+html(row.title)+' '+ico('arrow',14)+'</a></div>'+tool('clip','保存为笔记','newmem',String(i))+'</div>'
+         out+='<div class="rv-headline"><div><small>'+html(row.source)+'　'+html(row.at.slice(11,16))+(row.hits?.length?'　·　'+html(row.hits.join(' / ')):'')+'</small><a rel="noreferrer noopener" href="'+html(row.url)+'">'+html(row.title)+' '+ico('arrow',14)+'</a></div>'+tool('clip','保存为笔记','newmem',String(i))+'</div>'
        })
        if(!x.fetching&&!day)out+='<p class="rv-noresult">暂无可用条目。你也可以手动记录来源和判断。</p>'
      }
      $('rvHeadlines').innerHTML=out
    }
    x.paint=paint
+   if(pref.invalid)return paint()
    if(x.fetching||(!refresh&&Date.now()-x.fetched<3600000&&x.newsDay===stamp()))return paint()
    x.fetching=true;x.sourcesDone=0;paint()
-   const feeds=x.feeds||(x.feeds=new Map())
    function merge(){
+     if(x.feeds!==feeds)return
      const rows=[],failed=[],seen=new Set(),times=[],cacheTimes=[]
      for(const [source,feed] of feeds){
+       if((feed.scope||'')!==pref.scope){failed.push(source);continue}
        if(feed.offline)failed.push(source)
        if(feed.at)(feed.offline?cacheTimes:times).push(feed.at)
        for(const row of feed.rows){
@@ -246,8 +260,9 @@ const Review=(()=>{
        feeds.set(source,await fetchSource(false))
      }catch{
        feeds.set(source,{rows:[],...feeds.get(source),offline:true})
-     }finally{x.sourcesDone++;merge()}
+     }finally{if(x.feeds===feeds){x.sourcesDone++;merge()}}
    })).finally(()=>{
+     if(x.feeds!==feeds)return
      x.fetching=false;x.fetched=x.headlines.failed.length?0:Date.now();x.newsDay=stamp();paint()
    })
  }
@@ -416,6 +431,13 @@ const Review=(()=>{
     }
     case 'preview':x.preview=!x.preview;render();break
     case 'feed':go('news',null,true);break
+    case 'keywords':Daily.editKeywords(x.zone,x.pref,async()=>{
+      x.pref=null
+      if(space===x&&shown&&$('rvHeadlines')){
+        $('rvHeadlines').innerHTML='<p class="rv-loading">正在按关键词重新筛选…</p>'
+        await loadFeed(x)
+      }
+    });break
     case 'source':x.source=k;x.paint();break
     case 'refresh':loadFeed(x,true);break
     case 'digest':
