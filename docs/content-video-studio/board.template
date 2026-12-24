@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark"><title>内容类视频制作 · Symbio 开发手册</title>
+<style>
+:root{--ink:#163330;--dim:#5a716c;--rule:#d7e4df;--green:#00765e;--paper:#fff;--wash:#f4f7f5;--tint:#e2f4eb;--gold:#96631b;--sand:#fff0d8}
+@media(prefers-color-scheme:dark){:root{--ink:#e4efe9;--dim:#a9c2bb;--rule:#334943;--green:#84e2c1;--paper:#182521;--wash:#101c18;--tint:#1e4136;--gold:#ffd18e;--sand:#543e21}}
+*{box-sizing:border-box}body{margin:0;font:15px/1.65 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;background:var(--wash);color:var(--ink)}[hidden]{display:none!important}
+aside{width:226px;position:fixed;inset:0 auto 0 0;background:var(--paper);border-right:1px solid var(--rule);overflow:auto;padding:22px 16px 36px}
+.logo{font-size:20px;font-weight:700;display:flex;align-items:center;gap:10px;margin:0 10px 26px}.logo svg{height:33px;width:33px}
+small,.dim,.group{font-size:13px;color:var(--dim)}.logo small{font-weight:500;margin-left:auto}
+a{color:var(--green);text-underline-offset:3px}nav a{display:block;text-decoration:none;border-radius:7px;padding:7px 12px;color:var(--ink);font-size:14px}
+nav a.current,nav a:hover{color:var(--green);background:var(--tint);font-weight:600}
+.group{margin:18px 12px 5px;font-size:12px;letter-spacing:1px}
+main{margin-left:226px;padding:0 clamp(20px,4vw,76px) 60px;max-width:1560px}
+header{display:flex;align-items:center;gap:12px;padding:18px 0;margin-bottom:26px;border-bottom:1px solid var(--rule)}
+header span{color:var(--dim);font-size:14px}header a{text-decoration:none}header button{margin-left:auto}
+button,input,select{padding:9px 13px;border:1px solid var(--rule);background:var(--paper);font:inherit;font-size:14px;color:inherit;border-radius:8px}button,select{cursor:pointer}
+button:hover,select:hover{border-color:var(--green)}button.primary{color:white;background:#076e5b;border-color:#076e5b}
+h1,h2,h3{line-height:1.4;margin:0 0 12px}h1{font-size:30px;letter-spacing:-.4px}h2{font-size:20px}h3{font-size:16px}
+.top{display:flex;align-items:center;justify-content:space-between;gap:18px;margin-bottom:22px}.top p{margin:0;color:var(--dim)}
+.meter{flex:none;text-align:right}.meter b{font:600 26px/1.2 ui-monospace,monospace}.meter small{display:block}
+#phases{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:6px;margin:20px 0}
+#phases button{min-height:84px;position:relative;overflow:hidden;text-align:left;border-radius:7px;padding:10px 8px 13px;font-weight:600}
+#phases button small{display:block;font:12px ui-monospace,monospace;margin-bottom:10px}
+#phases button.active{background:var(--tint);border-color:var(--green)}.bar{position:absolute;bottom:0;left:0;background:var(--green);height:4px}
+.focus{display:flex;gap:18px;align-items:center;padding:19px 24px;border-radius:12px;background:#123e36;color:#f7fffb;flex-wrap:wrap}
+.focus div{flex:1;min-width:220px}.focus small{color:#90e3c3;font-weight:600}.focus h2{margin:4px 0;font-size:19px}.focus p{margin:0;color:#d7ebe2;font-size:14px}.focus a{color:#daf4e6;text-decoration:none;font-size:14px;padding:7px 14px;border:1px solid #75a89b;border-radius:8px}
+.filters{display:flex;gap:9px;align-items:center;flex-wrap:wrap;margin:30px 0 12px}.filters h2{margin:0 auto 0 0}.filters input{min-width:100px;width:240px}
+.panel,article{border:1px solid var(--rule);background:var(--paper);border-radius:12px;overflow:hidden}
+.task{overflow-wrap:anywhere;display:grid;grid-template-columns:54px minmax(0,1fr) 114px 90px;gap:14px;align-items:center;padding:15px 20px;border-top:1px solid var(--rule)}
+.task:first-child{border-top:0}.task:hover{background:var(--wash)}.task b{font-weight:600}.task small{line-height:1.5;display:block;margin-top:3px}
+.task .id{font:600 14px ui-monospace,monospace;color:var(--green)}.tag{justify-self:end;font-size:12px;background:var(--wash);color:var(--dim);border-radius:6px;padding:4px 9px}
+.tag.ok{background:var(--tint);color:var(--green)}.tag.warn{background:var(--sand);color:var(--gold)}
+#info{font-size:13px;margin:10px 0;color:var(--dim)}#info a{margin-left:12px}.empty{padding:36px;text-align:center}
+article{padding:clamp(16px,3vw,44px);overflow-wrap:anywhere;line-height:1.85}article h2{margin:32px 0 16px;padding-top:18px;border-top:1px solid var(--rule)}article h3{margin:24px 0 12px}article p{margin:10px 0}.bullet{padding-left:20px;position:relative}.bullet:before{content:'•';position:absolute;left:2px;color:var(--green)}
+.scroll{overflow:auto;margin:16px 0}.scroll table{width:100%;border-collapse:collapse;font-size:14px;line-height:1.65;text-align:left}
+td,th{padding:10px 12px;border:1px solid var(--rule);vertical-align:top;min-width:96px}
+td:first-child,th:first-child{min-width:60px}th{background:var(--wash);white-space:nowrap}code,pre{font:13px/1.7 ui-monospace,monospace;background:var(--wash);padding:2px 5px;border-radius:4px}
+pre{overflow:auto;padding:18px}blockquote{margin:10px 0;background:var(--tint);padding:18px 22px;border-radius:8px}
+@media(max-width:1140px){#phases{grid-template-columns:repeat(4,1fr)}#phases button{min-height:0}#phases button small{display:inline;margin-right:8px}.task{grid-template-columns:45px 1fr 80px}.task .dep{display:none}}
+@media(max-width:840px){aside{position:static;width:100%;padding:10px 14px;border-bottom:1px solid var(--rule)}.logo{margin:0 8px 8px}nav{display:flex;overflow:auto;white-space:nowrap}.group{display:none}main{margin:0;padding:0 14px 30px}header{margin-bottom:18px;padding:12px 0;flex-wrap:wrap}header span{display:none}h1{font-size:24px}.top{align-items:flex-start}.top p{font-size:14px}#phases button{font-size:12px}#phases button small{display:block;margin:0 0 5px}.focus{padding:16px}.filters input{width:100%;order:4}.task{padding:12px;gap:6px;grid-template-columns:38px 1fr 70px}.task b{font-size:14px}.tag{padding:3px 6px}.meter b{font-size:20px}}
+.logo{gap:8px;margin-left:6px;margin-right:6px;white-space:nowrap}.logo small{font-size:12px}
+#info{display:flex;flex-wrap:wrap;gap:6px 14px}#info a{margin:0}
+@media(max-width:540px){.top{display:grid;grid-template-columns:1fr auto;position:relative}.top>div:first-child{grid-column:1/-1}.meter{position:absolute;top:0;right:0}.top h1{margin-bottom:19px}.top p{font-size:13px}}
+</style></head>
+<body><aside><div class="logo"><svg viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="10" fill="#00765e"/><path fill="#a8e7c9" d="M9 21Q4 9 19 8Q23 21 9 21"/><path fill="white" d="M12 28Q14 15 29 14Q28 27 12 28"/></svg>Symbio <small>开发手册</small></div>
+<nav><a href="#home">开发看板</a><!--NAV--></nav></aside>
+<main><header><a href="#home">内容类视频制作</a><span> / </span><span id="crumb">开发看板</span><button class="primary" id="copy">复制新会话提示词</button></header>
+<section id="home">
+<div class="top"><div><h1>开发进度</h1><p>研究 → 原型评审 → 正式集成 → 实片验收</p></div><div class="meter"><b id="ratio"></b><small>任务完成数 · 含交接</small></div></div>
+<div id="phases"></div>
+<div class="focus"><div><small id="nextlabel"></small><h2 id="nextname"></h2><p id="need"></p></div><a id="open" href="#log">查看任务依据 →</a></div>
+<div class="filters"><h2>开发任务</h2><input id="search" type="search" placeholder="搜索编号、任务或验收条件" aria-label="搜索任务"><select aria-label="任务状态" id="filter"><option>全部状态</option><option>可开始</option><option>待办</option><option>进行中</option><option>待确认</option><option>受阻</option><option>等待前置</option><option>完成</option></select><button id="reset">清除筛选</button></div>
+<div id="info"><span id="summary" aria-live="polite"></span><a href="#log">最近交接 · <!--LOG--></a><a href="#implementation-plan">更新方法</a></div>
+<div id="list" class="panel"></div></section>
+<!--PAGES-->
+</main>
+<script>
+'use strict';
+const tasks=/*TASKS*/;
+const el=id=>document.getElementById(id);
+const make=(type,text,cls='')=>{
+  const item=document.createElement(type);
+  item.textContent=text;
+  item.className=cls;
+  return item;
+};
+const stageName=stage=>stage.replace(/^\d+\s+/,'');
+const done=items=>items.filter(t=>t.status==='完成').length;
+const ready=tasks.filter(t=>t.ready);
+const waiting=tasks.filter(t=>t.status==='待确认'||t.status==='受阻');
+const next=ready.find(t=>t.status==='进行中')||ready[0]||waiting[0];
+const refs={B:'baseline',R:'research',P:'ui-spec',G:'decisions',E:'architecture',S:'product-spec',W:'workflow',D:'workflow',F:'acceptance',V:'acceptance'};
+el('ratio').textContent=done(tasks)+' / '+tasks.length;
+if(next){
+  el('nextlabel').textContent=(next.ready?'下一项':next.status)+' · '+next.stage;
+  el('nextname').textContent=next.id+'   '+next.name;
+  el('need').textContent=next.result+(next.proof!=='-'?'  ·  '+next.proof:'');
+  el('open').href='#'+(['R01','E02','E03'].includes(next.id)?'agent-providers':refs[next.id[0]]||'implementation-plan');
+}else{
+  el('nextname').textContent='任务已全部完成';
+  el('open').textContent='查看交接记录 →';
+}
+let stage='';
+for(const key of new Set(tasks.map(t=>t.stage))){
+  const items=tasks.filter(t=>t.stage===key);
+  const b=make('button',stageName(key));
+  b.dataset.stage=key;
+  b.prepend(make('small',done(items)+' / '+items.length));
+  const bar=make('span','','bar');
+  bar.style.width=100*done(items)/items.length+'%';
+  b.append(bar);
+  b.onclick=()=>{stage=stage===key?'':key; render();};
+  el('phases').append(b);
+}
+function render(){
+  document.querySelectorAll('#phases button').forEach(b=>{
+    const active=b.dataset.stage===stage;
+    b.classList.toggle('active',active);
+    b.setAttribute('aria-pressed',String(active));
+  });
+  const q=el('search').value.trim().toLowerCase();
+  const status=el('filter').value;
+  const list=el('list');
+  list.replaceChildren();
+  for(const t of tasks){
+    if(stage&&t.stage!==stage) continue;
+    if(q&&![t.id,t.stage,t.name,t.result,t.proof].join(' ').toLowerCase().includes(q)) continue;
+    const badge=t.status==='待办'?(t.ready?'可开始':'等待前置'):t.status;
+    if(status!=='全部状态'&&status!==t.status&&status!==badge) continue;
+    const row=make('div','','task');
+    const desc=make('div','');
+    desc.append(make('b',t.name),make('small',t.result));
+    if(t.proof!=='-')desc.append(make('small',t.proof));
+    if(t.pending.length)desc.append(make('small','还需完成 '+t.pending.join('、')));
+    const tint=['完成','可开始','进行中'].includes(badge)?' ok':['待确认','受阻'].includes(badge)?' warn':'';
+    row.append(make('span',t.id,'id'),desc,make('small',stageName(t.stage),'dep'),make('span',badge,'tag'+tint));
+    list.append(row);
+  }
+  el('summary').textContent=(stage?stageName(stage)+' · ':'')+list.children.length+' / '+tasks.length+' 项';
+  if(!list.children.length)list.append(make('div','没有匹配的任务，请调整筛选条件。','empty'));
+}
+el('search').oninput=el('filter').onchange=render;
+el('reset').onclick=()=>{stage='';el('search').value='';el('filter').selectedIndex=0;render();};
+function route(){
+  const nav=[...document.querySelectorAll('nav a')];
+  const selected=nav.find(a=>a.hash===location.hash)||nav[0];
+  document.querySelectorAll('main>section,main>article').forEach(p=>{p.hidden=p.id!==selected.hash.slice(1);});
+  nav.forEach(a=>{a.classList.toggle('current',a===selected);});
+  el('crumb').textContent=selected.textContent;
+  document.title=selected.textContent+' · Symbio 内容类视频制作';
+  selected.scrollIntoView({block:'nearest',inline:'nearest'});
+  window.scrollTo(0,0);
+}
+window.addEventListener('hashchange',route);
+let timer;
+el('copy').onclick=async()=>{
+  const text=el('handoff').textContent;
+  let ok=false;
+  try{await navigator.clipboard.writeText(text);ok=true;}catch{
+    const area=make('textarea',text);
+    area.style.cssText='position:fixed;left:-100vw;top:0';
+    document.body.append(area);
+    area.select();
+    try{ok=document.execCommand('copy');}catch{}finally{area.remove();}
+  }
+  if(!ok){
+    location.hash='#README';
+    route();
+    requestAnimationFrame(()=>{
+      el('handoff').scrollIntoView({block:'center'});
+      const r=document.createRange();
+      r.selectNodeContents(el('handoff'));
+      window.getSelection().removeAllRanges();
+      window.getSelection().addRange(r);
+    });
+  }
+  el('copy').textContent=ok?'已复制提示词':'请手动复制所选文字';
+  clearTimeout(timer);
+  timer=setTimeout(()=>{el('copy').textContent='复制新会话提示词';},2400);
+};
+render();
+route();
+</script></body></html>
