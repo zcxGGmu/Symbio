@@ -46,7 +46,7 @@ class Materials(Store):
             self.assertEqual(set(z.namelist()),{'清单.json','review/knowledge/'+r['id']+'.json'})
         recovered=restore_backup.restore(Path(archive['path']),desk.DATA/'restore')
         with patch.object(desk,'DATA',recovered):
-            self.assertEqual(self.call('Read',id=r['id']),r)
+            self.assertEqual(self.call('Read',id=r['id']),dict(r,experiments=[]))
 
     def test_daily_origin(self):
         url='https://arxiv.org/abs/2502.12110'

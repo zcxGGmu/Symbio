@@ -59,6 +59,21 @@ class Journal:
             import review
             if not review.current(t['basis']):
                 return '原始依据已变化，请从现版重新提炼'
+        if t['scene']=='review' and t.get('scope') and not reason:
+            for r in t.get('recall',[]):
+                memory=self.mem.get(r['id'])
+                if not memory or memory['rev']!=r['rev'] or memory.get('scope')!=t['scope'] or memory['status']!='有效':
+                    reason='引用的记忆已更正或停用'
+                    break
+                if memory.get('basis'):
+                    import review
+                    if not review.current(memory['basis']):
+                        reason='记忆依据已变化'
+                        break
+                if any(not same(p,self.tasks.get(p['id'])) or self.problem(self.tasks.get(p['id']),seen)
+                       for p in refs(memory)):
+                    reason='记忆的上游任务已变化'
+                    break
         if h:
             if h['status'] not in ('已接收','已回执'):
                 reason=h['status']

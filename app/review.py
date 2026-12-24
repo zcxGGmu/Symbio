@@ -47,7 +47,12 @@ def validate(item, name):
     desk.check(isinstance(item, dict) and desk.ident(item['id']) == name
                and type(item['rev']) is int and item['rev'] > 0, '笔记编号或版本无效。')
     datetime.fromisoformat(item['at'])
-    return dict(note_fields(item), id=name, rev=item['rev'], at=item['at'])
+    result=dict(note_fields(item), id=name, rev=item['rev'], at=item['at'])
+    if 'research' in item:
+        ref=item['research']
+        desk.check(isinstance(ref,dict) and ref['kind']=='knowledge' and desk.ident(ref['id']),'无效的实测依据。')
+        result['research']=ref
+    return result
 
 
 def load(path):
@@ -55,7 +60,7 @@ def load(path):
     return validate(json.loads(path.read_text(encoding='utf-8')), path.stem)
 
 
-def action(data):
+def action(data,research=None):
     desk.check(data['scene'] == 'review', '请进入个人复盘。')
     base = storage()
     if data['op'] == 'reviewList':
@@ -79,6 +84,8 @@ def action(data):
                (rev and path.is_file() and load(path)['rev'] == rev)),
                '笔记已被其他窗口修改，请先复制当前内容，再重新打开。')
     saved = dict(fields, id=key, rev=rev+1, at=datetime.now().astimezone().isoformat())
+    ref=load(path).get('research') if rev else research
+    if ref:saved['research']=ref
     native_host.atomic(path, json.dumps(saved, ensure_ascii=False).encode())
     return saved
 
@@ -87,17 +94,23 @@ def bind_note(ref):
     key=desk.ident(ref['id'])
     n=load(storage()/(key+'.json'))
     desk.check(n['rev']==ref['rev'], '原笔记已更新，请重新选择。')
+    if n.get('research'):
+        desk.check(n['topic']=='agents' and current(n['research']),'实测依据已改变，请用现版重新验证。')
     quote=desk.clean(ref['quote'],64000)
     text=n['body'] if n['body'].strip() else n['title']
     desk.check(quote and quote in text,'请在编辑模式重新选择连续原文。')
     # A local snapshot survives edits. Never send it as part of a model prompt.
-    return dict(kind='note',id=key,rev=n['rev'],scope=n['topic'],quote=quote,
+    return dict(research=n.get('research'),kind='note',id=key,rev=n['rev'],scope=n['topic'],quote=quote,
                 title=n['title'],date=n['date'],body=n['body'],offset=text.find(quote))
 
 
 def current(ref):
     try:
+        if ref['kind']=='knowledge':
+            import knowledge_study
+            return knowledge_study.current(ref)
         n=load(storage()/(desk.ident(ref['id'])+'.json'))
+        if n.get('research') and not (ref.get('research')==n['research'] and current(n['research'])):return False
         return ref['kind']=='note' and n['rev']>=ref['rev'] and ref['scope']==n['topic'] and all(
             ref[k]==n[k] for k in ('title','date','body'))
     except (KeyError,ValueError,TypeError,OSError):

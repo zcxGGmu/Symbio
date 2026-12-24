@@ -233,9 +233,16 @@ def action(d):
         import knowledge_feeds
         return knowledge_feeds.action(d)
     if op=='knowledgeList':return listing(d)
-    if op=='knowledgeRead':return read(d['id'])
+    if op in ('knowledgePreview','knowledgeStudy','knowledgeExperiment','knowledgeRead'):
+        import knowledge_study
+        if op=='knowledgeRead':return knowledge_study.details(read(d['id']))
+        if op=='knowledgeExperiment':
+            with writing():return knowledge_study.experiment(d)
+        return knowledge_study.study(d)
     with writing():
         if op=='knowledgeAdd':return capture(d)
         if op=='knowledgeDaily':return from_daily(d)
-        if op=='knowledgeUpdate':return update(d)
+        if op=='knowledgeUpdate':
+            import knowledge_study
+            return knowledge_study.details(update(d))
         raise ValueError('未知的知识操作。')

@@ -149,8 +149,12 @@ def review_binding(obj,d,old=None):
         return
     if d.get('basis'):
         ref=d['basis']
-        check(ref['kind']=='note','原文类型无效。')
-        basis=review.bind_note(ref)
+        if ref['kind']=='note':
+            basis=review.bind_note(ref)
+        else:
+            import knowledge_study
+            check(ref['kind']=='knowledge','原文类型无效。')
+            basis=knowledge_study.bind(ref)
         obj.update(basis=basis,scope=basis['scope'])
     else:
         scope=d.get('scope','')
