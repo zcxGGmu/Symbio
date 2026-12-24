@@ -248,7 +248,7 @@ const Board=(()=>{
          f.online=false
          f.el.insertAdjacentHTML('beforeend','<div class="startup">DSH 服务已退出。'+control('reload','','重新连接')+'</div>')
        }
-       if(status.warning)toast('原生会话同步失败，请检查 P5 连接。')
+       if(status.warning)toast('原生会话同步失败，请检查本机磁盘。')
        else if(status.changed&&rec?.key===f.key)toast('DSH 桌面配置已变化，请重启工作台后继续。')
        lamp(f)
      }catch{}

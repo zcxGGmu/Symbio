@@ -4,6 +4,7 @@ cd "${0:A:h}/.."
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 name='Symbio.app'
+output="${1:-$name}"
 dest="$tmp/$name/Contents"
 mkdir -p "$dest/MacOS" "$dest/Resources"
 cat >"$dest/Info.plist" <<'PLIST'
@@ -16,7 +17,7 @@ cat >"$dest/Info.plist" <<'PLIST'
 <key>CFBundleShortVersionString</key><string>4.0</string>
 <key>CFBundleVersion</key><string>40</string>
 <key>CFBundleIconFile</key><string>Symbio.icns</string>
-<key>NSRemovableVolumesUsageDescription</key><string>共生需要在 P5 上读取工作区和保存你的会话、任务与布局。</string>
+<key>NSRemovableVolumesUsageDescription</key><string>共生需要在本机磁盘读取工作区和保存你的会话、任务与布局。</string>
 <key>NSHighResolutionCapable</key><true/>
 </dict></plist>
 PLIST
@@ -54,5 +55,5 @@ ICON
 /usr/bin/clang -fobjc-arc -framework Cocoa "$tmp/icon.m" -o "$tmp/icon"
 "$tmp/icon" "$dest/Resources/Symbio.icns"
 /usr/bin/codesign --force -s - "$tmp/$name"
-/usr/bin/ditto --norsrc --noextattr "$tmp/$name" "$name"
-/usr/bin/codesign --verify --strict "$name"
+/usr/bin/ditto --norsrc --noextattr "$tmp/$name" "$output"
+/usr/bin/codesign --verify --strict "$output"

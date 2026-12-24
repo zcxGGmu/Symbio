@@ -84,6 +84,15 @@ class Remote(unittest.TestCase):
         desk.action(dict(args,op='reflect',ticket=v['ticket']))
         self.assertEqual(self.run_model.call_args.args[1],v['prompt'])
         self.assertFalse(desk.snapshot()['memories'])
+    def test_account_route_never_falls_back_to_another_provider(self):
+        path=self.home/'profiles/desktop/cordis.patch.yml'
+        entries=json.loads(path.read_text())
+        entries[0]['config']={'provider':'deepseek-account','model':'deepseek-flash'}
+        path.write_text(json.dumps(entries))
+        state=engine.status()
+        self.assertFalse(state['configured'])
+        self.assertIn('llm-pi-ai',state['error'])
+        self.run_model.assert_not_called()
     def test_unconfigured_remains_local(self):
         self.write('http://127.0.0.1:8080/v1')
         t=self.card()

@@ -1,0 +1,171 @@
+"""Build the Apple Silicon drag-install image from an explicit runtime manifest."""
+import hashlib
+import os
+import platform
+import plistlib
+import shutil
+import subprocess
+import sys
+import tarfile
+import tempfile
+from pathlib import Path
+
+import zstandard
+from ds_store import DSStore
+
+ROOT = Path(__file__).resolve().parents[2]
+PYTHON_URL = ('https://github.com/astral-sh/python-build-standalone/releases/download/20261215/'
+              'cpython-3.12.16%2B20261215-aarch64-apple-darwin-pgo%2Blto-full.tar.zst')
+PYTHON_SHA = '048c169011966390a1532ff083434b22a8e2fbbf8d70d8a315f4ed1b65152ba2'
+YAML_URL = ('https://files.pythonhosted.org/packages/05/8e/'
+            '961c0007c59b8dd7729d542c61a4d537767a59645b82a0b521206e1e25c2/pyyaml-6.0.3.tar.gz')
+YAML_SHA = 'd76623373421df22fb4cf8817020cbb7ef15c725b9d5e45f17e189bfc384190f'
+APP_FILES = """app.js board.css board.js boards.py chat.css chat.js conversations.py
+desk.py dialogue.py engine.py frame-bridge.js grid.js index.html learning.py
+native_host.py restore_backup.py scenes.py server.py style.css symbio-web.cjs
+symbio.svg verify.py visuals.js""".split()
+SCENES = 'review read invest video career film radar'.split()
+MINIMUM = '13.0'
+NAME = 'Symbio-4.0.0-macOS-arm64.dmg'
+
+
+def run(*cmd, **kw):
+    subprocess.run(cmd, check=True, **kw)
+
+
+def digest(path):
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def download(path, url, expected):
+    if not path.exists():
+        run('/usr/bin/curl', '--fail', '--location', '--retry', '3', '--proto', '=https',
+            '--proto-redir', '=https', '--max-time', '360', '--output', path, url)
+    if digest(path) != expected:
+        raise ValueError(f'Checksum mismatch for {path}')
+    return path
+
+
+def unpack(archive, selector, target):
+    # Only extract regular files from verified archives. Do not follow archived links.
+    for entry in archive:
+        rel = selector(entry.name)
+        if not rel or not entry.isfile():
+            continue
+        path = target / rel
+        if not path.resolve().is_relative_to(target.resolve()):
+            raise ValueError(entry.name)
+        path.parent.mkdir(exist_ok=True, parents=True)
+        with archive.extractfile(entry) as src, path.open('xb') as dst:
+            shutil.copyfileobj(src, dst)
+        if path.name == 'python3.12' or path.suffix == '.so':
+            path.chmod(0o755)
+
+
+def python_member(name):
+    if name.startswith('python/licenses/'):
+        return 'licenses/' + Path(name).name
+    rel = name.removeprefix('python/install/')
+    if rel == 'bin/python3.12':
+        return 'runtime/' + rel
+    stdlib = 'lib/python3.12/'
+    if not rel.startswith(stdlib) or not rel.endswith(('.py', '.so', '/LICENSE.txt')):
+        return None
+    skip = {'site-packages', 'test', 'tests', 'ensurepip', 'venv', 'idlelib', 'tkinter',
+            'turtledemo', 'lib2to3', 'config-3.12-darwin', '__pycache__'}
+    if skip.intersection(Path(rel).parts) or Path(rel).name.startswith('_tkinter.'):
+        return None
+    return 'runtime/' + rel
+
+
+def yaml_member(name):
+    base = 'pyyaml-6.0.3/'
+    if name == base + 'LICENSE':
+        return 'licenses/LICENSE.pyyaml.txt'
+    if name.startswith(base+'lib/yaml/') and name.endswith('.py'):
+        return 'payload/app/' + name.removeprefix(base+'lib/')
+
+
+def package(bundle, cache):
+    resources = bundle / 'Contents/Resources'
+    payload = resources / 'payload'
+    files = ['app/' + f for f in APP_FILES] + [
+        'dsh-core/dsh_route.py', 'dsh-core/remote.yml', 'workspace/AGENTS.md',
+        'docs/system-blueprint.html', 'docs/github-project-comparison.html',
+    ] + [f'workspace/.dsh/skills/desk-{scene}/SKILL.md' for scene in SCENES]
+    for rel in files:
+        src, dst = ROOT/rel, payload/rel
+        if src.resolve() != src or not src.is_file():
+            raise ValueError(f'Invalid application input {rel}')
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(src, dst)
+    python = download(cache/'cpython.tar.zst', PYTHON_URL, PYTHON_SHA)
+    yaml = download(cache/'pyyaml.tar.gz', YAML_URL, YAML_SHA)
+    with python.open('rb') as f, zstandard.ZstdDecompressor().stream_reader(f) as stream:
+        with tarfile.open(fileobj=stream, mode='r|') as tar:
+            unpack(tar, python_member, resources)
+    with tarfile.open(yaml) as tar:
+        unpack(tar, yaml_member, resources)
+    (resources/'licenses/SOURCES.txt').write_text(
+        f'CPython 3.12.16 (python-build-standalone)\n{PYTHON_URL}\nSHA-256 {PYTHON_SHA}\n'
+        f'PyYAML 6.0.3 (pure Python)\n{YAML_URL}\nSHA-256 {YAML_SHA}\n')
+    plist = bundle/'Contents/Info.plist'
+    info = plistlib.loads(plist.read_bytes())
+    info.update(SymbioStandalone=True, LSMinimumSystemVersion=MINIMUM,
+                CFBundleShortVersionString='4.0.0', CFBundleVersion='400')
+    plist.write_bytes(plistlib.dumps(info))
+    for path in sorted((resources/'runtime').rglob('*.so')) + [resources/'runtime/bin/python3.12', bundle]:
+        run('/usr/bin/codesign', '--force', '--sign', '-', path, stdout=subprocess.DEVNULL,
+            stderr=subprocess.PIPE)
+    run('/usr/bin/codesign', '--verify', '--deep', '--strict', bundle)
+
+
+def layout(volume):
+    (volume/'Applications').symlink_to('/Applications')
+    with DSStore.open(str(volume/'.DS_Store'), 'w+') as view:
+        view['.']['vSrn'] = ('long', 1)
+        view['.']['icvl'] = ('type', b'icnv')
+        view['.']['bwsp'] = dict(ShowStatusBar=False, ShowSidebar=False, ShowToolbar=False,
+                                 ShowPathbar=False, ShowTabView=False, ContainerShowSidebar=False,
+                                 WindowBounds='{{240, 180}, {580, 296}}')
+        view['.']['icvp'] = dict(viewOptionsVersion=1, arrangeBy='none', iconSize=116.0,
+                                 gridSpacing=115.0, gridOffsetX=0.0, gridOffsetY=0.0, textSize=14.0,
+                                 showIconPreview=True, showItemInfo=False, labelOnBottom=True,
+                                 backgroundType=0, scrollPositionX=0.0, scrollPositionY=0.0)
+        view['Symbio.app']['Iloc'] = (152, 120)
+        view['Applications']['Iloc'] = (428, 120)
+
+
+def build(destination, cache):
+    if (platform.system(), platform.machine()) != ('Darwin', 'arm64'):
+        raise SystemExit('Run the build on an Apple Silicon Mac.')
+    destination.mkdir(parents=True, exist_ok=True)
+    cache.mkdir(parents=True, exist_ok=True)
+    output = destination/NAME
+    if output.exists() or output.with_suffix('.dmg.sha256').exists():
+        raise FileExistsError(output)
+    with tempfile.TemporaryDirectory(prefix='symbio-release-') as temp:
+        base = Path(temp).resolve()
+        volume = base/'Symbio'
+        volume.mkdir()
+        bundle = volume/'Symbio.app'
+        run('/bin/zsh', ROOT/'app/build-mac.sh', bundle,
+            env=dict(os.environ, MACOSX_DEPLOYMENT_TARGET=MINIMUM))
+        package(bundle, cache)
+        run('/usr/bin/python3', ROOT/'app/packaging/smoke.py', bundle)
+        layout(volume)
+        raw = base/'volume.dmg'
+        run('/usr/bin/hdiutil','makehybrid','-hfs','-hfs-volume-name','Symbio',
+            '-hfs-openfolder',volume,'-o',raw,volume)
+        run('/usr/bin/hdiutil','convert',raw,'-format','UDZO','-o',base/NAME)
+        run('/usr/bin/hdiutil','verify',base/NAME)
+        shutil.copyfile(base/NAME, output)
+    line = f'{digest(output)}  {NAME}\n'
+    output.with_suffix('.dmg.sha256').write_text(line, encoding='ascii')
+    print(line, end='')
+
+
+if __name__ == '__main__':
+    if len(sys.argv) != 3:
+        raise SystemExit('Usage: build.py OUTPUT_DIRECTORY CACHE_DIRECTORY')
+    build(*(Path(arg).resolve() for arg in sys.argv[1:]))

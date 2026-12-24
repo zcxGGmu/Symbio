@@ -5,6 +5,11 @@
 <p align="center"><strong>把一次对话变成能继续做的任务，把做过的事变成下次能用的经验。</strong></p>
 <p align="center">macOS 个人工作台　·　七个独立场景　·　DeepSeek Harness 原生会话　·　本机存储</p>
 <p align="center">
+  <strong><a href="https://github.com/zcxGGmu/Symbio/releases/download/v4.0.0/Symbio-4.0.0-macOS-arm64.dmg">下载 macOS 安装包 · v4.0.0</a></strong>　·　Apple Silicon　·　12.7 MB<br>
+  <a href="https://github.com/zcxGGmu/Symbio/releases/tag/v4.0.0">版本说明</a>　·　
+  <a href="https://github.com/zcxGGmu/Symbio/releases/download/v4.0.0/Symbio-4.0.0-macOS-arm64.dmg.sha256">SHA-256 校验文件</a>
+</p>
+<p align="center">
   <a href="#场景与功能">场景与功能</a>　/　
   <a href="#安装与配置">安装与配置</a>　/　
   <a href="#第一次使用">第一次使用</a>　/　
@@ -51,48 +56,60 @@
 
 ## 安装与配置
 
-**已验证环境**　Apple Silicon Mac、macOS 27.0、系统 Python 3.9、PyYAML 6.0.3、DeepSeek Harness 桌面版 0.3.0-rc.3。仓库内的 `Symbio.app` 为 arm64 构建，最低系统标记为 macOS 27.0。其他系统版本尚未验证。
+### 1. 下载安装包
 
-### 1. 准备 Mac 环境
+[**下载 Symbio 4.0.0 · macOS DMG**](https://github.com/zcxGGmu/Symbio/releases/download/v4.0.0/Symbio-4.0.0-macOS-arm64.dmg)　｜　[所有版本](https://github.com/zcxGGmu/Symbio/releases)
 
-在「终端」运行 `xcode-select -p`。如果提示未安装开发者工具，运行 `xcode-select --install`，等安装结束再继续。共生会调用 `/usr/bin/python3`，请用同一个解释器检查依赖。
+适用于 **Apple Silicon（M 系列）**。请在苹果菜单的「关于本机」中查看芯片。这一版的最低系统设置为 macOS 13，尚未逐版验证，不支持 Intel Mac。约 12.7 MB，已包含 Python 和 PyYAML。无需克隆仓库、安装开发工具或部署本地模型。
+
+### 2. 拖入「应用程序」
+
+1. 在访达中双击 `Symbio-4.0.0-macOS-arm64.dmg`。从 Releases 页面下载时，选择 **Assets** 下的 `.dmg` 文件，跳过 `Source code`。
+2. 把 **Symbio.app** 拖到同一窗口中的 **Applications（应用程序）**。复制完成后推出「Symbio」磁盘映像。
+3. 从「应用程序」打开 **Symbio**。可以直接创建本地任务、记录便笺和备份。想先体验工作流，可在侧栏切换到练习区。
+
+> **首次打开**　此版本使用临时签名（ad hoc），没有 Developer ID 签名，未经 Apple 公证。若 macOS 提示无法验证开发者，先核对下载来源和校验值。只有在信任该版本时，才按 [Apple 的说明](https://support.apple.com/zh-cn/102445) 在「系统设置 → 隐私与安全性」中为该应用选择「仍要打开」。若提示文件损坏或含恶意软件，请停止安装。
+
+<details>
+<summary>可选 · 核对下载的 SHA-256</summary>
+
+将 [校验文件](https://github.com/zcxGGmu/Symbio/releases/download/v4.0.0/Symbio-4.0.0-macOS-arm64.dmg.sha256) 和 DMG 放在「下载」目录，保留原文件名，在终端运行以下命令。结果应显示 `OK`。
 
 ```sh
-/usr/bin/python3 -c 'import yaml; print(yaml.__version__)'
+cd ~/Downloads
+shasum -a 256 -c Symbio-4.0.0-macOS-arm64.dmg.sha256
 ```
 
-如果提示找不到 `yaml`，运行 `/usr/bin/python3 -m pip install --user PyYAML`，再做一次检查。
+</details>
 
-### 2. 下载并启动
+**升级安装版**　先备份，按 `⌘Q` 退出共生，再用新应用替换旧应用。安装版的资料独立保存在 Mac 用户目录中。**从源码版迁移**请先阅读下方的<a href="#数据与备份">数据与备份</a>，避免把新建的空白资料库误认为旧数据丢失。
+
+### 3. 按需接入 DSH 远程模型
+
+AI 会话、起草和复盘推理需要另装 DeepSeek Harness（DSH）。安装包不含 DSH、模型、账号或密钥。
+
+1. 从 [DeepSeek 官方下载页](https://www.deepseek.com/download/) 选择 **DeepSeek Harness 桌面端** 的 macOS 版，安装到 `/Applications/DeepSeek Harness.app`。
+2. 打开 DSH，配置远程模型服务，保存凭据并选好默认模型。请选择 `llm-pi-ai` 自定义 HTTPS 服务中的模型。暂不支持 `deepseek-account` 账号直连，共生不会自动改用其他服务。密钥由 DSH 管理，无需写进仓库或部署本地模型。
+3. 退出并重新打开共生，按 `⌘,` 打开「DSH 核心」，核对服务商和模型。点「测试远程连接」确认是否连通。测试会发送一条固定测试句，可能消耗少量额度。
+
+> **本机保存，远程推理。** DSH 会把场景指令、消息、必要的历史和本轮引用的内容发送给所选服务商。练习区也遵循这条规则。发送前请检查敏感信息和服务商的数据留存政策。
+
+<details>
+<summary>开发者入口 · 从源码启动或构建自己的 DMG</summary>
+
+源码版使用相邻的项目文件和系统 Python。仓库中的启动器针对 arm64、macOS 27.0 构建。需要重新编译时，请先安装 Xcode 命令行工具（`xcode-select --install`）。检查 `/usr/bin/python3 -c 'import yaml'`，如缺少依赖，使用同一解释器安装 PyYAML。
 
 ```sh
 git clone https://github.com/zcxGGmu/Symbio.git
 cd Symbio
-open ./Symbio.app
-```
-
-看到七个场景后，就能在本机建立任务和记录记忆。以后可在访达双击 `Symbio.app`。移动时请移动整个 `Symbio` 目录，保留应用旁的 `app`、`docs`、`dsh-core`、`workspace` 和已有的「本地资料」。可以直接放在 Mac 内置磁盘上。
-
-<details>
-<summary>想从源码构建，或预编译应用与系统不兼容？</summary>
-
-先退出共生，在仓库根目录运行以下命令。脚本会调用系统 Clang、重新生成应用图标并在本机签名。构建会更新当前目录中的应用包，建议在新克隆的副本里尝试。旧版 macOS 仍需具备源码所用的系统接口。
-
-```sh
 /bin/zsh app/build-mac.sh
 /usr/bin/codesign --verify --strict ./Symbio.app
 open ./Symbio.app
 ```
 
+源码版移动时请保留整个项目目录。制作独立分发包见[构建与验证](app/packaging/README.md)。
+
 </details>
-
-### 3. 接入 DSH 远程模型
-
-1. 从 [DeepSeek 官方下载页](https://www.deepseek.com/download/) 选择 **DeepSeek Harness 桌面端** 的 macOS 版，安装到 `/Applications/DeepSeek Harness.app`。
-2. 打开 DSH，配置远程模型服务，保存凭据并选好默认模型。共生当前适配 `llm-pi-ai` 的 HTTPS 服务。密钥由 DSH 管理，无需写进仓库或部署本地模型。
-3. 退出并重新打开共生，按 `⌘,` 打开「DSH 核心」，核对服务商和模型。点「测试远程连接」确认是否连通。测试会发送一条固定测试句，可能消耗少量额度。
-
-> **本机保存，远程推理。** DSH 会把场景指令、消息、必要的历史和本轮引用的内容发送给所选服务商。练习区也遵循这条规则。发送前请检查敏感信息和服务商的数据留存政策。
 
 ## 第一次使用
 
@@ -129,7 +146,14 @@ open ./Symbio.app
 
 ## 数据与备份
 
-个人记录保存在项目下的「本地资料」，练习内容在其中的「练习区」。两区分别备份，默认不进入 Git。资料和备份未加密，请妥善保管设备。
+| 使用方式 | 资料与备份的位置 |
+| --- | --- |
+| DMG 安装版 | 访达按 `⇧⌘G`，输入 `~/Library/Application Support/Symbio/` |
+| 源码版 | 包含 `Symbio.app` 和 `app` 的项目根目录 |
+
+两个位置分别使用「本地资料」和「本地备份」子目录。练习内容在「本地资料/练习区」，与正式区分别备份。资料和备份未加密，请妥善保管设备。
+
+**从源码版迁移**　两版不会自动同步。先分别备份并退出两版，保留原项目。若安装版尚无记录，在上述安装版目录中将已有的空白「本地资料」改名留存，再把源码版的整个「本地资料」文件夹复制进去。重新打开安装版，核对任务、布局和会话。两边都有记录时请保留两份，避免直接合并或覆盖。旧备份可另存。
 
 - **备份**　在「指南与备份」点「创建本地备份」或按 `⇧⌘B`，把生成的 ZIP 另存到可信磁盘。原生工作区里的独立文件和外部素材请另外保存。
 - **恢复**　[恢复工具](app/restore_backup.py) 会核验备份并另建副本，保留现有资料。操作步骤见[用户指南](USER_GUIDE.md)。
@@ -140,8 +164,8 @@ open ./Symbio.app
 
 | 现象 | 先检查什么 |
 | --- | --- |
-| 双击后工作台未载入 | 确认应用和四个目录放在一起、磁盘可读写，且没有第二个共生实例占用 `127.0.0.1:18761`。 |
-| DSH 显示未配置 | 检查安装位置、默认模型、HTTPS 服务、已保存的凭据和系统 Python 的 PyYAML。修改后重开共生。 |
+| 双击后工作台未载入 | 安装版请从「应用程序」启动，源码版需保留项目目录。确认磁盘可读写，且没有另一份共生占用 `127.0.0.1:18761`。 |
+| DSH 显示未配置 | 检查 DSH 的安装位置、默认模型、`llm-pi-ai` 自定义 HTTPS 服务和已保存的凭据。修改后重开共生。 |
 | 模型已配置但原生会话没有载入 | 先测试远程连接，再点会话栏的「重新连接 DSH」。重连前先复制未发送的文字。 |
 | 看不到刚才的任务 | 核对当前场景、任务筛选和资料区。重新打开默认进入正式库。 |
 | 为什么新会话没有自动读到全部笔记 | 原生会话只在你选择后填入任务或记忆。要延续前一次的进度，先把结论保存到任务里。 |

@@ -143,7 +143,7 @@ static NSTextField *label(NSString *s,CGFloat size,NSFontWeight weight,int color
 @property(strong) NSTask *server;
 @property(strong) NSFileHandle *control;
 @property(copy) NSString *folder,*key;
-@property BOOL quitting,loaded;
+@property BOOL quitting,loaded,standalone;
 @end
 @implementation Symbio
 - (void)notify:(NSString *)text {
@@ -377,21 +377,35 @@ static NSTextField *label(NSString *s,CGFloat size,NSFontWeight weight,int color
         self.key=[line substringFromIndex:6];
         if(!self.quitting)[self load:@"/" into:self.board];
     }else if([line isEqual:@"BUSY"]&&self.quitting){
-        [self cancelQuit:@"DSH 正在处理消息或会话尚未写入 P5。请等回复结束，并检查磁盘后再退出。"];
+        [self cancelQuit:@"DSH 正在处理消息或会话尚未写入本机。请等回复结束，并检查磁盘后再退出。"];
     }
 }
 - (void)start:(id)sender {
     self.retry.hidden=YES;[self.spinner startAnimation:nil];
-    self.message.stringValue=@"正在从 P5 打开共生…\n首次使用时，请留意 macOS 的磁盘访问提示。";
+    self.message.stringValue=@"正在打开共生…\n首次使用时，请留意 macOS 的磁盘访问提示。";
     if(self.server.isRunning){
         if(self.key)[self load:@"/" into:self.board];
         return;
     }
     self.key=nil;
     NSTask *task=[NSTask new];self.server=task;
-    task.executableURL=[NSURL fileURLWithPath:@"/usr/bin/python3"];
-    task.currentDirectoryURL=[NSURL fileURLWithPath:self.folder];
-    task.arguments=@[@"-B",@"-u",@"app/server.py",@"--desktop"];
+    if(self.standalone){
+        // Never fall back to an interpreter or script beside the installed bundle.
+        NSURL *resources=NSBundle.mainBundle.resourceURL;
+        task.executableURL=[resources URLByAppendingPathComponent:@"runtime/bin/python3.12"];
+        task.currentDirectoryURL=[resources URLByAppendingPathComponent:@"payload" isDirectory:YES];
+        task.arguments=@[@"-I",@"-S",@"-B",@"-u",@"app/server.py",@"--desktop"];
+        NSString *data=[self.folder stringByAppendingPathComponent:@"本地资料"];
+        if(![NSFileManager.defaultManager createDirectoryAtPath:data withIntermediateDirectories:YES
+              attributes:@{NSFilePosixPermissions:@0700} error:nil]){
+            [self failed:@"无法创建本地资料目录，请检查用户目录权限和磁盘空间。"];
+            return;
+        }
+    }else{
+        task.executableURL=[NSURL fileURLWithPath:@"/usr/bin/python3"];
+        task.currentDirectoryURL=[NSURL fileURLWithPath:self.folder];
+        task.arguments=@[@"-B",@"-u",@"app/server.py",@"--desktop"];
+    }
     NSPipe *control=[NSPipe pipe],*events=[NSPipe pipe];
     self.control=control.fileHandleForWriting;
     task.standardInput=control;task.standardOutput=events;task.standardError=NSFileHandle.fileHandleWithNullDevice;
@@ -402,7 +416,10 @@ static NSTextField *label(NSString *s,CGFloat size,NSFontWeight weight,int color
             if(self.server!=t)return;
             self.key=nil;self.control=nil;
             if(self.quitting){[NSApp replyToApplicationShouldTerminate:YES];return;}
-            [self failed:t.terminationStatus==48?@"已有工作台占用本机服务。请先退出旧版共生，再重试。":@"未能启动。请确认 P5 已连接，应用仍与「app」文件夹在同一目录，并允许访问该磁盘。"];
+            NSString *reason=self.standalone
+                ? @"共生未能启动。请退出应用，检查磁盘空间或重新从安装包复制完整的应用。"
+                : @"未能启动。请确认应用与「app」文件夹在同一目录，并允许访问该磁盘。";
+            [self failed:t.terminationStatus==48?@"已有工作台占用本机服务。请先退出另一份共生，再重试。":reason];
         });
     };
     NSError *err=nil;
@@ -425,7 +442,7 @@ static NSTextField *label(NSString *s,CGFloat size,NSFontWeight weight,int color
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW,20*NSEC_PER_SEC),dispatch_get_main_queue(),^{
         if(self.server==task&&task.isRunning&&!self.loaded&&self.retry.hidden){
             if(self.key)[self failed:@"工作区载入超时，请重试。"];
-            else self.message.stringValue=@"正在等待本机服务。请检查 P5 是否已连接，并留意系统的访问提示。";
+            else self.message.stringValue=@"正在等待本机服务。请检查本机磁盘是否可用，并留意系统的访问提示。";
         }
     });
 }
@@ -449,7 +466,7 @@ static NSTextField *label(NSString *s,CGFloat size,NSFontWeight weight,int color
             inContentWorld:WKContentWorld.pageWorld completionHandler:^(id value,NSError *error){
             if(!self.quitting)return;
             if([value isEqual:@"busy"]){[self cancelQuit:@"正在处理请求，请等完成后再退出。"];return;}
-            if([value isEqual:@"saving"]){[self cancelQuit:@"便笺或布局还没有保存好。请检查 P5 与保存提示后再退出。"];return;}
+            if([value isEqual:@"saving"]){[self cancelQuit:@"便笺或布局还没有保存好。请检查磁盘与保存提示后再退出。"];return;}
             if(error||![value isEqual:@"ready"]){
                 NSAlert *a=[NSAlert new];
                 a.messageText=@"要放弃尚未保存的内容并退出吗？";
@@ -470,7 +487,9 @@ static NSTextField *label(NSString *s,CGFloat size,NSFontWeight weight,int color
     [self.window makeKeyAndOrderFront:nil];return YES;
 }
 - (void)applicationDidFinishLaunching:(NSNotification *)note {
-    self.folder=NSBundle.mainBundle.bundlePath.stringByDeletingLastPathComponent;
+    self.standalone=[[NSBundle.mainBundle objectForInfoDictionaryKey:@"SymbioStandalone"] boolValue];
+    self.folder=self.standalone ? [NSHomeDirectory() stringByAppendingPathComponent:@"Library/Application Support/Symbio"]
+                                : NSBundle.mainBundle.bundlePath.stringByDeletingLastPathComponent;
     [self menus];[self buildWindow];[self start:nil];
 }
 @end

@@ -1,6 +1,9 @@
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 from pathlib import Path
 import json,secrets,sys,os,http.client
+# The embedded interpreter starts in isolated mode. Only load the packaged app.
+if __name__=='__main__' and sys.flags.isolated:
+    sys.path.insert(0,str(Path(__file__).resolve().parent))
 import desk,threading,re,native_host
 
 BASE=Path(__file__).resolve().parent

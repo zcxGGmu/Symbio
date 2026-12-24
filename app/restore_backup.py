@@ -1,8 +1,10 @@
 """读取共生 · Symbio 创建的数据备份，按清单验证每一项，只恢复到新建的空目录。"""
 import hashlib,json,os,re,sys,zipfile,uuid,shutil
-import boards,native_host
 from pathlib import Path
 from datetime import datetime
+if __name__=='__main__' and sys.flags.isolated:
+    sys.path.insert(0,str(Path(__file__).resolve().parent))
+import boards,native_host,engine
 
 ENTRY=re.compile(r'(?:(?:任务|经验|评价)/[a-f0-9]{16}/[0-9]{6}\.json|会话/(?:review|read|invest|video|career|film|radar)/[a-f0-9]{16}\.json|导出/[a-z]+/[a-f0-9]{16}-v[1-9][0-9]*\.md)')
 
@@ -52,6 +54,6 @@ if __name__=='__main__':
     os.umask(0o077)
     if len(sys.argv)!=2:raise SystemExit('请在命令后附加一个共生 · Symbio 资料备份路径。')
     try:
-        print('已核对并另存到',restore(Path(sys.argv[1]),Path(__file__).resolve().parent.parent/'本地备份'))
+        print('已核对并另存到',restore(Path(sys.argv[1]),engine.STORAGE/'本地备份'))
     except (OSError,KeyError,TypeError,ValueError,zipfile.BadZipFile) as e:
         raise SystemExit('未完成恢复。请核对压缩包，原资料未修改。'+str(e))

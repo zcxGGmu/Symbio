@@ -1,0 +1,40 @@
+# 构建和验证 macOS 安装包
+
+安装客户端请直接看[用户安装指南](../../README.md)。以下步骤用于在 Apple Silicon Mac 上制作独立的 DMG。需具备 Xcode 命令行工具、Python 3.9 或更高版本、pip 和联网下载构建依赖的条件。建议在内置 APFS 磁盘上的干净项目副本中构建。
+
+## 从仓库根目录构建
+
+```sh
+work="$(mktemp -d)"
+/usr/bin/python3 -m venv "$work/venv"
+"$work/venv/bin/python" -m pip install -r app/packaging/requirements.txt
+"$work/venv/bin/python" -B app/packaging/build.py "$work/out" "$work/cache"
+echo "$work/out"
+```
+
+脚本拒绝覆盖同名构建结果。输出为 `Symbio-4.0.0-macOS-arm64.dmg` 与同名的 `.sha256` 校验文件。仅发布到 GitHub Releases。请勿把安装镜像、缓存、身份凭据或本地资料提交到主分支。
+
+- `build-mac.sh` 在临时目录编译独立启动器。普通源码启动器仍然使用项目目录。
+- `build.py` 按清单复制运行文件、七个场景、离线文档与 DSH 模板。它核对固定版本的 python-build-standalone 和 PyYAML 源包的 SHA-256，只解出指定文件。许可证和下载来源在应用的 `Contents/Resources/licenses`。
+- 应用只使用包内解释器，隔离用户 Python 路径，关闭字节码写入。安装版通过 `~/Library/Application Support/Symbio/` 持久化。DSH 另行安装，凭据仍由 DSH 管理。
+- 构建时逐个签署原生模块、解释器和应用，运行离线测试，生成带「应用程序」快捷方式的只读压缩 HFS+ 映像。当前仅使用临时签名，无法证明开发者身份，不提供 Apple 公证。不同构建时间或工具链会产生不同的文件校验值。
+
+## 核验最终镜像
+
+在同一终端中，从仓库根目录执行。验证时只读挂载，在临时目录模拟复制安装，不覆盖「应用程序」中的已有客户端。
+
+```sh
+(
+  set -eu
+  image="Symbio-4.0.0-macOS-arm64.dmg"
+  (cd "$work/out" && shasum -a 256 -c "$image.sha256")
+  hdiutil verify "$work/out/$image"
+  mkdir "$work/mounted"
+  hdiutil attach -readonly -nobrowse -mountpoint "$work/mounted" "$work/out/$image"
+  trap 'hdiutil detach "$work/mounted"' EXIT
+  test "$(readlink "$work/mounted/Applications")" = /Applications
+  /usr/bin/python3 -B app/packaging/smoke.py "$work/mounted/Symbio.app"
+)
+```
+
+`smoke.py` 检查签名、复制安装、空白用户、七个场景、模拟模型配置、练习任务写入、备份、恢复、重启读取和静态资源。该测试不发送模型请求。发布前还需启动独立客户端检查窗口和快捷键，并按实际文件更新版本说明、下载链接和校验值。

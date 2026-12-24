@@ -48,6 +48,8 @@ def load():
         default=plugins['agent-default-model']
         provider=identifier(default['provider'])
         model=identifier(default['model'])
+        if provider=='deepseek-account':
+            raise ValueError('共生暂不支持 DSH 账号直连。请在 DSH 桌面版将已配置的 HTTPS 自定义服务（llm-pi-ai）设为默认模型，再重新打开共生。')
         original=plugins['llm-pi-ai']['providers'][provider]
         host=remote_host(original['baseURL'])
         keyname=original['apiKeyEnv']

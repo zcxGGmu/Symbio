@@ -9,7 +9,7 @@ from learning import Journal,KINDS,LESSONS,refs,norm,pointer,label,same
 from verify import audit
 from scenes import SCENES,PLATFORMS,EXTRA
 
-DATA=engine.ROOT/'本地资料'
+DATA=engine.STORAGE/'本地资料'
 LOCK=threading.RLock()
 ZONE=threading.local()
 def root():
@@ -411,11 +411,11 @@ def snapshot():
     routing=engine.status()
     return dict(journal().snapshot(),scenes=SCENES,states=STATES,platforms=PLATFORMS,
                 practice=getattr(ZONE,'practice',False),available=routing['configured'],runtime=routing,
-                busy=engine.mutex.locked(),version='4.0')
+                busy=engine.mutex.locked(),version='4.0.0' if engine.STORAGE != engine.ROOT else '4.0')
 
 def backup():
     base=root()
-    out=DATA.parent/'本地备份' if DATA==engine.ROOT/'本地资料' else DATA/'本地备份'
+    out=DATA.parent/'本地备份' if DATA==engine.STORAGE/'本地资料' else DATA/'本地备份'
     out.mkdir(exist_ok=True,parents=True)
     name=('练习' if getattr(ZONE,'practice',False) else '正式')+datetime.now().strftime('-%Y%m%d-%H%M%S-')+uid()[:6]+'.zip'
     dest=out/name

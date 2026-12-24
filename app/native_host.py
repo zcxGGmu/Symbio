@@ -157,7 +157,7 @@ class Web:
                 self.warning=False
             except (OSError,ValueError):
                 self.warning=True
-                raise ValueError('原生对话尚未同步，请检查 P5 连接并保持工作台开启。') from None
+                raise ValueError('原生对话尚未同步，请检查本机磁盘并保持工作台开启。') from None
 
     def drain(self):
         for raw in self.proc.stdout:

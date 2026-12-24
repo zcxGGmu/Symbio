@@ -14,6 +14,14 @@ import time
 BASE=Path(__file__).resolve().parent
 ROOT=BASE.parent
 WORK=ROOT/'workspace'
+
+def storage_root(root):
+    # Match the standalone launcher. Never put records inside a signed app.
+    if root.parts[-3:]==('Contents','Resources','payload'):
+        return Path.home()/'Library'/'Application Support'/'Symbio'
+    return root
+
+STORAGE=storage_root(ROOT)
 sys.path.insert(0,str(ROOT/'dsh-core'))
 import dsh_route
 
