@@ -1,0 +1,503 @@
+'use strict'
+const Board=(()=>{
+ const compact=matchMedia('(max-width: 899px)')
+ const records=new Map(),frames=new Map()
+ const catalog={
+  native:['DSH 原生会话','直接使用 DeepSeek Harness 的历史、模型选择和输入框。','M5 4h14a2 2 0 012 2v10a2 2 0 01-2 2H9l-6 4V6a2 2 0 012-2ZM7 9h10M7 13h6'],
+  work:['工作区','任务、材料、起草、验收与工作流。','M4 5h16v15H4zM8 3v4M16 3v4M8 11l2 2 5-4M8 16h8'],
+  note:['便笺','随手记录素材和想法，本机自动保存。','M4 3h16v12l-6 6H4zM14 21v-6h6M8 8h8M8 12h5'],
+  steps:['场景清单','从本场景的流程开始，也可添加自己的步骤。','M3 6l2 2 4-5M12 6h9M3 14l2 2 4-5M12 14h9M12 20h9'],
+  memory:['长期记忆','查看生效条目、待审候选，选取内容放进对话。','M3 8l9-5 9 5-9 5zM3 12l9 5 9-5M3 16l9 5 9-5'],
+  goals:['场景目标','记录和查看本场景希望实现的目标。','M20 12a8 8 0 11-8-8M16 12a4 4 0 11-4-4M12 12l8-8m-3 0h3v3'],
+  mail:['协作箱','接收、处理和追踪跨场景授权摘要。','M3 6h18v13H3zM3 7l9 7 9-7'],
+  due:['到期复查','按时间列出待复查的任务。','M12 7v5l4 2M21 12a9 9 0 11-18 0 9 9 0 0118 0'],
+  overview:['场景概览','汇总在办事项、记忆和跨场景协作。','M3 4h7v7H3zM14 4h7v7h-7zM3 15h7v6H3zM14 15h7v6h-7z'],
+  growth:['成长记录','检查反复出现的问题和调整建议。','M12 21V11M12 15C5 15 3 11 3 6c7 0 9 4 9 9ZM12 11c0-6 4-8 9-8 0 5-2 8-9 8Z'],
+  classic:['经典对话','保留 3.1 的历史、受授权约束的引用和回复转任务。','M3 11a9 9 0 119 10M3 5v6h6M12 7v5l4 2']
+ }
+ for(let n=2;n<=4;n++)catalog['note'+n]=['便笺 '+n,...catalog.note.slice(1)]
+ const paths={add:'M12 5v14M5 12h14',layout:'M3 4h18v16H3zM14 4v16M14 12h7',expand:'M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5',fold:'M4 9h5V4M15 4v5h5M20 15h-5v5M9 20v-5H4',cross:'M6 6l12 12M6 18 18 6',menu:'M5 12h.3M12 12h.3M19 12h.3',back:'M4 10h10a6 6 0 010 12h-3M9 5l-5 5 5 5',lock:'M5 10h14v11H5zM8 10V7a4 4 0 018 0v3',reload:'M20 6v5h-5M20 11a8 8 0 10-2 7',extract:'M5 4h10v5M5 4v14h4M10 9h10v12H10z'}
+ const glyph=(k,size=16)=>'<svg width="'+size+'" height="'+size+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="'+(k==='menu'?3.3:1.7)+'" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+(catalog[k]?.[2]||paths[k])+'"/></svg>'
+ const control=(a,k,label,symbol='',cls='')=>'<button type="button" data-board="'+a+'" data-k="'+k+'" title="'+html(label)+'" aria-label="'+html(label)+'" class="bc '+cls+'">'+(symbol?glyph(symbol):'')+(cls.includes('only')?'':'<span>'+html(label)+'</span>')+'</button>'
+ const scope=()=>scene?(practice?'test':'main')+'/'+scene:''
+ const panel=k=>$('p-'+k)
+ const size=()=>compact.matches?'small':'wide'
+ const keyTitle=k=>k==='work'?({home:'工作区',edit:'任务编辑',rules:'长期记忆',mail:'协作箱',grow:'成长记录'}[view]||'工作区'):catalog[k][0]
+ const enabled=k=>!!rec?.b.wide.some(r=>r[0]===k)
+ let rec=null,serial=0,full='',drag=null,editing=false
+ function mark(r){
+   if(r!==rec||!$('boardStatus'))return
+   const el=$('boardStatus')
+   el.textContent=r.error?'保存失败':r.pending||r.saving?'保存中…':r.b.rev?'已存本机':'本机布局'
+   el.className=r.error?'fault':''
+   el.title=r.error||'布局与便笺按场景保存在本机'
+ }
+ async function flush(r){
+   clearTimeout(r.timer)
+   if(r.saving||!r.pending)return
+   r.saving=true;mark(r)
+   try{
+     while(r.pending){
+       r.pending=false
+       const v=await api('boardSave',{board:structuredClone(r.b),scene:r.b.scene,practice:r.b.practice},r.b.practice)
+       r.b.rev=v.rev;r.error=''
+     }
+   }catch(e){r.error=e.message;r.pending=true;toast(e.message)}
+   finally{r.saving=false;mark(r)}
+ }
+ function save(r=rec,delay=0){
+   r.pending=true;clearTimeout(r.timer);mark(r)
+   if(delay)r.timer=setTimeout(()=>flush(r),delay)
+   else flush(r)
+ }
+ function undoPoint(){
+   const {wide,small,locked}=rec.b
+   rec.history.push(structuredClone({wide,small,locked}))
+   if(rec.history.length>40)rec.history.shift()
+ }
+ function follow(where){
+   const id=++serial,next=scope(),on=!!scene&&where!=='help'
+   if(rec?.pending)flush(rec)
+   if(drag)endDrag(null,true)
+   if(full)expand('')
+   if(!on||rec?.key!==next){rec=null;editing=false}
+   $('sceneRail').hidden=$('boardbar').hidden=!on
+   document.body.classList.toggle('arranged',on)
+   $('studio').className=on?'canvas':''
+   $('studio').querySelectorAll('.widget').forEach(el=>el.hidden=on||el.id!=='p-work')
+   for(const f of frames.values()){if(!f.el.hidden)f.last=Date.now();f.el.hidden=true}
+   if(!on){Chat.follow(where,false);return}
+   $('sceneRail').innerHTML='<button data-act="home" aria-label="全部场景">'+icon('grid',17)+'<span>全部</span></button>'+
+    Object.entries(S.scenes).map(([k,s])=>'<button data-act="scene" data-key="'+k+'" aria-pressed="'+(k===scene)+'" style="--shade:'+sceneArt[k][2]+';--tint:'+sceneArt[k][3]+'">'+illustration(k)+'<span>'+html(s.name)+'</span></button>').join('')
+   function show(r){
+     if(id!==serial||scope()!==next)return
+     rec=r;records.set(next,r)
+     draw(true)
+     if(where!=='home'){
+       if(!enabled('work'))expand('work')
+       else if(compact.matches)jump('work')
+     }
+   }
+   if(records.has(next))show(records.get(next))
+   else{
+     Chat.follow(where,false)
+     $('boardbar').innerHTML='<small>正在打开'+html(sc(scene))+'…</small>'
+     api('boardOpen',{scene}).then(b=>show({key:next,b,history:[]})).catch(e=>{
+       if(id!==serial)return
+       $('boardbar').textContent=e.message;panel('work').hidden=false
+     })
+   }
+ }
+ function toolbar(){
+   $('boardbar').innerHTML='<div class="boardName"><b>'+html(sc(scene))+'</b><button id="boardStatus" data-board="retry"></button></div><div class="boardActions">'+
+    (compact.matches?control('jump','work','工作区','work'):'')+
+    (editing?control('undo','','撤销','back'):'')+
+    control('catalog','','添加组件','add','prominent')+
+    (editing?control('done','','完成','','prominent'):control('layout','',rec.b.locked?'已锁定':'布局',rec.b.locked?'lock':'layout'))+'</div>'
+   mark(rec)
+ }
+ function build(k){
+   let el=panel(k)
+   if(!el){
+     el=document.createElement('section');el.id='p-'+k;el.className='widget'
+     el.innerHTML='<div class="widgetBody"></div>'
+     $('studio').append(el)
+   }
+   if(!el.dataset.k){
+     el.dataset.k=k
+     el.insertAdjacentHTML('afterbegin','<div class="widgetHead"></div>')
+     el.insertAdjacentHTML('beforeend','<button class="sizer" title="拖动调整大小" aria-label="调整'+keyTitle(k)+'大小" data-board="tune" data-k="'+k+'"></button>')
+   }
+   return el
+ }
+ function header(k){
+   const el=panel(k),wide=full===k
+   let extras=''
+   if(k==='native')extras=control('quote','','引用')+control('extract','','摘取')+control('reload','','重新连接 DSH','reload','only')
+   if(k==='work'&&view!=='home')extras=control('return','','返回场景')
+   if(k.startsWith('note'))extras='<small class="noteLength">'+(rec.b.notes[k]||'').length+' 字</small>'
+   const name=keyTitle(k)
+   el.firstElementChild.innerHTML='<div class="moveZone" title="拖动组件"><span class="grip"></span>'+glyph(k,17)+'<b>'+name+'</b>'+(k==='native'?'<i id="nativeLamp" title="DSH Web"></i>':'')+'</div><div class="panelTools">'+
+    (editing&&!wide?control('remove',k,'移除'+name,'cross','only'):extras)+
+    control('expand',k,(wide?'还原':'展开')+name,wide?'fold':'expand','only')+
+    control('tune',k,name+'设置','menu','only')+'</div>'
+ }
+ function draw(refresh=false){
+   if(!rec)return
+   toolbar()
+   $('studio').classList.toggle('locked',rec.b.locked)
+   $('studio').classList.toggle('editing',editing)
+   for(const k of Object.keys(catalog)){
+     if(!enabled(k)){if(panel(k))panel(k).hidden=true;continue}
+     const el=build(k);el.hidden=false;header(k)
+     if(k==='native')mount()
+     else if(!['work','classic'].includes(k))fill(k)
+   }
+   Chat.follow(view,enabled('classic'))
+   position(rec.b[size()])
+   if(refresh)document.querySelectorAll('#main,.widgetBody').forEach(x=>x.scrollTop=0)
+ }
+ function position(rows){
+   let y0=0
+   for(const [k,x,y,w,h] of rows){
+     const el=panel(k)
+     el.style.gridColumn=(x+1)+' / span '+w
+     el.style.gridRow=((compact.matches?y0:y)+1)+' / span '+h
+     y0+=h
+   }
+ }
+ function fill(k){
+   const box=panel(k).querySelector('.widgetBody'),b=rec.b,s=S.scenes[scene]
+   const link=(a,t,v='')=>button(a,t,v,'link')
+   const tasks=scoped(S.tasks),due=tasks.filter(t=>t.due&&t.due<=S.today&&progress(t)).sort((a,b)=>a.due.localeCompare(b.due))
+   if(k.startsWith('note')){
+     const r=rec
+     box.innerHTML='<textarea class="sheetNote" spellcheck="false" maxlength="16000" aria-label="'+keyTitle(k)+'内容" placeholder="'+html(s.fields[0])+'…"></textarea>'
+     const n=box.firstChild;n.value=b.notes[k]||''
+     n.oninput=()=>{b.notes[k]=n.value;panel(k).querySelector('.noteLength').textContent=n.value.length+' 字';save(r,260)}
+     return
+   }
+   if(k==='steps'){
+     const items=b.checks.length?b.checks:s.steps.map(t=>[t,false])
+     box.innerHTML='<div class="line"><small>'+items.filter(x=>x[1]).length+' / '+items.length+' 已完成</small>'+control('addStep','','增加一步','add')+'</div>'+
+       items.map(([t,on],i)=>'<div class="todo"><label><input type="checkbox" data-step="'+i+'" '+(on?'checked':'')+'><span>'+html(t)+'</span></label>'+control('step',String(i),'编辑步骤','menu','only')+'</div>').join('')
+     return
+   }
+   if(k==='memory'||k==='goals'){
+     const goals=k==='goals',rows=scoped(S.memories).filter(m=>goals?m.kind==='目标':true)
+     box.innerHTML='<div class="line">'+link('rules','查看全部 · '+rows.length)+link('addmem',goals?'＋ 记录目标':'＋ 记录记忆',goals?'目标':'')+'</div>'+
+      rows.map(m=>'<div class="miniEntry">'+tag(m.effective,m.active?'quiet':'warm')+' '+html(m.topic)+'<p>'+html(m.rule)+'</p>'+(m.active?control('citeMemory',m.id,'引用到 DSH'):'')+'</div>').join('')+
+      (!rows.length?empty(goals?'写下希望看到的变化和判断标准。':'你批准的经验可以在这里引用。'):'')
+     return
+   }
+   if(k==='due')box.innerHTML=due.map(item).join('')||empty('暂无到期任务。在任务里设置复查日。')
+   if(k==='overview')box.innerHTML=summaryBar(tasks,due)
+   if(k==='mail')box.innerHTML=link('mail','打开协作箱 →')+(mailList().map(t=>'<div class="miniEntry">'+tag(t.effective)+' '+html(t.purpose)+'</div>').join('')||empty('还没有跨场景移交。'))
+   if(k==='growth')box.innerHTML=link('grow','查看成长记录 →')+(scoped(S.patterns).map(t=>'<div class="miniEntry">'+html(t.topic)+' · '+t.count+' 次<p>'+html(t.rule)+'</p></div>').join('')||empty('在独立任务中标注重复出现的问题，即可积累改进建议。'))
+ }
+
+ function lamp(f){
+   if(f.key!==rec?.key||!$('nativeLamp'))return
+   $('nativeLamp').className=f.online?'online':''
+   $('nativeLamp').title=f.online?(f.runtime?.model||'DSH')+' · '+(f.id?f.id.slice(-8):'新会话'):'未连接'
+ }
+ function mount(){
+   const key=scope()
+   if(frames.has(key)){
+     const f=frames.get(key)
+     f.el.hidden=false;f.last=Date.now();lamp(f)
+     return
+   }
+   const el=document.createElement('div')
+   el.className='frameSlot'
+   $('nativeBox').append(el)
+   const f={key,scene,practice,el,last:Date.now(),online:false}
+   frames.set(key,f)
+   el.innerHTML='<div class="startup"><span class="pulse"></span>正在打开 '+html(sc(scene))+' 的 DSH 原生会话…</div>'
+   const fail=err=>{
+     if(!el.isConnected)return
+     f.online=false;lamp(f)
+     el.innerHTML='<div class="startup">'+html(err.message)+'<br>'+control('reload','','重新连接','reload')+'</div>'
+   }
+   api('nativeOpen',{scene},practice).then(x=>{
+     if(!el.isConnected||x.scene!==f.scene||x.practice!==f.practice)return
+     f.origin=x.origin;f.runtime=x.runtime
+     const iframe=document.createElement('iframe')
+     f.frame=iframe
+     iframe.title=sc(f.scene)+' · DeepSeek Harness 原生会话'
+     iframe.setAttribute('allow','clipboard-write')
+     iframe.src=x.path
+     el.prepend(iframe)
+     f.timeout=setTimeout(()=>{if(!f.online)fail(Error('原生面板未能就绪，请重新连接。'))},25000)
+   }).catch(fail)
+ }
+ function post(f,event,payload={}){
+   if(!f?.online)throw Error('请先打开 DSH 原生会话。')
+   f.frame.contentWindow.postMessage({type:'symbio-panel',scene:f.scene,event,...payload},f.origin)
+ }
+ addEventListener('message',e=>{
+   const v=e.data
+   if(!v||v.type!=='symbio-native')return
+   const f=[...frames.values()].find(x=>x.origin===e.origin&&x.frame?.contentWindow===e.source&&v.scene===x.scene)
+   if(!f)return
+   if(v.event==='draft'){f.draft=!!v.draft;return}
+   if(v.event==='ready'){
+     clearTimeout(f.timeout)
+     f.el.querySelector('.startup')?.remove()
+     f.online=true;f.id=v.id;lamp(f);return
+   }
+   if(f.key!==scope()||!enabled('native'))return
+   if(v.event==='error')toast(v.message)
+   if(v.event==='inserted')toast('已放入 DSH 输入框，请核对后再发送。')
+   if(v.event==='extract'&&f.extractUntil>Date.now()){
+     f.extractUntil=0
+     capture(v)
+   }
+ })
+ setInterval(async()=>{
+   for(const f of frames.values()){
+     if(!f.online)continue
+     try{
+       const status=await api('nativeStatus',{scene:f.scene},f.practice)
+       if(f.el.hidden||f.key!==rec?.key||!enabled('native')){
+         if(!status.busy&&!status.warning&&f.draft===false&&Date.now()-f.last>240000){
+           f.el.remove();frames.delete(f.key);continue
+         }
+       }else f.last=Date.now()
+       if(!status.online){
+         f.online=false
+         f.el.insertAdjacentHTML('beforeend','<div class="startup">DSH 服务已退出。'+control('reload','','重新连接')+'</div>')
+       }
+       if(status.warning)toast('原生会话同步失败，请检查 P5 连接。')
+       else if(status.changed&&rec?.key===f.key)toast('DSH 桌面配置已变化，请重启工作台后继续。')
+       lamp(f)
+     }catch{}
+   }
+ },14000)
+ function capture(v){
+   if(!v.text){toast('请在 DSH 内选中想保留的文字，再点「摘取」。');return}
+   const from='共生 · '+sc(scene)+' · 原生 DSH '+String(v.id||'').slice(-8)
+   modal('<div class="stack"><h2>摘取到'+html(sc(scene))+'</h2><small>'+html(from)+' · 请核对内容后保存</small>'+
+    select('saveKind','保存为',['任务草稿','记忆候选','追加到便笺'],'任务草稿')+
+    field('capTitle','主题',v.text.split('\n')[0].slice(0,56),0,'','text',65)+
+    field('capText','摘取的文字',v.text,9,'','text',40000)+'</div>','下一步',async()=>{
+      const text=val('capText').trim(),title=val('capTitle').trim(),kind=val('saveKind')
+      if(!text)throw Error('请保留要摘取的内容。')
+      if(kind==='追加到便笺'){
+        const value=[rec.b.notes.note,text].filter(Boolean).join('\n\n')
+        if(value.length>16000)throw Error('便笺空间不足，请缩短内容或转为任务。')
+        if(!enabled('note'))add('note')
+        rec.b.notes.note=value;save();fill('note');header('note');jump('note')
+        return
+      }
+      if(!leave())return
+      expand('')
+      if(kind==='任务草稿'){
+        edit({scene,title,source:from,text,state:'待验收',fields:['','','','']});dirty=true;jump('work')
+      }else memoryForm({scene,kind:'经验',topic:title,rule:text.slice(0,250),evidence:from,raw:text},'chat')
+   })
+ }
+ function picker(){
+   const tasks=scoped(S.tasks).filter(t=>!t.blocked&&!t.handoff&&!t.grants?.length)
+   const mem=scoped(S.memories).filter(m=>m.active)
+   modal('<div class="stack"><h2>引用到 DSH · '+html(sc(scene))+'</h2><p>只将你确认的内容放进输入框。原生对话保留已发送的正文，资料更新不会撤回历史。带授权的协作请使用经典对话。</p>'+
+    tasks.map(t=>control('citeTask',t.id,'任务 · '+t.title)).join('')+
+    mem.map(m=>control('citeMemory',m.id,'记忆 · '+m.topic)).join('')+
+    (!tasks.length&&!mem.length?empty('当前还没有可引用的已存任务或生效记忆。'):'')+'</div>')
+ }
+ async function quote(t,kind){
+   const f=frames.get(scope())
+   if(!enabled('native')){
+     if(enabled('classic')&&kind==='task'&&current?.id===t.id){jump('classic');return Chat.quote()}
+     throw Error('请先从「添加组件」加入 DSH 原生会话。')
+   }
+   if(!t||t.scene!==scene)throw Error('资料已更新，请重新选择。')
+   const ref={...ptr(t),kind}
+   const request=()=>api('nativeQuote',{scene,ref})
+   const q=await request()
+   if(f?.key!==scope())return
+   modal('<div class="stack"><h2>核对引用 · '+html(sc(scene))+'</h2><p>只填入原生输入框，由你在 DSH 中发送。发送的正文可能留在后续对话中，原始材料位置不自动附上。</p><pre>'+html(q.prompt)+'</pre>'+control('copyRef','','复制文字')+'</div>','填入 DSH',async()=>{
+     if(f.key!==scope()||(await request()).prompt!==q.prompt)throw Error('场景或内容变化，请重新选择。')
+     post(f,'insert',{text:q.prompt});jump('native')
+   })
+ }
+ function expand(k){
+   const prev=full;full=k
+   document.body.classList.toggle('enlarged',!!k)
+   if(prev&&panel(prev)){
+     panel(prev).classList.remove('enlarged')
+     panel(prev).hidden=!enabled(prev)
+     if(rec)header(prev)
+   }
+   if(k){const el=build(k);el.classList.add('enlarged');el.hidden=false;header(k)}
+ }
+ function jump(k){
+   if(!rec)return
+   if(full&&full!==k)expand('')
+   if(!enabled(k)){
+     if(k==='work')expand(k)
+     else return
+   }
+   panel(k).scrollIntoView({behavior:'instant',block:'nearest'})
+ }
+ function shop(){
+   modal('<div class="stack"><h2>添加组件 · '+html(sc(scene))+'</h2><p>组件只加到当前场景。移除组件会保留原始记录，便笺可添加四张。</p><div class="shelf">'+
+    Object.entries(catalog).map(([k,[name,desc]])=>'<button data-board="'+(enabled(k)?'jump':'add')+'" data-k="'+k+'">'+glyph(k,19)+'<span><b>'+name+'</b><small>'+desc+'</small></span><i>'+(enabled(k)?'定位':'＋')+'</i></button>').join('')+'</div></div>')
+ }
+ function menu(){
+   const b=rec.b
+   modal('<div class="stack"><h2>场景布局 · '+html(sc(scene))+'</h2><p>拖动组件标题栏改变位置，拖动右下角调整大小。窄窗口独立记住顺序和高度。所有修改自动保存到本机。</p>'+
+   '<div class="row">'+control('lock','',b.locked?'解除锁定':'锁定布局','lock')+control('edit','','编辑布局','layout')+
+   control('undo','','撤销上次布局','back')+'</div><h3>排布方式</h3><div class="row">'+control('pack','','紧凑排列')+
+   control('swap','',compact.matches?'上下反转':'左右互换')+control('reset','','恢复默认')+'</div><h3>快速定位</h3><div class="row">'+b[size()].map(([k])=>control('jump',k,keyTitle(k),k)).join('')+'</div></div>')
+ }
+ function tune(k){
+   const rows=rec.b[size()],r=rows.find(x=>x[0]===k)
+   if(!r)return
+   const n=(id,title,value,min,max)=>'<label>'+title+'<input id="'+id+'" type="number" value="'+value+'" min="'+min+'" max="'+max+'"></label>'
+   modal('<div class="stack"><h2>'+keyTitle(k)+' · 位置与大小</h2><p>'+(compact.matches?'单列模式可设置顺序和高度。':'画布共 12 列，占用同一位置的组件会自动移开。')+'</p>'+
+    '<div class="duo">'+(compact.matches?'':n('gx','起始列',r[1]+1,1,12)+n('gw','宽度（列）',r[3],Grid.minW(k),12))+
+    n('gy',compact.matches?'排列顺序':'起始行',r[2]+1,1,compact.matches?rows.length:121)+n('gh','高度（行）',r[4],Grid.minH(k),20)+'</div>'+
+    control('remove',k,'移除此组件','cross','danger')+'<small>移除仅隐藏组件，数据保留。'+(rec.b.locked?'布局已锁定。':'')+'</small></div>',rec.b.locked?'':'应用',async()=>{
+      undoPoint()
+      rec.b[size()]=Grid.move(rows,k,Number($('gx')?.value||1)-1,Number(val('gy'))-1,Number($('gw')?.value||12),Number(val('gh')),compact.matches)
+      save();draw();jump(k)
+   })
+ }
+ function add(k){
+   if(rec.b.locked)throw Error('请先在「布局」解除锁定。')
+   undoPoint();Grid.add(rec.b,k);save();draw();jump(k)
+ }
+ function stepForm(i){
+   const rows=rec.b.checks.length?rec.b.checks:S.scenes[scene].steps.map(t=>[t,false])
+   modal('<div class="stack"><h2>场景清单</h2>'+field('stepText','步骤',rows[i]?.[0]||'',0,'填写要完成的事','text',100)+'</div>','保存步骤',async()=>{
+     const value=val('stepText').trim()
+     if(!value||i>=30)throw Error('请填写步骤，最多可设 30 步。')
+     rows[i]=[value,rows[i]?.[1]||false]
+     rec.b.checks=rows;fill('steps');save()
+   })
+ }
+
+ async function action(a,k){
+   const b=rec.b
+   if(['add','remove','pack','swap','reset','undo'].includes(a)&&b.locked)throw Error('请先在「布局」中解除锁定。')
+   const close=()=>{if($('pop').open)$('pop').close()}
+   switch(a){
+   case 'retry':if(rec.error)flush(rec);return
+   case 'layout':menu();return
+   case 'catalog':shop();return
+   case 'return':if(leave()){expand('');home()}return
+   case 'expand':expand(full===k?'':k);return
+   case 'jump':close();jump(k);return
+   case 'tune':tune(k);return
+   case 'quote':{const at=scope();await sync();if(at===scope())picker();return}
+   case 'copyRef':await navigator.clipboard.writeText($('content').querySelector('pre').innerText);toast('已复制');return
+   case 'quoteCurrent':
+     if(dirty)throw Error('请先保存本次编辑。')
+     if(current?.handoff||current?.grants?.length){
+       if(!enabled('classic'))throw Error('授权摘要请先添加「经典对话」。')
+       jump('classic');return Chat.quote()
+     }
+     return quote(current,'task')
+   case 'citeTask':return quote(getTask(k),'task')
+   case 'citeMemory':return quote(getMemory(k),'memory')
+   case 'extract':{
+     const f=frames.get(scope());if(!f?.online)throw Error('DSH 还未就绪。')
+     f.extractUntil=Date.now()+3000;post(f,'extract');return
+   }
+   case 'reload':{
+     const f=frames.get(scope())
+     if(f?.online&&!confirm('将重新载入 DSH 界面，请先保留未发送的内容。'))return
+     f?.el.remove();frames.delete(scope());mount();return
+   }
+   case 'step':stepForm(Number(k));return
+   case 'addStep':stepForm(b.checks.length||S.scenes[scene].steps.length);return
+   case 'edit':editing=true;b.locked=false;break
+   case 'done':editing=false;break
+   case 'lock':b.locked=!b.locked;editing=false;break
+   case 'add':close();add(k);return
+   case 'undo':
+     if(!rec.history.length)throw Error('当前没有可撤销的布局。')
+     Object.assign(b,rec.history.pop());break
+   case 'remove':
+     if(b.wide.length<2)throw Error('请保留至少一个组件。')
+     if(k==='work'&&dirty)throw Error('请先保存工作区内的内容。')
+     if(full===k)expand('')
+     undoPoint();Grid.remove(b,k);b.wide=Grid.pack(b.wide);break
+   case 'pack':undoPoint();b.wide=Grid.pack(b.wide);b.small=Grid.order([...b.small].sort((a,b)=>b[4]-a[4]));break
+   case 'swap':undoPoint()
+     if(compact.matches)b.small=Grid.order([...b.small].reverse())
+     else b.wide=b.wide.map(([k,x,y,w,h])=>[k,12-w-x,y,w,h])
+     break
+   case 'reset':{
+     if(dirty)throw Error('请先保存工作区内的内容。')
+     undoPoint()
+     b.wide=[['native',0,0,7,10],['work',7,0,5,6],['note',7,6,5,4]]
+     b.small=[['native',0,0,12,9],['work',0,1,12,6],['note',0,2,12,5]]
+     break
+   }
+   default:return
+   }
+   close();save();draw()
+ }
+ document.addEventListener('click',e=>{
+   const button=e.target.closest('[data-board]')
+   if(!button||!rec||busy||button.dataset.cancelClick)return
+   action(button.dataset.board,button.dataset.k).catch(e=>{if($('pop').open)alert(e.message);else toast(e.message)})
+ })
+ document.addEventListener('change',e=>{
+   if(!rec||!e.target.matches('input[data-step]'))return
+   if(!rec.b.checks.length)rec.b.checks=S.scenes[scene].steps.map(t=>[t,false])
+   rec.b.checks[Number(e.target.dataset.step)][1]=e.target.checked
+   save();fill('steps')
+ })
+ function startDrag(e){
+   const handle=e.target.closest('.moveZone,.sizer')
+   if(!handle||!rec||full||drag||rec.b.locked||!e.isPrimary||e.button!==0)return
+   const el=handle.closest('.widget'),k=el.dataset.k
+   const grid=$('studio'),bounds=grid.getBoundingClientRect(),box=el.getBoundingClientRect()
+   const rows=rec.b[size()],row=rows.find(x=>x[0]===k)
+   if(!row)return
+   const gap=parseFloat(getComputedStyle(grid).rowGap)
+   drag={handle,el,k,rows,row,resize:handle.classList.contains('sizer'),px:e.clientX,py:e.clientY,scroll:scrollY,
+     dx:(bounds.width+gap)/12,dy:(box.height+gap)/row[4],x0:box.x,y0:box.y+scrollY,
+     centers:rows.filter(r=>r[0]!==k).map(r=>{const t=panel(r[0]).getBoundingClientRect();return t.y+scrollY+t.height/2})}
+   handle.setPointerCapture(e.pointerId)
+   e.preventDefault()
+ }
+ function shifting(e){
+   if(!drag)return
+   const d=drag,dx=e.clientX-d.px,dy=e.clientY+scrollY-d.py-d.scroll
+   if(!d.live&&Math.abs(dx)+Math.abs(dy)<5)return
+   if(!d.live){
+     d.live=true
+     $('studio').classList.add('dragging')
+     d.el.classList.add('picked')
+     d.handle.dataset.cancelClick='1'
+   }
+   const [k,x,y,w,h]=d.row
+   const col=Math.round(dx/d.dx),row=Math.round(dy/d.dy)
+   const target=compact.matches?d.centers.filter(center=>center<e.clientY+scrollY).length:y+row
+   d.next=Grid.move(d.rows,k,d.resize?x:Grid.clamp(x+col,0,12-w),d.resize?y:target,
+      d.resize?Grid.clamp(w+col,Grid.minW(k),12-x):w,d.resize?h+row:h,compact.matches)
+   position(d.next)
+   if(e.clientY>innerHeight-32)window.scrollBy(0,16)
+   else if(e.clientY<40)window.scrollBy(0,-16)
+ }
+ function endDrag(e,cancel=false){
+   if(!drag)return
+   const d=drag;drag=null
+   $('studio').classList.remove('dragging');d.el.classList.remove('picked')
+   setTimeout(()=>delete d.handle.dataset.cancelClick,100)
+   if(!cancel&&d.next&&JSON.stringify(d.next)!==JSON.stringify(d.rows)){
+     undoPoint();rec.b[size()]=d.next;save();toolbar()
+   }
+   position(rec.b[size()])
+ }
+ document.getElementById('studio').addEventListener('pointerdown',startDrag)
+ window.addEventListener('pointermove',shifting)
+ window.addEventListener('pointerup',endDrag)
+ window.addEventListener('pointercancel',e=>endDrag(e,true))
+ window.addEventListener('blur',()=>endDrag(null,true))
+ window.addEventListener('keydown',e=>{
+   if(e.key==='Escape'&&!$('pop').open){
+     if(drag)endDrag(null,true)
+     else if(full)expand('')
+     else if(editing){editing=false;draw()}
+   }
+ })
+ compact.addEventListener('change',()=>{if(rec){endDrag(null,true);toolbar();position(rec.b[size()])}})
+ addEventListener('beforeunload',e=>{
+   const pending=[...records.values()].filter(r=>r.pending||r.saving)
+   if(pending.length){pending.forEach(flush);e.preventDefault();e.returnValue=''}
+ })
+ async function prepareExit(){
+   const all=[...records.values()]
+   await Promise.all(all.filter(r=>r.pending&&!r.error).map(flush))
+   for(let n=0;n<50&&all.some(r=>r.saving);n++)await new Promise(done=>setTimeout(done,60))
+   if(all.some(r=>r.error||r.pending||r.saving))return 'saving'
+   if([...frames.values()].some(f=>f.draft&&f.online))return 'draft'
+   return 'ready'
+ }
+ return {follow,jump,prepareExit}
+})()

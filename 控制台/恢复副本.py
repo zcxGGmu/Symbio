@@ -1,0 +1,57 @@
+"""读取共生 · Symbio 创建的数据备份，按清单验证每一项，只恢复到新建的空目录。"""
+import hashlib,json,os,re,sys,zipfile,uuid,shutil
+import boards,native_host
+from pathlib import Path
+from datetime import datetime
+
+ENTRY=re.compile(r'(?:(?:任务|经验|评价)/[a-f0-9]{16}/[0-9]{6}\.json|会话/(?:review|read|invest|video|career|film|radar)/[a-f0-9]{16}\.json|导出/[a-z]+/[a-f0-9]{16}-v[1-9][0-9]*\.md)')
+
+def restore(file,output):
+    folder=output/('已恢复-'+datetime.now().strftime('%Y%m%d-%H%M%S-')+uuid.uuid4().hex[:6])
+    with zipfile.ZipFile(file) as archive:
+        names=archive.namelist()
+        if len(set(names))!=len(names) or '清单.json' not in names:
+            raise ValueError('备份目录或清单不正确。')
+        entries=json.loads(archive.read('清单.json'))
+        if not isinstance(entries,dict) or set(entries)!=set(names)-{'清单.json'}:
+            raise ValueError('备份文件列表与清单不匹配。')
+        for name in entries:
+            rel=Path(name)
+            native=native_host.archive_path(rel)
+            layout=len(rel.parts)==2 and rel.parts[0]=='布局' and rel.stem in native_host.SCOPES and rel.suffix=='.json'
+            limit=512000000 if native else 14000000 if name.startswith('会话/') else 2000000
+            if str(rel)!=name or not (ENTRY.fullmatch(name) or native or layout) or archive.getinfo(name).file_size>limit:
+                raise ValueError('发现不是共生 · Symbio 记录的文件，已停止恢复。')
+        folder.mkdir(mode=0o700,exist_ok=False,parents=True)
+        try:
+            for name,digest in entries.items():
+                data=archive.read(name)
+                if hashlib.sha256(data).hexdigest()!=digest:
+                    raise ValueError('文件内容与清单不匹配。')
+                if name.endswith('.json'):
+                    obj=json.loads(data)
+                    if name.startswith('布局/'):
+                        if boards.validate(obj)['scene']!=Path(name).stem:raise ValueError('布局场景不正确。')
+                    elif name.startswith('原生会话/'):
+                        if not isinstance(obj,dict):raise ValueError('DSH 登记信息格式错误。')
+                    elif name.startswith('会话/'):
+                        if obj['id']!=Path(name).stem or obj['scene']!=Path(name).parent.name or not isinstance(obj['turns'],list):
+                            raise ValueError('会话绑定信息不正确。')
+                    elif obj['id']!=Path(name).parent.name or obj['rev']!=int(Path(name).stem):
+                        raise ValueError('记录编号或版本错误。')
+                p=folder/name
+                p.parent.mkdir(parents=True,exist_ok=True)
+                with p.open('xb') as out:out.write(data)
+        except Exception:
+            # Only discard this run's newly created, incomplete staging area.
+            shutil.rmtree(folder)
+            raise
+    return folder
+
+if __name__=='__main__':
+    os.umask(0o077)
+    if len(sys.argv)!=2:raise SystemExit('请在命令后附加一个共生 · Symbio 资料备份路径。')
+    try:
+        print('已核对并另存到',restore(Path(sys.argv[1]),Path(__file__).resolve().parent.parent/'本地备份'))
+    except (OSError,KeyError,TypeError,ValueError,zipfile.BadZipFile) as e:
+        raise SystemExit('未完成恢复。请核对压缩包，原资料未修改。'+str(e))

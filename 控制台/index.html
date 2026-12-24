@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="local-key" content="TOKEN_PLACEHOLDER">
+<meta name="application-name" content="共生 · Symbio">
+<meta name="theme-color" content="#f5f8f7">
+<title>共生 · Symbio</title>
+<link rel="icon" type="image/svg+xml" href="/symbio.svg">
+<link rel="stylesheet" href="/style.css">
+<script src="/visuals.js" defer></script>
+<link rel="stylesheet" href="/chat.css">
+<script src="/chat.js" defer></script>
+<link rel="stylesheet" href="/board.css">
+<script src="/grid.js" defer></script>
+<script src="/board.js" defer></script>
+<script src="/app.js" defer></script>
+</head>
+<body>
+<header>
+ <div class="bar">
+  <button class="logo" data-act="home" aria-label="共生 · Symbio，返回工作台"><img alt="" src="/symbio.svg" width="41" height="41"><span>共生 <i>·</i> <b>Symbio</b></span></button>
+  <nav aria-label="主导航">
+   <button data-act="home">工作台</button>
+   <button data-act="rules">长期记忆</button>
+   <button data-act="mail">协作箱</button>
+   <button data-act="grow">成长记录</button>
+   <button data-act="help">指南与备份</button>
+  </nav>
+  <div class="system"><button id="mode" data-act="runtime" aria-haspopup="dialog">DSH 核心</button><button data-act="zone" id="zone">练习区</button></div>
+ </div>
+</header>
+<div id="banner" hidden>当前是隔离练习区。会话、任务、记忆、反馈和导出与正式库分开保存。</div>
+<section id="sceneRail" aria-label="场景切换" hidden></section>
+<div id="boardbar" hidden></div>
+<div id="studio">
+<section id="p-work" class="widget"><main id="main"><p>正在读取本机工作台…</p></main></section>
+<section id="p-native" class="widget" hidden><div id="nativeBox" class="frameBox"></div></section>
+<section id="p-classic" class="widget" hidden><aside id="chat" aria-label="经典对话" hidden></aside></section>
+</div>
+<dialog id="pop" aria-label="共生 · Symbio"><div id="content"></div><div class="actions"><button id="cancel">关闭</button><button id="ok" class="primary">确定</button></div></dialog>
+<div id="notice" role="status" aria-live="polite"></div>
+<footer><span><img src="/symbio.svg" width="19" height="19" alt="">共生 · Symbio <span id="version"></span><i></i> 人与智能，共同进化</span><span id="engine">资料本地保存　·　DSH 远程推理</span></footer>
+</body>
+</html>

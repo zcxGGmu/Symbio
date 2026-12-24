@@ -1,0 +1,102 @@
+"""Symbio 3.0. Serve static resources and synthetic records on a temporary port."""
+import base64
+import hashlib
+import http.client
+import json
+import re
+import tempfile
+import threading
+import unittest
+import xml.etree.ElementTree as ET
+from pathlib import Path
+from unittest.mock import patch
+
+import desk
+import server
+
+class SymbioInterface(unittest.TestCase):
+    def setUp(self):
+        folder=tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        scope=patch.object(desk,'DATA',Path(folder.name))
+        scope.start()
+        self.addCleanup(scope.stop)
+        srv=server.ThreadingHTTPServer(('127.0.0.1',0),server.Local)
+        self.addCleanup(srv.server_close)
+        thread=threading.Thread(target=srv.serve_forever,kwargs={'poll_interval':.02},daemon=True)
+        thread.start()
+        self.addCleanup(thread.join,2)
+        self.addCleanup(srv.shutdown)
+        self.port=srv.server_port
+
+    def get(self,url):
+        c=http.client.HTTPConnection('127.0.0.1',self.port,timeout=4)
+        try:
+            c.request('GET',url)
+            r=c.getresponse()
+            return r.status,dict(r.getheaders()),r.read().decode()
+        finally:c.close()
+
+    def test_local_brand_and_assets(self):
+        status,headers,page=self.get('/')
+        self.assertEqual(status,200)
+        self.assertIn('<title>共生 · Symbio</title>',page)
+        self.assertIn(server.TITLE,page)
+        self.assertIn(server.TOKEN,page)
+        self.assertEqual(headers['Cache-Control'],'no-store')
+        assets=set(re.findall(r'(?:src|href)="([^"]+)"',page))
+        self.assertEqual(assets,{'/style.css','/symbio.svg','/visuals.js','/app.js','/chat.js','/chat.css','/grid.js','/board.js','/board.css'})
+        for url in assets:
+            status,headers,body=self.get(url)
+            self.assertEqual(status,200)
+            self.assertNotIn(server.TOKEN,body)
+            self.assertIn(server.ASSETS[url][1],headers['Content-Type'])
+            if url.endswith('.svg'):
+                self.assertTrue(ET.fromstring(body).tag.endswith('svg'))
+                self.assertIn(server.BRAND,body)
+
+    def test_all_scenes_have_art(self):
+        visuals=self.get('/visuals.js')[2]
+        self.assertEqual(set(re.findall(r"^ (\w+):\['#",visuals,flags=re.M)),set(desk.SCENES))
+        self.assertEqual(len(desk.SCENES),7)
+        self.assertNotRegex(visuals,r'https?://')
+
+    def test_offline_documents(self):
+        for url in ('/study','/projects'):
+            status,h,page=self.get(url)
+            self.assertEqual(status,200)
+            self.assertIn('<title>'+server.BRAND,page)
+            self.assertNotIn(server.TOKEN,page)
+            if url=='/projects':
+                content=page.split('<script>')[1].split('</script>')[0]
+                digest=base64.b64encode(hashlib.sha256(content.encode()).digest()).decode()
+                self.assertIn("'sha256-"+digest+"'",h['Content-Security-Policy'])
+        self.assertNotIn(server.PROJECT_FILTER,self.get('/')[1]['Content-Security-Policy'])
+
+    def test_local_links_and_unpublished_files(self):
+        project=server.BASE.parent
+        for p in [project/'先读我.md',project/'研究'/'共生-Symbio-架构与验收.md']:
+            for target in re.findall(r'\]\(([^)]+)\)',p.read_text()):
+                if not target.startswith('http'):
+                    self.assertTrue((p.parent/target).is_file(),target)
+        for url in ('/desk.py','/../desk.py','/server.py','/api'):
+            self.assertEqual(self.get(url)[0],404)
+
+    def test_state_through_local_service(self):
+        s=desk.SCENES['read']
+        t=desk.action(dict(op='save',scene='read',title='测试用资料',fields=['','','',''],state='待处理',step=s['steps'][0]))
+        before={p:p.read_bytes() for p in desk.DATA.rglob('*.json')}
+        for practice in (True,False):
+            c=http.client.HTTPConnection('127.0.0.1',self.port,timeout=4)
+            try:
+                headers={'Content-Type':'application/json','X-Local':server.TOKEN,'Origin':'http://127.0.0.1:'+str(self.port)}
+                c.request('POST','/api',json.dumps(dict(op='state',practice=practice)),headers)
+                response=c.getresponse()
+                self.assertEqual(response.status,200)
+                data=json.loads(response.read())
+                self.assertEqual(data['version'],'4.0')
+                self.assertEqual([x['id'] for x in data['tasks']],[] if practice else [t['id']])
+            finally:c.close()
+        self.assertEqual(before,{p:p.read_bytes() for p in desk.DATA.rglob('*.json')})
+
+if __name__=='__main__':unittest.main(verbosity=2)

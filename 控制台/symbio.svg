@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-labelledby="logoTitle">
+  <title id="logoTitle">共生 · Symbio</title>
+  <defs>
+    <linearGradient id="spring" x1="49" y1="2" x2="10" y2="43" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#97d947"/><stop offset=".51" stop-color="#42c684"/><stop offset="1" stop-color="#059b78"/>
+    </linearGradient>
+    <linearGradient id="tide" x1="49" y1="21" x2="11" y2="63" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#0fb8ad"/><stop offset=".58" stop-color="#007f78"/><stop offset="1" stop-color="#09534f"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#spring)" d="M8 44C-1 29 7 10 26 6 35 4 43 7 53 2 52 18 42 27 29 29 21 30 12 34 8 44Z"/>
+  <path fill="#007b62" opacity=".38" d="M8 44C6 28 17 20 31 16 19 22 15 28 14 35Q10 38 8 44Z"/>
+  <path fill="url(#tide)" d="M56 20C65 35 57 54 38 58 29 60 21 57 11 62 12 46 22 37 35 35 43 34 52 30 56 20Z"/>
+  <path fill="#64ded0" opacity=".5" d="M56 20C58 36 47 44 33 48 45 42 49 36 50 29Q54 26 56 20Z"/>
+</svg>

@@ -1,0 +1,123 @@
+"""Symbio's DSH headless profile. The desktop profile owns model selection."""
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import secrets
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+
+BASE=Path(__file__).resolve().parent
+ROOT=BASE.parent
+WORK=ROOT/'工作区'
+sys.path.insert(0,str(ROOT/'DSH核心'))
+import dsh_route
+
+mutex=threading.Lock()
+_tickets={}
+_guard=threading.Lock()
+DISABLED="""tool-plugin-manager tool-bash tool-pwsh tool-jobs tool-fs tool-fs-search
+tool-skill tool-agent-team tool-subagent-control tool-subagent tool-subagent-fork
+tool-workflow tool-todo tool-goal tool-web web-search-deepseek web-fetch-http
+web-deepseek-api llm-deepseek llm-deepseek-account session-title-llm session-log-deepseek
+session-telemetry-otel agent-instructions upstream-skills skill-filesystem
+working-directory-context llm-retry""".split()
+NETWORK=('HTTPS_PROXY','HTTP_PROXY','NO_PROXY','https_proxy','http_proxy','no_proxy',
+         'NODE_USE_ENV_PROXY','NODE_EXTRA_CA_CERTS')
+TEST='This is a synthetic connection test. Respond with only SYMBIO_OK.'
+
+def status():
+    try:return dsh_route.load()['info']
+    except ValueError as exc:return dict(configured=False,error=str(exc))
+
+def installed():
+    return status()['configured']
+
+def profile(test=False):
+    route=dsh_route.load()
+    persona='You are a connection test.' if test else (WORK/'AGENTS.md').read_text(encoding='utf-8').strip()
+    route['patch'].append(dict(id='system-prompt',config=dict(personaPrefix=persona)))
+    route['patch'].extend(dict(id=k,disabled=True) for k in DISABLED)
+    return route,persona
+
+def digest(prompt,context,route):
+    raw=json.dumps([prompt,context,route],ensure_ascii=False,sort_keys=True)
+    return hashlib.sha256(raw.encode()).digest()
+
+def scoped_profile(context):
+    route,persona=profile()
+    if context.get('op')=='chat':
+        persona=context['instructions']
+        next(p for p in route['patch'] if p['id']=='system-prompt')['config']['personaPrefix']=persona
+    return route,persona
+
+def preview(prompt,context):
+    try:route,persona=scoped_profile(context)
+    except ValueError as e:return dict(runtime=dict(configured=False,error=str(e)))
+    key=secrets.token_urlsafe(24)
+    now=time.monotonic()
+    with _guard:
+        for k,(exp,_) in list(_tickets.items()):
+            if exp<now:del _tickets[k]
+        if len(_tickets)>=128:del _tickets[next(iter(_tickets))]
+        _tickets[key]=(now+600,digest(prompt,context,route))
+    return dict(ticket=key,runtime=route['info'],instructions=persona)
+
+def generate(prompt,*,ticket,context,trace,native=None,progress=None):
+    route,_=scoped_profile(context)
+    if not mutex.acquire(False):raise ValueError('DSH 正在处理另一项请求，请稍后再试。')
+    try:
+        with _guard:
+            exp,expected=_tickets.pop(ticket,(0,None)) if isinstance(ticket,str) else (0,None)
+        if exp<time.monotonic() or digest(prompt,context,route)!=expected:
+            raise ValueError('请重新预览。任务、授权、模型或配置可能已变化，或本次确认已过期。')
+        trace.update(route['info'])
+        if context.get('op')=='chat':
+            import dialogue
+            return dialogue.run(route,prompt,native,progress)
+        return run(route,prompt)
+    finally:mutex.release()
+
+def probe():
+    route,_=profile(test=True)
+    if not mutex.acquire(False):raise ValueError('DSH 正在处理另一项请求。')
+    try:
+        reply=run(route,TEST)
+        if 'SYMBIO_OK' not in reply:raise ValueError('DSH 已回复，但未返回预期的测试标记。')
+        return route['info']
+    finally:mutex.release()
+
+def run(route,prompt):
+    # Empty workspace. Never make the personal data tree the CLI working directory.
+    with tempfile.TemporaryDirectory(prefix='symbio-dsh-') as temp:
+        base=Path(temp)
+        cwd=base/'work'
+        cwd.mkdir()
+        patch=base/'profile.yml'
+        patch.write_text(json.dumps(route['patch'],ensure_ascii=False),encoding='utf-8')
+        env=dict(PATH='/usr/bin:/bin:/usr/sbin:/sbin',HOME=temp,TMPDIR=temp,
+                 LANG='zh_CN.UTF-8',DSH_HOME=str(base/'dsh'),DSH_AGENTS_HOME=str(base/'agents'),
+                 DSH_TELEMETRY_DISABLED='1')
+        env.update({k:os.environ[k] for k in NETWORK if k in os.environ})
+        command=[str(dsh_route.DSH),'headless','--patch',str(patch),
+                 '--permission-mode','read-only','--approval-policy','never','-']
+        try:
+            result=subprocess.run(command,env=env,cwd=cwd,input=prompt,text=True,
+                                  capture_output=True,timeout=330)
+        except subprocess.TimeoutExpired:
+            raise ValueError('DSH 等待远程服务超时，未保存新结果。') from None
+        if result.returncode or not result.stdout.strip():
+            # DSH diagnostics may contain excerpts, URLs and headers. Never relay them.
+            for pattern,reason in [(r'401|403|no credential|unauthorized','请在 DSH 桌面版核对服务授权。'),
+                                   (r'429|rate.limit','远程服务限流，请稍后再试。'),
+                                   (r'ENOTFOUND|ETIMEDOUT|ECONN|fetch failed','请检查网络和代理。')]:
+                if re.search(pattern,result.stderr,re.I):raise ValueError('DSH 未完成请求。'+reason)
+            raise ValueError('DSH 未返回结果，请检查桌面版的模型配置、服务额度与网络。')
+        return result.stdout.strip()
+
+if __name__=='__main__':
+    print(probe() if '--probe' in sys.argv else status())

@@ -1,0 +1,600 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><title>共生 · Symbio ｜ 个人 Agent 系统研究与搭建蓝图</title><style>*{box-sizing:border-box}html{scroll-padding:28px}body{margin:0;background:#f9f9f3;color:#253b36;font:16px/1.93 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif}header{background:#123d34;color:#f8f4e8;padding:55px max(5vw,(100vw - 1230px)/2) 46px}h1{font:600 clamp(34px,5vw,66px)/1.2 "Songti SC",STSong,serif;letter-spacing:.025em;margin:40px 0 20px}.mast{font-size:13px;color:#dbdebb;letter-spacing:1px}.deck{font-size:19px;color:#dfebdb}.overview{display:grid;grid-template-columns:repeat(3,1fr);margin-top:38px;padding-top:22px;border-top:1px solid #54756b;gap:20px}.overview b,.overview span{display:block}.overview b{font-size:20px}.overview span{font-size:14px;color:#c3dacd}.grid{display:grid;grid-template-columns:235px minmax(0,1fr);gap:60px;width:min(90%,1230px);margin:45px auto}nav{position:sticky;top:22px;align-self:start;max-height:93vh;overflow:auto}nav a{display:block;text-decoration:none;padding:5px 0;font-size:14px;line-height:1.55}nav .l3{padding:3px 0 3px 13px;font-size:13px;color:#496c5e;border-left:2px solid #d9e1d5}.toc{padding-bottom:11px;font-size:16px;font-weight:600}a{color:#046853;text-decoration-color:#94b5a7;text-underline-offset:4px}a:hover{color:#aa4a24}article{min-width:0}article p{margin:0 0 18px}article>p:first-child{font-size:14px;color:#527263}h2,h3{line-height:1.46}h2{border-top:1px solid #acbeb4;padding-top:24px;margin:56px 0 24px;color:#133c32;font:600 29px/1.45 "Songti SC",STSong,serif}h3{font-size:20px;margin:38px 0 17px}strong{color:#183e34}li{margin:9px 0}ul,ol{padding-left:1.5em}code{overflow-wrap:anywhere;background:#e8eee6;padding:2px 5px;font-size:14px;border-radius:5px}.table{overflow:auto;margin:21px 0 27px;border:1px solid #d6e0da;border-radius:11px}table{border-collapse:collapse;min-width:610px;width:100%;font-size:14px;line-height:1.75}th{background:#e3ece3;white-space:nowrap}th,td{text-align:left;padding:12px 14px;vertical-align:top}td{border-top:1px solid #dee6df}tr:nth-child(odd) td{background:#fffefa}td:first-child{font-weight:550;min-width:105px}td[style*="right"]{white-space:nowrap}.end{padding:25px 0;border-top:1px solid #acbeb4}@media(max-width:930px){.grid{display:block}nav{position:static;max-height:none;border-bottom:1px solid #acbeb4;padding-bottom:20px;margin-bottom:26px;columns:2}nav a{break-inside:avoid}header{padding:35px 5%}.overview{gap:10px}.overview b{font-size:16px}.overview span{font-size:12px}h2{font-size:25px}}@media print{body{background:#fff;font-size:11pt}header{color:#123d34;background:#fff;padding:10px 0}.overview span,.deck,.mast{color:#31534c}.grid{display:block;width:100%;margin:20px 0}nav,.end{display:none}table{min-width:auto;font-size:9pt}th,td{padding:7px}.table{overflow:visible}h3,h2{break-after:avoid}tr{break-inside:avoid}}
+body{background:#f5f8f7}header{background:linear-gradient(110deg,#0b3835,#0a594d)}a{color:#007965}header a{color:inherit}</style></head><body><p style="padding:14px 5%;background:#ebf6f1;color:#15594a;font-size:14px">历史研究资料 · 当前共生 3.0 和淋雨家 Mac 版均使用 DSH 远程推理。下文的本地模型与离线起草记录仅描述旧版实验。实际配置以《先读我》和《共生-Symbio-架构与验收》为准。</p><header id="top"><div class="mast"><svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" style="vertical-align:middle;margin-right:10px" viewBox="0 0 64 64" role="img" aria-labelledby="logoTitle">
+  <title id="logoTitle">共生 · Symbio</title>
+  <defs>
+    <linearGradient id="spring" x1="49" y1="2" x2="10" y2="43" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#97d947"/><stop offset=".51" stop-color="#42c684"/><stop offset="1" stop-color="#059b78"/>
+    </linearGradient>
+    <linearGradient id="tide" x1="49" y1="21" x2="11" y2="63" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#0fb8ad"/><stop offset=".58" stop-color="#007f78"/><stop offset="1" stop-color="#09534f"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#spring)" d="M8 44C-1 29 7 10 26 6 35 4 43 7 53 2 52 18 42 27 29 29 21 30 12 34 8 44Z"/>
+  <path fill="#007b62" opacity=".38" d="M8 44C6 28 17 20 31 16 19 22 15 28 14 35Q10 38 8 44Z"/>
+  <path fill="url(#tide)" d="M56 20C65 35 57 54 38 58 29 60 21 57 11 62 12 46 22 37 35 35 43 34 52 30 56 20Z"/>
+  <path fill="#64ded0" opacity=".5" d="M56 20C58 36 47 44 33 48 45 42 49 36 50 29Q54 26 56 20Z"/>
+</svg>
+共生 · Symbio　　/　　工作台研究笔记　　　　 2026.12.23</div><h1>个人 Agent 系统<br>研究与搭建蓝图</h1><div class="deck">怎样让下一次工作用上上一次的经验</div><div class="overview"><div><b>七个场景</b><span>同级入口，各自保留经验</span></div><div><b>一套本地引擎</b><span>DeepSeek Harness × Qwen3</span></div><div><b>十四次试跑</b><span>七组练习，两轮核对</span></div></div></header><div class="grid"><nav><a href="#top" class="toc">目录　↑</a><a class="l2" href="#ch1">三组资料分别回答了什么</a><a class="l2" href="#ch2">淋雨家的系统具体怎样运转</a><a class="l2" href="#ch7">Julian Goldie 的 Agent OS 是另一种分层</a><a class="l2" href="#ch11">七个场景怎样积累出不同的能力</a><a class="l3" href="#ch12">01　个人复盘</a><a class="l3" href="#ch13">02　书籍阅读</a><a class="l3" href="#ch14">03　投资体系</a><a class="l3" href="#ch15">04　视频制作与全平台运营</a><a class="l3" href="#ch16">05　传统岗位转行</a><a class="l3" href="#ch17">06　影视收藏与个人爱好</a><a class="l3" href="#ch18">07　副业雷达</a><a class="l2" href="#ch19">本机系统的技术架构与验证</a><a class="l2" href="#ch24">要长期使用，还要补哪些能力</a><a class="l2" href="#ch28">资料复查入口</a></nav><article>
+<p><strong>给这台 Mac 的版本 · 2026 年 12 月 23 日 · 七个场景同等优先 · 本地存储与本机推理</strong></p>
+<p>第一版要解决一个可测试的问题。假设下周你换了模型、换了会话，再打开一项做了一半的工作，系统能否说明上次做到哪、依据在哪、哪条经验值得沿用，以及哪件事必须由你决定？</p>
+<p>为此，工作台把<strong>任务进度、原始证据、已确认的经验</strong>分开处理。做过一件事，保留记录。发现一个可能有效的方法，先保留候选。你核对实际结果、写出适用范围和例外，再允许它影响下一次任务。日积月累的是你能读懂、复查和撤回的个人工作方法。模型权重没有因此改变。</p>
+<h2 id="ch1">一、三组资料分别回答了什么</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>来源</th>
+<th>最有价值的信息</th>
+<th>对你的设计决定</th>
+<th>公开材料不能证明的事</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a target="_blank" rel="noreferrer" href="https://linyujia.me/">淋雨家个人站</a>与<a target="_blank" rel="noreferrer" href="https://github.com/mashanglinyu/luanyujia-workbench">工作台仓库</a></td>
+<td>场景身份、会话切换、分层记忆、任务回执、失败样本</td>
+<td>每张卡只属于一个场景。每次重新装入必要上下文</td>
+<td>现役系统的完整源码、自动归纳阈值、真实个人记忆</td>
+</tr>
+<tr>
+<td><a target="_blank" rel="noreferrer" href="https://mashanglinyu.xyz/">马上邻宇官网</a>及<a target="_blank" rel="noreferrer" href="https://mashanglinyu.xyz/resources.html">教程</a></td>
+<td>工作流中谁接、谁交、谁验收、哪些例外须由人决定</td>
+<td>各场景有输入、环节、核验单、回执和停止边界</td>
+<td>客户数据、实际运营成效、全部私有接口</td>
+</tr>
+<tr>
+<td><a target="_blank" rel="noreferrer" href="https://www.youtube.com/@JulianGoldieSEO/videos">Julian Goldie SEO</a></td>
+<td>整合多种模型和工具的控制台、可迁移的文件记忆、内容再利用与结果回流</td>
+<td>统一查看任务，模型可换，明确的摘要能跨场景复用</td>
+<td>付费模板内部代码、流量和收入叙事的因果关系</td>
+</tr>
+<tr>
+<td><a target="_blank" rel="noreferrer" href="https://github.com/deepseek-ai/deepseek-harness">DeepSeek Harness 官方项目</a></td>
+<td>插件、profile、模型适配、技能目录、工具权限、会话与调度</td>
+<td>复用 Mac 已安装的 DSH，在本地运行单次任务</td>
+<td>框架不会替用户定义目标、财务口径、好作品标准或对外授权</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>研究范围。</strong> 个人站和公司站以公开页面、文档、图册、教程抽帧及对应开源项目交叉核对。频道围绕系统架构、记忆和内容生产抽样选了八期，四期取得英文自动字幕并核对关键段落，其余四期按公开视频简介与章节使用。视频展示、作者自述、开源实现、官方文档和这台机器的试跑结果分别标注。涉及作者业务成绩，只作为其说明方法的背景。</p>
+<h2 id="ch2">二、淋雨家的系统具体怎样运转</h2>
+<h3 id="ch3">2.1 前台有场景，后台有归属</h3>
+<p><a target="_blank" rel="noreferrer" href="https://linyujia.me/">个人站</a>呈现的工作台规模、<a target="_blank" rel="noreferrer" href="https://github.com/mashanglinyu/luanyujia-workbench/blob/main/%E6%80%BB%E7%BA%B2.md">开源总纲</a>的分层以及<a target="_blank" rel="noreferrer" href="https://github.com/mashanglinyu/luanyujia-workbench/tree/main/12-%E6%BA%90%E7%A0%81%E7%85%A7%E6%90%AC">历史示例</a>代表不同范围。个人站展示个人生产环境，公司介绍按业务职责组织，开源目录中的 2026 年 10 月外壳只有命令、B 站、自我复盘、本地电脑四种示例。不能把这几组数量相加，更不能把历史模板当作现役系统完整交付。</p>
+<p>一个场景同时拥有四类东西。</p>
+<ol>
+<li><strong>工作界面。</strong> 处理同类事情时反复打开的文件、预览、工具和对话，固定在同一组面板。例子是<a target="_blank" rel="noreferrer" href="https://github.com/mashanglinyu/luanyujia-workbench/blob/main/06-%E5%9C%BA%E6%99%AF%E5%AE%9E%E4%BE%8B/self-review.json">自我复盘配置</a>把文档预览、资料目录与对话摆在一起。可见资料直接影响你能否迅速发现回答里的错误。</li>
+<li><strong>身份。</strong> 在作者的历史外壳里，候选名负责查找，完整标题帮助定位，会话 ID 用于核对目标。见<a target="_blank" rel="noreferrer" href="https://github.com/mashanglinyu/luanyujia-workbench/blob/main/02-%E4%BC%9A%E8%AF%9D%E5%AE%9A%E4%BD%8D%E4%B8%8E%E8%B7%9F%E9%9A%8F/%E4%BA%8C-%E4%BC%9A%E8%AF%9D%E7%BB%91%E5%AE%9A%E4%B8%89%E5%AD%97%E6%AE%B5.md">三字段说明</a>。这些是外壳的绑定约定，不能直接当成 DSH 原生场景配置。标题改名、同名项目和过期 ID 都会带来串台风险。</li>
+<li><strong>责任。</strong> 一个任务有唯一的主责场景。可以请下游提供材料，但下游交付的对象和判据要明确。比如“读书”交一条带位置的观点，“视频”负责将它变成论证、核实能否引用，最后由你验收。</li>
+<li><strong>延续性。</strong> 会话可随时结束。短交接、项目证据、角色经验和旧版归档保存下来。稳定身份跟着任务编号和场景走。</li>
+</ol>
+<h3 id="ch4">2.2 六层结构的真正用途是决定谁能改什么</h3>
+<p>下表是对<a target="_blank" rel="noreferrer" href="https://github.com/mashanglinyu/luanyujia-workbench/blob/main/%E6%80%BB%E7%BA%B2.md">公开总纲</a>的归纳。右列是本项目的取舍。</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>原结构</th>
+<th>解决的故障</th>
+<th>本机实现或约束</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>L0 全局规则</td>
+<td>网页、聊天推断或某次纠错被当成用户永久授权</td>
+<td>工作区通用规则、只读调用、禁外部动作。用户决定是否采纳</td>
+</tr>
+<tr>
+<td>L1 共享索引</td>
+<td>同一任务出现两种状态，找不到负责者</td>
+<td>首页按最新任务版本显示，主键是任务编号</td>
+</tr>
+<tr>
+<td>L2 场景私有</td>
+<td>小说理解、投资假说和视频夸张表达彼此污染</td>
+<td>场景独立指导和经验检索。仅明确移交摘要才跨域</td>
+</tr>
+<tr>
+<td>L3 高敏个人资料</td>
+<td>为了生成标题而把整本日记、完整履历传入模型</td>
+<td>原件留在个人目录。当前卡只放必要片段。界面能看全局，模型按卡取得内容</td>
+</tr>
+<tr>
+<td>L4 运行环境</td>
+<td>升级外壳或模型时丢资料</td>
+<td>DSH、模型权重、控制台与业务记录分开。每次起草用临时 profile</td>
+</tr>
+<tr>
+<td>L5 归档</td>
+<td>旧判断被改写，无法还原当时信息</td>
+<td>每个版本独立保存，恢复会新增版本。须另做离线备份</td>
+</tr>
+</tbody>
+</table></div>
+<p>作者的 <a target="_blank" rel="noreferrer" href="https://github.com/mashanglinyu/luanyujia-workbench/blob/main/00-%E6%A0%B8%E5%BF%83%E6%9C%BA%E5%88%B6/%E4%BA%8C-%E8%AE%B0%E5%BF%86%E6%9C%BA%E5%88%B6.md">记忆机制</a>更重视入口是否短小。公开总纲在 12 月给出的参考值为交接区最多 4 KB，场景主文件建议 12 KB 以内，项目文件建议 6 KB 以内。它们是作者环境的经验值。本机采用独立限额，见第五节。</p>
+<h3 id="ch5">2.3 外壳、引擎、工具各自会怎样出错</h3>
+<p>按<a target="_blank" rel="noreferrer" href="https://github.com/mashanglinyu/luanyujia-workbench/blob/main/04-%E5%B7%A5%E4%BD%9C%E5%8F%B0%E6%90%AD%E5%BB%BA/%E6%8A%80%E6%9C%AF%E6%A0%88%E4%B8%8E%E5%90%AF%E5%8A%A8%E9%93%BE%E8%B7%AF.md">技术栈与启动链路</a>，历史版由 Electron 主进程建立窗口和进程通信，渲染层组装面板，本机 HTTP 引擎负责会话及模型，专门的工具进程承接操作。排错有清晰的顺序。</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>症状</th>
+<th>优先查什么</th>
+<th>能证明确实修好的测试</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>能看到面板，却接错任务</td>
+<td>场景标识、会话 ID、当前目录、交接版本</td>
+<td>同名两项目来回切换，再比较原始证据和下一步</td>
+</tr>
+<tr>
+<td>文件存在，对话仍说找不到</td>
+<td>模型到底拿到了正文、路径还是摘要</td>
+<td>预览本轮输入，能复述原文中一个独有细节</td>
+</tr>
+<tr>
+<td>工具说成功，成片却打不开</td>
+<td>输出文件、时长、音轨、字幕和版本指针</td>
+<td>从交付位置实际打开并跳到片尾，核对问题句</td>
+</tr>
+<tr>
+<td>多人都说交过了</td>
+<td>下游是否认领、交付物是否存在、发起方是否收到</td>
+<td>从原任务能追到下游版本和验收结果</td>
+</tr>
+<tr>
+<td>越用越慢</td>
+<td>重复历史、超长提示、无用工具描述、推理位置</td>
+<td>同一组任务比较有无相关记忆的耗时和改稿量</td>
+</tr>
+</tbody>
+</table></div>
+<p><a target="_blank" rel="noreferrer" href="https://github.com/mashanglinyu/luanyujia-workbench/blob/main/00-%E6%A0%B8%E5%BF%83%E6%9C%BA%E5%88%B6/%E5%9B%9B-%E6%B4%BE%E5%8D%95%E6%9C%BA%E5%88%B6.md">派单机制</a>区分通知与需要执行的工作。需要动作时，留下现象、依据、验收要求和回报方式。作者还显式处理了等待超时。我们的移交创建一张新卡，保留来源编号，<strong>不代表下游已执行</strong>。本版没有自动唤醒或超时重派。</p>
+<p><a target="_blank" rel="noreferrer" href="https://github.com/mashanglinyu/luanyujia-workbench/blob/main/13-%E5%85%AC%E5%BC%80%E6%83%85%E6%8A%A5/%E5%8D%95%E5%9C%BA%E6%99%AF%E8%87%AA%E6%88%91%E8%BF%9B%E5%8C%96-%E6%9C%80%E5%B0%8F%E9%97%AD%E7%8E%AF.md">单场景演化说明</a>明确把自动归纳和核心验证实现留在公开范围之外。自建时可以先从“失败样本 → 人写一条具体规则 → 下次命中 → 再测反例”起步。比如每次把时间写成 0:60，就让程序检查秒位。用这种方法，曾经的错误会变成可以重复执行的测试。</p>
+<h3 id="ch6">2.4 公司站增加了哪些个人站没有讲透的内容</h3>
+<p><a target="_blank" rel="noreferrer" href="https://mashanglinyu.xyz/">官方图册</a>中可见关系网络、工作现场、流程与交付等多种视图。抽查第 01、04、06、25 张，分别看到记忆关系与对话并列、B 站界面与本机资料并列、带依赖的制作流程，以及一张业务看板。第 25 张实际画面与图册题名有出入，不能据此认定某种剪辑功能已可用。</p>
+<p>在<a target="_blank" rel="noreferrer" href="https://mashanglinyu.xyz/media/workbench-tutorial-1080p.mp4">27 分 21 秒的工作台教程</a>中抽取 15 个等间隔画面。可以看到自检、工作台关系、已有技能与文件、切换会话、更新、记忆和图解等操作主题。可复查约 06:25 的工作流画面、08:15 的技能文件、11:55 的会话交接及 19:15 的结构图。此处为画面抽样，未逐字核对讲述。</p>
+<p><a target="_blank" rel="noreferrer" href="https://mashanglinyu.xyz/docs/quickstart.md">快速开始</a>、<a target="_blank" rel="noreferrer" href="https://github.com/mashanglinyu/luanyujia-workbench/blob/main/15-%E6%99%BA%E8%83%BD%E7%BB%84%E7%BB%87/%E8%A7%92%E8%89%B2%E5%9C%B0%E5%9B%BE.md">公司角色地图</a>和<a target="_blank" rel="noreferrer" href="https://github.com/mashanglinyu/luanyujia-workbench/blob/main/15-%E6%99%BA%E8%83%BD%E7%BB%84%E7%BB%87/%E5%B7%A5%E4%BD%9C%E6%B5%81%E4%B8%8E%E4%BA%BA%E6%9C%BA%E5%88%86%E5%B7%A5.md">工作流与人机分工</a>共同表达了一个实践原则。先找一件真实的活，约定输入、交付、例外和回滚，再扩大范围。官网把一部分能力列为未来方向。<a target="_blank" rel="noreferrer" href="https://mashanglinyu.xyz/for-ai.html">公开接口说明</a>并未给出整套客户工作台的可调用业务接口。</p>
+<p>对个人系统来说，老板、研究员、编辑、质检员可以是同一个人先后切换的职责。最值得保留的是<strong>谁有决定权</strong>。系统能够起草报价、求职材料和研究假说，接受报价、向雇主承诺或动用资金始终是你本人的决定。</p>
+<h2 id="ch7">三、Julian Goldie 的 Agent OS 是另一种分层</h2>
+<p>淋雨家的分层重点是权限、协作和记忆归属。Julian 的分层按工作从进入设备到结果回流的先后关系组织。二者可以叠加使用。</p>
+<h3 id="ch8">3.1 从七层拆到实现</h3>
+<p><a target="_blank" rel="noreferrer" href="https://www.youtube.com/watch?v=bsYbA9ZyYtI&amp;t=1083s">5 月 25 日的七层讲解</a>在约 18:03 介绍整体，22:08 附近展示控制台，24:37 附近讨论回写。作者把多种工具放进同一个工作界面。以下为转述与本机映射。</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>层</th>
+<th>视频中的作用</th>
+<th>本项目怎么落地</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>基础设施</td>
+<td>本机或服务器提供持续运行的环境</td>
+<td>现有 Mac 与 P5 盘，手动启动，单人使用</td>
+</tr>
+<tr>
+<td>记忆</td>
+<td>语音笔记、项目、研究和产出有稳定归宿</td>
+<td>本机 JSON 为原始记录，Markdown 供人阅读和再编排</td>
+</tr>
+<tr>
+<td>模型</td>
+<td>按任务选择可替换的推理引擎</td>
+<td>当前固定本机 Qwen3-4B，模型是可替换部分</td>
+</tr>
+<tr>
+<td>Agent 运行框架</td>
+<td>包装模型、提供上下文和工具</td>
+<td>DeepSeek Harness 单任务模式</td>
+</tr>
+<tr>
+<td>控制台</td>
+<td>查看活动、任务与历史</td>
+<td>统一首页、七个入口、任务搜索、到期和验收</td>
+</tr>
+<tr>
+<td>生产界面</td>
+<td>针对反复做的工作准备专门输入和输出</td>
+<td>领域问题、阶段、验收项、发布清单</td>
+</tr>
+<tr>
+<td>反馈</td>
+<td>把产出和结果写回，下一轮能检索</td>
+<td>草稿留存，验收后可提炼规则，有效期内按场景复用</td>
+</tr>
+</tbody>
+</table></div>
+<p>作者还用<a target="_blank" rel="noreferrer" href="https://juliangoldie.com/hermes-memory-os/">三层模型</a>解释模型、控制台、记忆之间的关系。七层适合检查实现遗漏，三层适合做替换测试。换一个模型后，旧任务、原始依据与已确认方法仍然能打开，才算真正分离。</p>
+<h3 id="ch9">3.2 四份字幕中最有用的具体动作</h3>
+<div class="table"><table>
+<thead>
+<tr>
+<th>公开原视频与定位</th>
+<th>观察到的做法</th>
+<th>适用条件与改造</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a target="_blank" rel="noreferrer" href="https://www.youtube.com/watch?v=bsYbA9ZyYtI&amp;t=1477s">七层架构，约 24:37</a></td>
+<td>将内容、目标、看板结果写到可再读取的笔记中</td>
+<td>所有成果可以归档，只有经核对的做法进入经验库。两者不能混同</td>
+</tr>
+<tr>
+<td><a target="_blank" rel="noreferrer" href="https://www.youtube.com/watch?v=7a04lA_-7TA&amp;t=2350s">DSH 长课，约 39:10</a>及<a target="_blank" rel="noreferrer" href="https://www.youtube.com/watch?v=7a04lA_-7TA&amp;t=2886s">约 48:06</a></td>
+<td>日常、项目、研究、输出四类目录，统一入口规则，展示检索与决策记录</td>
+<td>本机让任务编号贯穿材料、草稿、验收和导出。按日期和场景组织视图，不复制多份正文</td>
+</tr>
+<tr>
+<td><a target="_blank" rel="noreferrer" href="https://www.youtube.com/watch?v=YQ_bn4jXi3E&amp;t=220s">Hermes 与 Obsidian，约 03:40</a>及<a target="_blank" rel="noreferrer" href="https://www.youtube.com/watch?v=YQ_bn4jXi3E&amp;t=271s">约 04:31</a></td>
+<td>用本地纯文本笔记与 MCP 共享上下文，视频拆成写作、编辑、打分，约 05:12 谈逐步开放权限</td>
+<td>先分任务职能，再决定是否并行。把最终质检交给人，增设程序能重复验证的校验</td>
+</tr>
+<tr>
+<td><a target="_blank" rel="noreferrer" href="https://www.youtube.com/watch?v=y5VE4kIFqWw&amp;t=40s">内容生产五步，约 00:40</a>及<a target="_blank" rel="noreferrer" href="https://www.youtube.com/watch?v=y5VE4kIFqWw&amp;t=215s">约 03:35</a></td>
+<td>趋势和竞争者监测、利用已有搜索数据、改写多种形式、检查后分发、每日汇总</td>
+<td>将信号、依据、母稿、平台版本、反馈分别留档。先手动导入平台数据，避免凭热度推断付费意愿</td>
+</tr>
+</tbody>
+</table></div>
+<p>自动字幕可能误写产品名。DSH 长课简介的后段章节与获取到的字幕时间不一致，本文用实际转录位置。视频中提及的账号增长、工具免费额度、自动发布效果未独立审计。项目不依赖这些承诺。</p>
+<p>另四个观察样本为 <a target="_blank" rel="noreferrer" href="https://www.youtube.com/watch?v=sWB-lvWj3f8">5 月 31 日同名控制台演示</a>、<a target="_blank" rel="noreferrer" href="https://www.youtube.com/watch?v=zUn2M1Uyjk4">Hermes 多配置和业务工作流</a>、<a target="_blank" rel="noreferrer" href="https://www.youtube.com/watch?v=ED5hWuqqvE4">DSH 本地运行短讲</a>、<a target="_blank" rel="noreferrer" href="https://www.youtube.com/watch?v=n9RL0rsD2QI">营销分工与 SOP</a>。配合作者的<a target="_blank" rel="noreferrer" href="https://juliangoldie.com/agentic-os-mission-control/">控制台文章</a>、<a target="_blank" rel="noreferrer" href="https://juliangoldie.com/ai-content-distribution-system/">分发系统介绍</a>和<a target="_blank" rel="noreferrer" href="https://juliangoldie.com/deepseek-harness-vs-hermes/">双框架比较</a>阅读。工具路线以当前官方接口和本机验证为准。</p>
+<h3 id="ch10">3.3 哪些做法适合保留，哪些须有条件地引入</h3>
+<ul>
+<li><strong>共享记忆有范围。</strong> 品牌用词、公开参考资料适合复用。日记、资产、薪资、客户身份没有天然共享理由。因此当前模型一次只接收一张卡，跨域复用通过手写摘要完成。</li>
+<li><strong>内容复用需要一份共同事实。</strong> 一项研究在视频、图文、问答里可以有不同开头，原始引用位置、数字时点、限定条件应一致。源材料纠正时要能找到受影响的各版。</li>
+<li><strong>打分者也可能错。</strong> 同一个模型用三个角色自评，可能重复相同错误。时间码、差集、算术、文件路径应交给程序或实际打开核验。观点、节奏、权利、职业判断还需人审。</li>
+<li><strong>定时任务必须有有效输入。</strong> <a target="_blank" rel="noreferrer" href="https://github.com/deepseek-ai/deepseek-harness/blob/master/docs/user/guide/schedule.zh.md">DSH 官方调度说明</a>描述 Web profile 下的提醒与投递。提醒投递成功只能证明指令进入会话，不能证明完成研究。本版按打开首页时的日期显示复查项，没有后台唤醒、常驻爬取或自动发帖。</li>
+</ul>
+<h2 id="ch11">四、七个场景怎样积累出不同的能力</h2>
+<p>七个入口同级。每个入口下允许多个真实项目，不用给每本书、每家公司和每期视频再装一套 Agent。下面的“观察”是建议记录的检验信号，不是预设的用户目标。</p>
+<h3 id="ch12">01　个人复盘</h3>
+<p><strong>最小单位是一件事件和下次行动。</strong> 先记录当时的目标、真实结果、限制和可控因素。保留两个能解释结果的假设，下次只改变一个因素。复查时先看上次行动是否发生，再决定保留、调整或停止。</p>
+<p>例如周三配音重录三次，周五只录一次，周五试听了难句。两篇长度不同，缺少对照。下次可以选择相近长度和难度的两段，记录有没有提前试听、返工次数和实际耗时。若返工减少而总用时上升，需重新权衡。经验候选是“含多个专名的口播先过一次样音”，例外可以是无需配音的纯字幕片。</p>
+<p><strong>观察</strong>　下一次复盘能否拿出上一轮行动和结果。情绪描述、家庭细节和未经验证的性格评价不用进入规则。</p>
+<h3 id="ch13">02　书籍阅读</h3>
+<p><strong>最小单位是有定位的主张。</strong> 保存书名、作者、版本、章节或页码，注明是原文还是转述。把作者论据、读者解释、可能的反例和行动分开。三天后合上书回答一个问题，一周后看它改变了什么判断。</p>
+<p>若作者说老客更多时利润未必更高，读者需要区分客户结构、折扣、赊账、回款和坏账。重复一遍“老客不一定更好”没有增加证据。可交给投资场景的问题是“客户数量和实际回款是否同步”，交给视频场景的问题是“生意越来越好，手里为什么更缺钱”。两边均保留原书位置和转述标记。</p>
+<p><strong>观察</strong>　隔周仍能复述的主张、被反例修正的理解、真正迁移到其他工作的卡片数。</p>
+<h3 id="ch14">03　投资体系</h3>
+<p><strong>最小单位是带日期的假说。</strong> 分开保存个人投资原则、标的研究、决策当日快照、后续证据和复盘。第一版做研究记录，不连接券商。观察范围、期限、流动性需要和可承受损失须由本人定义，不能让模型补值。</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>时间</th>
+<th>写下什么</th>
+<th>如何防止事后合理化</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>研究前</td>
+<td>为什么关心、核心假设、替代解释</td>
+<td>原始材料注明披露日、报告期、单位、口径</td>
+</tr>
+<tr>
+<td>判断当日</td>
+<td>最重要的不确定性、失效信号、下一次核对条件</td>
+<td>保存独立版本，不把后来知道的结果混入</td>
+</tr>
+<tr>
+<td>新披露后</td>
+<td>与预期相比有哪些变化，哪些仍未披露</td>
+<td>另存新证据，关联旧卡编号</td>
+</tr>
+<tr>
+<td>复盘时</td>
+<td>过程是否守住原则，结果好坏各由什么解释</td>
+<td>分开记录“判断合理但结果差”和“判断草率但结果好”</td>
+</tr>
+</tbody>
+</table></div>
+<p>试跑中的虚构两年数据，营收从 100 增至 130，期末应收从 20 增至 46。可以直接算出两项分别增长 30% 和 130%。仅凭这些材料不能算出以赊销净额和平均应收为口径的标准周转率，更不能断言增长质量恶化。应进一步核对现金流、赊销政策、季节性、账龄和期后回款。<a target="_blank" rel="noreferrer" href="https://assets.openstax.org/oscms-prodcms/media/documents/PrinciplesofFinance-WEB.pdf#page=182">口径参照 OpenStax</a>及 <a target="_blank" rel="noreferrer" href="https://corporatefinanceinstitute.com/resources/accounting/accounts-receivable-turnover-ratio/">CFI</a>。</p>
+<p><strong>观察</strong>　有可证伪条件的研究占比、过期论据、算式可复算率。盈亏不能独立代表流程质量。</p>
+<h3 id="ch15">04　视频制作与全平台运营</h3>
+<p><strong>最小单位是一份母稿及其版本关系。</strong> 一个系列可复用语气、封面风格、音乐偏好和质检单。一期视频一个稳定编号。试稿、两分钟样片、局部试听、完整成片和平台切片分别标识，避免把试听文件交成最终版本。</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>环节</th>
+<th>交接物</th>
+<th>何时能继续</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>选题</td>
+<td>观众问题、冲突、现有证据、可能反例</td>
+<td>能说清为什么值得看，以及什么会推翻核心说法</td>
+</tr>
+<tr>
+<td>资料核实</td>
+<td>主张编号、来源位置、原始日期、可用画面及权利状态</td>
+<td>结论有依据，演示数字明确标注为示意</td>
+</tr>
+<tr>
+<td>脚本与分镜</td>
+<td>开头、论证、反方、收束，每段对应画面、旁白、时长</td>
+<td>目标时长与时间轴能对上，时间码合法</td>
+</tr>
+<tr>
+<td>试听与样片</td>
+<td>高风险句及其前后文、局部修订、样片版本</td>
+<td>检查吞字、句内突快、音量和字幕同步。优先局部调停顿或重录，避免全片拖慢</td>
+</tr>
+<tr>
+<td>完整成片</td>
+<td>主视频、字幕、封面、标题、简介、章节、版本和绝对路径</td>
+<td>真实文件能播放，开头、关键句、尾段均核对，最后字幕不越界</td>
+</tr>
+<tr>
+<td>平台准备</td>
+<td>每个平台对应的脚本差异、画幅、封面、标题、发布状态</td>
+<td>本人确认内容、来源和权利后再发布</td>
+</tr>
+<tr>
+<td>复盘</td>
+<td>同平台同观察窗口的数据与评论原话</td>
+<td>分清封面点击、开头流失、留存和实际转化，下一次只改一个变量</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>平台适配策略。</strong> 第一版提供十个可选出口和导出清单。下列是创作建议，并非平台强制规格。具体上传要求需在发布当日按目标平台核对。</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>平台</th>
+<th>适配重点</th>
+<th>优先复盘的问题</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>哔哩哔哩</td>
+<td>完整论证、章节、出处、置顶讨论</td>
+<td>观众把哪段当成重点，在哪个转折离开</td>
+</tr>
+<tr>
+<td>YouTube</td>
+<td>可搜索标题、缩略图承诺、章节与字幕语言</td>
+<td>点击后的内容是否及时兑现标题</td>
+</tr>
+<tr>
+<td>抖音</td>
+<td>以一个具体冲突单独成片，先听第一句话</td>
+<td>开头吸引的人是否愿意看到结论</td>
+</tr>
+<tr>
+<td>快手</td>
+<td>可感知的经历、过程、操作和结果</td>
+<td>评论追问了哪些真实细节</td>
+</tr>
+<tr>
+<td>视频号</td>
+<td>留下一个能转述给熟人的情境</td>
+<td>转发时人们会用哪一句解释</td>
+</tr>
+<tr>
+<td>小红书</td>
+<td>问题封面、步骤、反例、收藏清单</td>
+<td>保存之后是否引发具体行动</td>
+</tr>
+<tr>
+<td>公众号</td>
+<td>长文论证和补充材料</td>
+<td>哪段证据让读者继续阅读</td>
+</tr>
+<tr>
+<td>知乎</td>
+<td>精确界定问题，保留反方和适用范围</td>
+<td>读者质疑的是事实、推演还是立场</td>
+</tr>
+<tr>
+<td>微博</td>
+<td>一个有依据的判断加短片上下文</td>
+<td>截取后原意是否失真</td>
+</tr>
+<tr>
+<td>今日头条</td>
+<td>事件时间线与新增信息</td>
+<td>与既有报道相比多了哪些可核实信息</td>
+</tr>
+</tbody>
+</table></div>
+<p>比如一期“便宜的东西为什么越来越贵”可以用同一笔虚构消费记录演示。假设低价商品 20 元用 2 次，另一件 60 元用 20 次。按次成本分别为 10 元和 3 元。横版讲使用次数的敏感性，竖版先展示两张价格标签再翻到使用次数，图文给一张可以自己填写的对照表。明确是教学假设，别把它包装成市场调查。若以后只用一次，结论就可能反过来。</p>
+<p>当前能做的是策划、文本、核验提示、平台清单、反馈留档。TTS、转码、检测音轨、生成封面、上传、回拉数据都需要独立接入。首选下一项工具是本地成片检查，读取媒体时长、音视频轨、SRT 时间及最后字幕位置，再配合人耳试听。这可以优先解决“最终版在哪里、这句话是不是又太快”两个具体问题。</p>
+<h3 id="ch16">05　传统岗位转行</h3>
+<p><strong>最小单位是一份真实岗位与一条能力证据的配对。</strong> 优先从能接受的城市、通勤、班次、体力、证书、薪酬构成和试用条件筛起。信息缺失标为待问。匹配从实际动作出发，例如盘点、核对、跟单、排班、协调异常、做报表、接待客户。岗位示例包括仓库文员、采购跟单、生产计划助理、门店运营或行政支持，仅供比较，不预设你的目标。</p>
+<p>若岗位写能轮班，本人只能白班，就先问白班能否固定。做过门店盘点可以作为核对数量和处理差异的证据，不推导为熟练使用某套仓库软件。只有实际做过且能解释过程的经历才能进简历。面试后把真实问法、失分点和补证动作写回，替换空泛的“加强沟通”。</p>
+<p><strong>观察</strong>　符合硬条件的岗位数、证据覆盖率、各环节反馈，以及因什么明确原因停止投入。系统不会代为投递。</p>
+<h3 id="ch17">06　影视收藏与个人爱好</h3>
+<p><strong>最小单位是一部作品下的一个具体版本。</strong> 区分作品标识、季集、剪辑版、发行版、音轨、字幕与文件位置。一个条目可以关联多个文件。观看状态和主题片单独立于实物清单。以后扩到其他爱好时可沿用“作品、版本、位置、体验、主题”的结构。</p>
+<p>同名电影与剧集按年份和类型分开。某季目录为 1 至 4 集，已有 E01、两个 E02 和 E04，应报告缺 03，同时保留两个 E02 供核对。现有程序仅对明确范围和同一季 SxxExx 文本做简单差集，无法确认字幕质量、文件完整性或版权。试运行阶段仅给建议，没有扫描、移动、覆盖或删除原件。</p>
+<p><strong>观察</strong>　查到目标版本需要多久、误报重复的条目数、缺集是否按正确目录判断。个人感想若要用于视频，单独移交自己的看法和已确认的来源，收藏行为本身不等于可以公开使用片段。</p>
+<h3 id="ch18">07　副业雷达</h3>
+<p><strong>最小单位是一位具体对象在一个场景下反复付出成本的证据。</strong> 先记录原话、出现日期、独立来源、替代方案和对方已付出的时间或金钱。将转载去重。抱怨、询价、试单、付款、复购分开。没有新数据时，允许给出“本周无新增可靠机会”。</p>
+<p>例如两位创作者都嫌字幕校对费时，一人问价，仍未实付。可以设计一周三小时的实验。先用自有素材做 60 秒的字幕校对前后对照，记录沟通、操作、返工时间和错字差异。由本人决定是否展示给潜在需求方。预先写下继续和停止条件，例如有明确样件请求才试做第二份，只有点赞则暂缓。实际到账扣除直接成本，再除以获客、沟通、交付、返工的总工时。任何未知项都保留为未知。</p>
+<p><strong>观察</strong>　独立付费证据、实际耗时、有效时薪、重复交付可能性和是否挤占转行准备。当前雷达分析你录入的信号，没有接通外部网站持续监测。</p>
+<h2 id="ch19">五、本机系统的技术架构与验证</h2>
+<h3 id="ch20">5.1 这次实际装了什么</h3>
+<p>进入项目根目录。双击根目录的启动脚本即可打开本地控制台。该脚本不安装系统服务，不要求把资料上传到模型平台。</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>本地组件</th>
+<th>具体作用</th>
+<th>设计理由</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>启动工作台.command 与 控制台/server.py</td>
+<td>用系统 Python 标准库启动 127.0.0.1:18761，默认浏览器打开</td>
+<td>服务只监听本机，避免在线托管。浏览器只处理界面</td>
+</tr>
+<tr>
+<td>控制台/desk.py</td>
+<td>任务、版本、移交、有效期、检索、审批、Markdown 导出</td>
+<td>关键状态变更由程序检查，避免模型凭一句话宣布完成</td>
+</tr>
+<tr>
+<td>控制台/scenes.py 与 工作区/.dsh/skills/</td>
+<td>问题表、阶段、十个平台清单和七份指导</td>
+<td>输入结构和业务写法可以分别调整</td>
+</tr>
+<tr>
+<td>工作区/AGENTS.md</td>
+<td>跨场景的简短通用约束</td>
+<td>每轮由 DSH 加载工作区指令，业务规则只装入当前场景那一份</td>
+</tr>
+<tr>
+<td>控制台/engine.py 与 本地路由.yml</td>
+<td>启动本地推理，向 DSH 传入一次性 profile 配置和任务，收回草稿</td>
+<td>使用独立环境，未修改现有桌面版模型、全局设置或会话</td>
+</tr>
+<tr>
+<td>控制台/verify.py</td>
+<td>文本规则提示，含分秒值、首个目标时长、班次冲突、单季编号差集等</td>
+<td>具体问题由程序指出，人对照原件后确认。无法自动证明事实</td>
+</tr>
+<tr>
+<td>本地引擎</td>
+<td>llama.cpp b13608 的 Apple Silicon 运行文件、Qwen3-4B Q4_K_M 模型及许可文件</td>
+<td>可断开互联网起草，模型文件 2,497,280,256 字节</td>
+</tr>
+<tr>
+<td>本地资料</td>
+<td>任务与经验每个版本一个 JSON 文件，导出目录存人读稿</td>
+<td>长期保存在本机，可单独备份和迁移</td>
+</tr>
+</tbody>
+</table></div>
+<p>这台 Mac 有 <strong>DeepSeek Harness 桌面版 0.3.0-rc.3</strong>。实际任务调用该应用内置 CLI。研究时另检查 npm 的 0.3.0-rc.4 及官方源码。两者版本不同，实际验收以桌面版为准。<strong>DeepSeek Harness 是运行框架，Qwen3-4B 是本版执行推理的模型</strong>。先选择较小中文模型是为降低本机试跑的资源门槛，不能把它的回答质量等同于更大的模型。</p>
+<h3 id="ch21">5.2 按一次起草追踪全部数据</h3>
+<ol>
+<li>用户在浏览器保存任务。后台校验场景、环节、版本及字段，在任务编号下写入新版本。历史卡不覆盖。多窗口编辑过时版本时会拒绝覆盖。</li>
+<li>程序读取本场景尚在有效期内的人工批准经验，按与标题和四栏材料共有的相邻双字片段数排序，同分时新记录靠前，最多五条。<strong>没有最低相似度门槛</strong>，所以同场景但无关的规则也可能进入，使用前可点预览。当前没有向量数据库。</li>
+<li>把领域指导、当前卡、已批准经验及现有草稿前 900 字组合。业务数据序列化后超过 7,900 个字符则要求拆分。路径是索引，不触发读取。输入预览展示业务部分，DSH 另有通用上下文。</li>
+<li>启动绑定到 127.0.0.1 临时端口的本地 llama.cpp 服务，使用随机临时凭据。优先尝试图形加速，本次验证环境中 Metal 初始化失败，自动切换到 CPU，单槽串行执行。没有配置云端模型回退。</li>
+<li>使用独立的 DSH_HOME 和 DSH_AGENTS_HOME，关闭遥测，运行 headless。选择只读权限并拒绝需要额外审批的操作，项目配置禁用命令行、文件工具、联网工具、子代理等。场景指导由控制台明确装入，避免小模型选错工具。这里没有七个同时常驻的进程。</li>
+<li>起草返回时再次核对版本号。如其间记录已更新，旧结果不会覆盖现有工作。新草稿进入待验收，程序附上检查提示，正常退出后清理本次临时运行目录和推理进程。</li>
+<li>本人检查成果和依据、勾选验收项。触发核对提示时还需确认已逐项比对。修改已验收核心材料或成果会撤回验收状态。可从验收版本提炼经验，记录适用做法与例外。候选经批准后生效，默认复查期 90 天，可调整、驳回或停用。</li>
+</ol>
+<p><strong>用一句话检验记忆是否真的有用。</strong> 在视频卡确认“含多个专名的旁白先试听最密集的 15 秒”，例外写“无旁白或已锁定真人原声”。再开一张视频卡，输入预览能看到这条做法。开投资卡不应出现。停用后再开新视频卡，也不应出现。旧稿已经写进去的文字仍会保留。这解释了停用和删除的区别。</p>
+<h3 id="ch22">5.3 哪些是 DSH 来做，哪些是程序自己做</h3>
+<p>DSH 使用 Cordis 组合插件。可以把 profile 理解为一套选定的插件和配置，叠加的配置可改变模型提供方、默认路由、工具和运行方式。本项目在临时配置中让默认模型指向只监听本机的兼容接口。控制台持有业务数据和审批状态，DSH 驱动单次推理，llama.cpp 负责加载权重和生成。三者通过输入与输出连接。</p>
+<ul>
+<li><a target="_blank" rel="noreferrer" href="https://github.com/deepseek-ai/deepseek-harness/blob/master/apps/cli/README.zh.md">官方命令行文档</a>与<a target="_blank" rel="noreferrer" href="https://github.com/deepseek-ai/deepseek-harness/blob/master/packages/bundle/headless/README.zh.md">单任务模式</a>说明 profile 和只读权限。项目通过标准输入发送业务内容，避免在命令行参数中放入个人材料。</li>
+<li><a target="_blank" rel="noreferrer" href="https://github.com/deepseek-ai/deepseek-harness/blob/master/packages/context/agent-instructions/README.zh.md">工作区指令</a>与<a target="_blank" rel="noreferrer" href="https://github.com/deepseek-ai/deepseek-harness/blob/master/packages/skill/skill-filesystem/README.zh.md">技能文件发现</a>解释如何加载 AGENTS.md 和 .dsh/skills。七份 SKILL.md 保留 DSH 可发现的格式。首版显式选择正文，不依赖模型调用技能工具。</li>
+<li><a target="_blank" rel="noreferrer" href="https://github.com/deepseek-ai/deepseek-harness/blob/master/docs/user/guide/providers.zh.md">模型提供方配置</a>与<a target="_blank" rel="noreferrer" href="https://github.com/deepseek-ai/deepseek-harness/blob/master/packages/core/agent-default-model/README.zh.md">默认模型</a>说明自定义端点和默认路由。OpenAI Chat Completions 在此仅指请求格式，服务端是本地进程。</li>
+<li><a target="_blank" rel="noreferrer" href="https://github.com/deepseek-ai/deepseek-harness/blob/master/docs/user/guide/mcp-memory.zh.md">官方记忆 MCP 指南</a>说明接入选择和边界。本版不装第三方记忆服务。将来如要接入，只提供按场景查询和提交候选两类小接口，保留人工审批。</li>
+<li><a target="_blank" rel="noreferrer" href="https://github.com/deepseek-ai/deepseek-harness/blob/master/SAFETY.zh.md">安全说明</a>指出仍处开发预览期。只读设置、指令和路径区分均不能替代操作系统权限。当前是同一用户的逻辑分区，拥有磁盘权限的其他程序仍可能读取这些明文文件。控制台也未做多用户登录、静态加密或全系统网络审计。</li>
+<li>运行材料来自 <a target="_blank" rel="noreferrer" href="https://huggingface.co/Qwen/Qwen3-4B-GGUF/tree/bc640142c66e1fdd12af0bd68f40445458f3869b">Qwen 官方模型</a>和 <a target="_blank" rel="noreferrer" href="https://github.com/ggml-org/llama.cpp/releases/tag/b13608">llama.cpp 官方发行版</a>。下载时已核对发布方列出的 SHA-256。模型摘要为 <code>7485fe6f11af29433bc51cab58009521f205840f5b4ae3a32fa7f92e8534fdf5</code>。</li>
+</ul>
+<h3 id="ch23">5.4 两轮实测与失败样本</h3>
+<p>测试输入全部为虚构练习，七个场景各跑两次。第 2 轮增加了场景约束。两次各只有一条样本，时间包含本机服务启动，不能用来概括整个模型。实测记录在临时目录，正式任务库初始为空。</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>场景</th>
+<th style="text-align:right">第一轮</th>
+<th style="text-align:right">第二轮</th>
+<th>实际观察与对策</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>个人复盘</td>
+<td style="text-align:right">25.2 秒</td>
+<td style="text-align:right">28.4 秒</td>
+<td>把两次稿长差异当成效率变化原因。提示区分相关与因果</td>
+</tr>
+<tr>
+<td>书籍阅读</td>
+<td style="text-align:right">18.4 秒</td>
+<td style="text-align:right">23.5 秒</td>
+<td>将主张重复作证据。提示区分转述、原文和独立证据</td>
+</tr>
+<tr>
+<td>投资体系</td>
+<td style="text-align:right">29.4 秒</td>
+<td style="text-align:right">32.8 秒</td>
+<td>第二轮仍生成缺依据的应收周转率，且把缺基期当成 0% 增速。增加口径提醒</td>
+</tr>
+<tr>
+<td>视频制作</td>
+<td style="text-align:right">35.2 秒</td>
+<td style="text-align:right">32.6 秒</td>
+<td>目标两分钟，草稿只排到一分钟。第一轮还出现 0:60。增加时间与权利检查</td>
+</tr>
+<tr>
+<td>传统岗位转行</td>
+<td style="text-align:right">31.5 秒</td>
+<td style="text-align:right">22.3 秒</td>
+<td>第二轮把白班与轮班冲突判成通过。独立提示班次冲突</td>
+</tr>
+<tr>
+<td>影视收藏</td>
+<td style="text-align:right">29.4 秒</td>
+<td style="text-align:right">23.8 秒</td>
+<td>首轮对缺集犹豫，第二轮识别第 3 集。程序独立计算单季差集</td>
+</tr>
+<tr>
+<td>副业雷达</td>
+<td style="text-align:right">21.0 秒</td>
+<td style="text-align:right">17.7 秒</td>
+<td>把可用工时当痛点频次，缺值误作零。提示核对数据和可判定的停止条件</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>结论。</strong> 能稳定收到草稿，跟草稿能直接采用，是两档不同的验收。单纯加强提示，仍不能保证条件判断可靠。本地模型适合整理、提问、拟稿。数字、岗位硬约束、授权和外部行动需靠单独核验。核对提示采用文本匹配，有误报和漏报，无法阻止本人误勾选。</p>
+<p>另有 13 组本地自动测试，覆盖七场景创建与导出、无依据验收、版本冲突、确认后修改、候选来源、跨域隔离、到期、停用、驳回、起草期间改稿、移交、既有导出文件保护、上下文上限、草稿与确认分离及提示确认。可在项目目录运行 <code>python3 -B 控制台/test_desk.py</code>。运行 <code>python3 -B 控制台/试跑.py</code> 能以虚构材料重新调用本地模型，测试输出不会写入正式资料。</p>
+<h2 id="ch24">六、要长期使用，还要补哪些能力</h2>
+<h3 id="ch25">同级开放，按对所有场景都有用的能力扩展</h3>
+<div class="table"><table>
+<thead>
+<tr>
+<th>阶段</th>
+<th>七个场景共同推进的工作</th>
+<th>达到什么程度才值得继续</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>第 1 周</td>
+<td>每个场景选一项真实任务，写原始材料、可交付物和一条反例</td>
+<td>关掉再打开，能在半分钟内说清上次结果和下一步</td>
+</tr>
+<tr>
+<td>第 2 周</td>
+<td>每个场景复核一条失败经验，检查一次停用或过期是否生效</td>
+<td>同类任务可看到有效经验，其他场景没有被自动注入</td>
+</tr>
+<tr>
+<td>第 3 周</td>
+<td>视实际需求接本机只读工具，每个场景以一个已知样本检验</td>
+<td>输出能反查原件，故意给错样本时能提示问题</td>
+</tr>
+<tr>
+<td>第 4 周</td>
+<td>用同样七组真实但脱敏的任务对比模型或提示版本</td>
+<td>核对错误更少、改稿时间更短才升级。若退步，恢复旧配置</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>七条工具接入路线。</strong> 复盘接指定目录的日记摘要，读书接有页码的 PDF 或 EPUB 摘录，投资接本地披露文件和可复算表格，视频接音轨与字幕检查，转行接手动保存的招聘信息，影视接只读目录清单，副业接评论与询价记录。上述工具为下一阶段设计，本版不自动读取你盘上的这些文件。</p>
+<h3 id="ch26">一次跨场景协作应该留下哪些东西</h3>
+<p>假设你想从“反复改配音”这个真实问题出发。复盘记录返工原因和耗时，向视频场景只移交一句难句及原因假设。视频场景试做两个版本，记录试听反馈。在本人认可之后，副业场景可以收到去掉人物和项目身份的“字幕与配音核对成本”问题，继续检查是否有外部付费证据。只有具备可展示、可核实的成果，再给转行场景一条能力证据。任一步都可以终止，其他私人材料留在原卡。</p>
+<p>投资和阅读可共享一个公开问题，不能把个人仓位、实际资金金额传给内容场景。影视的观后感可形成主题线索，原始影片和授权信息另行管理。七个模块之间连的是<strong>经过选择的交接物</strong>，不是一份所有人都能改的无限长记忆。</p>
+<h3 id="ch27">维护、恢复与停止条件</h3>
+<ul>
+<li><strong>每周十分钟。</strong> 看上周到期事项、被驳回的经验、重复犯的错误和耗时最高的一项。没有证据的规律不升级。月末任选一条有效规则，找一个不应触发它的例子。</li>
+<li><strong>独立备份。</strong> 正常退出后，把本地资料、工作区、控制台、启动脚本和研究目录一起复制到另一块可信的本地介质。若要离线搬机，再带上本地引擎。抽查一个任务的首版和末版、一条经验的来源和一个导出文件。单盘多版本无法应对整盘故障。</li>
+<li><strong>信息治理。</strong> 资料是本地明文。不要把密钥、银行账号、完整证件和第三人的不必要隐私写入任务。停用经验仅阻止之后自动引用，旧任务、历史版本、导出和备份可能仍含原文。首版没有一键彻底擦除或自动异盘备份。</li>
+<li><strong>升级前后。</strong> 保存已验证的版本号，先跑规则测试，再跑七条虚构练习。DSH 或 llama.cpp 若发生兼容变化，先退回手动模式。禁止因本地失败自动切到云端。</li>
+<li><strong>衡量价值。</strong> 对同类任务记录从开始到验收的实际用时、人工改稿分钟数、同类错误重现次数、能追到证据的成果占比。若加入记忆后改稿变多，先审查规则是否过期、适用范围是否太宽，再考虑换模型或扩容。</li>
+</ul>
+<h2 id="ch28">七、资料复查入口</h2>
+<p>淋雨家仓库本次核读的<a target="_blank" rel="noreferrer" href="https://github.com/mashanglinyu/luanyujia-workbench/tree/628101f9bcc4a6b098815a648c58b4ea13cbeede">固定版本</a>与 DeepSeek Harness 的<a target="_blank" rel="noreferrer" href="https://github.com/deepseek-ai/deepseek-harness/tree/9e7a0955611d0ce6ad198b8b750cbb90ee1d120b">官方源码快照</a>可用于事后复核。正文其余 GitHub 链接大多指向会持续变化的主分支。公司站、视频和文章可能随作者调整。选择升级路径时，应以本机所装版本、可重现测试和真实任务反馈为准。</p>
+<p class="end"><a href="#top">返回开头 ↑</a></p></article></div></body></html>

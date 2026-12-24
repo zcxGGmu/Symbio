@@ -1,0 +1,65 @@
+- id: cua-runtime
+  disabled: true
+- id: ui-cua
+  disabled: true
+# This patch supplies the scene components. dsh_route.py adds the desktop route.
+- id: session-telemetry-otel
+  disabled: true
+- id: desktop-product-telemetry
+  disabled: true
+- id: llm-retry
+  disabled: true
+- id: ui-settings-account
+  disabled: true
+- id: llm-deepseek
+  disabled: true
+- id: llm-deepseek-account
+  disabled: true
+- id: session-title-llm
+  disabled: true
+- id: web-search-deepseek
+  disabled: true
+- id: web-fetch-http
+  disabled: true
+- id: web-deepseek-api
+  disabled: true
+- id: session-log-deepseek
+  disabled: true
+- id: agent-preset-registry
+  config:
+    default: standard
+- id: preset-standard
+  config:
+    id: standard
+    order: 1
+    plugins:
+      - id: persona
+        name: '@deepseek-ai/dsh-persona'
+        config:
+          prefix: 你是通过远程 DSH 模型服务运行的工作台助手，使用中文，依据当前场景和用户给出的材料回答。资料不够时说明缺什么。没有执行过的操作不得声称完成。默认直接回答。只有用户明确要求读取具体文件或场景记忆时才可以调用只读工具。场景记忆路径为 ../引擎/.dsh/场景记忆/场景名/场景私有记忆.md。请按当前会话的场景名替换对应目录。不要自动联网或删除文件。
+          complete: true
+          includeRuntimeContext: false
+      - id: agent-instructions
+        name: '@deepseek-ai/dsh-agent-instructions'
+        config:
+          maxBytes: 4096
+      - id: tool-fs
+        name: '@deepseek-ai/dsh-tool-fs'
+        config:
+          read: true
+          readImage: false
+          write: false
+          edit: false
+      - id: compaction
+        name: cordis:group
+        group: true
+        isolate:
+          compaction: true
+        config:
+          - id: compaction-basic
+            name: '@deepseek-ai/dsh-compaction-basic'
+          - id: command-compact
+            name: '@deepseek-ai/dsh-command-compact'
+- id: session-persistence-jsonl
+  config:
+    root: __SESSION_ROOT__

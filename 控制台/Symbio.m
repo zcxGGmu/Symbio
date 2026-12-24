@@ -1,0 +1,492 @@
+#import <Cocoa/Cocoa.h>
+#import <WebKit/WebKit.h>
+
+// The window and the navigation model belong to the Mac application.
+// WebKit renders only the board, local documents and the installed DSH UI.
+static NSString *const rootURL=@"http://127.0.0.1:18761";
+static NSColor *rgb(int n) {
+    return [NSColor colorWithSRGBRed:((n>>16)&255)/255. green:((n>>8)&255)/255. blue:(n&255)/255. alpha:1];
+}
+static NSImage *symbol(NSString *name,CGFloat size) {
+    return [[NSImage imageWithSystemSymbolName:name accessibilityDescription:nil] imageWithSymbolConfiguration:
+            [NSImageSymbolConfiguration configurationWithPointSize:size weight:NSFontWeightMedium]];
+}
+static NSArray *scenes(void) {
+    return @[@[@"review",@"个人复盘",@"sun.horizon",@0xb27c39],
+             @[@"read",@"书籍阅读",@"book",@0x258665],
+             @[@"invest",@"投资体系",@"chart.line.uptrend.xyaxis",@0x467bb5],
+             @[@"video",@"视频制作",@"video",@0x9166b8],
+             @[@"career",@"传统岗位转行",@"briefcase",@0x507f94],
+             @[@"film",@"影视收藏",@"film",@0xb16277],
+             @[@"radar",@"副业雷达",@"dot.radiowaves.left.and.right",@0x278789]];
+}
+static NSArray *tools(void) {
+    return @[@[@"rules",@"长期记忆",@"square.stack.3d.up"],
+             @[@"mail",@"协作箱",@"tray.2"],
+             @[@"grow",@"成长记录",@"leaf"],
+             @[@"help",@"指南与备份",@"archivebox"]];
+}
+static NSTextField *label(NSString *s,CGFloat size,NSFontWeight weight,int color) {
+    NSTextField *v=[NSTextField labelWithString:s];
+    v.font=[NSFont systemFontOfSize:size weight:weight];
+    v.textColor=rgb(color);
+    return v;
+}
+
+@interface Row : NSButton
+@property BOOL chosen;
+@property BOOL hover;
+@property(strong) NSColor *ink;
+@property(strong) NSTrackingArea *tracking;
+@end
+@implementation Row
+- (void)updateTrackingAreas {
+    [super updateTrackingAreas];
+    if(self.tracking)[self removeTrackingArea:self.tracking];
+    self.tracking=[[NSTrackingArea alloc] initWithRect:NSZeroRect
+        options:NSTrackingActiveInActiveApp|NSTrackingMouseEnteredAndExited|NSTrackingInVisibleRect
+        owner:self userInfo:nil];
+    [self addTrackingArea:self.tracking];
+}
+- (void)mouseEntered:(NSEvent *)event { self.hover=YES; self.needsDisplay=YES; }
+- (void)mouseExited:(NSEvent *)event { self.hover=NO; self.needsDisplay=YES; }
+- (void)drawRect:(NSRect)dirty {
+    NSRect r=NSInsetRect(self.bounds,0,1);
+    if(self.chosen||self.hover||self.isHighlighted) {
+        [rgb(self.chosen?0xd3eee5:self.isHighlighted?0xdbe7e4:0xe4edeb) setFill];
+        [[NSBezierPath bezierPathWithRoundedRect:r xRadius:8 yRadius:8] fill];
+    }
+    if(self.image){
+        NSImage *icon=[self.image copy];
+        icon.template=NO;
+        [icon lockFocus];
+        [(self.chosen?rgb(0x007562):self.ink) setFill];
+        NSRectFillUsingOperation(NSMakeRect(0,0,icon.size.width,icon.size.height),NSCompositingOperationSourceIn);
+        [icon unlockFocus];
+        CGFloat scale=MIN(18/icon.size.width,17/icon.size.height);
+        NSSize sz=NSMakeSize(icon.size.width*scale,icon.size.height*scale);
+        [icon drawInRect:NSMakeRect(22-sz.width/2,NSMidY(r)-sz.height/2,sz.width,sz.height)
+                fromRect:NSZeroRect operation:NSCompositingOperationSourceOver fraction:1 respectFlipped:YES hints:nil];
+    }
+    NSDictionary *style=@{NSFontAttributeName:[NSFont systemFontOfSize:14 weight:self.chosen?NSFontWeightSemibold:NSFontWeightRegular],
+        NSForegroundColorAttributeName:rgb(self.chosen?0x006755:0x263f3b)};
+    [self.title drawAtPoint:NSMakePoint(42,round(NSMidY(r)-[self.title sizeWithAttributes:style].height/2)) withAttributes:style];
+    if(self.tag>0){
+        NSString *key=[NSString stringWithFormat:@"⌘%ld",(long)self.tag];
+        NSDictionary *attr=@{NSFontAttributeName:[NSFont systemFontOfSize:11],
+            NSForegroundColorAttributeName:rgb(self.chosen?0x43826f:0x82968f)};
+        [key drawAtPoint:NSMakePoint(NSMaxX(r)-33,round(NSMidY(r)-7)) withAttributes:attr];
+    }
+}
+@end
+
+@interface Sidebar : NSView
+@property(strong) NSMutableDictionary<NSString *,Row *> *rows;
+@property(strong) NSImageView *logo;
+@property(strong) NSTextField *brand,*groupA,*groupB;
+@property(strong) NSBox *line;
+@end
+@implementation Sidebar
+- (BOOL)isFlipped { return YES; }
+- (void)addRow:(NSArray *)item target:(id)target {
+    Row *b=[Row new]; b.title=item[1]; b.identifier=item[0];
+    b.bordered=NO; b.image=symbol(item[2],15); b.ink=rgb(item.count>3?[item[3] intValue]:0x54766d);
+    b.target=target; b.action=@selector(choose:); b.focusRingType=NSFocusRingTypeExterior;
+    b.accessibilityLabel=b.title;
+    self.rows[item[0]]=b; [self addSubview:b];
+}
+- (instancetype)initFor:(id)controller {
+    if((self=[super initWithFrame:NSZeroRect])){
+        self.wantsLayer=YES; self.layer.backgroundColor=rgb(0xeff5f3).CGColor;
+        self.rows=[NSMutableDictionary dictionary];
+        self.logo=[NSImageView imageViewWithImage:NSApp.applicationIconImage];
+        self.brand=label(@"共生 · Symbio",17,NSFontWeightSemibold,0x153c34);
+        self.groupA=label(@"工作场景",12,NSFontWeightMedium,0x718b84);
+        self.groupB=label(@"个人空间",12,NSFontWeightMedium,0x718b84);
+        self.line=[NSBox new]; self.line.boxType=NSBoxSeparator;
+        for(NSView *v in @[self.logo,self.brand,self.groupA,self.groupB,self.line])[self addSubview:v];
+        [self addRow:@[@"home",@"工作台",@"square.grid.2x2"] target:controller];
+        int index=0;
+        for(NSArray *s in scenes()){[self addRow:s target:controller]; self.rows[s[0]].tag=++index; }
+        for(NSArray *s in tools())[self addRow:s target:controller];
+        [self addRow:@[@"zone",@"切换到练习区",@"flask"] target:controller];
+        [self addRow:@[@"runtime",@"DSH 核心",@"bolt.horizontal.circle",@0x00836c] target:controller];
+    }
+    return self;
+}
+- (void)layout {
+    [super layout];
+    CGFloat h=self.bounds.size.height,w=self.bounds.size.width;
+    CGFloat step=MIN(41,floor((h-215)/12.0));
+    self.logo.frame=NSMakeRect(17,15,32,32);
+    self.brand.frame=NSMakeRect(56,20,w-62,24);
+    CGFloat y=60;
+    self.rows[@"home"].frame=NSMakeRect(10,y,w-20,step);
+    y+=step+15; self.groupA.frame=NSMakeRect(22,y,110,19); y+=23;
+    for(NSArray *s in scenes()){self.rows[s[0]].frame=NSMakeRect(10,y,w-20,step);y+=step;}
+    y+=15; self.groupB.frame=NSMakeRect(22,y,110,19); y+=23;
+    for(NSArray *s in tools()){self.rows[s[0]].frame=NSMakeRect(10,y,w-20,step);y+=step;}
+    self.line.frame=NSMakeRect(18,h-89,w-36,1);
+    self.rows[@"zone"].frame=NSMakeRect(10,h-82,w-20,34);
+    self.rows[@"runtime"].frame=NSMakeRect(10,h-46,w-20,34);
+}
+@end
+
+@interface Symbio : NSObject<NSApplicationDelegate,NSWindowDelegate,NSToolbarDelegate,WKUIDelegate,WKNavigationDelegate,WKScriptMessageHandler>
+@property(strong) NSWindow *window;
+@property(strong) Sidebar *sidebar;
+@property(strong) WKWebView *board;
+@property(strong) NSView *cover;
+@property(strong) NSTextField *message;
+@property(strong) NSProgressIndicator *spinner;
+@property(strong) NSButton *retry;
+@property(strong) NSTask *server;
+@property(strong) NSFileHandle *control;
+@property(copy) NSString *folder,*key;
+@property BOOL quitting,loaded;
+@end
+@implementation Symbio
+- (void)notify:(NSString *)text {
+    NSAlert *a=[NSAlert new];a.messageText=@"共生 · Symbio";a.informativeText=text;
+    [a addButtonWithTitle:@"知道了"];[a runModal];
+}
+- (NSMenu *)menu:(NSString *)title {
+    NSMenuItem *item=[NSMenuItem new];
+    item.submenu=[[NSMenu alloc] initWithTitle:title];
+    [NSApp.mainMenu addItem:item];
+    return item.submenu;
+}
+- (void)add:(NSMenu *)menu title:(NSString *)title code:(NSString *)code key:(NSString *)key {
+    NSMenuItem *item=[menu addItemWithTitle:title action:@selector(choose:) keyEquivalent:key.lowercaseString];
+    if(![key isEqual:key.lowercaseString])item.keyEquivalentModifierMask=NSEventModifierFlagCommand|NSEventModifierFlagShift;
+    item.identifier=code;item.target=self;
+}
+- (void)menus {
+    NSApp.mainMenu=[NSMenu new];
+    NSMenu *app=[self menu:@"共生"];
+    [app addItemWithTitle:@"关于共生 · Symbio" action:@selector(orderFrontStandardAboutPanel:) keyEquivalent:@""];
+    [app addItem:NSMenuItem.separatorItem];
+    [app addItemWithTitle:@"隐藏共生" action:@selector(hide:) keyEquivalent:@"h"];
+    [app addItemWithTitle:@"退出共生" action:@selector(terminate:) keyEquivalent:@"q"];
+    NSMenu *file=[self menu:@"文件"];
+    [self add:file title:@"新建任务" code:@"new" key:@"n"];
+    [self add:file title:@"记录记忆" code:@"addmem" key:@"N"];
+    [self add:file title:@"保存当前任务" code:@"save" key:@"s"];
+    [file addItem:NSMenuItem.separatorItem];
+    [self add:file title:@"创建本地备份" code:@"backup" key:@"B"];
+    [self add:file title:@"在访达中显示本地资料" code:@"files" key:@""];
+    [file addItemWithTitle:@"关闭窗口" action:@selector(performClose:) keyEquivalent:@"w"];
+    NSMenu *edit=[self menu:@"编辑"];
+    [edit addItemWithTitle:@"撤销" action:@selector(undo:) keyEquivalent:@"z"];
+    [edit addItemWithTitle:@"重做" action:@selector(redo:) keyEquivalent:@"Z"];
+    [edit addItem:NSMenuItem.separatorItem];
+    [edit addItemWithTitle:@"剪切" action:@selector(cut:) keyEquivalent:@"x"];
+    [edit addItemWithTitle:@"复制" action:@selector(copy:) keyEquivalent:@"c"];
+    [edit addItemWithTitle:@"粘贴" action:@selector(paste:) keyEquivalent:@"v"];
+    [edit addItemWithTitle:@"全选" action:@selector(selectAll:) keyEquivalent:@"a"];
+    NSMenu *view=[self menu:@"显示"];
+    [self add:view title:@"显示或隐藏侧栏" code:@"toggle" key:@"\\"];
+    [self add:view title:@"添加组件" code:@"catalog" key:@"K"];
+    [self add:view title:@"场景布局" code:@"layout" key:@"L"];
+    [view addItem:NSMenuItem.separatorItem];
+    [self add:view title:@"放大" code:@"zoomin" key:@"="];
+    [self add:view title:@"缩小" code:@"zoomout" key:@"-"];
+    [self add:view title:@"实际大小" code:@"normal" key:@""];
+    NSMenu *nav=[self menu:@"场景"];
+    [self add:nav title:@"工作台" code:@"home" key:@"0"];
+    int n=0;
+    for(NSArray *s in scenes())[self add:nav title:s[1] code:s[0] key:[NSString stringWithFormat:@"%d",++n]];
+    [nav addItem:NSMenuItem.separatorItem];
+    for(NSArray *s in tools())[self add:nav title:s[1] code:s[0] key:@""];
+    [self add:nav title:@"切换资料区" code:@"zone" key:@""];
+    [self add:nav title:@"DSH 核心" code:@"runtime" key:@","];
+    NSMenu *window=[self menu:@"窗口"]; NSApp.windowsMenu=window;
+    [window addItemWithTitle:@"最小化" action:@selector(performMiniaturize:) keyEquivalent:@"m"];
+    [window addItemWithTitle:@"缩放" action:@selector(performZoom:) keyEquivalent:@""];
+    [window addItemWithTitle:@"进入全屏" action:@selector(toggleFullScreen:) keyEquivalent:@"f"].keyEquivalentModifierMask=NSEventModifierFlagCommand|NSEventModifierFlagControl;
+    [self add:[self menu:@"帮助"] title:@"指南与备份" code:@"help" key:@"?"];
+}
+- (NSArray *)toolbarDefaultItemIdentifiers:(NSToolbar *)t {
+    return @[@"toggle",NSToolbarFlexibleSpaceItemIdentifier,@"new",@"addmem",@"files"];
+}
+- (NSArray *)toolbarAllowedItemIdentifiers:(NSToolbar *)t {return [self toolbarDefaultItemIdentifiers:t];}
+- (NSToolbarItem *)toolbar:(NSToolbar *)toolbar itemForItemIdentifier:(NSString *)name willBeInsertedIntoToolbar:(BOOL)flag {
+    NSDictionary *data=@{@"toggle":@[@"显示或隐藏侧栏",@"sidebar.left"],@"new":@[@"新建任务",@"square.and.pencil"],
+        @"addmem":@[@"记录记忆",@"bookmark"],@"files":@[@"本地资料",@"folder"]};
+    NSArray *item=data[name]; if(!item)return nil;
+    NSToolbarItem *b=[[NSToolbarItem alloc] initWithItemIdentifier:name];
+    b.label=item[0]; b.toolTip=item[0]; b.image=symbol(item[1],15);
+    b.action=@selector(choose:);b.target=self; return b;
+}
+- (void)choose:(id)sender {
+    NSString *cmd=[sender isKindOfClass:NSToolbarItem.class]?[sender itemIdentifier]:[sender identifier];
+    if([cmd isEqual:@"toggle"]){
+        self.sidebar.hidden=!self.sidebar.hidden;
+        [NSUserDefaults.standardUserDefaults setBool:self.sidebar.hidden forKey:@"hideSidebar"];
+        [self fit];return;
+    }
+    if([cmd isEqual:@"files"]){
+        NSURL *p=[NSURL fileURLWithPath:[self.folder stringByAppendingPathComponent:@"本地资料"] isDirectory:YES];
+        [NSWorkspace.sharedWorkspace openURL:p];return;
+    }
+    if([@[@"zoomin",@"zoomout",@"normal"] containsObject:cmd]){
+        double z=[cmd isEqual:@"normal"]?1:self.board.pageZoom+([cmd isEqual:@"zoomin"]?.1:-.1);
+        self.board.pageZoom=MIN(1.6,MAX(.8,z));return;
+    }
+    if(!self.loaded||self.quitting)return;
+    [self.window makeKeyAndOrderFront:nil];
+    [self.board callAsyncJavaScript:@"await window.SymbioDesktop.perform(name)" arguments:@{@"name":cmd}
+                       inFrame:nil inContentWorld:WKContentWorld.pageWorld completionHandler:nil];
+}
+- (void)userContentController:(WKUserContentController *)c didReceiveScriptMessage:(WKScriptMessage *)m {
+    if(m.webView!=self.board||!m.frameInfo.isMainFrame||![m.body isKindOfClass:NSDictionary.class])return;
+    WKSecurityOrigin *origin=m.frameInfo.securityOrigin;
+    if(![origin.host isEqual:@"127.0.0.1"]||origin.port!=18761||![origin.protocol isEqual:@"http"])return;
+    NSString *scene=m.body[@"scene"],*view=m.body[@"view"];
+    if(![scene isKindOfClass:NSString.class]||![view isKindOfClass:NSString.class])return;
+    self.loaded=YES;self.cover.hidden=YES;[self.spinner stopAnimation:nil];
+    BOOL practice=[m.body[@"practice"] boolValue];
+    NSString *active=[view isEqual:@"help"]?view:(scene.length?scene:([@[@"rules",@"mail",@"grow"] containsObject:view]?view:@"home"));
+    Row *zone=self.sidebar.rows[@"zone"],*runtime=self.sidebar.rows[@"runtime"];
+    zone.title=practice?@"返回正式库":@"切换到练习区";
+    runtime.title=[m.body[@"configured"] boolValue]?([m.body[@"running"] boolValue]?@"DSH 处理中":@"DSH 核心 · 远程"):@"DSH 未配置";
+    for(Row *r in self.sidebar.rows.allValues){
+        r.chosen=[r.identifier isEqual:active]||([r.identifier isEqual:view]&&![view isEqual:@"home"]);
+        r.accessibilityLabel=r.title;r.needsDisplay=YES;
+    }
+    self.window.title=[NSString stringWithFormat:@"共生 · Symbio%@%@",practice?@"  /  练习区":@"",
+        [active isEqual:@"home"]?@"":[@"  /  " stringByAppendingString:self.sidebar.rows[active].title?:@"工作台"]];
+}
+- (void)fit {
+    NSRect bounds=self.window.contentView.bounds;
+    CGFloat side=self.sidebar.hidden?0:196;
+    self.sidebar.frame=NSMakeRect(0,0,side,bounds.size.height);
+    self.board.frame=NSMakeRect(side,0,bounds.size.width-side,bounds.size.height);
+    self.cover.frame=self.board.frame;
+}
+- (void)windowDidResize:(NSNotification *)n {if(n.object==self.window)[self fit];}
+- (void)buildWindow {
+    NSRect screen=NSScreen.mainScreen.visibleFrame;
+    NSRect area=NSMakeRect(0,0,MIN(1580,screen.size.width*.94),MIN(990,screen.size.height*.90));
+    self.window=[[NSWindow alloc] initWithContentRect:area
+        styleMask:NSWindowStyleMaskTitled|NSWindowStyleMaskClosable|NSWindowStyleMaskMiniaturizable|NSWindowStyleMaskResizable
+        backing:NSBackingStoreBuffered defer:NO];
+    NSWindow *w=self.window;
+    w.title=@"共生 · Symbio";w.releasedWhenClosed=NO;w.delegate=self;
+    w.contentMinSize=NSMakeSize(815,622);w.tabbingMode=NSWindowTabbingModeDisallowed;
+    w.appearance=[NSAppearance appearanceNamed:NSAppearanceNameAqua];
+    w.collectionBehavior=NSWindowCollectionBehaviorFullScreenPrimary;
+    NSToolbar *bar=[[NSToolbar alloc] initWithIdentifier:@"SymbioToolbar"];
+    bar.delegate=self;bar.displayMode=NSToolbarDisplayModeIconOnly;
+    w.toolbar=bar;w.toolbarStyle=NSWindowToolbarStyleUnifiedCompact;
+    [w center];[w setFrameAutosaveName:@"SymbioMain"];
+    self.sidebar=[[Sidebar alloc] initFor:self];
+    self.sidebar.hidden=[NSUserDefaults.standardUserDefaults boolForKey:@"hideSidebar"];
+    [w.contentView addSubview:self.sidebar];
+    WKWebViewConfiguration *cfg=[WKWebViewConfiguration new];
+    [cfg.userContentController addScriptMessageHandler:self name:@"symbio"];
+    self.board=[[WKWebView alloc] initWithFrame:NSZeroRect configuration:cfg];
+    self.board.navigationDelegate=self;self.board.UIDelegate=self;
+    [w.contentView addSubview:self.board];
+    self.cover=[[NSView alloc] initWithFrame:NSMakeRect(0,0,730,580)];
+    self.cover.wantsLayer=YES;self.cover.layer.backgroundColor=rgb(0xf5f8f7).CGColor;
+    [w.contentView addSubview:self.cover];
+    self.spinner=[NSProgressIndicator new];self.spinner.style=NSProgressIndicatorStyleSpinning;
+    self.spinner.frame=NSMakeRect(350,326,30,30);
+    self.message=label(@"正在载入工作台…",15,NSFontWeightMedium,0x26584c);
+    self.message.frame=NSMakeRect(35,247,660,66);self.message.alignment=NSTextAlignmentCenter;
+    self.message.maximumNumberOfLines=3;self.message.lineBreakMode=NSLineBreakByWordWrapping;
+    self.retry=[NSButton buttonWithTitle:@"重试" target:self action:@selector(start:)];
+    self.retry.frame=NSMakeRect(305,208,120,33);
+    for(NSView *v in @[self.spinner,self.message,self.retry]){
+        v.autoresizingMask=NSViewMinXMargin|NSViewMaxXMargin|NSViewMinYMargin|NSViewMaxYMargin;
+        [self.cover addSubview:v];
+    }
+    [self fit];[w makeKeyAndOrderFront:nil];[NSApp activateIgnoringOtherApps:YES];
+}
+
+- (BOOL)internalURL:(NSURL *)url {
+    return [url.scheme isEqual:@"http"]&&[url.host isEqual:@"127.0.0.1"]&&url.port.integerValue==18761;
+}
+- (void)load:(NSString *)path into:(WKWebView *)web {
+    NSMutableURLRequest *request=[NSMutableURLRequest requestWithURL:[NSURL URLWithString:[rootURL stringByAppendingString:path]]];
+    [request setValue:self.key forHTTPHeaderField:@"X-Symbio-Desktop"];
+    request.cachePolicy=NSURLRequestReloadIgnoringLocalCacheData;
+    [web loadRequest:request];
+}
+- (void)document:(NSString *)path {
+    NSWindow *w=[[NSWindow alloc] initWithContentRect:NSMakeRect(0,0,975,675)
+        styleMask:NSWindowStyleMaskTitled|NSWindowStyleMaskClosable|NSWindowStyleMaskResizable|NSWindowStyleMaskMiniaturizable
+        backing:NSBackingStoreBuffered defer:NO];
+    w.title=[path isEqual:@"/study"]?@"系统研究与搭建蓝图":@"GitHub 项目对照研究";
+    WKWebView *reader=[[WKWebView alloc] initWithFrame:w.contentView.bounds];
+    reader.navigationDelegate=self;reader.UIDelegate=self;
+    w.contentView=reader;[w center];[w makeKeyAndOrderFront:nil];
+    [self load:path into:reader];
+}
+- (void)webView:(WKWebView *)web decidePolicyForNavigationAction:(WKNavigationAction *)a decisionHandler:(void (^)(WKNavigationActionPolicy))answer {
+    NSURL *url=a.request.URL;
+    BOOL local=[self internalURL:url];
+    BOOL doc=local&&[@[@"/study",@"/projects"] containsObject:url.path];
+    BOOL allow=NO;
+    if(a.targetFrame&&a.targetFrame.isMainFrame) {
+        allow=web==self.board?(local&&[url.path isEqual:@"/"]):doc;
+    }else if(a.targetFrame&&web==self.board){
+        NSInteger port=url.port.integerValue;
+        allow=(local&&[url.path hasPrefix:@"/frame/"])||
+            ([url.scheme isEqual:@"http"]&&[url.host isEqual:@"127.0.0.1"]&&port>=28770&&port<=28783)||
+            [url.absoluteString isEqual:@"about:blank"];
+    }
+    answer(allow?WKNavigationActionPolicyAllow:WKNavigationActionPolicyCancel);
+    if(allow||a.navigationType!=WKNavigationTypeLinkActivated)return;
+    if(doc&&web==self.board)[self document:url.path];
+    else if([url.scheme isEqual:@"https"]&&url.host.length)[NSWorkspace.sharedWorkspace openURL:url];
+}
+- (void)webView:(WKWebView *)web runJavaScriptAlertPanelWithMessage:(NSString *)msg initiatedByFrame:(WKFrameInfo *)frame completionHandler:(void (^)(void))done {
+    [self notify:msg];done();
+}
+- (void)webView:(WKWebView *)web runJavaScriptConfirmPanelWithMessage:(NSString *)msg initiatedByFrame:(WKFrameInfo *)frame completionHandler:(void (^)(BOOL))done {
+    NSAlert *a=[NSAlert new];a.messageText=msg;
+    [a addButtonWithTitle:@"继续"];[a addButtonWithTitle:@"取消"];done([a runModal]==NSAlertFirstButtonReturn);
+}
+- (void)webView:(WKWebView *)web runJavaScriptTextInputPanelWithPrompt:(NSString *)prompt defaultText:(NSString *)value initiatedByFrame:(WKFrameInfo *)frame completionHandler:(void (^)(NSString *))done {
+    NSAlert *a=[NSAlert new];a.messageText=prompt;
+    NSTextField *field=[[NSTextField alloc] initWithFrame:NSMakeRect(0,0,330,26)];
+    field.stringValue=value?:@"";a.accessoryView=field;
+    [a addButtonWithTitle:@"确定"];[a addButtonWithTitle:@"取消"];a.window.initialFirstResponder=field;
+    done([a runModal]==NSAlertFirstButtonReturn?field.stringValue:nil);
+}
+- (void)webView:(WKWebView *)web runOpenPanelWithParameters:(WKOpenPanelParameters *)parameters initiatedByFrame:(WKFrameInfo *)frame completionHandler:(void (^)(NSArray<NSURL *> *))done {
+    NSOpenPanel *p=[NSOpenPanel openPanel];p.allowsMultipleSelection=parameters.allowsMultipleSelection;
+    p.canChooseDirectories=parameters.allowsDirectories;
+    [p beginSheetModalForWindow:web.window completionHandler:^(NSModalResponse code){done(code==NSModalResponseOK?p.URLs:nil);}];
+}
+- (void)failed:(NSString *)message {
+    self.cover.hidden=NO;self.loaded=NO;self.retry.hidden=NO;
+    [self.spinner stopAnimation:nil];self.message.stringValue=message;
+}
+- (void)webViewWebContentProcessDidTerminate:(WKWebView *)web {
+    if(web==self.board&&!self.quitting)[self failed:@"工作区意外中断。请重新载入已保存的内容。"];
+}
+- (void)webView:(WKWebView *)web didFailProvisionalNavigation:(WKNavigation *)nav withError:(NSError *)error {
+    if(web==self.board&&error.code!=NSURLErrorCancelled)[self failed:@"工作区暂时无法连接，请重试。"];
+}
+- (void)receive:(NSString *)line task:(NSTask *)task {
+    if(self.server!=task)return;
+    if([line hasPrefix:@"READY "]&&line.length==70){
+        self.key=[line substringFromIndex:6];
+        if(!self.quitting)[self load:@"/" into:self.board];
+    }else if([line isEqual:@"BUSY"]&&self.quitting){
+        [self cancelQuit:@"DSH 正在处理消息或会话尚未写入 P5。请等回复结束，并检查磁盘后再退出。"];
+    }
+}
+- (void)start:(id)sender {
+    self.retry.hidden=YES;[self.spinner startAnimation:nil];
+    self.message.stringValue=@"正在从 P5 打开共生…\n首次使用时，请留意 macOS 的磁盘访问提示。";
+    if(self.server.isRunning){
+        if(self.key)[self load:@"/" into:self.board];
+        return;
+    }
+    self.key=nil;
+    NSTask *task=[NSTask new];self.server=task;
+    task.executableURL=[NSURL fileURLWithPath:@"/usr/bin/python3"];
+    task.currentDirectoryURL=[NSURL fileURLWithPath:self.folder];
+    task.arguments=@[@"-B",@"-u",@"控制台/server.py",@"--desktop"];
+    NSPipe *control=[NSPipe pipe],*events=[NSPipe pipe];
+    self.control=control.fileHandleForWriting;
+    task.standardInput=control;task.standardOutput=events;task.standardError=NSFileHandle.fileHandleWithNullDevice;
+    __weak Symbio *owner=self;
+    task.terminationHandler=^(NSTask *t){
+        dispatch_async(dispatch_get_main_queue(),^{
+            Symbio *self=owner;
+            if(self.server!=t)return;
+            self.key=nil;self.control=nil;
+            if(self.quitting){[NSApp replyToApplicationShouldTerminate:YES];return;}
+            [self failed:t.terminationStatus==48?@"已有工作台占用本机服务。请先退出旧版共生，再重试。":@"未能启动。请确认 P5 已连接，应用仍与「控制台」在同一目录，并允许访问该磁盘。"];
+        });
+    };
+    NSError *err=nil;
+    if(![task launchAndReturnError:&err]){[self failed:err.localizedDescription];return;}
+    NSFileHandle *input=events.fileHandleForReading;
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED,0),^{
+        NSMutableString *buffer=[NSMutableString string];
+        while(YES)@autoreleasepool{
+            NSData *data=input.availableData;
+            if(!data.length)break;
+            [buffer appendString:[[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding]?:@""];
+            NSRange r;
+            while((r=[buffer rangeOfString:@"\n"]).location!=NSNotFound){
+                NSString *line=[buffer substringToIndex:r.location];
+                [buffer deleteCharactersInRange:NSMakeRange(0,NSMaxRange(r))];
+                dispatch_async(dispatch_get_main_queue(),^{[owner receive:line task:task];});
+            }
+        }
+    });
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW,20*NSEC_PER_SEC),dispatch_get_main_queue(),^{
+        if(self.server==task&&task.isRunning&&!self.loaded&&self.retry.hidden){
+            if(self.key)[self failed:@"工作区载入超时，请重试。"];
+            else self.message.stringValue=@"正在等待本机服务。请检查 P5 是否已连接，并留意系统的访问提示。";
+        }
+    });
+}
+- (void)cancelQuit:(NSString *)reason {
+    self.quitting=NO;[NSApp replyToApplicationShouldTerminate:NO];
+    if(reason)[self notify:reason];
+}
+- (void)requestStop {
+    if(!self.server.isRunning){[NSApp replyToApplicationShouldTerminate:YES];return;}
+    NSError *err=nil;
+    if(![self.control writeData:[@"STOP\n" dataUsingEncoding:NSUTF8StringEncoding] error:&err]&&self.server.isRunning)
+        [self cancelQuit:@"本机服务暂时没有响应，请重试。"];
+}
+- (NSApplicationTerminateReply)applicationShouldTerminate:(NSApplication *)sender {
+    if(!self.server.isRunning)return NSTerminateNow;
+    if(self.quitting)return NSTerminateLater;
+    self.quitting=YES;
+    dispatch_async(dispatch_get_main_queue(),^{
+        if(!self.loaded){[self requestStop];return;}
+        [self.board callAsyncJavaScript:@"return await window.SymbioDesktop.closeState()" arguments:@{} inFrame:nil
+            inContentWorld:WKContentWorld.pageWorld completionHandler:^(id value,NSError *error){
+            if(!self.quitting)return;
+            if([value isEqual:@"busy"]){[self cancelQuit:@"正在处理请求，请等完成后再退出。"];return;}
+            if([value isEqual:@"saving"]){[self cancelQuit:@"便笺或布局还没有保存好。请检查 P5 与保存提示后再退出。"];return;}
+            if(error||![value isEqual:@"ready"]){
+                NSAlert *a=[NSAlert new];
+                a.messageText=@"要放弃尚未保存的内容并退出吗？";
+                a.informativeText=@"未发送的消息或正在编辑的表单可能丢失。";
+                [a addButtonWithTitle:@"继续编辑"];[a addButtonWithTitle:@"放弃并退出"];
+                if([a runModal]!=NSAlertSecondButtonReturn){[self cancelQuit:nil];return;}
+            }
+            [self requestStop];
+        }];
+    });
+    return NSTerminateLater;
+}
+- (BOOL)windowShouldClose:(NSWindow *)sender {
+    if(!self.quitting)[NSApp terminate:nil];
+    return NO;
+}
+- (BOOL)applicationShouldHandleReopen:(NSApplication *)app hasVisibleWindows:(BOOL)flag {
+    [self.window makeKeyAndOrderFront:nil];return YES;
+}
+- (void)applicationDidFinishLaunching:(NSNotification *)note {
+    self.folder=NSBundle.mainBundle.bundlePath.stringByDeletingLastPathComponent;
+    [self menus];[self buildWindow];[self start:nil];
+}
+@end
+int main(int argc,const char *argv[]) {
+    @autoreleasepool {
+        if(argc==2&&!strcmp(argv[1],"--quit")){
+            for(NSRunningApplication *other in [NSRunningApplication runningApplicationsWithBundleIdentifier:NSBundle.mainBundle.bundleIdentifier]){
+                if(other.processIdentifier!=NSProcessInfo.processInfo.processIdentifier&&[other.bundleURL isEqual:NSBundle.mainBundle.bundleURL])
+                    return [other terminate]?0:1;
+            }
+            return 0;
+        }
+        NSApplication *app=NSApplication.sharedApplication;
+        [app setActivationPolicy:NSApplicationActivationPolicyRegular];
+        Symbio *delegate=[Symbio new];app.delegate=delegate;
+        [app run];
+    }
+    return 0;
+}

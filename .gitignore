@@ -1,0 +1,47 @@
+# This folder may also hold unrelated workbenches and a live personal vault.
+/*
+!/.gitignore
+!/.gitattributes
+!/README.md
+!/先读我.md
+!/启动工作台.command
+!/停止工作台.command
+!/共生 · Symbio.app/
+!/控制台/
+!/DSH核心/
+!/工作区/
+!/研究/
+
+# Only the seven built-in workflows and the common instructions are source files.
+/工作区/*
+!/工作区/AGENTS.md
+!/工作区/.dsh/
+/工作区/.dsh/*
+!/工作区/.dsh/skills/
+/工作区/.dsh/skills/*
+!/工作区/.dsh/skills/desk-*/
+/工作区/.dsh/skills/desk-*/*
+!/工作区/.dsh/skills/desk-*/SKILL.md
+
+/.symbio-git/
+/luanyujia-workbench/
+/LifeOS-Experience/
+本地资料/
+本地引擎/
+本地备份/
+升级备份/
+__pycache__/
+.DS_Store
+._*
+*.log
+*.pyc
+*.tmp
+*.sqlite*
+*.db
+*.zip
+*.zstd
+.env*
+*credentials*
+*.pem
+*.key
+*.p12
