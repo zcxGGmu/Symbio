@@ -68,6 +68,9 @@ def action(d):
         elif ref['kind']=='memory':
             m=j.mem.get(k)
             desk.check(m and j.assess(m)[0]=='有效' and not j.grants({},[m]),'仅能引用不含授权的有效记忆。')
+        if scene=='review':
+            item=t if ref['kind']=='task' else j.mem.get(k,{})
+            desk.check(item.get('scope','')==d.get('scope',''),'引用与复盘专题不符，请返回原专题。')
         text='请结合上面的资料，'
         prompt=conversations.compose(dict(text=text,attach=[ref]),conversations.blank(scene),j)[0]
         return dict(prompt=prompt.removesuffix(text).rstrip())

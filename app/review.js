@@ -59,6 +59,22 @@ const Review=(()=>{
    if(!shown||!space?.knowledge)Knowledge.close()
    if(!shown){Daily.close();root().replaceChildren()}
  }
+ function scope(){
+   if(shown)return space.knowledge?'knowledge':space.topic
+   return view==='edit'&&current?.scene==='review'?current.scope||'':''
+ }
+ async function locate(basis){
+   await saveNow()
+   const x=getSpace(practice)
+   const {notes,unreadable}=await api('reviewList',{scene:'review'},x.zone)
+   if(x.zone!==practice)return
+   const knowledge=basis.kind==='knowledge'
+   const doc=knowledge?null:notes.find(n=>n.id===basis.id)
+   if(!knowledge&&!doc)throw Error('原笔记未找到，请查看快照。')
+   Object.assign(x,{loaded:true,notes,bad:unreadable,knowledge,source:knowledge?basis.id:'',
+     topic:doc?.topic||'',doc,feed:false,daily:false,preview:true,query:'',collapse:false,showList:false})
+   components=false;scene='review';$('pop').close();home()
+ }
  function board(){
    components=true
    Board.follow(view)
@@ -541,5 +557,5 @@ const Review=(()=>{
  addEventListener('beforeunload',e=>{
    if([...spaces.values()].some(x=>x.pending||x.saving)){e.preventDefault();e.returnValue=''}
  })
- return {stamp,markdown,ico,scopeInput,scopeName,active:()=>shown,chatOpen:()=>!!space?.chat,route,toolbar,render,board,topicSelect,capture,prepareExit,saveNow}
+ return {stamp,markdown,ico,scope,locate,scopeInput,scopeName,active:()=>shown,chatOpen:()=>!!space?.chat,route,toolbar,render,board,topicSelect,capture,prepareExit,saveNow}
 })()

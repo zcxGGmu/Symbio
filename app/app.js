@@ -329,7 +329,7 @@ async function historyOf(m){
  const evidence=await Promise.all(m.sources.map(p=>api('version',p)))
  const votes=S.votes.filter(v=>v.memory===m.id)
  modal(`<div class="stack"><h2>记忆依据与版本</h2><p>${html(m.evidence||m.origin||'任务提炼')}</p>
- ${m.basis?'<details open><summary>'+html(Review.scopeName(m.scope)+' · '+m.basis.title)+' · v'+m.basis.rev+' · 原文快照</summary><pre>'+html(m.basis.quote)+'</pre></details>':''}
+ ${m.basis?'<details open><summary>'+html(Review.scopeName(m.scope)+' · '+m.basis.title)+' · v'+m.basis.rev+' · 原文快照</summary><pre>'+html(m.basis.quote)+'</pre>'+button('sourceView','查看当前原文',m.id)+'</details>':''}
  ${evidence.map(t=>`<details><summary>${html(t.title)} · v${t.rev}</summary><p>核验依据　${html(t.proof)}</p><pre>${html(t.text)}</pre></details>`).join('')}
  ${votes.map(v=>`<p>v${v.version} · ${v.result}　${html(v.note)}<br><small>${html(getTask(v.task)?.title||v.task)} · v${v.taskRev}</small></p>`).join('')}
  ${data.map(v=>`<div class="traceitem"><strong>v${v.rev} · ${html(v.event||v.status)}</strong>　<small>${v.at.slice(0,16).replace('T',' ')}</small>
@@ -502,6 +502,7 @@ async function doAction(a,k){
    handleMail(a,k);break
  case 'addmem':memoryForm({kind:k||'经验'});break
  case 'revise':memoryForm(m,'revise');break
+ case 'sourceView':if(leave())await Review.locate(m.basis);break
  case 'history':await historyOf(m);break
  case 'approve':case 'reject':case 'retire':decide(m,a);break
  case 'pattern':{

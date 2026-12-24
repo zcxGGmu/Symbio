@@ -320,9 +320,10 @@ const Board=(()=>{
    }
  }
  function picker(){
-   const tasks=scoped(S.tasks).filter(t=>!t.blocked&&!t.handoff&&!t.grants?.length)
-   const mem=scoped(S.memories).filter(m=>m.active)
-   modal('<div class="stack"><h2>引用到 DSH · '+html(sc(scene))+'</h2><p>只将你确认的内容放进输入框。原生对话保留已发送的正文，资料更新不会撤回历史。带授权的协作请使用经典对话。</p>'+
+   const allowed=t=>scene!=='review'||(t.scope||'')===Review.scope()
+   const tasks=scoped(S.tasks).filter(t=>allowed(t)&&!t.blocked&&!t.handoff&&!t.grants?.length)
+   const mem=scoped(S.memories).filter(m=>allowed(m)&&m.active)
+   modal('<div class="stack"><h2>引用到 DSH · '+html(sc(scene))+(scene==='review'?' · '+Review.scopeName(Review.scope()):'')+'</h2><p>只将你确认的内容放进输入框。原生对话保留已发送的正文，资料更新不会撤回历史。带授权的协作请使用经典对话。</p>'+
     tasks.map(t=>control('citeTask',t.id,'任务 · '+t.title)).join('')+
     mem.map(m=>control('citeMemory',m.id,'记忆 · '+m.topic)).join('')+
     (!tasks.length&&!mem.length?empty('当前还没有可引用的已存任务或生效记忆。'):'')+'</div>')
@@ -334,8 +335,9 @@ const Board=(()=>{
      throw Error('请先从「添加组件」加入 DSH 原生会话。')
    }
    if(!t||t.scene!==scene)throw Error('资料已更新，请重新选择。')
+   if(scene==='review'&&(t.scope||'')!==Review.scope())throw Error('仅限「'+Review.scopeName(t.scope)+'」，请先返回该专题。')
    const ref={...ptr(t),kind}
-   const request=()=>api('nativeQuote',{scene,ref})
+   const request=()=>api('nativeQuote',{scene,ref,scope:Review.scope()})
    const q=await request()
    if(f?.key!==scope())return
    modal('<div class="stack"><h2>核对引用 · '+html(sc(scene))+'</h2><p>只填入原生输入框，由你在 DSH 中发送。发送的正文可能留在后续对话中，原始材料位置不自动附上。</p><pre>'+html(q.prompt)+'</pre>'+control('copyRef','','复制文字')+'</div>','填入 DSH',async()=>{

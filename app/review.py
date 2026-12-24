@@ -48,6 +48,9 @@ def validate(item, name):
                and type(item['rev']) is int and item['rev'] > 0, '笔记编号或版本无效。')
     datetime.fromisoformat(item['at'])
     result=dict(note_fields(item), id=name, rev=item['rev'], at=item['at'])
+    if 'contentRev' in item:
+        desk.check(type(item['contentRev']) is int and 1<=item['contentRev']<=item['rev'],'无效的正文版本。')
+        result['contentRev']=item['contentRev']
     if 'research' in item:
         ref=item['research']
         desk.check(isinstance(ref,dict) and ref['kind']=='knowledge' and desk.ident(ref['id']),'无效的实测依据。')
@@ -84,7 +87,11 @@ def action(data,research=None):
                (rev and path.is_file() and load(path)['rev'] == rev)),
                '笔记已被其他窗口修改，请先复制当前内容，再重新打开。')
     saved = dict(fields, id=key, rev=rev+1, at=datetime.now().astimezone().isoformat())
-    ref=load(path).get('research') if rev else research
+    old=load(path) if rev else {}
+    # Keep a monotonic content revision across archive/star-only writes.
+    changed=any(fields[k]!=old.get(k) for k in ('title','topic','date','body'))
+    saved['contentRev']=saved['rev'] if changed else old.get('contentRev',1)
+    ref=old.get('research') if rev else research
     if ref:saved['research']=ref
     native_host.atomic(path, json.dumps(saved, ensure_ascii=False).encode())
     return saved
@@ -100,7 +107,7 @@ def bind_note(ref):
     text=n['body'] if n['body'].strip() else n['title']
     desk.check(quote and quote in text,'请在编辑模式重新选择连续原文。')
     # A local snapshot survives edits. Never send it as part of a model prompt.
-    return dict(research=n.get('research'),kind='note',id=key,rev=n['rev'],scope=n['topic'],quote=quote,
+    return dict(contentRev=n.get('contentRev',1),research=n.get('research'),kind='note',id=key,rev=n['rev'],scope=n['topic'],quote=quote,
                 title=n['title'],date=n['date'],body=n['body'],offset=text.find(quote))
 
 
@@ -111,6 +118,7 @@ def current(ref):
             return knowledge_study.current(ref)
         n=load(storage()/(desk.ident(ref['id'])+'.json'))
         if n.get('research') and not (ref.get('research')==n['research'] and current(n['research'])):return False
+        if n.get('contentRev',1)!=ref.get('contentRev',1):return False
         return ref['kind']=='note' and n['rev']>=ref['rev'] and ref['scope']==n['topic'] and all(
             ref[k]==n[k] for k in ('title','date','body'))
     except (KeyError,ValueError,TypeError,OSError):

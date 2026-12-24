@@ -35,6 +35,10 @@ class ReviewScope(unittest.TestCase):
         self.assertFalse(desk.context(a))
         m = self.call('decide', id=m['id'], rev=m['rev'], status='有效')
         self.assertEqual(desk.context(a)[0]['basis']['body'], '最初依据')
+        ref=dict(id=m['id'],rev=m['rev'],kind='memory')
+        self.assertIn('仅限投资',self.call('nativeQuote',scope='invest',ref=ref)['prompt'])
+        with self.assertRaisesRegex(ValueError,'专题'):
+            self.call('nativeQuote',scope='resume',ref=ref)
         for scope in ('', 'resume', 'dialogue', 'knowledge'):
             t = self.task(scope)
             self.assertFalse(desk.context(t))
@@ -45,7 +49,9 @@ class ReviewScope(unittest.TestCase):
                                       dict(scene='review', links=[]), desk.journal())
         modified=self.call('reviewSave', note=dict(self.note, star=True, archived=True))
         self.assertTrue(desk.context(a))
-        self.call('reviewSave', note=dict(modified, body='更正'))
+        changed=self.call('reviewSave', note=dict(modified, body='更正'))
+        self.assertFalse(desk.context(a))
+        self.call('reviewSave', note=dict(changed,body=self.note['body']))
         self.assertFalse(desk.context(a))
         self.assertEqual(desk.journal().assess(m)[0], '来源待核')
         with self.assertRaises(ValueError):
