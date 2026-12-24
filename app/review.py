@@ -1,4 +1,4 @@
-"""Local review notebook. Public headlines use fixed sources, never notebook text."""
+"""Local review notebook. Public headlines use enabled sources, never notebook text."""
 from datetime import datetime, timedelta
 from email.utils import parsedate_to_datetime
 from html.parser import HTMLParser
@@ -6,32 +6,21 @@ import json
 import re
 import subprocess
 import threading
-from urllib.parse import urlsplit, urlunsplit
+from urllib.parse import urlsplit, urlunsplit, urljoin, parse_qsl, urlencode
 import xml.etree.ElementTree as ET
 
 import desk
 import native_host
 import news_topics
+import news_sources as sources
 
 TOPICS = ('news', 'invest', 'clarity', 'society', 'dialogue', 'reading', 'resume', 'agents')
-SOURCES = {
-    'IT之家': ('https://www.ithome.com/rss/', 'ithome.com'),
-    '爱范儿': ('https://www.ifanr.com/feed', 'ifanr.com'),
-    '36氪': ('https://www.36kr.com/feed', '36kr.com'),
-    'OpenAI': ('https://openai.com/news/rss.xml', 'openai.com'),
-    'TechCrunch': ('https://techcrunch.com/category/artificial-intelligence/feed/', 'techcrunch.com'),
-    'The Decoder': ('https://the-decoder.com/feed/', 'the-decoder.com'),
-    'The Verge': ('https://www.theverge.com/rss/ai-artificial-intelligence/index.xml', 'theverge.com'),
-    'MIT 科技评论': ('https://www.technologyreview.com/topic/artificial-intelligence/feed/', 'technologyreview.com'),
-    'Google AI': ('https://blog.google/innovation-and-ai/technology/ai/rss/', 'blog.google'),
-    'DeepMind': ('https://deepmind.google/blog/rss.xml', 'deepmind.google'),
-    'MIT News': ('https://news.mit.edu/rss/topic/artificial-intelligence2', 'news.mit.edu'),
-}
-DOMESTIC = frozenset(('IT之家', '爱范儿', '36氪'))
+SOURCES = {k:(r['url'],r['host']) for k,r in sources.CATALOG.items() if r['default']}
+DOMESTIC = frozenset(k for k,r in sources.CATALOG.items() if r['region']=='cn')
 AI = re.compile(r'人工智能|大模型|智能体|生成式|深度学习|人形机器人|机器学习|神经网络|具身智能|推理模型|算力|'
                 r'(?<![a-z])ai(?![a-z])|openai|deepseek|深度求索|千问|豆包|智谱|大语言模型|'
                 r'chatgpt|gpt-|gemini|claude|anthropic|codex|copilot|agent|llm|grok|kimi|minimax', re.I)
-FEED_LOCKS = {source: threading.Lock() for source in SOURCES}
+FEED_LOCKS = [threading.Lock() for _ in range(64)]
 
 
 def storage():
@@ -145,104 +134,218 @@ def excerpt(item):
     return '', '标题'
 
 
-def trusted_link(source, link):
-    if source not in SOURCES or not isinstance(link, str) or re.search(r'[\\\s<>"`]', link):
+def trusted_link(source, link, host=None):
+    if not isinstance(source,str) or not isinstance(link,str) or re.search(r'[\x00-\x20\x7f\\\s<>"`]',link):
         return False
     try:
-        url = urlsplit(link)
-    except ValueError:
+        url=urlsplit(link)
+        fixed=sources.CATALOG.get(source)
+        domain=fixed['host'] if fixed else sources.domain(host)
+    except (ValueError,TypeError):
         return False
-    domain = SOURCES[source][1]
-    return (url.scheme == 'https' and url.netloc in (domain,'www.'+domain)
-            and url.path.startswith('/') and len(link)<=1000 and not url.query and not url.fragment)
+    allowed=(domain,'www.'+domain)
+    if source=='科技新报 · 半导体':
+        allowed+=('finance.technews.tw',)
+    if url.scheme!='https' or url.netloc not in allowed or not url.path.startswith('/') or len(link)>1000 or url.fragment:
+        return False
+    if fixed and fixed['mode']=='release':
+        return url.path.startswith(urlsplit(fixed['url']).path.removesuffix('.atom')+'/tag/')
+    if fixed and fixed['mode']=='hub':
+        return url.path.startswith('/'+fixed['owner']+'/')
+    return True
 
 
-def parse(source, raw, detailed=False, now=None, focus=None):
-    if len(raw)>3000000 or re.search(br'<!DOCTYPE|<!ENTITY', raw, re.I):
-        raise ValueError('订阅格式不支持')
-    root = ET.fromstring(raw.decode('utf-8-sig'))
-    atom = root.tag == '{http://www.w3.org/2005/Atom}feed'
-    if not atom and root.find('channel') is None:
-        raise ValueError('订阅源格式错误')
-    rows = []
-    now = now or datetime.now().astimezone()
-    entries = root.findall('{*}entry' if atom else './channel/item')
-    for item in entries[:100]:
-        title = ' '.join(item.findtext('{*}title', '').split())[:250]
-        if not title or (source in DOMESTIC and not AI.search(title) and not (focus and focus['include'])):
+def article_url(href,feed):
+    url=urlsplit(urljoin(feed,href.strip()))
+    # Keep identifying queries such as ?id=123. Suppress tracking and fragments.
+    pairs=[(k,v) for k,v in parse_qsl(url.query,keep_blank_values=True,max_num_fields=50)
+           if not k.lower().startswith('utm_') and k.lower() not in ('fbclid','gclid','mc_cid','mc_eid','src')
+           and not (k.lower() in ('ref','from','source') and v.lower() in ('feed','rss','atom'))]
+    return urlunsplit((url.scheme,url.netloc.lower(),url.path,urlencode(pairs),''))
+
+
+def model_entries(spec,raw,now):
+    payload=json.loads(raw)
+    desk.check(isinstance(payload,list),'模型仓库的响应格式已变化。')
+    for item in payload[:30]:
+        if not isinstance(item,dict) or item.get('private') is not False:
             continue
-        if source == '36氪' and re.search(r'不涉及|涨停|跌停|股价|证券部|公告称|龙虎榜|主力资金|净流入|净流出',title):
+        ident=item.get('id','')
+        if not isinstance(ident,str) or not re.fullmatch(re.escape(spec['owner'])+r'/[A-Za-z0-9_.-]{1,150}',ident):
             continue
         try:
+            date=published(item['createdAt']).astimezone(now.tzinfo)
+        except (KeyError,ValueError,TypeError,AttributeError,OverflowError):
+            continue
+        tags=[x for x in (item.get('tags') or []) if isinstance(x,str)]
+        licenses=[x[8:] for x in tags if x.startswith('license:')]
+        task=item.get('pipeline_tag','未标注')
+        if task not in ('text-generation','image-text-to-text','any-to-any','text2text-generation','multimodal','text-to-image'):
+            continue
+        hint='开源模型线索，需查验模型卡。' if set(licenses)&{'apache-2.0','mit','bsd-3-clause'} else ''
+        desc=(f"{spec['name']} 团队的公开模型仓库 {ident}，任务标签 {task}，"
+              f"许可标签 {', '.join(licenses) or '未标明'}。{hint}时间仅为仓库创建时间，发布状态、权重与商用许可待核实。")
+        yield dict(source=spec['name'],title=f"{spec['name']} · 模型仓库 {ident}",text=desc,kind='仓库元数据',
+                   at=date.isoformat(),url='https://huggingface.co/'+ident)
+
+
+def feed_entries(spec,raw,now):
+    if re.search(br'<!DOCTYPE|<!ENTITY',raw,re.I):
+        raise ValueError('请使用 RSS 或 Atom 文件，网页和 DTD 不受支持。')
+    try:
+        root=ET.fromstring(raw.decode('utf-8-sig'))
+    except (ET.ParseError,UnicodeError,LookupError):
+        raise ValueError('无法解析该订阅，请确认地址指向 UTF-8 RSS 或 Atom。') from None
+    atom=root.tag=='{http://www.w3.org/2005/Atom}feed'
+    if not atom and root.find('{*}channel') is None:
+        raise ValueError('不是可识别的 RSS 或 Atom 订阅。')
+    entries=(root.findall('{*}entry') if atom else
+             root.findall('./{*}channel/{*}item') or root.findall('{*}item'))
+    source=spec['name']
+    for item in entries[:400]:
+        title=' '.join(item.findtext('{*}title','').split())[:250]
+        if not title:
+            continue
+        if spec['mode']=='paper' and item.findtext('{*}announce_type') not in ('new','cross'):
+            continue
+        if spec['mode']=='release':
+            title=(source+' · '+title)[:250]
+        try:
             if atom:
-                href = next((el.get('href','') for el in item.findall('{*}link')
-                             if el.get('rel','alternate')=='alternate'), '')
-                stamp = item.findtext('{*}published') or item.findtext('{*}updated', '')
+                href=next((el.get('href','') for el in item.findall('{*}link')
+                           if el.get('rel','alternate')=='alternate'),'')
+                stamp=item.findtext('{*}published') or item.findtext('{*}updated','')
             else:
-                href = item.findtext('link', '')
-                stamp = item.findtext('pubDate', '')
-            url = urlsplit(href.strip())
-            date = published(stamp.strip()).astimezone(now.tzinfo)
-        except (ValueError, OverflowError, TypeError):
+                href=item.findtext('{*}link') or item.findtext('{*}guid','')
+                stamp=item.findtext('{*}pubDate') or item.findtext('{*}date','')
+            if not href or not stamp:
+                continue
+            date=published(stamp.strip()).astimezone(now.tzinfo)
+            link=article_url(href,spec['url'])
+            if source=='极客公园' and link.startswith('http://www.geekpark.net/news/'):
+                link='https:'+link[5:]
+        except (ValueError, OverflowError, TypeError,AttributeError):
             continue
-        link = urlunsplit((url.scheme, url.netloc, url.path, '', ''))
-        if not trusted_link(source,link) or not now-timedelta(days=7) <= date <= now:
+        if not trusted_link(source,link,spec['host']):
             continue
-        row = dict(source=source, title=title, url=link, at=date.isoformat())
-        if detailed or focus:
-            row['text'], row['kind'] = excerpt(item)
+        text,kind=excerpt(item)
+        if text and spec['mode'] in ('paper','release'):
+            kind='预印本摘要' if spec['mode']=='paper' else '版本说明'
+        yield dict(source=source,title=title,text=text,kind=kind,at=date.isoformat(),url=link)
+
+
+def parse(source,raw,detailed=False,now=None,focus=None,meta=None):
+    spec=source if isinstance(source,dict) else sources.CATALOG[source]
+    desk.check(len(raw)<=sources.MAX_BYTES,'订阅文件过大。')
+    now=now or datetime.now().astimezone()
+    entries=model_entries if spec['mode']=='hub' else feed_entries
+    rows=[]
+    times=[]
+    with_text=0
+    for row in entries(spec,raw,now):
+        date=datetime.fromisoformat(row['at'])
+        if date>now:
+            continue
+        times.append(date)
+        with_text+=bool(row['text'])
+        if date<now-timedelta(days=7):
+            continue
+        if spec['mixed'] and not AI.search(row['title']) and not (focus and focus['include']):
+            continue
+        if spec['name']=='36氪' and re.search(r'不涉及|涨停|跌停|股价|证券部|公告称|龙虎榜|主力资金|净流入|净流出',row['title']):
+            continue
         if focus:
+            # A passing mention in a roundup or a general outlet's footer is weak evidence.
+            if spec['mixed'] and focus['include']:
+                terms=focus['include']
+                if set(terms)<={'大模型','开源模型','算力芯片'}:
+                    title=row['title']
+                    if re.search(r'早知道|早报|晚报|一周速览|快讯合集|征集启动|每日速递',title):
+                        continue
+                    title_hit=news_topics.matched(dict(focus,mode='any'),title,'')
+                    if not title_hit:
+                        if not AI.search(title) and not re.search(
+                                r'模型|芯片|显卡|架构|存储|晶圆|封装|开源|推理|加速卡|训练|GPU|NVIDIA|英伟达|数据中心|半导体|集群|EDA|华为昇腾|CUDA|面壁|月之暗面',title,re.I):
+                            continue
+                        if not news_topics.matched(dict(focus,mode='any'),title,row['text'][:420]):
+                            continue
             row=news_topics.filter_row(focus,row)
             if not row:
                 continue
-            if not detailed:
-                del row['text'],row['kind']
+        if not detailed:
+            del row['text'],row['kind']
         rows.append(row)
+    if meta is not None:
+        if not times:
+            raise ValueError('未读到有效条目。请核对原文域名、发布时间和 HTTPS 链接。')
+        meta.update(total=len(times),withText=with_text,latest=max(times).isoformat(),ok=True)
     return rows
 
 
-def fetch(source, detailed=False, now=None, focus=None):
-    # Use macOS system certificates, no curl config, cookies, redirects or user inputs.
-    raw = subprocess.run(['/usr/bin/curl','-q','--proto','=https','-fsS',
-                          '--connect-timeout','14','--max-time','24','--max-filesize','3000000',
-                          SOURCES[source][0]], timeout=26, capture_output=True, check=True).stdout
-    return parse(source, raw, detailed, now, focus)
+class FeedRows(list):
+    """Inspection statistics travel with the results, not with the user's archive."""
+
+
+def fetch(source,detailed=False,now=None,focus=None):
+    spec=source if isinstance(source,dict) else sources.CATALOG[source]
+    meta={}
+    rows=FeedRows(parse(spec,sources.download(spec),detailed,now,focus,meta))
+    rows.meta=meta
+    return rows
+
+
+def problem(exc):
+    return str(exc)[:100] if isinstance(exc,ValueError) else '请求未完成，请检查网络或订阅地址。'
+
+
+def probe(base,spec):
+    try:
+        rows=fetch(spec,True)
+        return sources.note(base,spec,**rows.meta,verified=desk.uid())
+    except (ValueError,OSError,subprocess.SubprocessError,ET.ParseError) as exc:
+        return sources.note(base,spec,ok=False,error=problem(exc))
 
 
 def news(data):
-    desk.check(data.get('scene') == 'review', '请进入个人复盘。')
-    source = data.get('source')
-    desk.check(isinstance(source, str) and source in SOURCES, '未知订阅来源。')
-    with FEED_LOCKS[source]:
-        import daily
-        config=news_topics.load(daily.storage())
+    import daily
+    desk.check(data.get('scene')=='review','请进入个人复盘。')
+    source=data.get('source')
+    base=daily.storage()
+    active=sources.active(base)
+    desk.check(isinstance(source,str) and source in active,'该订阅源已停用或移除。')
+    spec=active[source]
+    token=sources.key(spec)
+    with FEED_LOCKS[int(token[:4],16)%len(FEED_LOCKS)]:
+        config=news_topics.load(base)
         scope=news_topics.signature(config)
-        cache = storage() / ('feed-'+str(list(SOURCES).index(source))+'.json')
-        desk.check(not cache.is_symlink(), '新闻缓存路径无效。')
-        now = datetime.now().astimezone()
-        old = {}
+        cache=storage()/('feed-'+token+'.json')
+        desk.check(not cache.is_symlink(),'新闻缓存路径无效。')
+        now=datetime.now().astimezone()
+        old={}
         if cache.exists():
             try:
-                previous = json.loads(cache.read_text(encoding='utf-8'))
-                if (isinstance(previous, dict) and previous.get('scope','')==scope and isinstance(previous.get('rows'), list)
-                        and all(isinstance(r, dict) and r.get('source') == source and
-                                all(isinstance(r.get(k), str) for k in ('at','title','url'))
-                                and urlsplit(r['url']).netloc in (SOURCES[source][1], 'www.'+SOURCES[source][1])
-                                and r['url'].startswith('https://') for r in previous['rows'])):
-                    age = (now-datetime.fromisoformat(previous['at'])).total_seconds()
-                    if 0 <= age < 86400*7:
-                        old = previous
-                        if (age < 8 or (not data.get('refresh') and age < 3600
-                                       and previous['at'][:10] == now.date().isoformat())):
+                previous=json.loads(cache.read_text(encoding='utf-8'))
+                if (isinstance(previous,dict) and previous.get('scope','')==scope and isinstance(previous.get('rows'),list)
+                    and all(isinstance(r,dict) and r.get('source')==source and
+                            all(isinstance(r.get(k),str) for k in ('at','title','url'))
+                            and trusted_link(source,r['url'],spec['host']) for r in previous['rows'])):
+                    age=(now-datetime.fromisoformat(previous['at'])).total_seconds()
+                    if 0<=age<86400*7:
+                        old=previous
+                        if age<8 or (not data.get('refresh') and age<3600 and previous['at'][:10]==now.date().isoformat()):
                             return old
-            except (KeyError, TypeError, ValueError):
+            except (KeyError,TypeError,ValueError):
                 pass
         if data.get('cached'):
             return old
         try:
-            rows = fetch(source,focus=config) if scope else fetch(source)
-        except (OSError, ValueError, subprocess.SubprocessError, ET.ParseError):
-            return dict(at=old.get('at',''), rows=old.get('rows',[]), offline=True,scope=scope)
-        result = dict(at=now.isoformat(), rows=rows, offline=False,scope=scope)
-        native_host.atomic(cache, json.dumps(result, ensure_ascii=False).encode())
+            target=spec if spec['custom'] else source
+            rows=fetch(target,focus=config) if scope else fetch(target)
+            if hasattr(rows,'meta'):
+                sources.note(base,spec,**rows.meta)
+        except (OSError,ValueError,subprocess.SubprocessError,ET.ParseError) as exc:
+            sources.note(base,spec,ok=False,error=problem(exc))
+            return dict(at=old.get('at',''),rows=old.get('rows',[]),offline=True,scope=scope)
+        result=dict(at=now.isoformat(),rows=rows,offline=False,scope=scope)
+        native_host.atomic(cache,json.dumps(result,ensure_ascii=False).encode())
         return result

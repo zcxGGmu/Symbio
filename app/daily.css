@@ -202,3 +202,64 @@
  .dn-keywords label{margin-top:9px}
 }
 @media(max-width:560px){.dk-presets{grid-template-columns:repeat(3,minmax(0,1fr))}}
+
+/* Publication controls and subscription library */
+#dnFilter{display:flex;align-items:center;gap:6px}
+#notebook #dn .dn-bar{flex-wrap:wrap}
+#notebook #rvOutlet{width:auto;max-width:100%;min-width:160px;margin:0 0 14px;font-size:13px;padding:6px 12px}
+#pop:has(#nsBox){width:min(92vw,760px);padding:24px 28px 18px}
+#pop:has(#nsBox) .actions{bottom:-18px;margin-top:0;padding:10px 0 0;border-top:0}
+#pop:has(#nsBox) #cancel{padding:7px 22px}
+#nsBox{font-size:14px;color:#173630;line-height:1.5}
+#nsBox header,.ns-tools,#nsTabs,.ns-row,.ns-info>div,.ns-controls{display:flex;align-items:center;gap:10px}
+#nsBox header,.ns-row{justify-content:space-between}
+#nsBox header{position:static;height:auto;background:none;border:none;padding:0 0 16px}
+.ns-kicker{font-size:12px;letter-spacing:.04em;color:#19735d;margin-bottom:4px}
+#nsBox h2{font-size:23px;letter-spacing:.015em}
+#nsCount{margin-left:9px;font-size:13px;letter-spacing:0}
+#nsBox button{font-size:13px;white-space:nowrap;padding:7px 12px}
+#nsBox .primary{background:#096751;color:white;border-color:#096751;padding:9px 15px}
+#nsBox .primary:hover{background:#095a47}
+#nsBox input,#nsBox select{font-size:14px;border:1px solid #dce6e2;border-radius:9px;background:#fafcfb;height:39px;padding:6px 12px;min-width:0;margin:0}
+#nsBox select{width:auto;flex:none}
+#nsBox .ns-tools>:first-child{flex:1}
+#nsTabs{padding:11px 0 9px;gap:3px;overflow:auto}
+#nsTabs button,.ns-controls button{border-color:transparent;color:#4f6660;padding:6px 9px}
+#nsTabs button[aria-pressed=true]{background:#e3f3ec;color:#075d47;font-weight:580}
+#nsTabs small{font-variant-numeric:tabular-nums;color:inherit;opacity:.87;font-size:12px}
+#nsList{height:clamp(180px,47vh,490px);overflow-y:auto;overscroll-behavior:contain;border-block:1px solid #e1eae6;scrollbar-gutter:stable}
+.ns-row{padding:14px 8px 14px 5px}
+.ns-row+.ns-row{border-top:1px solid #e9eeeb}
+.ns-info{min-width:0;overflow-wrap:anywhere}
+.ns-info>div{gap:8px;flex-wrap:wrap}
+.ns-info strong{font-size:15px;font-weight:600}
+.ns-info span{font-size:11px;font-weight:540;padding:2px 7px;background:#ecf3f1;color:#326455;border-radius:5px}
+.ns-info small,#nsStatus{font-size:12px;color:#61746e}
+.ns-info details{font-size:13px;color:#425e55;margin:4px 0 1px}
+.ns-info summary{cursor:pointer}
+.ns-info code{user-select:text;font-size:12px;display:block;color:#126752;padding:7px 0}
+.ns-controls{gap:2px;flex:none}
+#nsBox .ns-controls button{padding:6px 8px}
+#nsBox .ns-switch{padding:0;display:block;border:0;width:37px;height:22px;border-radius:14px;background:#bccac6;margin-left:10px}
+#nsBox .ns-switch::before{content:"";display:block;border-radius:50%;background:#fff;width:16px;height:16px;margin-left:3px;box-shadow:0 1px 3px #143b3330}
+#nsBox .ns-switch[aria-checked=true]{background:#12826a}
+#nsBox .ns-switch[aria-checked=true]::before{margin-left:18px}
+#nsBox .ns-warn{color:#a4462c}
+#nsBox .ns-empty{padding:32px 8px;text-align:center;color:#60756c}
+#nsStatus{padding:13px 0 0}
+#nsForm{display:grid;gap:16px;border-top:1px solid var(--line);padding:16px 0}
+#nsForm label{display:grid;gap:5px;font-size:13px;color:#25493f}
+#nsForm p{font-size:13px;line-height:1.75;color:#57706a;background:#f1f7f4;padding:12px 16px;border-radius:10px}
+#nsForm .ns-tools button:first-child{flex:none;margin-right:auto}
+@media(max-height:750px){
+ #pop:has(#nsBox){padding:15px 23px;max-height:94vh}
+ #nsList{height:clamp(172px,calc(94vh - 300px),360px)}
+ #nsBox header{padding-bottom:9px}
+}
+@media(max-width:640px){
+ .ns-row,.ns-tools{flex-wrap:wrap}
+ #nsBox #nsSearch{min-width:100%}
+ .ns-controls{margin-left:auto}
+ #nsBox button{padding-inline:8px}
+ #nsCount{display:block;margin-left:0}
+}

@@ -41,6 +41,8 @@
 
 从「个人复盘 → 笔记库 → AI 每日新闻」打开阅读页。先读核心观点，按主题查看事实、解读和后续观察。每条新闻都有原文链接。支持深色阅读、调整字号、按年月检索、存为笔记和选段询问 DSH。
 
+点「新闻源」管理 46 个内置入口（默认启用 34 个），也可检测和添加公开 HTTPS RSS / Atom、停用或删除来源。查看[新闻源清单与实测说明](docs/news-sources.md)。
+
 点「关键词」选择关注领域或输入自定义词。支持中英文预设、任意命中、同时命中及排除词，可先预览候选再保存。原始动态与定时日报共用筛选条件，保存新词不会覆盖原有日报。
 
 点右上角时钟启用 macOS 每日计划，默认北京时间 08:00。共生从中外公开订阅中取材，DSH 的远程模型负责筛选、合并和撰写，可能产生费用。每期以 Markdown 和 JSON 归档到本机。详见[使用及定时设置](USER_GUIDE.md)。当前已发布的 4.0.1 安装包不含此功能。
@@ -150,7 +152,7 @@ open ./Symbio.app
 | --- | --- |
 | Mac 窗口、快捷键与本机服务生命周期 | [Symbio.m](app/Symbio.m) · [server.py](app/server.py) |
 | DSH Web 原生会话如何按场景启动、引用和摘取 | [native_host.py](app/native_host.py) · [frame-bridge.js](app/frame-bridge.js) |
-| AI 日报采集、筛选、定时和阅读 | [daily.py](app/daily.py) · [daily_editor.py](app/daily_editor.py) · [daily_schedule.py](app/daily_schedule.py) · [daily.js](app/daily.js) |
+| AI 日报采集、筛选、定时和阅读 | [news_sources.py](app/news_sources.py) · [daily.py](app/daily.py) · [daily_editor.py](app/daily_editor.py) · [daily_schedule.py](app/daily_schedule.py) · [daily.js](app/daily.js) |
 | DSH Headless 如何处理起草、复盘和经典对话 | [engine.py](app/engine.py) · [dialogue.py](app/dialogue.py) · [dsh_route.py](dsh-core/dsh_route.py) |
 | 任务版本、授权校验、记忆评估与组件布局 | [desk.py](app/desk.py) · [learning.py](app/learning.py) · [boards.py](app/boards.py) · [grid.js](app/grid.js) |
 | 自定义场景字段、验收项和助手工作方法 | [scenes.py](app/scenes.py) · [共用指令](workspace/AGENTS.md) · [各场景技能](workspace/.dsh/skills/) |

@@ -36,6 +36,8 @@ def restore(file,output):
                         if not isinstance(obj,dict):
                             raise ValueError('日报关键词设置无效。')
                         daily.topics.rule(obj)
+                    elif name=='review/daily/sources.json':
+                        daily.sources.normalized(obj)
                     elif name.startswith('review/daily/'):
                         parts=Path(name).parts
                         daily.validate(obj, '-'.join(parts[2:5]),parts[5] if len(parts)==7 else '')

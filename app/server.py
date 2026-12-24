@@ -14,6 +14,7 @@ TITLE='<title>'+BRAND+'</title>'
 PROJECT_FILTER='sha256-pden4FSyAd0piudGPPnC5bNrjGnJSz2GB2dmQMX0e8s='
 ASSETS={
     '/':('index.html','text/html'),
+    '/source_manager.js':('source_manager.js','application/javascript'),
     '/daily.js':('daily.js','application/javascript'),
     '/daily.css':('daily.css','text/css'),
     '/review.js':('review.js','application/javascript'),

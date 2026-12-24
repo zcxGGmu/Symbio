@@ -48,7 +48,7 @@ const Daily=(()=>{
  }
  const filterName=pref=>pref.invalid?'请重设关键词':pref.scope?'关键词 · '+(pref.keywords.include.length||'已过滤'):'关键词'
  function filterButton(pref){
-   return '<button data-daily="keywords" class="dn-filter '+(pref.scope?'is-filtered':'')+'" aria-label="关键词设置" title="'+html(describe(pref.keywords))+'">'+glyph('filter',15)+'<span>'+filterName(pref)+'</span></button>'
+   return button('sources','新闻源 · '+pref.sources.length,'globe','','dn-filter dn-source')+'<button data-daily="keywords" class="dn-filter '+(pref.scope?'is-filtered':'')+'" aria-label="关键词设置" title="'+html(describe(pref.keywords))+'">'+glyph('filter',15)+'<span>'+filterName(pref)+'</span></button>'
  }
  function editKeywords(zone,pref,after){
    const original=pref.keywords
@@ -151,6 +151,7 @@ const Daily=(()=>{
  const preferred=s=>s.entries.find(r=>r.date===s.today&&r.scope===s.pref.scope)
  function rangeInfo(x){
    const s=x.state,p=s.pref
+   if(!s.sources.length)return button('sources','尚未启用新闻源，点击管理','globe')
    if(p.invalid)return button('keywords','关键词设置异常，请重新保存','filter')
    const current=x.doc?.report
    const selected=preferred(s)
@@ -322,7 +323,7 @@ const Daily=(()=>{
     field('dnTime','生成时间（北京时间）',config.time,0,'','time')+
     '<p>启用后，共生会添加当前用户的 macOS 后台任务。客户端退出后仍可运行。需登录 Mac 并接入资料磁盘，电脑休眠或断网时会延后尝试。每天最多自动尝试 3 次。</p>'+
     '<p>将命中的公开新闻材料与命中词交给 DSH 当前远程模型，每期通常两轮，校验失败可能重试并产生费用。已有日报不会覆盖，关闭计划会移除对应后台任务。</p>'+
-    '<small>订阅来源　'+html(x.state.sources.join('、'))+'</small></div>','保存设置',async()=>{
+    '<small>已启用 '+x.state.sources.length+' 个来源，可在日报工具栏的「新闻源」中管理。</small></div>','保存设置',async()=>{
       const result=await call(x,'dailySchedule',{enabled:$('dnEnable').checked,time:val('dnTime')})
       await update(x)
       toast(result.enabled?(result.registered?'已启用每日生成':'计划未运行，请核对登录项'):'已关闭自动生成')
@@ -354,6 +355,7 @@ const Daily=(()=>{
  async function action(x,act,key){
    if(['back','feed','notes'].includes(act)){x.actions[act]();return}
    if(act==='retry')return update(x)
+   if(act==='sources')return editSources(x.zone,()=>update(x))
    if(act==='keywords'){editKeywords(x.zone,x.state.pref,()=>update(x));return}
    if(act==='schedule'){schedule(x);return}
    if(act==='read'){
@@ -363,6 +365,7 @@ const Daily=(()=>{
    }
    if(act==='generate'){
      if(x.state.active)return
+     if(!x.state.sources.length)return editSources(x.zone,()=>update(x))
      const pref=x.state.pref
      if(pref.invalid){editKeywords(x.zone,pref,()=>update(x));return}
      modal('<div class="stack"><h2>生成今日日报</h2><p>本次范围　'+html(describe(pref.keywords))+'</p><p>DSH 会根据通过筛选的公开材料和命中词撰写中文分析，远程模型可能计费。若今天已有其他范围的日报，将另存一版。</p></div>','开始生成',async()=>{

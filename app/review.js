@@ -17,7 +17,6 @@ const Review=(()=>{
   ['agents','哪个项目真的帮你节省了时间？'],['resume','今天，你解决了什么具体问题？'],
   ['news','哪条新消息值得继续追踪？']
  ]
- const sources=['IT之家','爱范儿','36氪','OpenAI','TechCrunch','The Decoder','The Verge','MIT 科技评论','Google AI','DeepMind','MIT News']
  const strokes={
   chat:'M5 4h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-6 3V6a2 2 0 0 1 2-2ZM7 9h10M7 13h6',
   star:'m12 3 2.85 5.9 6.45 1-4.7 4.5 1.12 6.4L12 17.75 6.28 20.8l1.12-6.4-4.7-4.5 6.45-1Z',
@@ -197,7 +196,8 @@ const Review=(()=>{
    try{pref=await api('dailyKeywords',{scene:'review'},x.zone)}
    catch(error){toast(error.message);return}
    if(x!==space||visit!==x.visit||!$('rvHeadlines'))return
-   if(!x.pref||x.pref.scope!==pref.scope||pref.invalid){
+   const sources=pref.sources
+   if(!x.pref||x.pref.scope!==pref.scope||x.pref.sourceVersion!==pref.sourceVersion||pref.invalid){
      x.feeds=new Map()
      Object.assign(x,{headlines:null,fetching:false,fetched:0,source:''})
    }
@@ -207,8 +207,8 @@ const Review=(()=>{
      if(x!==space||!shown||!x.feed||!$('rvHeadlines')||feeds!==x.feeds)return
      const data=x.headlines
      let out='<div class="rv-news-head"><h2>AI 每日新闻</h2><p>原始动态 · 最近 7 天</p>'+ReviewArt.art('news')+'</div>'+
-       '<div class="rv-filters">'+btn('keywords','关键词','search','','rv-feed-select')+'<span>'+html(pref.invalid?'关键词设置异常，请重新保存':Daily.describe(pref.keywords))+'</span></div>'+
-       '<div class="rv-sources">'+['',...sources].map(src=>btn('source',src||'全部来源','',src,(x.source||'')===src?'selected':'')).join('')+'</div>'
+       '<div class="rv-filters">'+btn('sources','新闻源 · '+sources.length,'rss','','rv-feed-select')+btn('keywords','关键词','search','','rv-feed-select')+'<span>'+html(pref.invalid?'关键词设置异常，请重新保存':Daily.describe(pref.keywords))+'</span></div>'+
+       (sources.length?'<select id="rvOutlet" aria-label="按新闻源查看"><option value="">全部来源</option>'+sources.map(src=>'<option value="'+html(src)+'" '+(x.source===src?'selected':'')+'>'+html(src)+'</option>').join('')+'</select>':'<p class="rv-noresult">新闻源已全部停用，请添加或启用来源。</p>')
      if(x.fetching)out+='<div class="rv-loading">正在更新公开订阅 · '+x.sourcesDone+' / '+sources.length+'</div>'
      if(data){
        const time=data.at?data.at.slice(0,16).replace('T',' '):''
@@ -227,9 +227,10 @@ const Review=(()=>{
        if(!x.fetching&&!day)out+='<p class="rv-noresult">暂无可用条目。你也可以手动记录来源和判断。</p>'
      }
      $('rvHeadlines').innerHTML=out
+     if($('rvOutlet'))$('rvOutlet').onchange=e=>{x.source=e.target.value;paint()}
    }
    x.paint=paint
-   if(pref.invalid)return paint()
+   if(pref.invalid||!sources.length)return paint()
    if(x.fetching||(!refresh&&Date.now()-x.fetched<3600000&&x.newsDay===stamp()))return paint()
    x.fetching=true;x.sourcesDone=0;paint()
    function merge(){
@@ -250,7 +251,7 @@ const Review=(()=>{
      x.headlines={rows,failed,offline:!times.length,at:(times.length?times:cacheTimes).sort().at(-1)}
      paint()
    }
-   Promise.all(sources.map(async source=>{
+   const loadOne=async source=>{
      const fetchSource=cached=>api('reviewNews',{scene:'review',source,refresh,cached},x.zone)
      try{
        if(!feeds.has(source)){
@@ -261,7 +262,10 @@ const Review=(()=>{
      }catch{
        feeds.set(source,{rows:[],...feeds.get(source),offline:true})
      }finally{if(x.feeds===feeds){x.sourcesDone++;merge()}}
-   })).finally(()=>{
+   }
+   const queue=sources.slice()
+   const worker=async()=>{while(queue.length&&x.feeds===feeds)await loadOne(queue.shift())}
+   Promise.all(Array.from({length:Math.min(6,sources.length)},worker)).finally(()=>{
      if(x.feeds!==feeds)return
      x.fetching=false;x.fetched=x.headlines.failed.length?0:Date.now();x.newsDay=stamp();paint()
    })
@@ -438,7 +442,10 @@ const Review=(()=>{
         await loadFeed(x)
       }
     });break
-    case 'source':x.source=k;x.paint();break
+    case 'sources':await editSources(x.zone,async()=>{
+      x.pref=null
+      if(space===x&&shown&&$('rvHeadlines'))await loadFeed(x)
+    });break
     case 'refresh':loadFeed(x,true);break
     case 'digest':
     case 'clip':{

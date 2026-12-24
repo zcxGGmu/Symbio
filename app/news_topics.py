@@ -11,13 +11,13 @@ from native_host import atomic
 
 # A selected domain includes these bilingual terms. Other words stay literal.
 PRESETS = {
-    '大模型': ['大语言模型','基础模型','多模态模型','语言模型','large language model','LLM','LLMs',
+    '大模型': ['大語言模型','大型語言模型','大型语言模型','基座模型','LLMs','DeepSeek','Qwen','GLM','Kimi','Gemini','Claude','ChatGPT','世界模型','world model','Mistral AI','Gemma','模型推論','模型訓練','大语言模型','基础模型','多模态模型','语言模型','large language model','LLM',
               'foundation model','foundation models','language models','frontier model','frontier models',
-              'AI model','AI models','模型训练','模型推理','GPT-5','GPT-6','Qwen','Llama','千问','DeepSeek-V'],
-    '开源模型': ['模型开源','开放模型','开放权重','开源大模型','开源权重','开源语言模型','开源多模态模型',
+              'AI model','AI models','模型训练','模型推理','GPT-5','GPT-6','Llama','千问','DeepSeek-V'],
+    '开源模型': ['開源模型','開源大模型','開放權重','开源推理','开放模型权重','Transformers ·','vLLM','SGLang','llama.cpp','开放权重模型','open-source LLM','open source AI','open model','open-weight LLMs','模型开源','开放模型','开放权重','开源大模型','开源权重','开源语言模型','开源多模态模型',
                'open weights','open weight','open source model','open source models','open models',
                'open source AI model','open source AI models','open source LLM','open source LLMs'],
-    '算力芯片': ['AI 芯片','AI芯片','人工智能芯片','加速芯片','推理芯片','训练芯片','算力卡','GPU','GPUs',
+    '算力芯片': ['AI 晶片','AI晶片','AI加速器','AI 加速器','人工智慧晶片','人工智慧加速器','推論晶片','GPU 叢集','高頻寬記憶體','HBM3','HBM4','NVIDIA Blackwell','NVIDIA Rubin','Instinct MI','AI ASIC','GPU clusters','GPU cluster','accelerator chip','CoWoS','昇腾','英伟达加速卡','摩尔线程','寒武纪','AI 芯片','AI芯片','人工智能芯片','加速芯片','推理芯片','训练芯片','算力卡','GPU','GPUs',
                'TPU','TPUs','NPU','AI accelerator','AI accelerators','AI chip','AI chips','AI silicon',
                'AI processor','AI processors','inference chip','inference chips','高带宽内存','HBM'],
     'AI Agent': ['智能体','智能代理','AI agents','agentic','agent','agents','多智能体'],
