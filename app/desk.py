@@ -141,6 +141,23 @@ def build(t):
     data=pack(t,journal())
     return data['prompt'],data['rules']
 
+def review_binding(obj,d,old=None):
+    import review
+    if old:
+        for field in ('scope','basis'):
+            if field in old:obj[field]=old[field]
+        return
+    if d.get('basis'):
+        ref=d['basis']
+        check(ref['kind']=='note','原文类型无效。')
+        basis=review.bind_note(ref)
+        obj.update(basis=basis,scope=basis['scope'])
+    else:
+        scope=d.get('scope','')
+        check(scope in review.TOPICS+('knowledge',''),'复盘专题无效。')
+        if scope:obj['scope']=scope
+
+
 def save(d,restored=None):
     k=d.get('id')
     old=read('任务',k) if k else {}
@@ -157,6 +174,7 @@ def save(d,restored=None):
         proof=clean(d.get('proof',''),1200),checks=d.get('checks',[]),platforms=d.get('platforms',[]),
         signal=clean(d.get('signal',''),60),fix=clean(d.get('fix',''),240),parent=old.get('parent',''),event='本人保存',
         used=old.get('used',[]),recall=old.get('recall',[]),grants=old.get('grants',[]))
+    if scene=='review':review_binding(t,d,old)
     if scene=='media':
         import production
         t['identity']=old.get('identity','default') if old else production.load(production.PROFILE).get('current','default')
@@ -289,6 +307,7 @@ def memory_values(d):
 
 def unique(j,m):
     for x in j.mem.values():
+        if x.get('scope','')!=m.get('scope',''):continue
         if x['scene']!=m['scene'] or x['id']==m['id'] or j.assess(x)[0] not in ('候选','有效','自动暂停'):continue
         if norm(x['rule'])==norm(m['rule']):
             raise ValueError('本场景已有相同内容，请核对已有记忆。')
@@ -323,6 +342,14 @@ def propose(d):
     check(sources or evidence,'请写明个人依据或来源。')
     m=dict(v,id=uid(),scene=scene,origin=origin,sources=sources,evidence=evidence,
            status='候选',pattern=pattern,event='提出候选')
+    if scene=='review':
+        if sources:
+            scopes={j.tasks[p['id']].get('scope','') for p in sources}
+            check(len(scopes)==1,'请分专题提炼记忆。')
+            review_binding(m,dict(scope=scopes.pop()))
+        else:
+            review_binding(m,d)
+            if m.get('basis'):m['origin']='笔记摘录' if m['basis']['kind']=='note' else '知识收集'
     if sources:m.update(task=sources[0]['id'],version=sources[0]['rev'])
     unique(j,m)
     return append('经验',m)
@@ -354,6 +381,7 @@ def decide(d):
         # Renew only from still-authorized, rechecked tasks. No relabeling a
         # withdrawn grant as a standalone note by editing its text.
         if not j.source_ok(m):
+            check(not m.get('basis'),'原文已变更，请从当前原文重新提炼候选。')
             check(d.get('rebase') is True,'来源版本已变化，请核对新版本后再绑定。')
             newrefs=[]
             for p in refs(m):
@@ -386,6 +414,7 @@ def reflect(d):
         check(1<=len(d['sources'])<=5,'选择 1 至 5 个已验收任务。')
         tasks=[accepted(j,p) for p in d['sources']]
         check(len({t['scene'] for t in tasks})==1 and len({t['id'] for t in tasks})==len(tasks),'请选择同一场景的独立任务。')
+        check(len({t.get('scope','') for t in tasks})==1,'请分专题复盘。')
         evidence=[]
         for t in tasks:
             entry={'题目':t['title'],'结果节选':t['text'][:520],'核验反馈':t['proof'][:360],'问题':t.get('signal',''),'本人调整':t.get('fix','')}

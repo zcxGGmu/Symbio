@@ -83,6 +83,27 @@ def action(data):
     return saved
 
 
+def bind_note(ref):
+    key=desk.ident(ref['id'])
+    n=load(storage()/(key+'.json'))
+    desk.check(n['rev']==ref['rev'], '原笔记已更新，请重新选择。')
+    quote=desk.clean(ref['quote'],64000)
+    text=n['body'] if n['body'].strip() else n['title']
+    desk.check(quote and quote in text,'请在编辑模式重新选择连续原文。')
+    # A local snapshot survives edits. Never send it as part of a model prompt.
+    return dict(kind='note',id=key,rev=n['rev'],scope=n['topic'],quote=quote,
+                title=n['title'],date=n['date'],body=n['body'],offset=text.find(quote))
+
+
+def current(ref):
+    try:
+        n=load(storage()/(desk.ident(ref['id'])+'.json'))
+        return ref['kind']=='note' and n['rev']>=ref['rev'] and ref['scope']==n['topic'] and all(
+            ref[k]==n[k] for k in ('title','date','body'))
+    except (KeyError,ValueError,TypeError,OSError):
+        return False
+
+
 def published(stamp):
     try:
         dt = parsedate_to_datetime(stamp)

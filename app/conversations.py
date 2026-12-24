@@ -101,8 +101,8 @@ def view(x,all_threads,key,j):
         for ref in x['links']:
             if ref['kind']=='task':
                 t=j.tasks[ref['id']]
-                restricted=bool(t.get('handoff') or t.get('grants'))
-            else:restricted=bool(j.grants({},[j.mem[ref['id']]]))
+                restricted=bool(t.get('scope') or t.get('handoff') or t.get('grants'))
+            else:restricted=bool(j.mem[ref['id']].get('scope') or j.grants({},[j.mem[ref['id']]]))
             if restricted:break
     out=dict(describe(x),scene=x['scene'],practice=x['practice'],rev=x['rev'],turns=x['turns'],
              route=x['route'],sessionId=(x['native'] or {}).get('id',''),blocked=blocked,restricted=restricted,
@@ -138,6 +138,9 @@ def compose(d,x,j):
             data.append(detail)
             links.append(dict(desk.pointer(t),kind='task',label=t['title']))
         else:raise ValueError('无效的资料类型。')
+    if scene=='review':
+        scopes={(j.mem if p['kind']=='memory' else j.tasks)[p['id']].get('scope','') for p in [*x['links'],*links]}
+        desk.check(len(scopes)<=1,'请新建会话，不同复盘专题不能混合引用。')
     skill=(engine.WORK/'.dsh'/'skills'/('desk-'+scene)/'SKILL.md').read_text(encoding='utf-8').split('---',2)[-1].strip()
     persona=('你是共生 · Symbio 的「'+spec['name']+'」专属助手。职责是'+spec['scope']+'。'
              '交流方式：'+spec['voice']+'用户本轮明确要求的语气、格式和长度优先。'

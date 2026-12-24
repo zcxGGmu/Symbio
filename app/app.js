@@ -134,6 +134,7 @@ function edit(t){
  const platform=scene==='video'?'<div class="field">分发平台 · 按本轮需要选择<div class="chips">'+Object.keys(S.platforms).map(p=>'<label title="'+S.platforms[p]+'"><input type="checkbox" name="platforms" value="'+p+'" '+(t.platforms?.includes(p)?'checked':'')+'>'+p+'</label>').join('')+'</div></div>':''
  const heading='<div class="heading"><div><div class="kicker">'+button('back','← '+s.name,'','link')+'　/　'+v+(t.parent?'　/　移交自 '+html(t.parent):'')+'</div><h1>'+(t.id?'继续任务':'新建任务')+'</h1></div><div class="row">'+(t.id?button('previous','历史版本')+button('export','导出 Markdown')+button('transfer','发起协作'):'')+button('save','保存到本机','','primary')+'</div></div>'
  setMain(heading+handoffBox(t)+'<div class="columns edit"><section class="panel stack"><div class="line"><h2>材料与目标</h2>'+(t.id?tag(t.event||'本人保存'):button('fill',practice?'填入虚构练习':'去隔离区练习','','link'))+'</div>'+
+ (scene==='review'?Review.scopeInput('rvScope',t.scope,!!(t.id||t.basis)):'')+
  field('title','任务标题',t.title,0,'一句话说明要解决什么','text',110)+
  '<div class="duo">'+select('step','当前环节',s.steps,t.step)+field('due','复查日',t.due,0,'','date')+'</div>'+
  s.fields.map((l,i)=>field('f'+i,l,t.fields?.[i]||'',i<2?3:2,'可留空，优先粘贴相关原文')).join('')+platform+
@@ -161,7 +162,7 @@ function edit(t){
 }
 function collect(){
  const val=id=>$(id).value,checked=n=>[...document.querySelectorAll('input[name="'+n+'"]:checked')].map(e=>e.value)
- return {id:current.id,rev:current.rev||0,scene:current.scene,parent:current.parent||'',title:val('title'),
+ return {scope:$('rvScope')?.value||current.scope,basis:current.id?undefined:current.basis,id:current.id,rev:current.rev||0,scene:current.scene,parent:current.parent||'',title:val('title'),
  signal:val('signal'),fix:val('fix'),fields:[0,1,2,3].map(i=>val('f'+i)),next:val('next'),due:val('due'),source:val('source'),proof:val('proof'),audited:$('audited')?.checked||false,text:val('text'),state:val('state'),step:val('step'),checks:checked('checks').map(Number),platforms:checked('platforms')}
 }
 async function save(){
@@ -288,22 +289,24 @@ function memoryForm(m={},mode='new'){
  modal(`<div class="stack"><h2>${revision?'修订并重新送审':'记录一条长期记忆'}</h2>
  ${m.raw?`<details><summary>${mode==='chat'?'对话原文':mode==='note'?'笔记原文':'DSH 复盘初稿'} · 核对后再提交</summary><pre>${html(m.raw)}</pre></details>`:''}
  ${src.length?`<div class="tip">依据　${src.map(p=>html(getTask(p.id)?.title||p.id)+' v'+p.rev).join('、')}</div>`:''}
- <div class="duo">${revision||src.length||mode==='chat'||mode==='note'?`<label>场景<p>${sc(preset)}</p></label>`:sceneInput('mscene',preset)}${select('kind','类别',S.kinds,m.kind||'经验')}</div>
+ <div class="duo">${revision||src.length||mode==='chat'||mode==='note'||m.basis?`<label>场景<p>${sc(preset)}</p></label>`:sceneInput('mscene',preset)}${select('kind','类别',S.kinds,m.kind||'经验')}</div>
+ <div id="scopeSlot" ${preset==='review'?'':'hidden'}>${Review.scopeInput('memScope',m.scope||getTask(src[0]?.id)?.scope,!!(revision||m.basis||src.length))}</div>
  ${field('mtopic','主题',m.topic,0,'同场景、同类别下唯一','text',65)}
  ${field('mrule','要记住的事实、判断或做法',m.rule,3,'请用可以被核对的表述','text',250)}
  ${field('mex','例外、适用条件或反证',m.except,2,'什么情况应当忽略或推翻？','text',170)}
  ${field('mev','来源或个人依据'+(src.length?'（可选）':''),m.evidence,2,'凭什么采纳这条信息？','text',320)}
  <div class="duo">${field('mtags','匹配词',m.tags,0,'用空格或逗号分隔','text',100)}${field('mdate','复查日 · 留空长期有效',m.until===undefined?plusDays(90):m.until,0,'','date')}</div>
- <div class="checks"><label><input id="mpin" type="checkbox" ${m.pin||(!revision&&m.kind==='目标')?'checked':''}>常驻本场景，优先参与每次匹配</label></div>
+ <div class="checks"><label><input id="mpin" type="checkbox" ${m.pin||(!revision&&m.kind==='目标')?'checked':''}>常驻，优先参与适用范围内的匹配</label></div>
  ${revision?field('mnote','本次修订的原因','',2,'记录错误、例外或续期依据','text',260):''}
- ${revision&&m.effective==='来源待核'?'<div class="checks"><label><input type="checkbox" id="rebase">已核对当前来源任务，同意重新绑定它们的已验收版本</label></div>':''}
+ ${revision&&m.basis&&m.effective==='来源待核'?'<p>依据已变化，请从现版原文另行提炼。</p>':revision&&m.effective==='来源待核'?'<div class="checks"><label><input type="checkbox" id="rebase">已核对当前来源任务，同意重新绑定它们的已验收版本</label></div>':''}
  <small>提交后等待你批准。修订将立即暂停旧版，历史可追溯。</small></div>`,'提交候选',async()=>{
    if(!val('mtopic'))throw Error('请填写主题。')
-   const data={scene:$('mscene')?val('mscene'):preset,topic:val('mtopic'),rule:val('mrule'),except:val('mex'),tags:val('mtags'),evidence:val('mev'),pin:$('mpin').checked,until:val('mdate'),kind:val('kind')}
+   const data={basis:m.basis,scope:$('memScope')?.value||m.scope,scene:$('mscene')?val('mscene'):preset,topic:val('mtopic'),rule:val('mrule'),except:val('mex'),tags:val('mtags'),evidence:val('mev'),pin:$('mpin').checked,until:val('mdate'),kind:val('kind')}
    if(revision)await api('decide',{...data,...ptr(m),status:'候选',note:val('mnote'),rebase:$('rebase')?.checked})
    else await api('propose',{...data,...(mode==='task'?{task:src[0].id,rev:src[0].rev}:{sources:src,pattern:m.pattern})})
    await sync();dirty=false;scene=data.scene;rules();toast('已保存候选，批准后才会用于起草')
  })
+ if($('mscene'))$('mscene').onchange=()=>$('scopeSlot').hidden=val('mscene')!=='review'
 }
 function rules(){
  const ms=scoped(S.memories)
@@ -312,7 +315,7 @@ function rules(){
  <div class="tools trio"><input id="find" type="search" placeholder="搜主题、内容、标签、例外或来源"><select id="kindsel">${options(['全部类别',...S.kinds])}</select><select id="eff">${options(['全部状态','候选','有效','自动暂停','已到期','来源待核','停用','驳回'])}</select></div><div id="memlist"></div></section>`,'rules')
  function render(){
    const list=ms.filter(m=>(val('kindsel')==='全部类别'||val('kindsel')===m.kind)&&(val('eff')==='全部状态'||val('eff')===m.effective)&&[m.topic,m.rule,m.except,m.tags,m.evidence].join(' ').toLowerCase().includes(val('find').toLowerCase()))
-   $('memlist').innerHTML=list.map(m=>`<article class="rule"><div class="line"><div class="row">${tag(sc(m.scene),'quiet')}${tag(m.kind)}${tag(m.effective,m.active?'':'warm')}${m.pin?tag('常驻','quiet'):''}</div><small>v${m.rev}　·　${m.until?'有效至 '+m.until:'长期'}　·　${html(m.origin||'任务提炼')}</small></div>
+   $('memlist').innerHTML=list.map(m=>`<article class="rule"><div class="line"><div class="row">${tag(sc(m.scene),'quiet')}${m.scene==='review'?tag(Review.scopeName(m.scope),'quiet'):''}${tag(m.kind)}${tag(m.effective,m.active?'':'warm')}${m.pin?tag('常驻','quiet'):''}</div><small>v${m.rev}　·　${m.until?'有效至 '+m.until:'长期'}　·　${html(m.origin||'任务提炼')}</small></div>
    <h3>${html(m.topic)}</h3><p class="copy">${html(m.rule)}</p><p class="muted">边界　${html(m.except)}</p>
    <small>${m.tags?'匹配词　'+html(m.tags)+'　':''}有用 ${m.counts.有用||0}　无关 ${m.counts.无关||0}　有误 ${m.counts.有误||0}</small>
    <div class="row">${m.effective==='候选'?button('approve','批准',m.id,'primary'):''}${m.status==='候选'?button('reject','驳回',m.id):''}${button('history','依据与版本',m.id,'link')+button('revise','修订',m.id)}${m.status==='有效'?button('retire','停用',m.id,'danger'):''}</div></article>`).join('')||empty('还没有匹配的记忆。可以先为任一场景记录一个目标，或从已验收任务中提炼。')
@@ -326,6 +329,7 @@ async function historyOf(m){
  const evidence=await Promise.all(m.sources.map(p=>api('version',p)))
  const votes=S.votes.filter(v=>v.memory===m.id)
  modal(`<div class="stack"><h2>记忆依据与版本</h2><p>${html(m.evidence||m.origin||'任务提炼')}</p>
+ ${m.basis?'<details open><summary>'+html(Review.scopeName(m.scope)+' · '+m.basis.title)+' · v'+m.basis.rev+' · 原文快照</summary><pre>'+html(m.basis.quote)+'</pre></details>':''}
  ${evidence.map(t=>`<details><summary>${html(t.title)} · v${t.rev}</summary><p>核验依据　${html(t.proof)}</p><pre>${html(t.text)}</pre></details>`).join('')}
  ${votes.map(v=>`<p>v${v.version} · ${v.result}　${html(v.note)}<br><small>${html(getTask(v.task)?.title||v.task)} · v${v.taskRev}</small></p>`).join('')}
  ${data.map(v=>`<div class="traceitem"><strong>v${v.rev} · ${html(v.event||v.status)}</strong>　<small>${v.at.slice(0,16).replace('T',' ')}</small>
@@ -339,7 +343,7 @@ async function historyOf(m){
 function decide(m,a){
  const state={approve:'有效',reject:'驳回',retire:'停用'}[a]
  modal(`<div class="stack"><h2>${({approve:'批准记忆',reject:'驳回候选',retire:'停止引用'})[a]}</h2>
- <p>${sc(m.scene)} · ${html(m.topic)}</p><p>${html(m.rule)}</p><p>例外　${html(m.except)}</p>
+ <p>${sc(m.scene)} · ${m.scene==='review'?Review.scopeName(m.scope)+' · ':''}${html(m.topic)}</p><p>${html(m.rule)}</p><p>例外　${html(m.except)}</p>
  <small>${html(m.evidence)} ${m.sources.map(p=>html(getTask(p.id)?.title||p.id)+' v'+p.rev).join('、')}</small>
  ${a==='approve'?field('until','复查日 · 留空长期有效',m.until,0,'','date'):field('why','说明（可选）','',2,'保留纠错原因','text',260)}</div>`,'确认',async()=>{
    await api('decide',{...ptr(m),status:state,until:$('until')?.value,note:$('why')?.value||''});await sync();rules()

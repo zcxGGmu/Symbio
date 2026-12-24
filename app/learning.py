@@ -55,6 +55,10 @@ class Journal:
         seen=seen|{k}
         h=t.get('handoff')
         reason=''
+        if t.get('basis'):
+            import review
+            if not review.current(t['basis']):
+                return '原始依据已变化，请从现版重新提炼'
         if h:
             if h['status'] not in ('已接收','已回执'):
                 reason=h['status']
@@ -74,6 +78,9 @@ class Journal:
         return reason
 
     def source_ok(self,m):
+        if m.get('basis'):
+            import review
+            if not review.current(m['basis']):return False
         for p in refs(m):
             t=self.tasks.get(p['id'])
             if not t or (not same(p,t) and p['rev']!=t['rev']) or t['scene']!=m['scene'] or t['state']!='已验收' or self.problem(t):
@@ -92,6 +99,7 @@ class Journal:
     def eligible(self,t,m):
         """A→B→A is allowed, but the new result must not feed its own origin."""
         if m['scene']!=t['scene'] or self.assess(m)[0]!='有效':return False
+        if t['scene']=='review' and t.get('scope','')!=m.get('scope',''):return False
         pending=[r['id'] for r in refs(m)]
         seen=set()
         while pending:
@@ -146,9 +154,9 @@ class Journal:
         groups=defaultdict(list)
         for t in self.tasks.values():
             if t.get('signal') and t['state']=='已验收' and not self.problem(t):
-                groups[(t['scene'],norm(t['signal']))].append(t)
-        for (key,category),rows in groups.items():
-            prior=[m for m in self.mem.values() if m['scene']==key and norm(m.get('pattern',''))==category]
+                groups[(t['scene'],t.get('scope',''),norm(t['signal']))].append(t)
+        for (key,scope,category),rows in groups.items():
+            prior=[m for m in self.mem.values() if m['scene']==key and m.get('scope','')==scope and norm(m.get('pattern',''))==category]
             used={p['id'] for m in prior for p in refs(m)}
             tasks=[t for t in rows if t['id'] not in used]
             if len(tasks)<2 or any(self.assess(m)[0] in ('候选','有效','自动暂停') for m in prior):continue
