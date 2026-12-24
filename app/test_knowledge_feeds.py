@@ -57,6 +57,23 @@ class Discovery(Store):
             self.assertEqual(download.call_count,4)
             model.assert_not_called()
 
+    def test_version_in_rss_header(self):
+        cfg=dict(feeds.DEFAULT,feeds=['arXiv · 人工智能'])
+        spec=next(feeds.specs(cfg))
+        raw=PAPER.replace(b'12345v2',b'12345').replace(b'retrieval',
+            b'arXiv:2412.12345v3 Announce Type: replace-cross Abstract: retrieval')
+        with patch('news_sources.download',return_value=raw):
+            row,=feeds.candidates(spec,cfg)
+        self.assertEqual(row['body'],'retrieval')
+        self.assertEqual(row['url'],'https://arxiv.org/abs/2412.12345v3')
+        material=self.call('Add',**row)
+        self.assertEqual(material['versions'][0]['publication'],'v3')
+        self.assertEqual(material['version'],1)
+        self.assertEqual(self.call('Add',url=row['url'])['id'],material['id'])
+        for url in ['https://arxiv.org/abs/2412.12345v2','https://arxiv.org/abs/2412.12346']:
+            other=dict(url=url,text='arXiv:2412.12345v3 Announce Type: replace Abstract: retrieval')
+            self.assertEqual(feeds.paper_entry(other),other)
+
     def test_invalid_or_offline(self):
         with self.assertRaises(ValueError):
             self.call('Configure',config=dict(feeds.DEFAULT,custom=['http://localhost/']))

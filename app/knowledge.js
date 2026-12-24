@@ -157,7 +157,7 @@ const Knowledge=(()=>{
    $('knPage').innerHTML=`<div class="kn-paper">
      <div class="kn-caption">${button('index',x.filter,'back')}<span> /　${html(r.subject)}</span></div>
      <h1>${html(v.title)}</h1>
-     <div class="kn-summary">${[v.author,r.kind,v.coverage,v.publication||'本地 v'+x.v,v.locator||v.at.slice(0,10)].filter(Boolean).map(html).join('　·　')}</div>
+     <div class="kn-summary">${[v.author,r.kind,v.coverage,v.publication&&'arXiv '+v.publication,'本地 v'+x.v,v.locator||v.at.slice(0,10)].filter(Boolean).map(html).join('　·　')}</div>
      <div class="kn-tools">${live?button('edit','整理','write')+button('star',r.star?'取消收藏':'收藏','star','',r.star?'on':'')+button('state',r.state)+
      (r.state==='收件箱'?button('keep','开始研读','','','kn-primary')+button('later','稍后')+button('ignore','忽略'):''):button('use','将此版设为当前','','','kn-primary')}
      ${active?Research.tools(r,button):''}
@@ -175,7 +175,7 @@ const Knowledge=(()=>{
      ${r.reason?'<small>命中</small><p>'+html(r.reason)+'</p>':''}
      <small>标签</small><p>${html(r.tags||'尚未添加')}</p>
      <small>复查日期</small><p>${html(r.reviewAt||'未安排')}</p>
-     <small>本地快照</small>${r.versions.map((s,i)=>button('version','v'+(i+1)+' · '+s.at.slice(0,10)+(i+1===r.version?'　当前':''),'',i+1,i+1===x.v?'on':'')).reverse().join('')}
+     <small>本地快照</small>${r.versions.map((s,i)=>button('version','本地 v'+(i+1)+(s.publication?' · arXiv '+s.publication:'')+' · '+s.at.slice(0,10)+(i+1===r.version?'　当前':''),'',i+1,i+1===x.v?'on':'')).reverse().join('')}
      ${!live?'<details><summary>当前版本对照</summary><p>'+html(r.versions[r.version-1].body)+'</p></details>':''}
      ${button('export','复制 Markdown','file')}</div>`
  }

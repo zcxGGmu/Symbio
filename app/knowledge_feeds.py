@@ -60,6 +60,16 @@ def specs(cfg):
         yield news_sources.custom(dict(name='订阅 '+str(i),url=url,region='world'))
 
 
+def paper_entry(row):
+    # arXiv RSS often links to the latest paper even for a specific replacement.
+    # Pin the version only when the feed's header and the URL identify the same paper.
+    header=re.match(r'arXiv:(\d{4}\.\d{4,5})(v[1-9]\d*) Announce Type: [a-z-]+ Abstract: +',row['text'])
+    if not header:return row
+    key,version=library.canonical(row['url'])
+    if key!='arxiv:'+header[1] or version and version!=header[2]:return row
+    return dict(row,url='https://arxiv.org/abs/'+header[1]+header[2],text=row['text'][header.end():])
+
+
 def candidates(spec,cfg):
     raw=news_sources.download(spec)
     clock=datetime.now().astimezone()
@@ -68,6 +78,7 @@ def candidates(spec,cfg):
            for k in ('include','exclude')]
     yielded=0
     for row in parse(spec,raw,clock):
+        if spec['mode']=='research':row=paper_entry(row)
         text=library.fold(row['title']+' '+row['text'])
         hits=[w for w in rules[0] if w in text]
         if rules[0] and not hits or any(w in text for w in rules[1]):continue
