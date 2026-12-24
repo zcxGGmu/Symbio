@@ -203,33 +203,43 @@ const Review=(()=>{
    }
    x.pref=pref
    const feeds=x.feeds
+   let limit=40,results
    const paint=()=>{
      if(x!==space||!shown||!x.feed||!$('rvHeadlines')||feeds!==x.feeds)return
      const data=x.headlines
-     let out='<div class="rv-news-head"><h2>AI 每日新闻</h2><p>原始动态 · 最近 7 天</p>'+ReviewArt.art('news')+'</div>'+
+     if(!results?.isConnected){
+       const controls='<div class="rv-news-head"><h2>AI 每日新闻</h2><p>原始动态 · 最近 7 天</p>'+ReviewArt.art('news')+'</div>'+
        '<div class="rv-filters">'+btn('sources','新闻源 · '+sources.length,'rss','','rv-feed-select')+btn('keywords','关键词','search','','rv-feed-select')+'<span>'+html(pref.invalid?'关键词设置异常，请重新保存':Daily.describe(pref.keywords))+'</span></div>'+
        (sources.length?'<select id="rvOutlet" aria-label="按新闻源查看"><option value="">全部来源</option>'+sources.map(src=>'<option value="'+html(src)+'" '+(x.source===src?'selected':'')+'>'+html(src)+'</option>').join('')+'</select>':'<p class="rv-noresult">新闻源已全部停用，请添加或启用来源。</p>')
+       $('rvHeadlines').innerHTML=controls+'<div id="rvResults"></div>'
+       results=$('rvResults')
+       if($('rvOutlet'))$('rvOutlet').onchange=e=>{x.source=e.target.value;limit=40;paint()}
+     }
+     let out=''
      if(x.fetching)out+='<div class="rv-loading">正在更新公开订阅 · '+x.sourcesDone+' / '+sources.length+'</div>'
      if(data){
        const time=data.at?data.at.slice(0,16).replace('T',' '):''
-       if(time)out+='<div class="rv-news-info">'+(data.offline?'上次缓存':'更新于')+' '+html(time)+'</div>'
+       const count=x.source?data.rows.filter(r=>r.source===x.source).length:data.rows.length
+       if(time)out+='<div class="rv-news-info">'+(data.offline?'上次缓存':'更新于')+' '+html(time)+'　·　共 '+count+' 条</div>'
        if(data.failed.length)out+='<div class="rv-news-info">'+html(data.failed.join('、'))+' 未更新，有缓存时保留上次结果。</div>'
-       let day=''
+       let day='',shownCount=0
        data.rows.forEach((row,i)=>{
-         if(x.source&&row.source!==x.source)return
+         if(shownCount>=limit||(x.source&&row.source!==x.source))return
          if(!/^https:\/\/[a-z0-9.-]+\//i.test(row.url))return
+         shownCount++
          if(row.at.slice(0,10)!==day){
            day=row.at.slice(0,10)
            out+='<div class="rv-news-day"><b>'+html(day===stamp()?'今天 · '+dateText(day):dateText(day))+'</b>'+btn('digest','整理为笔记','write',day,'rv-plain')+'</div>'
          }
          out+='<div class="rv-headline"><div><small>'+html(row.source)+'　'+html(row.at.slice(11,16))+(row.hits?.length?'　·　'+html(row.hits.join(' / ')):'')+'</small><a rel="noreferrer noopener" href="'+html(row.url)+'">'+html(row.title)+' '+ico('arrow',14)+'</a></div>'+tool('clip','保存为笔记','newmem',String(i))+'</div>'
        })
+       if(count>limit)out+=btn('moreHeadlines','再显示 '+Math.min(count-limit,40)+' 条 · 还有 '+(count-limit)+' 条','','','rv-more')
        if(!x.fetching&&!day)out+='<p class="rv-noresult">暂无可用条目。你也可以手动记录来源和判断。</p>'
      }
-     $('rvHeadlines').innerHTML=out
-     if($('rvOutlet'))$('rvOutlet').onchange=e=>{x.source=e.target.value;paint()}
+     results.innerHTML=out
    }
    x.paint=paint
+   x.moreHeadlines=()=>{limit+=40;paint()}
    if(pref.invalid||!sources.length)return paint()
    if(x.fetching||(!refresh&&Date.now()-x.fetched<3600000&&x.newsDay===stamp()))return paint()
    x.fetching=true;x.sourcesDone=0;paint()
@@ -249,7 +259,7 @@ const Review=(()=>{
      }
      rows.sort((a,b)=>b.at.localeCompare(a.at))
      x.headlines={rows,failed,offline:!times.length,at:(times.length?times:cacheTimes).sort().at(-1)}
-     paint()
+     x.paint()
    }
    const loadOne=async source=>{
      const fetchSource=cached=>api('reviewNews',{scene:'review',source,refresh,cached},x.zone)
@@ -267,7 +277,7 @@ const Review=(()=>{
    const worker=async()=>{while(queue.length&&x.feeds===feeds)await loadOne(queue.shift())}
    Promise.all(Array.from({length:Math.min(6,sources.length)},worker)).finally(()=>{
      if(x.feeds!==feeds)return
-     x.fetching=false;x.fetched=x.headlines.failed.length?0:Date.now();x.newsDay=stamp();paint()
+     x.fetching=false;x.fetched=x.headlines.failed.length?0:Date.now();x.newsDay=stamp();x.paint()
    })
  }
  function status(x){
@@ -446,6 +456,7 @@ const Review=(()=>{
       x.pref=null
       if(space===x&&shown&&$('rvHeadlines'))await loadFeed(x)
     });break
+    case 'moreHeadlines':x.moreHeadlines();break
     case 'refresh':loadFeed(x,true);break
     case 'digest':
     case 'clip':{
