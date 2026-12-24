@@ -20,8 +20,8 @@ ASSETS={
     '/visuals.js':('visuals.js','application/javascript'),
     '/symbio.svg':('symbio.svg','image/svg+xml'),
     '/style.css':('style.css','text/css'),
-    '/study':('../docs/个人Agent系统研究与搭建蓝图.html','text/html'),
-    '/projects':('../docs/个人Agent工作台_GitHub对照研究.html','text/html')
+    '/study':('../docs/system-blueprint.html','text/html'),
+    '/projects':('../docs/github-project-comparison.html','text/html')
 }
 
 class Local(BaseHTTPRequestHandler):

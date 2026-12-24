@@ -13,7 +13,7 @@ from desk import action as act
 import dialogue
 import test_v2 as base
 import test_remote as remote
-from 恢复副本 import restore
+from restore_backup import restore
 
 
 def opened(scene='read',practice=False,**kw):

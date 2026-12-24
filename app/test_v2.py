@@ -298,7 +298,7 @@ class Workflows(unittest.TestCase):
 
 
     def test_restore_isolated_copy(self):
-        from 恢复副本 import restore
+        from restore_backup import restore
         t=accept(task())
         other=note('review','本地记录')
         act(dict(op='export',**rid(t)))
@@ -364,7 +364,7 @@ class Workflows(unittest.TestCase):
             with self.assertRaises(ValueError):
                 act(dict(t,op='save',state='已验收',checks=[0,1,2],proof='仍须核对'))
     def test_invalid_backup(self):
-        from 恢复副本 import restore
+        from restore_backup import restore
         file=desk.DATA/'演示备份.zip'
         with zipfile.ZipFile(file,'w') as z:
             z.writestr('清单.json','{}')

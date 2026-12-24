@@ -58,4 +58,4 @@ cd app
 node test_grid.cjs
 ```
 
-完整用法见 [先读我.md](先读我.md)，技术细节见 [架构与验收](docs/共生-Symbio-架构与验收.md)。场景组织及组件设计参考了[淋雨家工作台](https://github.com/mashanglinyu/luanyujia-workbench)。共生可从独立的项目目录运行。
+完整用法见 [用户指南](USER_GUIDE.md)，技术细节见 [架构与验收](docs/architecture-and-validation.md)。场景组织及组件设计参考了[淋雨家工作台](https://github.com/mashanglinyu/luanyujia-workbench)。共生可从独立的项目目录运行。

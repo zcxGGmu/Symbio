@@ -75,10 +75,12 @@ class SymbioInterface(unittest.TestCase):
 
     def test_local_links_and_unpublished_files(self):
         project=server.BASE.parent
-        for p in [project/'先读我.md',project/'docs'/'共生-Symbio-架构与验收.md']:
+        for p in [project/'README.md',project/'USER_GUIDE.md',*(project/'docs').glob('*.md')]:
+            if p.name.startswith('._'):continue
             for target in re.findall(r'\]\(([^)]+)\)',p.read_text()):
                 if not target.startswith('http'):
-                    self.assertTrue((p.parent/target).is_file(),target)
+                    dest=p.parent/target
+                    self.assertTrue(dest.is_dir() if target.endswith('/') else dest.is_file(),f'{p.name} → {target}')
         for url in ('/desk.py','/../desk.py','/server.py','/api'):
             self.assertEqual(self.get(url)[0],404)
 

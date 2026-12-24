@@ -3,7 +3,7 @@ import copy,json,time,unittest,uuid,zipfile
 from pathlib import Path
 from unittest.mock import patch,Mock
 import boards, native_host as host, desk, dialogue, conversations, test_remote, test_v2
-from 恢复副本 import restore
+from restore_backup import restore
 
 def read(scene='read',practice=False):
     return desk.action(dict(op='boardOpen',scene=scene,practice=practice))
