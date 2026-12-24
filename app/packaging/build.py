@@ -4,6 +4,7 @@ import os
 import platform
 import plistlib
 import shutil
+import struct
 import subprocess
 import sys
 import tarfile
@@ -136,6 +137,64 @@ def layout(volume):
         view['Applications']['Iloc'] = (428, 120)
 
 
+def clear_finder_positions(raw):
+    """Remove makehybrid's (-1,-1) icon positions from the new HFS+ catalog.
+
+    Those positions expose a com.apple.FinderInfo xattr on every signed file.
+    Only handle the contiguous catalog generated here. Never scan file data
+    for byte patterns. The volume icon layout is stored separately in .DS_Store.
+    """
+    image = bytearray(raw.read_bytes())
+
+    def number(offset, fmt='I'):
+        return struct.unpack_from('>'+fmt, image, offset)[0]
+
+    # Apple partition map, followed by the HFS+ volume header and catalog fork.
+    partition = 1024
+    if image[partition:partition+2] != b'PM' or image[partition+48:partition+58] != b'Apple_HFS\0':
+        raise ValueError('Unexpected HFS partition map')
+    volume = 512 * number(partition+8)
+    header = volume+1024
+    if image[header:header+4] != b'H+\x00\x04':
+        raise ValueError('Unexpected HFS+ volume header')
+    block = number(header+40)
+    catalog = volume + block*number(header+288)
+    length = number(header+272, 'Q')
+    if not (block and length and length <= block*number(header+292) and catalog+length <= len(image)):
+        raise ValueError('Expected a contiguous catalog')
+    size = number(catalog+32, 'H')
+    leaf = number(catalog+24)
+    seen = set()
+    records = 0
+    if size < 512 or size > length:
+        raise ValueError('Invalid catalog node size')
+    while leaf:
+        node = catalog + leaf*size
+        if leaf in seen or node+size > catalog+length or image[node+8] != 0xff:
+            raise ValueError('Invalid catalog leaf chain')
+        seen.add(leaf)
+        count = number(node+10, 'H')
+        end = node+size
+        offsets = [number(end-2*(i+1), 'H') for i in range(count+1)]
+        if offsets[0] < 14 or offsets[-1] > size-2*len(offsets):
+            raise ValueError('Invalid catalog record table')
+        for lower, upper in zip(offsets, offsets[1:]):
+            rec = node+lower+2+number(node+lower, 'H')
+            if rec+2 > node+upper:
+                raise ValueError('Invalid catalog key')
+            records += 1
+            if number(rec, 'H') not in (1, 2):  # folders and files only
+                continue
+            if rec+80 > node+upper:
+                raise ValueError('Truncated Finder information')
+            if image[rec+48:rec+80] == bytes(10)+b'\xff'*4+bytes(18):
+                image[rec+58:rec+62] = bytes(4)
+        leaf = number(node)
+    if not records or records != number(catalog+20):
+        raise ValueError('Incomplete catalog')
+    raw.write_bytes(image)
+
+
 def build(destination, cache):
     if (platform.system(), platform.machine()) != ('Darwin', 'arm64'):
         raise SystemExit('Run the build on an Apple Silicon Mac.')
@@ -157,6 +216,7 @@ def build(destination, cache):
         raw = base/'volume.dmg'
         run('/usr/bin/hdiutil','makehybrid','-hfs','-hfs-volume-name','Symbio',
             '-hfs-openfolder',volume,'-o',raw,volume)
+        clear_finder_positions(raw)
         run('/usr/bin/hdiutil','convert',raw,'-format','UDZO','-o',base/NAME)
         run('/usr/bin/hdiutil','verify',base/NAME)
         shutil.copyfile(base/NAME, output)
