@@ -1,21 +1,21 @@
 # 已有基础与改造边界
 
-盘点日期为 2026-12-24，按项目源码目录的工作树核对。仓库当时 HEAD 为 `6723ea6`，另有尚未提交的变动。新会话先在本机查看文件与差异。仅检出该提交可能缺少工作台模块。此工作区使用 `.symbio-git`，从根目录可执行 `git --git-dir=.symbio-git --work-tree=. status --short`。常规克隆用 `git status --short`。保留其他工作，不操作用户私人资料。
+2026-12-24 首次盘点时，工作台实现还在本机工作树中。2026-12-25 的提交 `79a6bc4` 已包含自媒体与视频制作工作台、运行资源、测试、原型和指南。新会话先在本机查看文件与差异。此工作区使用 `.symbio-git`，从根目录可执行 `git --git-dir=.symbio-git --work-tree=. status --short`。常规克隆用 `git status --short`。保留其他工作，不操作用户私人资料。
 
-**本机与仓库的区别**　以下用代码格式标出的文件路径均相对于项目根目录。它们包括其他会话尚未提交的源码、截图和旧版文档。远程克隆可能缺少这些文件或只有入口段落，使用前先查本地工作树。
+**本机与仓库的区别**　源码仓库提供工作台实现及三段预合成的音色试听。模型权重、推理环境、FFmpeg、用户工程、已制作的样例视频与账号配置需在本机另备。此前发布的 DMG 不随源码提交更新。
 
 ## 本次核实到的入口
 
 | 领域 | 目录、模块或函数 | 可以沿用和需要补齐的部分 |
 | --- | --- | --- |
-| 桌面和界面 | [主入口](../../app/app.js)、[场景](../../app/scenes.py)、[原生窗口](../../app/Symbio.m)、创作视图 `app/maker.js`、样式 `app/maker.css` | ⌘4 为 video、⌘8 为 media。Maker 使用 Shadow DOM。保持快捷键、练习区隔离、主题和既有「一键成片」。新模块独立加载。 |
+| 桌面和界面 | [主入口](../../app/app.js)、[场景](../../app/scenes.py)、[原生窗口](../../app/Symbio.m)、[创作视图](../../app/maker.js)、[样式](../../app/maker.css) | ⌘4 为 video、⌘8 为 media。Maker 使用 Shadow DOM。保持快捷键、练习区隔离、主题和既有「一键成片」。新模块独立加载。 |
 | 任务与资料 | [desk.py](../../app/desk.py) 的 save、deliver、transition、run_context，[learning.py](../../app/learning.py)、[verify.py](../../app/verify.py) | 任务修订、授权摘要、跨场景回执、记忆批准和审计已有基础。复用 rev、epoch、有效期、来源撤回检查，增加分章节授权引用。 |
 | Agent | [engine.py](../../app/engine.py)、[路由](../../dsh-core/dsh_route.py)、[会话](../../app/conversations.py)、[对话](../../app/dialogue.py)、[原生宿主](../../app/native_host.py) | DSH 预览凭证与请求上下文绑定。无头调用限制工具权限，用临时工作目录。模型请求有互斥锁。不要假定这一路径能自行联网研究、访问用户工程或接管 Codex。 |
 | 每日信息源 | [news_sources.py](../../app/news_sources.py)、[news_topics.py](../../app/news_topics.py)、[daily.py](../../app/daily.py)、[daily_editor.py](../../app/daily_editor.py)、[来源界面](../../app/source_manager.js) | 来源注册、公开订阅检测、关键词、去重、快照、健康状态和编辑流程可借鉴。[既有手册](../news-sources.md)列有 46 个入口、默认 34 个启用。数量是记录时的目录值，当前可访问性需复测。B 站频道、YouTube 播放列表、热榜需单独验证。 |
 | 定时运行 | [daily_schedule.py](../../app/daily_schedule.py) 的 descriptor、due、configure，[daily.py](../../app/daily.py) 的 claim、tick、watch | 日报有用户级 LaunchAgent、前台检查及防重。选题调度应单独保存启用状态、预算与执行记录，禁止自动沿用日报授权或覆盖原配置。 |
-| 快速制作 | `app/production.py` 的 auto_film、launch、worker、verify、package，`app/studio_auto.py`、`app/studio_ai.py` | 已有选题、一次生成短稿和分镜、交接、制作、重试、验收和回传。内容长片必须独立经过访谈、确认稿、确认 Demo 等阶段。 |
-| 语音和字幕 | `app/studio_voice.py`、`app/studio_tts.py`、`app/studio_align.py`、`app/studio_captions.py` | 有逐镜合成、缓存、导入口播及强制对齐。补部分录音、长音频分块、发音修订、跨段检查。对齐结果不能证明配音必然无误。 |
-| 画面和交付 | `app/studio_comfy.py`、`app/StudioArt.m`、`app/studio_render.py` | 有固定 ComfyUI 图、首帧与片段缓存、双画幅、封面、FFmpeg 和检测。需扩展多轨、动态图表、分章拼接、横版封面组合和授权素材管理。 |
+| 快速制作 | [production.py](../../app/production.py) 的 auto_film、launch、worker、verify、package，[studio_auto.py](../../app/studio_auto.py)、[studio_ai.py](../../app/studio_ai.py) | 已有选题、一次生成短稿和分镜、交接、制作、重试、验收和回传。内容长片必须独立经过访谈、确认稿、确认 Demo 等阶段。 |
+| 语音和字幕 | [studio_voice.py](../../app/studio_voice.py)、[studio_tts.py](../../app/studio_tts.py)、[studio_align.py](../../app/studio_align.py)、[studio_captions.py](../../app/studio_captions.py) | 有逐镜合成、缓存、导入口播及强制对齐。补部分录音、长音频分块、发音修订、跨段检查。对齐结果不能证明配音必然无误。 |
+| 画面和交付 | [studio_comfy.py](../../app/studio_comfy.py)、[StudioArt.m](../../app/StudioArt.m)、[studio_render.py](../../app/studio_render.py) | 有固定 ComfyUI 图、首帧与片段缓存、双画幅、封面、FFmpeg 和检测。需扩展多轨、动态图表、分章拼接、横版封面组合和授权素材管理。 |
 | 服务与分发 | [server.py](../../app/server.py)、[恢复逻辑](../../app/restore_backup.py)、[打包清单](../../app/packaging/build.py)、[打包测试](../../app/packaging/smoke.py) | 保留回环接口、令牌、Range 播放、白名单与隔离。新模块、资产、备份和恢复都需要显式登记。源码版、已安装应用和已发布 DMG 分开验证。 |
 
 ## 长片必须逐项验证的边界
@@ -33,7 +33,7 @@
 
 用户设备为 Apple M6、32 GB 统一内存的 Mac。已定位 `~/.local/share/symbio-studio/` 下的 comfy-env、ComfyUI、voice-env、qwen3-tts、align-env、mandarin 目录。上一阶段记录的工具为 SDXL Lightning、SVD XT、Qwen3-TTS 0.6B CustomVoice MLX 8-bit、WhisperX 中文、FFmpeg、ffprobe、StudioArt。每次接入前重新探测可执行文件、权重、版本、可用空间和短样本。目录存在只表示可定位。
 
-- 已交付创作工作台说明 `docs/creator-studio/README.md`、本机配音 `docs/creator-studio/voice.md`、光影示例 `docs/creator-studio/film.md`是当前短片的使用基准。
+- [已交付创作工作台说明](../creator-studio/README.md)、[本机配音](../creator-studio/voice.md)、[光影示例](../creator-studio/film.md)是当前短片的使用基准。
 - 练习区保留《为什么读完一本书，转身就忘？》的 26 秒本机配音版、42 秒光影版及 45 秒插画练习。素材位于本地 `样例交付/`，不随 Git 分发。上一轮 26 秒样例约用 6 分 35 秒，单个 SVD 开场约 266 秒。仅作工作量估计的历史参考。
-- 旧视频工作台原型 `docs/video-workbench/index.html`、旧调度规划 `docs/video-workbench/execution.md`、自媒体交接设计 `docs/media-workbench/integration.md`和个人复盘研究 `docs/review-study/README.md`供对照。设计文档和真实运行状态分别记录。
-- 测试入口含 短片流程 `app/test_production.py`、本机工具 `app/test_studio_tools.py`、本机配音 `app/test_studio_voice.py`、[来源](../../app/test_sources.py)、[日报](../../app/test_daily.py)、[远程请求](../../app/test_remote.py)。历史测试通过数不作为本轮验证结果。
+- [旧视频工作台原型](../video-workbench/index.html)、[旧调度规划](../video-workbench/execution.md)、[自媒体交接设计](../media-workbench/integration.md)和个人复盘研究 `docs/review-study/README.md`供对照。设计文档和真实运行状态分别记录。
+- 测试入口含[短片流程](../../app/test_production.py)、[本机工具](../../app/test_studio_tools.py)、[本机配音](../../app/test_studio_voice.py)、[来源](../../app/test_sources.py)、[日报](../../app/test_daily.py)、[远程请求](../../app/test_remote.py)。历史测试通过数不作为本轮验证结果。

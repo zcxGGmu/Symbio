@@ -1,6 +1,6 @@
 # 界面设计约束与原型覆盖表
 
-以下尺寸是首轮原型起点。用户尚未确认新界面，完成前以实窗测量和可用性评审为准。复用原剪辑台 `docs/creator-studio/voice-editor.png`和配音面板 `docs/creator-studio/voice-narration.png`的配色、控件与术语。
+以下尺寸是首轮原型起点。用户尚未确认新界面，完成前以实窗测量和可用性评审为准。复用[原剪辑台](../creator-studio/voice-editor.png)和[配音面板](../creator-studio/voice-narration.png)的配色、控件与术语。
 
 ## 1440 × 900 布局基准
 

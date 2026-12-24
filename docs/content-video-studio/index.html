@@ -68,7 +68,7 @@ pre{overflow:auto;padding:18px}blockquote{margin:10px 0;background:var(--tint);p
 <div id="phases"></div>
 <div class="focus"><div><small id="nextlabel"></small><h2 id="nextname"></h2><p id="need"></p></div><a id="open" href="#log">查看任务依据 →</a></div>
 <div class="filters"><h2>开发任务</h2><input id="search" type="search" placeholder="搜索编号、任务或验收条件" aria-label="搜索任务"><select aria-label="任务状态" id="filter"><option>全部状态</option><option>可开始</option><option>待办</option><option>进行中</option><option>待确认</option><option>受阻</option><option>等待前置</option><option>完成</option></select><button id="reset">清除筛选</button></div>
-<div id="info"><span id="summary" aria-live="polite"></span><a href="#log">最近交接 · L003 · 2026-12-25</a><a href="#implementation-plan">更新方法</a></div>
+<div id="info"><span id="summary" aria-live="polite"></span><a href="#log">最近交接 · L004 · 2026-12-25</a><a href="#implementation-plan">更新方法</a></div>
 <div id="list" class="panel"></div></section>
 <article id="README" hidden><h1>Symbio · 内容类视频制作开发手册</h1>
 <p><strong>给新会话</strong>　请从 Symbio 仓库根目录开始。先读本页，再看<a href="#implementation-plan">任务表</a>、<a href="#log">最近交接</a>和<a href="#decisions">决策记录</a>。这三个文件分别回答做到了哪里、上次实际做了什么、哪些事情已经定了。即使没有原聊天记录，也可以据此继续。</p>
@@ -113,6 +113,10 @@ pre{overflow:auto;padding:18px}blockquote{margin:10px 0;background:var(--tint);p
 <blockquote id="handoff">请在当前 Symbio 项目继续「内容类视频制作」。先读 docs/content-video-studio/ 下的 README.md、implementation-plan.md、log.md、decisions.md，在项目根目录运行 python3 docs/content-video-studio/track.py --check，再按任务依赖阅读相关规格和实际源码。从当前可执行的最高优先任务继续，沿用已确认的决定和已有代码。按计划先交付有证据的调研、完整设计与可操作原型，原型评审通过后再大规模集成。区分当前 Codex 桌面会话和独立执行方式，任何未验证能力如实标注。每次工作结束更新任务表、决策与开发日志，重新生成并核对开发看板，给出可以直接检查的产物和下一步。</blockquote></article>
 <article id="log" hidden><h1>开发日志与会话交接</h1>
 <p>按最新在上排列。任务表描述当前状态，本文件记录当时的变化。后续会话保留历史，使用下一个 L 编号。</p>
+<h2>L004 · 2026-12-25 · B01 B02 · 补齐本会话早期的短片工作台实现</h2>
+<p class="bullet"><strong>更正 L003</strong>　首次同步只纳入了开发计划。核对本会话早期的改动后，提交 <code>79a6bc4</code> 补齐 96 个相关文件，包含应用、工具、音色试听、自动化测试、原型与创作指南。两份 README 已包含工作台说明。研究其他工作台及个人复盘的资料未纳入本次提交。</p>
+<p class="bullet"><strong>验证</strong>　在仅含提交内容的临时副本中验证签名、StudioArt 的可执行权限、JavaScript 语法和网格测试。独立 HOME 初次缺少 PyYAML，指向已安装的 Python 依赖后，<code>python3 -B -m unittest discover -v</code> 全部 157 项通过，包含真实双画幅短片渲染、缓存与交付。测试未使用真实远程模型或重新生成 AI 素材。</p>
+<p class="bullet"><strong>后续</strong>　按<a href="#baseline">现有工程</a>定位代码。此次同步没有推进长视频任务。仍从 R01 开始，下一条交接使用 L005。</p>
 <h2>L003 · 2026-12-25 · B02 · 准备单独同步开发手册</h2>
 <p class="bullet"><strong>范围</strong>　仅包含本手册、看板工具和两处 README 的入口段落。现有工作树还包含其他会话的未提交修改，创作工作台指南的其余部分也保留在本机。</p>
 <p class="bullet"><strong>可移植性</strong>　移除固定的本机工作路径。尚未随仓库提供的源码、原型和截图用仓库相对路径标注。手册校验不依赖这些文件。实际制作功能以具体工作树为准。</p>
@@ -244,7 +248,7 @@ pre{overflow:auto;padding:18px}blockquote{margin:10px 0;background:var(--tint);p
 <p class="bullet">切换引擎只在安全检查点做。保留正在执行的批次归属、已确认资料与费用边界。新引擎使用受控摘要，不隐式传输其他会话。</p>
 <p class="bullet">用户停止后不再派发新任务，允许正在执行的可取消任务安全退出。恢复时重验权限、素材校验值、依赖版本和预算。已成功的付费请求优先找回原回执。</p></article>
 <article id="ui-spec" hidden><h1>界面设计约束与原型覆盖表</h1>
-<p>以下尺寸是首轮原型起点。用户尚未确认新界面，完成前以实窗测量和可用性评审为准。复用原剪辑台 <code>docs/creator-studio/voice-editor.png</code>和配音面板 <code>docs/creator-studio/voice-narration.png</code>的配色、控件与术语。</p>
+<p>以下尺寸是首轮原型起点。用户尚未确认新界面，完成前以实窗测量和可用性评审为准。复用<a href="../creator-studio/voice-editor.png">原剪辑台</a>和<a href="../creator-studio/voice-narration.png">配音面板</a>的配色、控件与术语。</p>
 <h2>1440 × 900 布局基准</h2>
 <p>以桌面可用内容区计，原生标题栏另计。全局行高 56，放返回视频制作、工程名、当前引擎和连接状态、保存状态、版本及设置。阶段导航 48，含 ① 选题研究、② 文案脚本、③ Demo 审片、④ 完整制作。右侧保留当前关键动作。底部常驻 32 显示真实任务、资源、已用时间、预计剩余、队列与错误入口。内容区余高 764。</p>
 <p class="bullet">外边距 16，面板间距 12。三栏宽 244、800、340，连同间距与边距共 1440。审片时主区可用高 732，左中两栏上方 488，下方时间轴 232，中间间距 12。右栏随主区贯通。播放器等比适配，禁止拉伸。</p>
@@ -306,23 +310,23 @@ pre{overflow:auto;padding:18px}blockquote{margin:10px 0;background:var(--tint);p
 </table></div>
 <p>评审至少覆盖 1440×900、1244×860、窄窗、浅深色和键盘操作。点击过场后应保留同一工程与用户输入。原型使用可重置的独立数据，模拟执行不得显示成真实审核或发布结果。</p></article>
 <article id="prototype-README" hidden><h1>产品原型交付位置</h1>
-<p>待 P01 至 P04 实施。当前只建立交付位置，尚无可操作的长片原型。<a href="#home">开发看板</a>与旧版短片原型 <code>docs/video-workbench/index.html</code>各有独立用途。</p>
+<p>待 P01 至 P04 实施。当前只建立交付位置，尚无可操作的长片原型。<a href="#home">开发看板</a>与<a href="prototype/../../video-workbench/index.html">旧版短片原型</a>各有独立用途。</p>
 <p>将产品原型入口保存为本目录的 <code>index.html</code>，共享状态、样例数据和样式拆开管理。提供从今日选题到回传的可点击路径，包含返回、换引擎、失败、恢复与锁定冲突。按<a href="#ui-spec">界面覆盖表</a>逐项记录 U01 至 U37 的入口、操作和结果。演示数据、模拟日志与真实接入清晰分开。</p>
 <p>交付时补充文件打开方式、原型版本、样例重置、截图、已知限制与评审意见。用户确认后将 G01 的版本和范围写入<a href="#decisions">决策记录</a>。</p></article>
 <article id="baseline" hidden><h1>已有基础与改造边界</h1>
-<p>盘点日期为 2026-12-24，按项目源码目录的工作树核对。仓库当时 HEAD 为 <code>6723ea6</code>，另有尚未提交的变动。新会话先在本机查看文件与差异。仅检出该提交可能缺少工作台模块。此工作区使用 <code>.symbio-git</code>，从根目录可执行 <code>git --git-dir=.symbio-git --work-tree=. status --short</code>。常规克隆用 <code>git status --short</code>。保留其他工作，不操作用户私人资料。</p>
-<p><strong>本机与仓库的区别</strong>　以下用代码格式标出的文件路径均相对于项目根目录。它们包括其他会话尚未提交的源码、截图和旧版文档。远程克隆可能缺少这些文件或只有入口段落，使用前先查本地工作树。</p>
+<p>2026-12-24 首次盘点时，工作台实现还在本机工作树中。2026-12-25 的提交 <code>79a6bc4</code> 已包含自媒体与视频制作工作台、运行资源、测试、原型和指南。新会话先在本机查看文件与差异。此工作区使用 <code>.symbio-git</code>，从根目录可执行 <code>git --git-dir=.symbio-git --work-tree=. status --short</code>。常规克隆用 <code>git status --short</code>。保留其他工作，不操作用户私人资料。</p>
+<p><strong>本机与仓库的区别</strong>　源码仓库提供工作台实现及三段预合成的音色试听。模型权重、推理环境、FFmpeg、用户工程、已制作的样例视频与账号配置需在本机另备。此前发布的 DMG 不随源码提交更新。</p>
 <h2>本次核实到的入口</h2>
 <div class="scroll"><table>
 <tr><th>领域</th><th>目录、模块或函数</th><th>可以沿用和需要补齐的部分</th></tr>
-<tr><td>桌面和界面</td><td><a href="../../app/app.js">主入口</a>、<a href="../../app/scenes.py">场景</a>、<a href="../../app/Symbio.m">原生窗口</a>、创作视图 <code>app/maker.js</code>、样式 <code>app/maker.css</code></td><td>⌘4 为 video、⌘8 为 media。Maker 使用 Shadow DOM。保持快捷键、练习区隔离、主题和既有「一键成片」。新模块独立加载。</td></tr>
+<tr><td>桌面和界面</td><td><a href="../../app/app.js">主入口</a>、<a href="../../app/scenes.py">场景</a>、<a href="../../app/Symbio.m">原生窗口</a>、<a href="../../app/maker.js">创作视图</a>、<a href="../../app/maker.css">样式</a></td><td>⌘4 为 video、⌘8 为 media。Maker 使用 Shadow DOM。保持快捷键、练习区隔离、主题和既有「一键成片」。新模块独立加载。</td></tr>
 <tr><td>任务与资料</td><td><a href="../../app/desk.py">desk.py</a> 的 save、deliver、transition、run_context，<a href="../../app/learning.py">learning.py</a>、<a href="../../app/verify.py">verify.py</a></td><td>任务修订、授权摘要、跨场景回执、记忆批准和审计已有基础。复用 rev、epoch、有效期、来源撤回检查，增加分章节授权引用。</td></tr>
 <tr><td>Agent</td><td><a href="../../app/engine.py">engine.py</a>、<a href="../../dsh-core/dsh_route.py">路由</a>、<a href="../../app/conversations.py">会话</a>、<a href="../../app/dialogue.py">对话</a>、<a href="../../app/native_host.py">原生宿主</a></td><td>DSH 预览凭证与请求上下文绑定。无头调用限制工具权限，用临时工作目录。模型请求有互斥锁。不要假定这一路径能自行联网研究、访问用户工程或接管 Codex。</td></tr>
 <tr><td>每日信息源</td><td><a href="../../app/news_sources.py">news_sources.py</a>、<a href="../../app/news_topics.py">news_topics.py</a>、<a href="../../app/daily.py">daily.py</a>、<a href="../../app/daily_editor.py">daily_editor.py</a>、<a href="../../app/source_manager.js">来源界面</a></td><td>来源注册、公开订阅检测、关键词、去重、快照、健康状态和编辑流程可借鉴。<a href="../news-sources.md">既有手册</a>列有 46 个入口、默认 34 个启用。数量是记录时的目录值，当前可访问性需复测。B 站频道、YouTube 播放列表、热榜需单独验证。</td></tr>
 <tr><td>定时运行</td><td><a href="../../app/daily_schedule.py">daily_schedule.py</a> 的 descriptor、due、configure，<a href="../../app/daily.py">daily.py</a> 的 claim、tick、watch</td><td>日报有用户级 LaunchAgent、前台检查及防重。选题调度应单独保存启用状态、预算与执行记录，禁止自动沿用日报授权或覆盖原配置。</td></tr>
-<tr><td>快速制作</td><td><code>app/production.py</code> 的 auto_film、launch、worker、verify、package，<code>app/studio_auto.py</code>、<code>app/studio_ai.py</code></td><td>已有选题、一次生成短稿和分镜、交接、制作、重试、验收和回传。内容长片必须独立经过访谈、确认稿、确认 Demo 等阶段。</td></tr>
-<tr><td>语音和字幕</td><td><code>app/studio_voice.py</code>、<code>app/studio_tts.py</code>、<code>app/studio_align.py</code>、<code>app/studio_captions.py</code></td><td>有逐镜合成、缓存、导入口播及强制对齐。补部分录音、长音频分块、发音修订、跨段检查。对齐结果不能证明配音必然无误。</td></tr>
-<tr><td>画面和交付</td><td><code>app/studio_comfy.py</code>、<code>app/StudioArt.m</code>、<code>app/studio_render.py</code></td><td>有固定 ComfyUI 图、首帧与片段缓存、双画幅、封面、FFmpeg 和检测。需扩展多轨、动态图表、分章拼接、横版封面组合和授权素材管理。</td></tr>
+<tr><td>快速制作</td><td><a href="../../app/production.py">production.py</a> 的 auto_film、launch、worker、verify、package，<a href="../../app/studio_auto.py">studio_auto.py</a>、<a href="../../app/studio_ai.py">studio_ai.py</a></td><td>已有选题、一次生成短稿和分镜、交接、制作、重试、验收和回传。内容长片必须独立经过访谈、确认稿、确认 Demo 等阶段。</td></tr>
+<tr><td>语音和字幕</td><td><a href="../../app/studio_voice.py">studio_voice.py</a>、<a href="../../app/studio_tts.py">studio_tts.py</a>、<a href="../../app/studio_align.py">studio_align.py</a>、<a href="../../app/studio_captions.py">studio_captions.py</a></td><td>有逐镜合成、缓存、导入口播及强制对齐。补部分录音、长音频分块、发音修订、跨段检查。对齐结果不能证明配音必然无误。</td></tr>
+<tr><td>画面和交付</td><td><a href="../../app/studio_comfy.py">studio_comfy.py</a>、<a href="../../app/StudioArt.m">StudioArt.m</a>、<a href="../../app/studio_render.py">studio_render.py</a></td><td>有固定 ComfyUI 图、首帧与片段缓存、双画幅、封面、FFmpeg 和检测。需扩展多轨、动态图表、分章拼接、横版封面组合和授权素材管理。</td></tr>
 <tr><td>服务与分发</td><td><a href="../../app/server.py">server.py</a>、<a href="../../app/restore_backup.py">恢复逻辑</a>、<a href="../../app/packaging/build.py">打包清单</a>、<a href="../../app/packaging/smoke.py">打包测试</a></td><td>保留回环接口、令牌、Range 播放、白名单与隔离。新模块、资产、备份和恢复都需要显式登记。源码版、已安装应用和已发布 DMG 分开验证。</td></tr>
 </table></div>
 <h2>长片必须逐项验证的边界</h2>
@@ -337,10 +341,10 @@ pre{overflow:auto;padding:18px}blockquote{margin:10px 0;background:var(--tint);p
 </table></div>
 <h2>本机环境与已有样例</h2>
 <p>用户设备为 Apple M6、32 GB 统一内存的 Mac。已定位 <code>~/.local/share/symbio-studio/</code> 下的 comfy-env、ComfyUI、voice-env、qwen3-tts、align-env、mandarin 目录。上一阶段记录的工具为 SDXL Lightning、SVD XT、Qwen3-TTS 0.6B CustomVoice MLX 8-bit、WhisperX 中文、FFmpeg、ffprobe、StudioArt。每次接入前重新探测可执行文件、权重、版本、可用空间和短样本。目录存在只表示可定位。</p>
-<p class="bullet">已交付创作工作台说明 <code>docs/creator-studio/README.md</code>、本机配音 <code>docs/creator-studio/voice.md</code>、光影示例 <code>docs/creator-studio/film.md</code>是当前短片的使用基准。</p>
+<p class="bullet"><a href="../creator-studio/README.md">已交付创作工作台说明</a>、<a href="../creator-studio/voice.md">本机配音</a>、<a href="../creator-studio/film.md">光影示例</a>是当前短片的使用基准。</p>
 <p class="bullet">练习区保留《为什么读完一本书，转身就忘？》的 26 秒本机配音版、42 秒光影版及 45 秒插画练习。素材位于本地 <code>样例交付/</code>，不随 Git 分发。上一轮 26 秒样例约用 6 分 35 秒，单个 SVD 开场约 266 秒。仅作工作量估计的历史参考。</p>
-<p class="bullet">旧视频工作台原型 <code>docs/video-workbench/index.html</code>、旧调度规划 <code>docs/video-workbench/execution.md</code>、自媒体交接设计 <code>docs/media-workbench/integration.md</code>和个人复盘研究 <code>docs/review-study/README.md</code>供对照。设计文档和真实运行状态分别记录。</p>
-<p class="bullet">测试入口含 短片流程 <code>app/test_production.py</code>、本机工具 <code>app/test_studio_tools.py</code>、本机配音 <code>app/test_studio_voice.py</code>、<a href="../../app/test_sources.py">来源</a>、<a href="../../app/test_daily.py">日报</a>、<a href="../../app/test_remote.py">远程请求</a>。历史测试通过数不作为本轮验证结果。</p></article>
+<p class="bullet"><a href="../video-workbench/index.html">旧视频工作台原型</a>、<a href="../video-workbench/execution.md">旧调度规划</a>、<a href="../media-workbench/integration.md">自媒体交接设计</a>和个人复盘研究 <code>docs/review-study/README.md</code>供对照。设计文档和真实运行状态分别记录。</p>
+<p class="bullet">测试入口含<a href="../../app/test_production.py">短片流程</a>、<a href="../../app/test_studio_tools.py">本机工具</a>、<a href="../../app/test_studio_voice.py">本机配音</a>、<a href="../../app/test_sources.py">来源</a>、<a href="../../app/test_daily.py">日报</a>、<a href="../../app/test_remote.py">远程请求</a>。历史测试通过数不作为本轮验证结果。</p></article>
 <article id="research" hidden><h1>研究计划与证据台账</h1>
 <p>本页是待执行的研究范围。立档时只核对本地项目，没有在线查新、连接新 Agent、采集热榜或重新测量外部模型。已有<a href="../github-project-comparison.md">GitHub 比较报告</a>、<a href="../news-sources.md">来源手册</a>可提供线索。沿用前先核实日期、项目更名、归档和现有版本。</p>
 <h2>R01 制作引擎</h2>
