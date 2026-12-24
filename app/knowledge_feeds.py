@@ -140,6 +140,14 @@ def start(manual=False):
 
 def action(d):
     op=d['op']
+    if op=='knowledgeEnter' and not getattr(desk.ZONE,'practice',False):
+        # Only first entry to a fresh, real shelf opts into the public presets.
+        # A restored subscription intentionally has no clock and stays paused.
+        with library.writing():
+            if not any((library.base()/name).exists() for name in ('subscriptions.json','clock.json')):
+                library.write(library.base()/'subscriptions.json',normalize(DEFAULT))
+                library.write(library.base()/'clock.json',dict(enabled=True))
+        start()
     if op=='knowledgeConfigure':
         cfg=normalize(d['config'])
         with library.writing():

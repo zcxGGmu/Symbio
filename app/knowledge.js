@@ -67,6 +67,9 @@ const Knowledge=(()=>{
    init(x,saved).catch(e=>{if(current===x)$('knPage').innerHTML='<div class="kn-empty">'+html(e.message)+button('reload','重新读取')+'</div>'})
  }
  async function init(x,saved){
+   const entered=await call(x,'Enter')
+   if(x!==current)return
+   x.status=entered
    await list(x)
    if(current!==x)return
    if(x.actions.source){x.filter='全部';await read(x,x.actions.source);await status(x);return}
@@ -187,6 +190,7 @@ const Knowledge=(()=>{
    const saved=await call(x,'Update',{...ptr(r),patch})
    if(x!==current||x.doc!==r)return
    x.doc=saved;x.v=saved.version
+   if(patch.state&&states.includes(x.filter)&&x.filter!==saved.state)x.filter='全部'
    await list(x);render(x,top)
  }
  function form(x,editing){

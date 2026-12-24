@@ -39,8 +39,23 @@ class Discovery(Store):
             with zipfile.ZipFile(archive) as z:self.assertNotIn('review/knowledge/clock.json',z.namelist())
             restored=restore_backup.restore(archive,desk.DATA/'restored')
             with patch.object(desk,'DATA',restored):
-                self.assertFalse(self.call('Status')['enabled'])
+                self.assertFalse(self.call('Enter')['enabled'])
                 self.assertEqual(self.call('Status')['config']['exclude'],'retrieval')
+
+    def test_first_entry_and_explicit_pause(self):
+        with patch('news_sources.download',return_value=PAPER) as download, patch('engine.generate') as model:
+            self.assertFalse(self.call('Enter',practice=True)['enabled'])
+            self.assertFalse(self.call('Status')['enabled'])
+            download.assert_not_called()
+            self.assertTrue(self.call('Enter')['enabled'])
+            for _ in range(150):
+                if not self.call('Status')['running']:break
+                time.sleep(.03)
+            self.assertEqual(download.call_count,4)
+            self.call('Configure',config=feeds.DEFAULT,enabled=False)
+            self.assertFalse(self.call('Enter')['enabled'])
+            self.assertEqual(download.call_count,4)
+            model.assert_not_called()
 
     def test_invalid_or_offline(self):
         with self.assertRaises(ValueError):
