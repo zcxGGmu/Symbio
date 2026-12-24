@@ -81,11 +81,16 @@ async function editSources(zone,after){
  async function act(task,el){
    if(busy)return
    const name=el.closest('[data-source]')?.dataset.source
+   const focusRow=key=>{
+     const row=[...list.querySelectorAll('[data-source]')].find(r=>r.dataset.source===name)
+     row?.querySelector('[data-ns="'+key+'"]')?.focus({preventScroll:true})
+   }
    if(task==='filter'){filter=el.dataset.choice;pending='';draw(true);hint();return}
    if(task==='new'||task==='back'){screen(task==='new');return}
    if(task==='ask'||task==='keep'){
      pending=task==='ask'?name:''
      draw()
+     focusRow(pending?'keep':'ask')
      if(!pending)hint()
      else tell(rows.find(r=>r.name===name).custom?'删除后如需使用，请重新添加。历史日报不受影响。':'移除后仍可从「已移除」恢复。历史日报不受影响。')
      return
@@ -98,7 +103,7 @@ async function editSources(zone,after){
        tell('正在检测公开订阅，请稍候…')
        const h=await call(task,task==='probe'?{source:source()}:{name})
        if(!box.isConnected||!pop.open)return
-       if(task==='check'){rows.find(r=>r.name===name).health=h;draw()}
+       if(task==='check'){rows.find(r=>r.name===name).health=h;draw();focusRow('check')}
        if(task==='probe'&&h.ok){verified=h.verified;$('nsProbe').textContent='添加并启用'}
        tell((h.ok?'检测通过　':'检测失败　')+health(h),!h.ok)
        return
@@ -112,7 +117,7 @@ async function editSources(zone,after){
        filter='自定义'
        for(const k of ['nsSearch','nsCategory','nsArea'])$(k).value=''
        screen(false);list.scrollTop=list.scrollHeight
-     }else{draw();hint()}
+     }else{draw();hint();if(task==='toggle')focusRow('toggle')}
      if(task==='restore')tell('已恢复为停用。可在「已停用」中启用。')
    }catch(e){tell(e.message,true)}
    finally{busy=false;controls.forEach(b=>b.disabled=false)}

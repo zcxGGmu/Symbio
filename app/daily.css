@@ -240,9 +240,9 @@
 .ns-info code{user-select:text;font-size:12px;display:block;color:#126752;padding:7px 0}
 .ns-controls{gap:2px;flex:none}
 #nsBox .ns-controls button{padding:6px 8px}
-#nsBox .ns-switch{padding:0;display:block;border:0;width:37px;height:22px;border-radius:14px;background:#bccac6;margin-left:10px}
+#nsBox .ns-controls button.ns-switch{padding:0;display:grid;align-items:center;justify-content:start;border:0;width:37px;height:22px;border-radius:14px;background:#bccac6;margin-left:10px}
 #nsBox .ns-switch::before{content:"";display:block;border-radius:50%;background:#fff;width:16px;height:16px;margin-left:3px;box-shadow:0 1px 3px #143b3330}
-#nsBox .ns-switch[aria-checked=true]{background:#12826a}
+#nsBox .ns-controls button.ns-switch[aria-checked=true]{background:#12826a}
 #nsBox .ns-switch[aria-checked=true]::before{margin-left:18px}
 #nsBox .ns-warn{color:#a4462c}
 #nsBox .ns-empty{padding:32px 8px;text-align:center;color:#60756c}
