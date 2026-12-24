@@ -116,6 +116,8 @@ AI 会话、起草和复盘推理需要另装 DeepSeek Harness（DSH）。安装
 <details>
 <summary>开发者入口 · 从源码启动或构建自己的 DMG</summary>
 
+开始开发前请阅读[项目开发约定](AGENTS.md)。每完成一项独立工作，就验证、提交并同步到远程，保留其他会话的改动。
+
 源码版使用相邻的项目文件和系统 Python。仓库中的启动器针对 arm64、macOS 27.0 构建。需要重新编译时，请先安装 Xcode 命令行工具（`xcode-select --install`）。检查 `/usr/bin/python3 -c 'import yaml'`，如缺少依赖，使用同一解释器安装 PyYAML。
 
 ```sh
