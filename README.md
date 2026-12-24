@@ -5,9 +5,9 @@
 <p align="center"><strong>把一次对话变成能继续做的任务，把做过的事变成下次能用的经验。</strong></p>
 <p align="center">macOS 个人工作台　·　七个独立场景　·　DeepSeek Harness 原生会话　·　本机存储</p>
 <p align="center">
-  <strong><a href="https://github.com/zcxGGmu/Symbio/releases/download/v4.0.0/Symbio-4.0.0-macOS-arm64.dmg">下载 macOS 安装包 · v4.0.0</a></strong>　·　Apple Silicon　·　12.7 MB<br>
-  <a href="https://github.com/zcxGGmu/Symbio/releases/tag/v4.0.0">版本说明</a>　·　
-  <a href="https://github.com/zcxGGmu/Symbio/releases/download/v4.0.0/Symbio-4.0.0-macOS-arm64.dmg.sha256">SHA-256 校验文件</a>
+  <strong><a href="https://github.com/zcxGGmu/Symbio/releases/download/v4.0.1/Symbio-4.0.1-macOS-arm64.dmg">下载 macOS 安装包 · v4.0.1</a></strong>　·　Apple Silicon　·　12.7 MB<br>
+  <a href="https://github.com/zcxGGmu/Symbio/releases/tag/v4.0.1">版本说明</a>　·　
+  <a href="https://github.com/zcxGGmu/Symbio/releases/download/v4.0.1/Symbio-4.0.1-macOS-arm64.dmg.sha256">SHA-256 校验文件</a>
 </p>
 <p align="center">
   <a href="#场景与功能">场景与功能</a>　/　
@@ -58,13 +58,13 @@
 
 ### 1. 下载安装包
 
-[**下载 Symbio 4.0.0 · macOS DMG**](https://github.com/zcxGGmu/Symbio/releases/download/v4.0.0/Symbio-4.0.0-macOS-arm64.dmg)　｜　[所有版本](https://github.com/zcxGGmu/Symbio/releases)
+[**下载 Symbio 4.0.1 · macOS DMG**](https://github.com/zcxGGmu/Symbio/releases/download/v4.0.1/Symbio-4.0.1-macOS-arm64.dmg)　｜　[所有版本](https://github.com/zcxGGmu/Symbio/releases)
 
 适用于 **Apple Silicon（M 系列）**。请在苹果菜单的「关于本机」中查看芯片。这一版的最低系统设置为 macOS 13，尚未逐版验证，不支持 Intel Mac。约 12.7 MB，已包含 Python 和 PyYAML。无需克隆仓库、安装开发工具或部署本地模型。
 
 ### 2. 拖入「应用程序」
 
-1. 在访达中双击 `Symbio-4.0.0-macOS-arm64.dmg`。从 Releases 页面下载时，选择 **Assets** 下的 `.dmg` 文件，跳过 `Source code`。
+1. 在访达中双击 `Symbio-4.0.1-macOS-arm64.dmg`。从 Releases 页面下载时，选择 **Assets** 下的 `.dmg` 文件，跳过 `Source code`。
 2. 把 **Symbio.app** 拖到同一窗口中的 **Applications（应用程序）**。复制完成后推出「Symbio」磁盘映像。
 3. 从「应用程序」打开 **Symbio**。可以直接创建本地任务、记录便笺和备份。想先体验工作流，可在侧栏切换到练习区。
 
@@ -73,11 +73,11 @@
 <details>
 <summary>可选 · 核对下载的 SHA-256</summary>
 
-将 [校验文件](https://github.com/zcxGGmu/Symbio/releases/download/v4.0.0/Symbio-4.0.0-macOS-arm64.dmg.sha256) 和 DMG 放在「下载」目录，保留原文件名，在终端运行以下命令。结果应显示 `OK`。
+将 [校验文件](https://github.com/zcxGGmu/Symbio/releases/download/v4.0.1/Symbio-4.0.1-macOS-arm64.dmg.sha256) 和 DMG 放在「下载」目录，保留原文件名，在终端运行以下命令。结果应显示 `OK`。
 
 ```sh
 cd ~/Downloads
-shasum -a 256 -c Symbio-4.0.0-macOS-arm64.dmg.sha256
+shasum -a 256 -c Symbio-4.0.1-macOS-arm64.dmg.sha256
 ```
 
 </details>
@@ -89,8 +89,10 @@ shasum -a 256 -c Symbio-4.0.0-macOS-arm64.dmg.sha256
 AI 会话、起草和复盘推理需要另装 DeepSeek Harness（DSH）。安装包不含 DSH、模型、账号或密钥。
 
 1. 从 [DeepSeek 官方下载页](https://www.deepseek.com/download/) 选择 **DeepSeek Harness 桌面端** 的 macOS 版，安装到 `/Applications/DeepSeek Harness.app`。
-2. 打开 DSH，配置远程模型服务，保存凭据并选好默认模型。请选择 `llm-pi-ai` 自定义 HTTPS 服务中的模型。暂不支持 `deepseek-account` 账号直连，共生不会自动改用其他服务。密钥由 DSH 管理，无需写进仓库或部署本地模型。
+2. 打开 DSH，登录 DeepSeek 账号并选择默认模型，即可使用 **DSH 账号直连**（`deepseek-account`）。如果你已在 DSH 里选择了 `llm-pi-ai` 自定义 HTTPS 服务，也可以继续用它。共生跟随 DSH 的选择，不自动切换服务商。
 3. 退出并重新打开共生，按 `⌘,` 打开「DSH 核心」，核对服务商和模型。点「测试远程连接」确认是否连通。测试会发送一条固定测试句，可能消耗少量额度。
+
+> 如果看到「共生暂不支持 DSH 账号直连」，请退出旧版，安装 **4.0.1 或更高版本**，再从「应用程序」打开更新后的共生。无需把账号改成自定义服务，也无需另填 API 密钥。
 
 > **本机保存，远程推理。** DSH 会把场景指令、消息、必要的历史和本轮引用的内容发送给所选服务商。练习区也遵循这条规则。发送前请检查敏感信息和服务商的数据留存政策。
 
@@ -165,7 +167,7 @@ open ./Symbio.app
 | 现象 | 先检查什么 |
 | --- | --- |
 | 双击后工作台未载入 | 安装版请从「应用程序」启动，源码版需保留项目目录。确认磁盘可读写，且没有另一份共生占用 `127.0.0.1:18761`。 |
-| DSH 显示未配置 | 检查 DSH 的安装位置、默认模型、`llm-pi-ai` 自定义 HTTPS 服务和已保存的凭据。修改后重开共生。 |
+| DSH 显示未配置 | 检查 DSH 的安装位置与默认模型。账号直连请在 DSH 确认登录，自定义 HTTPS 服务请核对凭据。修改后重开共生。 |
 | 模型已配置但原生会话没有载入 | 先测试远程连接，再点会话栏的「重新连接 DSH」。重连前先复制未发送的文字。 |
 | 看不到刚才的任务 | 核对当前场景、任务筛选和资料区。重新打开默认进入正式库。 |
 | 为什么新会话没有自动读到全部笔记 | 原生会话只在你选择后填入任务或记忆。要延续前一次的进度，先把结论保存到任务里。 |

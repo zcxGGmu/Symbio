@@ -31,7 +31,7 @@ _guard=threading.Lock()
 DISABLED="""tool-plugin-manager tool-bash tool-pwsh tool-jobs tool-fs tool-fs-search
 tool-skill tool-agent-team tool-subagent-control tool-subagent tool-subagent-fork
 tool-workflow tool-todo tool-goal tool-web web-search-deepseek web-fetch-http
-web-deepseek-api llm-deepseek llm-deepseek-account session-title-llm session-log-deepseek
+web-deepseek-api llm-deepseek session-title-llm session-log-deepseek
 session-telemetry-otel agent-instructions upstream-skills skill-filesystem
 working-directory-context llm-retry""".split()
 NETWORK=('HTTPS_PROXY','HTTP_PROXY','NO_PROXY','https_proxy','http_proxy','no_proxy',
@@ -99,6 +99,12 @@ def probe():
         return route['info']
     finally:mutex.release()
 
+def check_account_error(route,diagnostic):
+    # Never forward DSH diagnostics or credentials to the renderer.
+    if (route['info'].get('provider')==dsh_route.ACCOUNT and
+            re.search(r'ACCOUNT_SIGN_IN_REQUIRED|Sign in to DeepSeek|\b401\b',diagnostic,re.I)):
+        raise ValueError(dsh_route.ACCOUNT_LOGIN)
+
 def run(route,prompt):
     # Empty workspace. Never make the personal data tree the CLI working directory.
     with tempfile.TemporaryDirectory(prefix='symbio-dsh-') as temp:
@@ -119,6 +125,7 @@ def run(route,prompt):
         except subprocess.TimeoutExpired:
             raise ValueError('DSH 等待远程服务超时，未保存新结果。') from None
         if result.returncode or not result.stdout.strip():
+            check_account_error(route,result.stderr)
             # DSH diagnostics may contain excerpts, URLs and headers. Never relay them.
             for pattern,reason in [(r'401|403|no credential|unauthorized','请在 DSH 桌面版核对服务授权。'),
                                    (r'429|rate.limit','远程服务限流，请稍后再试。'),

@@ -381,7 +381,7 @@ function pickTasks(){
 }
 function routeCard(r){
  if(!r?.configured)return '<div class="tip audit">'+html(r?.error||'请检查 DSH 桌面版。')+'</div>'
- return `<section class="routeCard"><div class="line"><b>DeepSeek Harness</b><span>远程推理</span></div>
+ return `<section class="routeCard"><div class="line"><b>DeepSeek Harness</b><span>${r.provider==='deepseek-account'?'DSH 账号直连':'远程推理'}</span></div>
  <strong>${html(r.model)}</strong><small>${html(r.host)} · ${html(r.provider)}${r.reasoningEffort?' · 推理强度 '+html(r.reasoningEffort):''}</small></section>`
 }
 function runtimePanel(){

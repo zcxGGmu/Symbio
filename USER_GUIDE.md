@@ -35,7 +35,7 @@
 
 ## 打开与退出
 
-**安装版**　[下载 Apple Silicon 版 DMG](https://github.com/zcxGGmu/Symbio/releases/download/v4.0.0/Symbio-4.0.0-macOS-arm64.dmg)，双击打开，将 `Symbio.app` 拖入「应用程序」，推出磁盘映像后从「应用程序」启动。无需另装 Python。此版本未获 Apple 公证，请先阅读 [安装与配置](README.md)。退出后替换应用即可升级。旧项目数据不会自动迁移。
+**安装版**　[下载 Apple Silicon 版 DMG](https://github.com/zcxGGmu/Symbio/releases/download/v4.0.1/Symbio-4.0.1-macOS-arm64.dmg)，双击打开，将 `Symbio.app` 拖入「应用程序」，推出磁盘映像后从「应用程序」启动。无需另装 Python。此版本未获 Apple 公证，请先阅读 [安装与配置](README.md)。退出后替换应用即可升级。旧项目数据不会自动迁移。
 
 **源码版**　在访达进入项目目录，双击 `Symbio.app`。请保留旁边的 `app`、`dsh-core`、`workspace`、`docs` 和「本地资料」。两版使用同一本机端口，请一次只打开一份。
 
@@ -121,7 +121,7 @@ resources="/Applications/Symbio.app/Contents/Resources"
 
 ## 使用范围和故障处理
 
-需要 AI 时，请另装 DeepSeek Harness 桌面版，在 DSH 中将 `llm-pi-ai` 自定义 HTTPS 服务的模型设为默认，并保存凭据。暂不支持 `deepseek-account` 账号直连。更改后请先保存未发送的文字，再退出并重开工作台，核对模型。无法连接时可继续手写、查原文、移交、记录反馈和备份。源码版还需要系统 Python 3 和 PyYAML。
+需要 AI 时，请另装 DeepSeek Harness 桌面版，在 DSH 登录 DeepSeek 账号并选择默认模型，或选择已配置的 `llm-pi-ai` 自定义 HTTPS 服务。4.0.1 起，原生会话、经典对话、任务起草和复盘都支持 `deepseek-account` 账号直连。登录凭据由 DSH 自己管理。若登录过期，请先在 DSH 重新登录，再回共生点「重新连接 DSH」。更改后请先保存未发送的文字，再退出并重开工作台，核对模型。无法连接时可继续手写、查原文、移交、记录反馈和备份。源码版还需要系统 Python 3 和 PyYAML。
 
 视频支持脚本、时间轴和十个平台的分发准备清单。共生 · Symbio 当前不剪辑或发布成片，不联网采集行情或线索，不交易、不投递、不联系他人。模型可能漏读或虚构。核对提示也会漏报和误报，重要结论请对照原始出处。
 

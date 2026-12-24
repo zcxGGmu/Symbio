@@ -73,6 +73,7 @@ def run(route,prompt,native,progress):
             if proc.returncode or not final or final.get('reason',{}).get('kind')!='completed':
                 error.seek(0)
                 info=error.read().decode('utf-8','replace')
+                engine.check_account_error(route,info)
                 if 'was recorded in' in info or 'unknown session' in info.lower():
                     raise ValueError('原会话运行目录已变更，请从历史核对后新开会话。')
                 raise ValueError('DSH 未完成对话，请检查网络、服务额度或桌面版配置。原会话未改变。')

@@ -60,7 +60,9 @@
 
 ## 3.0 的 DSH 核心和组件
 
-共生与独立的淋雨家 Mac 版共享 [dsh_route.py](../dsh-core/dsh_route.py)。适配器读取 DSH 桌面版默认服务、模型、推理等级和选中模型的必要参数。只支持已配置的 llm-pi-ai HTTPS 服务。两端都由 DSH 自带的凭据插件完成认证。应用不解析密钥，不把密钥写入项目、浏览器或任务。
+共生与独立的淋雨家 Mac 版共享 [dsh_route.py](../dsh-core/dsh_route.py)。适配器读取 DSH 桌面版默认服务、模型、推理等级和选中模型的必要参数。从 4.0.1 起支持 `deepseek-account` 官方账号直连和 `llm-pi-ai` 自定义 HTTPS 服务。两端都由 DSH 自带的凭据插件完成认证。应用不解析密钥，不把密钥写入项目、浏览器或任务。
+
+账号模式下，DSH 的 `authorization`、`deepseek-account` 使用隔离的凭据服务，`deepseek-auth` 和 `llm-deepseek-account` 必须在相同作用域里访问账号服务。共生显式启用 Headless 默认停用的账号依赖，保留 Web 自己的临时登录环境，关闭 API Key 和第三方模型路由。官方账号推理限定为 `https://api.deepseek.com`。登录失效时请在 DSH 桌面版重新登录，不切换到其他服务商。自定义服务模式继续禁用账号模型。
 
 | 组件 | 职责与边界 |
 |---|---|

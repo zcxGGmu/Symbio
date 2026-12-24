@@ -12,7 +12,7 @@ work="$(mktemp -d)"
 echo "$work/out"
 ```
 
-脚本拒绝覆盖同名构建结果。输出为 `Symbio-4.0.0-macOS-arm64.dmg` 与同名的 `.sha256` 校验文件。仅发布到 GitHub Releases。请勿把安装镜像、缓存、身份凭据或本地资料提交到主分支。
+脚本拒绝覆盖同名构建结果。输出为 `Symbio-4.0.1-macOS-arm64.dmg` 与同名的 `.sha256` 校验文件。仅发布到 GitHub Releases。请勿把安装镜像、缓存、身份凭据或本地资料提交到主分支。
 
 - `build-mac.sh` 在临时目录编译独立启动器。普通源码启动器仍然使用项目目录。
 - `build.py` 按清单复制运行文件、七个场景、离线文档与 DSH 模板。它核对固定版本的 python-build-standalone 和 PyYAML 源包的 SHA-256，只解出指定文件。许可证和下载来源在应用的 `Contents/Resources/licenses`。
@@ -26,7 +26,7 @@ echo "$work/out"
 ```sh
 (
   set -eu
-  image="Symbio-4.0.0-macOS-arm64.dmg"
+  image="Symbio-4.0.1-macOS-arm64.dmg"
   (cd "$work/out" && shasum -a 256 -c "$image.sha256")
   hdiutil verify "$work/out/$image"
   mkdir "$work/mounted"

@@ -84,15 +84,79 @@ class Remote(unittest.TestCase):
         desk.action(dict(args,op='reflect',ticket=v['ticket']))
         self.assertEqual(self.run_model.call_args.args[1],v['prompt'])
         self.assertFalse(desk.snapshot()['memories'])
-    def test_account_route_never_falls_back_to_another_provider(self):
+    def account(self,*extras):
         path=self.home/'profiles/desktop/cordis.patch.yml'
         entries=json.loads(path.read_text())
-        entries[0]['config']={'provider':'deepseek-account','model':'deepseek-flash'}
-        path.write_text(json.dumps(entries))
-        state=engine.status()
-        self.assertFalse(state['configured'])
-        self.assertIn('llm-pi-ai',state['error'])
+        entries[0]['config']={'provider':'deepseek-account','model':'deepseek-flash','reasoningEffort':'high'}
+        path.write_text(json.dumps(entries+list(extras)))
+
+    def test_account_route_is_scoped_for_all_seven_scenes_and_headless(self):
+        import native_host
+        self.account()
+        core,_=engine.profile()
+        self.assertEqual(core['info'],dict(configured=True,provider='deepseek-account',
+            model='deepseek-flash',host='api.deepseek.com',reasoningEffort='high'))
+        web=dsh_route.web('/fake/session-root')
+        profiles=[core['patch'], web['patch']]
+        for scene in desk.SCENES:
+            info,items=native_host.make_route(scene,self.home,self.home,'http://127.0.0.1:18761','','')
+            self.assertEqual(info,core['info'])
+            profiles.append(items)
+        for items in profiles:
+            with self.subTest(scope=items[1]['insert'][0]['id']):
+                plugins={i['id']:i for i in items if 'id' in i}
+                self.assertNotIn('credentials',plugins)
+                creds=items[1]['insert'][0]
+                self.assertEqual(creds['config'],{'path':str(self.home/'.credentials.yaml')})
+                scope=creds['isolate']['credentials']
+                self.assertTrue(scope)
+                for key in ['deepseek-account','authorization','deepseek-auth','llm-deepseek-account']:
+                    self.assertFalse(plugins[key]['disabled'])
+                    self.assertEqual(sum(i.get('id')==key for i in items),1)
+                for key in ['authorization','deepseek-account']:
+                    self.assertEqual(plugins[key]['isolate']['credentials'],scope)
+                    self.assertEqual(plugins[key]['isolate']['authorization'],scope)
+                for key in ['deepseek-account','deepseek-auth','llm-deepseek-account']:
+                    self.assertEqual(plugins[key]['isolate']['deepseekAccount'],scope)
+                for key in ['deepseek-auth','llm-deepseek-account']:
+                    self.assertEqual(plugins[key]['isolate']['deepseekAuth'],scope)
+                self.assertEqual(plugins['llm-deepseek-account']['config']['baseURL'],
+                                 'https://api.deepseek.com/anthropic')
+                for key in ['llm-pi-ai','llm-deepseek','session-log-deepseek','web-deepseek-api']:
+                    self.assertTrue(plugins[key]['disabled'])
+                for private in ('fake-credential-never-open','EXAMPLE_KEY','fake-secret','models.example.com'):
+                    self.assertNotIn(private,json.dumps(items))
+        self.assertNotIn('.credentials',json.dumps(desk.snapshot()))
         self.run_model.assert_not_called()
+
+    def test_account_never_switches_provider_or_forwards_endpoint_overrides(self):
+        for entry in [dict(id='llm-deepseek-account',disabled=True),
+                      dict(id='deepseek-account',config={'inferenceOrigin':'https://not.example.org'}),
+                      dict(id='llm-deepseek-account',config={'baseURL':'https://models.example.com/v1'})]:
+            self.write()
+            self.account(entry)
+            self.assertFalse(engine.status()['configured'])
+        self.write()
+        self.account()
+        (self.home/'.credentials.yaml').unlink()
+        self.assertIn('登录',engine.status()['error'])
+        self.assertNotIn('ticket',engine.preview('test',{}))
+        self.run_model.assert_not_called()
+
+    def test_account_sign_in_errors_and_stale_confirmation(self):
+        self.account()
+        route,_=engine.profile()
+        for error in ('ACCOUNT_SIGN_IN_REQUIRED','Sign in to DeepSeek','HTTP 401'):
+            with self.assertRaisesRegex(ValueError,'登录') as exc:
+                engine.check_account_error(route,error+' fake-secret')
+            self.assertNotIn('fake-secret',str(exc.exception))
+        ticket=engine.preview('hello',{})['ticket']
+        self.write()
+        self.assertTrue(engine.status()['configured'])
+        with self.assertRaisesRegex(ValueError,'重新预览'):
+            engine.generate('hello',ticket=ticket,context={},trace={})
+        self.run_model.assert_not_called()
+
     def test_unconfigured_remains_local(self):
         self.write('http://127.0.0.1:8080/v1')
         t=self.card()

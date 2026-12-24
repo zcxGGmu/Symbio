@@ -27,7 +27,7 @@ native_host.py restore_backup.py scenes.py server.py style.css symbio-web.cjs
 symbio.svg verify.py visuals.js""".split()
 SCENES = 'review read invest video career film radar'.split()
 MINIMUM = '13.0'
-NAME = 'Symbio-4.0.0-macOS-arm64.dmg'
+NAME = 'Symbio-4.0.1-macOS-arm64.dmg'
 
 
 def run(*cmd, **kw):
@@ -113,7 +113,7 @@ def package(bundle, cache):
     plist = bundle/'Contents/Info.plist'
     info = plistlib.loads(plist.read_bytes())
     info.update(SymbioStandalone=True, LSMinimumSystemVersion=MINIMUM,
-                CFBundleShortVersionString='4.0.0', CFBundleVersion='400')
+                CFBundleShortVersionString='4.0.1', CFBundleVersion='401')
     plist.write_bytes(plistlib.dumps(info))
     for path in sorted((resources/'runtime').rglob('*.so')) + [resources/'runtime/bin/python3.12', bundle]:
         run('/usr/bin/codesign', '--force', '--sign', '-', path, stdout=subprocess.DEVNULL,

@@ -13,8 +13,6 @@
   disabled: true
 - id: llm-deepseek
   disabled: true
-- id: llm-deepseek-account
-  disabled: true
 - id: session-title-llm
   disabled: true
 - id: web-search-deepseek

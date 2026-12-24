@@ -39,17 +39,61 @@ def remote_host(url):
         if not addr.is_global:raise ValueError(invalid)
     return host
 
-def load():
+ACCOUNT = 'deepseek-account'
+ACCOUNT_ROUTE = 'llm-deepseek-account'
+ACCOUNT_API = 'https://api.deepseek.com'
+ACCOUNT_LOGIN = '请在 DeepSeek Harness 桌面版登录 DeepSeek 账号，确认默认模型可用，再回到共生重新连接。'
+
+def account_patch(entries, credentials, scope):
+    # Do not reinterpret a private deployment as an official DeepSeek login.
+    endpoints={'inferenceOrigin':ACCOUNT_API,'platformOrigin':'https://platform.deepseek.com',
+               'baseURL':ACCOUNT_API+'/anthropic'}
+    for entry in entries:
+        if not isinstance(entry,dict) or entry.get('id') not in (
+                ACCOUNT,ACCOUNT_ROUTE,'deepseek-auth','authorization','credentials'):
+            continue
+        if entry.get('disabled'):
+            raise ValueError('DSH 桌面版已停用账号服务，请检查登录状态与默认模型。')
+        config=entry.get('config') or {}
+        if not isinstance(config,dict) or any(
+                name in config and str(config[name]).rstrip('/')!=value for name,value in endpoints.items()):
+            raise ValueError('账号直连仅支持 DeepSeek 官方服务，请在 DSH 桌面版核对账号服务地址。')
+    if not credentials.is_file():
+        raise ValueError(ACCOUNT_LOGIN)
+    # DSH reads its own login record. Web authentication, tools and settings
+    # stay on their disposable profile. Headless disables authorization and
+    # the account service by default, so explicitly mount both dependencies.
+    # Cordis resolves the account service in the calling model plugin's
+    # context as well as in deepseek-auth. Both must see the same scope.
+    consumer={'deepseekAuth':scope,'deepseekAccount':scope}
+    return [
+        dict(insert=[dict(id=scope+'-credentials',name='@deepseek-ai/dsh-credentials-local',
+                          isolate={'credentials':scope},config=dict(path=str(credentials)))]),
+        dict(id='authorization',disabled=False,isolate={'credentials':scope,'authorization':scope}),
+        dict(id=ACCOUNT,disabled=False,isolate={'credentials':scope,'authorization':scope,'deepseekAccount':scope},
+             config=dict(inferenceOrigin=ACCOUNT_API,platformOrigin='https://platform.deepseek.com')),
+        dict(id='deepseek-auth',disabled=False,isolate=consumer.copy()),
+        dict(id=ACCOUNT_ROUTE,disabled=False,isolate=consumer.copy(),
+             config=dict(baseURL=ACCOUNT_API+'/anthropic')),
+        dict(id='llm-pi-ai',disabled=True),
+    ]
+
+def load(web_scope=None):
     if not DSH.is_file():raise ValueError('请先安装或恢复 DeepSeek Harness 桌面版。')
     entries=read_config(DESKTOP/'profiles/desktop/cordis.patch.yml')
+    credentials=DESKTOP/'.credentials.yaml'
     try:
         plugins={item['id']:item['config'] for item in entries if isinstance(item,dict)
                  and not item.get('disabled') and 'config' in item and 'id' in item}
         default=plugins['agent-default-model']
         provider=identifier(default['provider'])
         model=identifier(default['model'])
-        if provider=='deepseek-account':
-            raise ValueError('共生暂不支持 DSH 账号直连。请在 DSH 桌面版将已配置的 HTTPS 自定义服务（llm-pi-ai）设为默认模型，再重新打开共生。')
+        choice=dict(provider=provider,model=model)
+        if default.get('reasoningEffort'):choice['reasoningEffort']=identifier(default['reasoningEffort'])
+        model_entry=dict(id='agent-default-model',config=choice)
+        if provider==ACCOUNT:
+            patch=[model_entry]+account_patch(entries,credentials,web_scope or 'symbio-headless')
+            return dict(info=dict(choice,host=remote_host(ACCOUNT_API),configured=True),patch=patch)
         original=plugins['llm-pi-ai']['providers'][provider]
         host=remote_host(original['baseURL'])
         keyname=original['apiKeyEnv']
@@ -58,33 +102,31 @@ def load():
         safe_model={k:selected[k] for k in ('id','name','reasoningEfforts','contextWindow','maxTokens','reasoning','input') if k in selected}
         service=dict(api=identifier(original['api']),apiKeyEnv=keyname,baseURL=original['baseURL'],
                      displayName=host,models=[safe_model])
-        choice=dict(provider=provider,model=model)
-        if default.get('reasoningEffort'):choice['reasoningEffort']=identifier(default['reasoningEffort'])
     except (KeyError,TypeError,AttributeError,StopIteration):
         raise ValueError('请在 DSH 桌面版选择已配置的远程服务与默认模型。') from None
-    credentials=DESKTOP/'.credentials.yaml'
     if not credentials.is_file():raise ValueError('请在 DSH 桌面版保存远程服务凭据。')
-    patch=[dict(id='agent-default-model',config=choice),
-           dict(id='llm-pi-ai',config=dict(providers={provider:service})),
-           dict(id='credentials',disabled=False,config=dict(path=str(credentials)))]
+    adapter=dict(id='llm-pi-ai',config=dict(providers={provider:service}))
+    creds=dict(id='credentials',disabled=False,config=dict(path=str(credentials)))
+    if web_scope:
+        scope={'credentials':web_scope}
+        creds.update(id=web_scope+'-credentials',name='@deepseek-ai/dsh-credentials-local',isolate=scope)
+        adapter.update(isolate=scope)
+        patch=[model_entry,dict(insert=[creds]),adapter]
+    else:
+        patch=[model_entry,adapter,creds]
+    patch.append(dict(id=ACCOUNT_ROUTE,disabled=True))
     return dict(info=dict(choice,host=host,configured=True),patch=patch)
 
 def web(session_root):
-    route=load()
-    # DSH Web writes login state in its own home. Only the model plugin
-    # gets a separate, scoped desktop credential provider.
-    model,service,creds=route['patch']
-    scope={'credentials':'desktop-model'}
-    creds.update(id='desktop-model-credentials',name='@deepseek-ai/dsh-credentials-local',isolate=scope)
-    service.update(isolate=scope)
-    route['patch']=[model,dict(insert=[creds]),service]
+    route=load(web_scope='desktop-model')
     # Standalone checkouts use the bundled template. Honor an existing
     # companion installation without requiring a second repository.
     components=read_config(WEB if WEB.is_file() else Path(__file__).with_name('remote.yml'))
     for entry in components:
         if entry['id']=='session-persistence-jsonl':
             entry['config']['root']=str(session_root)
-    route['patch'].extend(components)
+    # Older companion templates disabled the account provider unconditionally.
+    route['patch'].extend(entry for entry in components if entry.get('id')!=ACCOUNT_ROUTE)
     return route
 
 if __name__=='__main__':

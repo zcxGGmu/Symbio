@@ -411,7 +411,7 @@ def snapshot():
     routing=engine.status()
     return dict(journal().snapshot(),scenes=SCENES,states=STATES,platforms=PLATFORMS,
                 practice=getattr(ZONE,'practice',False),available=routing['configured'],runtime=routing,
-                busy=engine.mutex.locked(),version='4.0.0' if engine.STORAGE != engine.ROOT else '4.0')
+                busy=engine.mutex.locked(),version='4.0.1' if engine.STORAGE != engine.ROOT else '4.0')
 
 def backup():
     base=root()

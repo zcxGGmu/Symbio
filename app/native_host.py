@@ -37,12 +37,7 @@ def logs(root):
     return [p for p in root.glob('*/*/'+FILENAME) if valid_log(p) and p.is_file()]
 
 def make_route(scene,store,documents,origin,focus,notice):
-    route=engine.dsh_route.load()
-    model,service,creds=route['patch']
-    # Separate the desktop model credentials from the disposable Web login.
-    scope={'credentials':'symbio-model'}
-    creds.update(id='symbio-credentials',name='@deepseek-ai/dsh-credentials-local',isolate=scope)
-    service.update(isolate=scope)
+    route=engine.dsh_route.load(web_scope='symbio-model')
     info=desk.SCENES[scene]
     method=(engine.WORK/'.dsh'/'skills'/('desk-'+scene)/'SKILL.md').read_text().split('---',2)[-1].strip()
     persona='你是共生 · Symbio 的「'+info['name']+'」专属助手。'+info['voice']+(
@@ -54,7 +49,7 @@ def make_route(scene,store,documents,origin,focus,notice):
              dict(id='compaction',name='cordis:group',group=True,isolate={'compaction':True},
                   config=[dict(id='compaction-basic',name='@deepseek-ai/dsh-compaction-basic'),
                           dict(id='command-compact',name='@deepseek-ai/dsh-command-compact')])]
-    patch=[model,dict(insert=[creds]),service,
+    patch=route['patch']+[
            dict(id='system-prompt',config={'personaPrefix':persona}),
            dict(id='permission',config={'defaultPreset':'read-only',
                 'presets':{'read-only':dict(sandbox='read-only',approval='ask')}}),
@@ -65,7 +60,7 @@ def make_route(scene,store,documents,origin,focus,notice):
            dict(insert=[dict(id='symbio-frame',name=str(engine.BASE/'symbio-web.cjs'),
                 config=dict(origin=origin,scene=scene,focus=focus,existing=[p.parent.name for p in logs(store)]))])]
     disabled="""cua-runtime ui-cua session-telemetry-otel desktop-product-telemetry product-analytics
-        llm-retry ui-settings-account llm-deepseek llm-deepseek-account session-title-llm
+        llm-retry ui-settings-account llm-deepseek session-title-llm
         web-search-deepseek web-fetch-http web-deepseek-api session-log-deepseek
         preset-cordis preset-minimal preset-ptc preset-chat ui-sidebar-terminal ui-sidebar-browser
         ui-agent-preset ui-plugin-manager ui-connector-account tool-session-control mcp-account

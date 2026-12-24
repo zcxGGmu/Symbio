@@ -34,6 +34,17 @@ profile.write_text(json.dumps([
 with patch.object(engine.dsh_route,'DSH',profile):
     route,_=engine.profile()
     assert route['info']['configured'] and route['info']['model']=='demo'
+    profile.write_text(json.dumps([{'id':'agent-default-model',
+        'config':{'provider':'deepseek-account','model':'deepseek-flash'}}]))
+    route,_=engine.profile()
+    assert route['info']['host']=='api.deepseek.com'
+    for scene in desk.SCENES:
+        info,items=native_host.make_route(scene,home,home,'http://127.0.0.1:18761','','')
+        assert info==route['info']
+        plugins={entry['id']:entry for entry in items if 'id' in entry}
+        assert not plugins['llm-deepseek-account']['disabled']
+        assert plugins['llm-pi-ai']['disabled']
+        assert 'credentials' not in plugins
 profile.unlink()
 assert len(desk.SCENES)==7 and not desk.action(dict(op='state'))['tasks']
 for scene in desk.SCENES:
@@ -71,7 +82,7 @@ def test(bundle):
     verify=['/usr/bin/codesign','--verify','--strict','--deep']
     subprocess.run([*verify,bundle],check=True)
     info=plistlib.loads((bundle/'Contents/Info.plist').read_bytes())
-    assert info['SymbioStandalone'] and info['CFBundleShortVersionString']=='4.0.0'
+    assert info['SymbioStandalone'] and info['CFBundleShortVersionString']=='4.0.1'
     assert not any(p.name in {'本地资料','本地备份','.git','.credentials.yaml','node_modules'}
                    for p in bundle.rglob('*'))
     with tempfile.TemporaryDirectory() as base:
