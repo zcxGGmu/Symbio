@@ -2,6 +2,13 @@
 // In-process artwork. All decorative geometry is independent of notebook content.
 const ReviewArt=(()=>{
  const pictures={
+ knowledge:['#236e64','#68bcaa','#d1eee4',`
+ <path d="M46 8 86 28 46 48 6 28Z" transform="translate(0 28)" fill="var(--deep)"/>
+ <path d="M46 8 86 28 46 48 6 28Z" transform="translate(0 15)" fill="var(--mid)"/>
+ <path d="M46 8 86 28 46 48 6 28Z" fill="url(#paper)" stroke="var(--mid)" stroke-width="1.5"/>
+ <g stroke="var(--deep)" stroke-width="2" fill="var(--deep)"><path d="m26 27 18-6 18 6-18 8Z" fill="none"/>
+ <circle cx="26" cy="27" r="3"/><circle cx="44" cy="21" r="3"/><circle cx="62" cy="27" r="3"/><circle cx="44" cy="35" r="3"/></g>
+ <path d="M77 1q0 10 10 11-10 1-10 12-2-10-11-12Q76 11 77 1" fill="#d09a48"/>`],
  news:['#187773','#79d4c0','#d7f3eb',`
  <g transform="rotate(-9 51 44)">
  <path fill="url(#shade)" d="M27 23h58v45q0 9-9 9H27z"/>

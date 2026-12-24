@@ -39,7 +39,7 @@
 .rv-section{margin:clamp(19px,3vh,28px) 0 14px}
 #notebook .rv-section h2{font-size:19px;letter-spacing:.025em}
 .rv-section>span,.rv-news-info{color:#70817b;font-size:13px}
-.rv-topics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:clamp(12px,1.25cqw,18px)}
+.rv-topics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(12px,1.25cqw,18px)}
 #notebook .rv-topic{
  display:flex;position:relative;isolation:isolate;overflow:hidden;flex-direction:column;align-items:flex-start;justify-content:flex-start;text-align:left;
  border-radius:15px;border:1px solid #dfe7e3;box-shadow:0 2px 4px #203f3203,0 4px 12px #203f3203;

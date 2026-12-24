@@ -45,7 +45,7 @@ class SymbioInterface(unittest.TestCase):
         self.assertIn(server.TOKEN,page)
         self.assertEqual(headers['Cache-Control'],'no-store')
         assets=set(re.findall(r'(?:src|href)="([^"]+)"',page))
-        self.assertEqual(assets,{'/style.css','/symbio.svg','/visuals.js','/app.js','/chat.js','/chat.css','/grid.js','/board.js','/board.css','/review.js','/review-art.js','/review.css','/source_manager.js','/daily.js','/daily.css','/maker.js'})
+        self.assertEqual(assets,{'/style.css','/symbio.svg','/visuals.js','/app.js','/chat.js','/chat.css','/grid.js','/board.js','/board.css','/review.js','/knowledge.js','/knowledge.css','/review-art.js','/review.css','/source_manager.js','/daily.js','/daily.css','/maker.js'})
         self.assertEqual(self.get('/maker.css')[0],200)
         for url in assets:
             status,headers,body=self.get(url)

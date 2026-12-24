@@ -20,6 +20,8 @@ ASSETS={
     '/source_manager.js':('source_manager.js','application/javascript'),
     '/daily.js':('daily.js','application/javascript'),
     '/daily.css':('daily.css','text/css'),
+    '/knowledge.js':('knowledge.js','application/javascript'),
+    '/knowledge.css':('knowledge.css','text/css'),
     '/review.js':('review.js','application/javascript'),
     '/review-art.js':('review-art.js','application/javascript'),
     '/review.css':('review.css','text/css'),

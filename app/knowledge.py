@@ -198,8 +198,15 @@ def listing(d):
             if query:
                 text=fold(' '.join(map(str,info.values()))+' '+v['body']+' '+row['notes'])
                 if not all(q in text for q in query):continue
-                pos=next((fold(v['body']).find(q) for q in query if q in fold(v['body'])),0)
-                info['snippet']=v['body'][max(0,pos-14):pos+55]
+                body=fold(v['body'])
+                pos=next((body.find(q) for q in query if q in body),-1)
+                if pos>=0:
+                    info['snippet']=v['body'][max(0,pos-14):pos+55]
+                else:
+                    fields=[('批注',row['notes']),('主题',row['subject']),('标签',row['tags']),
+                            ('研究问题',row['question']),('标题',v['title'])]
+                    info['snippet']=next((label+' · '+s[:60] for label,s in fields
+                                          if any(q in fold(s) for q in query)),'命中来源或记录信息')
             rows.append(info)
         except (ValueError,KeyError,TypeError,IndexError,OSError):
             bad+=1

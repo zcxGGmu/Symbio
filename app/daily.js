@@ -277,7 +277,7 @@ const Daily=(()=>{
        const chips=item.sources.map(source=>{
          refs.push(source)
          return '<a href="'+html(source.url)+'" title="'+html(source.title)+'" rel="noreferrer noopener">'+
-            '<span>'+two(refs.length)+'</span> '+html(source.source)+glyph('arrow',12)+'</a>'
+            '<span>'+two(refs.length)+'</span> '+html(source.source)+glyph('arrow',12)+'</a>'+button('collect','收集','plus',source.url,'dn-collect')
        }).join('')
        const hits=[...new Set(item.sources.flatMap(src=>src.hits||[]))]
      return '<div class="dn-item"><h4>'+html(item.title)+'</h4><p>'+html(item.fact)+'</p><div class="dn-links">'+chips+(hits.length?'<small>命中　'+html(hits.join(' · '))+'</small>':'')+'</div></div>'
@@ -354,6 +354,12 @@ const Daily=(()=>{
  }
  async function action(x,act,key){
    if(['back','feed','notes'].includes(act)){x.actions[act]();return}
+   if(act==='collect'){
+     const [date,edition='']=x.day.split('/')
+     const result=await call(x,'knowledgeDaily',{date,edition,url:key})
+     toast(result.pending?'已关联到已有材料，新版本可在书架核对。':'已收进「知识收集」，保留本期出处。')
+     return
+   }
    if(act==='retry')return update(x)
    if(act==='sources')return editSources(x.zone,()=>update(x))
    if(act==='keywords'){editKeywords(x.zone,x.state.pref,()=>update(x));return}

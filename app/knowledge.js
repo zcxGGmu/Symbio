@@ -1,0 +1,308 @@
+'use strict'
+const Knowledge=(()=>{
+ const kinds=['论文','文章','项目','日报与新闻','实测','个人笔记']
+ const states=['收件箱','研读中','待验证','稍后','已归档','已忽略','已撤回']
+ const ranges=['仅标题','摘要','节选','本人提供全文','实测记录','日报转述']
+ const subjects=['AI 前沿','模型','产品','本地部署','商业与政策','硬件与算力',
+ ...['总纲','记忆架构','记忆检索','更新与遗忘','记忆安全','治理与共享','记忆评测','生物与神经','记忆产品与工程'].map(s=>'记忆 / '+s),
+ ...['总纲','基础与边界','检索方法','RAG 与上下文','检索工具与工程','检索评测','应用与前沿'].map(s=>'检索 / '+s),
+ 'Agent','评测','工程与工具','个人成长']
+ const button=(act,text,symbol='',value='',cl='')=>`<button type="button" data-kn="${act}" data-value="${html(value)}" class="${cl}" title="${html(text)}" aria-label="${html(text)}">${symbol?Review.ico(symbol,16):''}${cl.includes('only')?'':'<span>'+html(text)+'</span>'}</button>`
+ const call=(x,op,data={})=>api('knowledge'+op,{scene:'review',...data},x.zone)
+ const today=()=>Review.stamp()
+ const snap=x=>x.doc.versions[x.v-1]
+ const key=x=>'symbio.research.v1.'+x.zone
+ let current
+ function remember(x){
+   if(current!==x)return
+   const page=$('knPage')
+   if(!page)return
+   if(x.doc)x.pos=page.scrollTop
+   try{localStorage.setItem(key(x),JSON.stringify({theme:x.theme,size:x.size,width:x.width,
+     last:x.doc?.id||'',pos:x.pos,version:x.v}))}catch{}
+ }
+ function close(){
+   if(!current)return
+   remember(current)
+   clearTimeout(current.timer);clearTimeout(current.debounce)
+   current=null
+   document.body.classList.remove('kn-focus','kn-dark','kn-mode')
+   desktopState()
+ }
+ function open(zone,actions){
+   if(current?.zone===zone&&$('kn'))return
+   close()
+   const x=current={actions,zone,rows:[],q:'',filter:'收件箱',kind:'全部类型',tree:new Set(),tab:'全部',
+     theme:'系统',size:17,width:249,pos:0,focus:false,side:true,drawer:false,seq:0,request:0}
+   let saved={}
+   try{saved=JSON.parse(localStorage.getItem(key(x)))||{}}catch{}
+   x.theme=saved.theme||'系统';x.size=saved.size||17;x.width=saved.width||249
+   document.body.classList.add('kn-mode')
+   $('notebook').innerHTML=`<div id="kn"><div class="kn-bar">
+   ${button('back','全部专题','back')}<i></i><b>知识收集</b>
+   ${button('shelf','切换书架','hide','','only')}<div class="kn-spacer"></div>
+   ${button('theme','阅读外观','sun','','only')}${button('font','字号','','','kn-font')}
+   ${button('focus','专注')}${button('side','依据','board')}${button('feeds','订阅','rss')}
+   ${button('add','收集','plus','','kn-primary')}</div>
+   <div class="kn-grid"><aside id="knShelf"><div class="kn-search">${Review.ico('search',16)}<input id="knQuery" type="search" placeholder="搜索标题、原文、标签" aria-label="搜索资料"></div>
+   <div id="knTabs"></div><div id="knItems"></div><div id="knStatus"></div>
+   <div class="kn-grip" title="拖动调整书架宽度"></div></aside>
+   <div id="knPage" tabindex="0"></div><aside id="knSources"></aside></div></div>`
+   $('knPage').onscroll=()=>remember(x)
+   $('knQuery').oninput=e=>{
+     if(e.isComposing)return
+     clearTimeout(x.debounce);x.seq++
+     x.q=e.target.value;x.filter='全部';x.tab='全部'
+     x.debounce=setTimeout(()=>list(x).catch(e=>toast(e.message)),180)
+   }
+   $('knQuery').oncompositionend=()=>$('knQuery').oninput({})
+   const grip=document.querySelector('.kn-grip')
+   grip.onpointerdown=e=>{
+     grip.setPointerCapture(e.pointerId)
+     grip.onpointermove=ev=>{x.width=Math.min(360,Math.max(210,ev.clientX-$('kn').getBoundingClientRect().left));layout(x)}
+     grip.onlostpointercapture=()=>{grip.onpointermove=null;remember(x)}
+   }
+   x.side=$('kn').clientWidth>=1080
+   layout(x)
+   init(x,saved).catch(e=>{if(current===x)$('knPage').innerHTML='<div class="kn-empty">'+html(e.message)+button('reload','重新读取')+'</div>'})
+ }
+ async function init(x,saved){
+   await list(x)
+   if(current!==x)return
+   const recent=x.rows.find(r=>r.id===saved.last&&['研读中','待验证'].includes(r.state))
+   if(recent){
+     x.filter='全部'
+     await read(x,recent.id,saved)
+   }else render(x)
+   await status(x)
+ }
+ function layout(x){
+   if(current!==x)return
+   const dark=x.theme==='深色'||(x.theme==='系统'&&matchMedia('(prefers-color-scheme: dark)').matches)
+   document.body.classList.toggle('kn-dark',dark)
+   document.body.classList.toggle('kn-focus',x.focus)
+   $('kn').className=[x.hidden?'no-shelf':'',x.drawer?'drawer':'',x.side&&x.doc&&!x.actions.chat()?'show-side':''].join(' ')
+   $('kn').style.setProperty('--shelf',x.width+'px')
+   $('kn').style.setProperty('--read',x.size+'px')
+   const focus=$('kn').querySelector('[data-kn="focus"]')
+   focus.title=focus.querySelector('span').textContent=x.focus?'退出专注':'专注'
+   focus.setAttribute('aria-label',focus.title)
+   $('kn').querySelector('[data-kn="theme"]').title='外观 · '+x.theme
+   desktopState()
+ }
+ async function list(x){
+   const seq=++x.seq
+   const result=await call(x,'List',{q:x.q})
+   if(x!==current||x.seq!==seq)return
+   x.rows=result.rows;x.bad=result.bad
+   shelf(x)
+   if(!x.doc)page(x)
+ }
+ function chosen(x){
+   let rows=x.rows.filter(r=>x.kind==='全部类型'||x.kind===r.kind)
+   if(x.filter==='待复查')return rows.filter(r=>r.reviewAt&&r.reviewAt<=today()&&!['已忽略','已撤回'].includes(r.state))
+   if(x.filter==='已收藏')return rows.filter(r=>r.star)
+   if(states.includes(x.filter))return rows.filter(r=>r.state===x.filter)
+   return x.q?rows:rows.filter(r=>!['已忽略','已撤回'].includes(r.state))
+ }
+ function row(x,r){
+   return `<button data-kn="read" class="kn-entry ${x.doc?.id===r.id?'chosen':''}" data-value="${r.id}" title="${html(r.title)}"><span>${r.star?'★ ':''}${html(r.title)}</span><small>${html(r.snippet||[r.author||r.kind,r.at.slice(5,10),r.pending?'新版待核':''].filter(Boolean).join(' · '))}</small></button>`
+ }
+ function tree(x,rows,level=0,prefix=''){
+   const groups=new Map(),leaves=[]
+   for(const r of rows){
+     const k=r.subject.split('/').map(v=>v.trim())[level]
+     if(!k||level>=4){leaves.push(r);continue}
+     if(!groups.has(k))groups.set(k,[])
+     groups.get(k).push(r)
+   }
+   return leaves.map(r=>row(x,r)).join('')+[...groups].map(([name,items])=>{
+     const path=prefix+'/'+name,expanded=x.tree.has(path)
+     return `<button class="kn-branch" data-kn="branch" data-value="${html(path)}" aria-expanded="${expanded}">${expanded?'⌄':'›'} <span>${html(name)}</span><small>${items.length}</small></button>${expanded?'<div class="kn-group">'+tree(x,items,level+1,path)+'</div>':''}`
+   }).join('')
+ }
+ function shelf(x){
+   const rows=chosen(x)
+   $('knTabs').innerHTML=`<div class="kn-tabs">${['主题','全部','最近'].map(t=>button('tab',t,'',t,t===x.tab?'on':'')).join('')}</div>
+     <div class="kn-pair"><select id="knFilter" aria-label="资料状态">${options(['全部',...states,'已收藏','待复查'],x.filter)}</select>
+     <select id="knKind" aria-label="资料类型">${options(['全部类型',...kinds],x.kind)}</select></div>`
+   $('knFilter').onchange=()=>{x.filter=val('knFilter');x.doc=null;render(x)}
+   $('knKind').onchange=()=>{x.kind=val('knKind');x.doc=null;render(x)}
+   $('knItems').innerHTML=(x.tab==='主题'?tree(x,rows):rows.slice(0,x.tab==='最近'?30:rows.length).map(r=>row(x,r)).join(''))||
+     '<div class="kn-muted">当前筛选没有资料<br>'+button('clear','清除筛选')+'</div>'
+ }
+ function page(x){
+   const rows=chosen(x),r=x.doc
+   if(!r){
+     $('knPage').innerHTML=`<div class="kn-paper"><div class="kn-caption">研究书架　 /　${today()}</div><h1>${x.q?'搜索结果':x.filter}</h1>
+       ${x.bad?'<p>有 '+x.bad+' 条记录无法读取，原件已保留。</p>':''}
+       ${rows.length?`<div class="kn-summary">${rows.length} 份材料　·　${x.rows.filter(v=>v.state==='待验证').length} 项待验证</div>${rows.map(v=>`<button class="kn-line" data-kn="read" data-value="${v.id}"><small>${html(v.kind)}　·　${html(v.author||v.subject)}　 ${v.at.slice(0,10)}</small><strong>${html(v.title)}</strong><span>${html(v.snippet||v.question||v.reason||v.coverage)}</span></button>`).join('')}`:
+       `<div class="kn-start">${ReviewArt.art('knowledge')}<h2>${x.rows.length||x.q?'这里暂时没有材料':'从一个想弄清的问题开始'}</h2>
+       <p>${x.rows.length||x.q?'调整左侧筛选，或添加一份新材料。':'订阅 AI 前沿、论文与项目更新，或粘贴一段原文。只有你确认后，才会交给 DSH 研读。'}</p><div>${x.rows.length||x.q?button('clear','查看全部'):button('feeds','选择公开订阅','rss')}${button('add','手动收集','plus','','kn-primary')}</div></div>`}</div>`
+     return
+   }
+   const v=snap(x),live=x.v===r.version,active=live&&r.state!=='已撤回'
+   $('knPage').innerHTML=`<div class="kn-paper">
+     <div class="kn-caption">${button('index',x.filter,'back')}<span> /　${html(r.subject)}</span></div>
+     <h1>${html(v.title)}</h1>
+     <div class="kn-summary">${[v.author,r.kind,v.coverage,v.publication||'本地 v'+x.v,v.locator||v.at.slice(0,10)].filter(Boolean).map(html).join('　·　')}</div>
+     <div class="kn-tools">${live?button('edit','整理','write')+button('star',r.star?'取消收藏':'收藏','star','',r.star?'on':'')+button('state',r.state)+
+     (r.state==='收件箱'?button('keep','开始研读','','','kn-primary')+button('later','稍后')+button('ignore','忽略'):''):button('use','将此版设为当前','','','kn-primary')}
+     ${v.url?'<a href="'+html(v.url)+'" rel="noopener noreferrer">原始链接 ↗</a>':''}</div>
+     ${!live?'<p class="kn-callout">正在查看历史或待核版本。笔记和研读操作仅对当前版本开放。</p>':''}
+     ${live&&r.pending?'<div class="kn-callout">发现其他版本 '+button('version','核对 v'+r.pending,'',r.pending)+'</div>':''}
+     ${live&&r.question?'<div class="kn-callout"><small>我在研究</small><h3>'+html(r.question)+'</h3></div>':''}
+     ${live&&r.notes?'<h2>我的判断与反例</h2><div class="kn-copy">'+Review.markdown(r.notes)+'</div>':''}
+     <h2>${html(v.coverage)}</h2>
+     <div class="kn-copy" id="knBody">${v.body?Review.markdown(v.body):'<p>当前只保存了链接。请打开原始链接，使用「整理」补充想要研读的原文。</p>'}</div>
+     <div id="knResearch"></div></div>`
+   $('knSources').innerHTML=`<div class="kn-linehead"><b>依据与版本</b>${button('side','收起依据','close','','only')}</div>
+     <small>资料范围</small><p>${html(v.coverage)}　·　${v.body.length} 字</p>
+     <small>收集入口</small>${r.via.map(i=>'<p>'+html(i)+'</p>').join('')}
+     ${r.reason?'<small>命中</small><p>'+html(r.reason)+'</p>':''}
+     <small>标签</small><p>${html(r.tags||'尚未添加')}</p>
+     <small>复查日期</small><p>${html(r.reviewAt||'未安排')}</p>
+     <small>本地快照</small>${r.versions.map((s,i)=>button('version','v'+(i+1)+' · '+s.at.slice(0,10)+(i+1===r.version?'　当前':''),'',i+1,i+1===x.v?'on':'')).reverse().join('')}
+     ${!live?'<details><summary>当前版本对照</summary><p>'+html(r.versions[r.version-1].body)+'</p></details>':''}
+     ${button('export','复制 Markdown','file')}</div>`
+ }
+ function render(x,top=0){
+   if(x!==current)return
+   layout(x);shelf(x);page(x)
+   $('knPage').scrollTop=top
+   remember(x)
+ }
+ async function read(x,id,resume={}){
+   const request=++x.request
+   const doc=await call(x,'Read',{id})
+   if(x!==current||request!==x.request)return
+   x.doc=doc;x.v=doc.version;x.drawer=false
+   render(x,resume.version===x.v?resume.pos:0)
+   $('knItems').querySelector('.chosen')?.scrollIntoView({block:'nearest'})
+ }
+ async function update(x,patch){
+   const r=x.doc,top=$('knPage').scrollTop
+   const saved=await call(x,'Update',{...ptr(r),patch})
+   if(x!==current||x.doc!==r)return
+   x.doc=saved;x.v=saved.version
+   await list(x);render(x,top)
+ }
+ function form(x,editing){
+   const r=editing?x.doc:{},v=editing?snap(x):{}
+   const values=[...new Set([...subjects,...x.rows.map(t=>t.subject)])]
+   modal(`<div class="stack"><h2>${editing?'整理材料':'收集知识'}</h2>
+   ${editing?'':field('knURL','原始链接（可选）','',0,'https://…','text',1500)}
+   ${field('knTitle','标题',v.title,0,'留空可取首行或链接','text',250)}
+   <div class="duo">${select('knType','类型',kinds,r.kind||'文章')}<label>主题<input id="knSubject" list="knSubjects" maxlength="80" value="${html(r.subject||'AI 前沿')}"><datalist id="knSubjects">${options(values)}</datalist></label></div>
+   <small>主题可直接输入，用 / 分层。例如　记忆 / 记忆检索</small>
+   ${field('knQuestion','研究问题',r.question,0,'什么证据会改变我的判断？','text',300)}
+   <div class="duo">${field('knAuthor','作者或机构',v.author,0,'','text',200)}${field('knTags','标签',r.tags,0,'空格或逗号分隔','text',240)}</div>
+   <div class="duo">${select('knCoverage','原文范围',ranges,v.coverage==='仅标题'?'节选':v.coverage||'节选')}${field('knLocator','位置或日期',v.locator,0,'例如第 3 页，第 2 段','text',200)}</div>
+   ${field('knText','原文 · 仅存本机',v.body,6,'粘贴摘要、选段或 Markdown。仅保存链接时不抓取正文。','text',100000)}
+   ${editing?field('knNotes','我的判断、反例与下一步',r.notes,5,'不会默认发送给 DSH','text',20000)+field('knDue','下次复查',r.reviewAt,0,'','date'):''}</div>`,
+   editing?'保存修改':'保存到书架',async()=>{
+     const data={title:val('knTitle'),body:val('knText'),coverage:val('knCoverage'),author:val('knAuthor'),locator:val('knLocator'),kind:val('knType'),subject:val('knSubject'),question:val('knQuestion'),tags:val('knTags')}
+     if(editing){
+       if(x.doc!==r)throw Error('当前材料已改变。')
+       await update(x,{...data,notes:val('knNotes'),reviewAt:val('knDue')})
+     }else{
+       const doc=await call(x,'Add',{...data,url:val('knURL')})
+       clear(x);await list(x);await read(x,doc.id)
+       toast(doc.pending?'同源材料已存在，新版本等待核对。':'已存到本机书架。')
+     }
+   })
+   if(!editing)$('knURL').oninput=()=>{if(/arxiv\.org|doi\.org/i.test(val('knURL')))$('knType').value='论文'}
+ }
+ function clear(x){
+   x.q='';$('knQuery').value='';x.kind='全部类型';x.filter='全部';x.tab='全部';x.doc=null
+ }
+ async function status(x){
+   const s=await call(x,'Status')
+   if(x!==current)return
+   const was=x.status?.running
+   x.status=s
+   const errors=s.results.filter(i=>i.error).length
+   $('knStatus').innerHTML=button('feeds',s.running?'正在检查订阅…':errors?errors+' 个来源异常':s.enabled?'每 '+s.config.hours+' 小时收集':'自动收集已关闭','rss')+
+     button('refresh','立即检查订阅','refresh','','only')
+   if((was||s.last&&x.last!==s.last&&x.last!==undefined)&&!s.running){await list(x);toast('检查完成，详情见订阅。')}
+   x.last=s.last
+   clearTimeout(x.timer)
+   x.timer=setTimeout(()=>status(x).catch(e=>toast(e.message)),s.running?1800:60000)
+ }
+ async function feeds(x){
+   await status(x)
+   if(x!==current)return
+   const s=x.status,c=s.config
+   modal(`<div class="stack"><h2>公开订阅</h2><p>客户端运行时检查公开来源，离线后下次启动补查。最多 16 个来源，每源每轮最多 30 条。独立于日报，不调用模型。</p>
+   <div class="checks"><label><input id="knEnabled" type="checkbox" ${s.enabled?'checked':''}>自动收集候选</label></div>
+   ${select('knHours','检查间隔（小时）',['6','12','24','48','168'],String(c.hours))}
+   ${field('knInclude','命中任意词 · 逗号分隔',c.include,2,'留空收集全部','text',500)}
+   ${field('knExclude','排除词',c.exclude,0,'','text',500)}
+   <div class="checks kn-feeds">${s.catalog.map(k=>`<label><input name="knFeed" type="checkbox" value="${html(k)}" ${c.feeds.includes(k)?'checked':''}>${html(k)}</label>`).join('')}</div>
+   ${field('knCustom','自定义公开 RSS / Atom（每行一个 HTTPS 地址）',c.custom.join('\n'),2,'仅收录同域文章，不要填写私人链接。','text',18000)}
+   <small>${s.last?'上次检查　'+html(s.last.slice(0,16).replace('T',' ')):'尚无检查结果'}</small>
+   ${s.results.map(r=>'<p>'+html(r.name)+'　'+html(r.error||r.count+' 条命中（含已有材料）')+'</p>').join('')}</div>`,'保存订阅',async()=>{
+     const config={feeds:[...document.querySelectorAll('[name=knFeed]:checked')].map(n=>n.value),
+       custom:val('knCustom').split('\n').map(t=>t.trim()).filter(Boolean),include:val('knInclude'),exclude:val('knExclude'),hours:Number(val('knHours'))}
+     await call(x,'Configure',{config,enabled:$('knEnabled').checked})
+     await status(x);toast('订阅设置已保存。')
+   })
+ }
+ async function action(x,a,k){
+   if(a==='back')return x.actions.back()
+   if(a==='reload')return init(x,{})
+   if(a==='add')return form(x,false)
+   if(a==='feeds')return feeds(x)
+   if(a==='refresh'){await call(x,'Refresh');await status(x);return}
+   if(a==='clear'){clear(x);return list(x).then(()=>render(x))}
+   if(a==='shelf'){
+     if($('kn').clientWidth<790){x.hidden=false;x.drawer=!x.drawer}else x.hidden=!x.hidden
+   }
+   if(a==='tab'){x.tab=k;x.filter='全部';x.kind='全部类型';x.doc=null;render(x);return}
+   if(a==='branch'){x.tree.has(k)?x.tree.delete(k):x.tree.add(k);shelf(x);return}
+   if(a==='index'){x.doc=null;render(x);return}
+   if(a==='read')return read(x,k)
+   if(a==='theme'){x.theme=x.theme==='系统'?(matchMedia('(prefers-color-scheme: dark)').matches?'浅色':'深色'):x.theme==='深色'?'浅色':'系统';toast('阅读外观 · '+x.theme)}
+   if(a==='font')x.size=x.size===19?16:x.size+1
+   if(a==='focus'){
+     x.focus=!x.focus
+     if(x.focus){x.restoreChat=x.actions.chat();x.actions.chat(false)}
+     else if(x.restoreChat)x.actions.chat(true)
+   }
+   if(a==='side'){
+     if(!x.doc){toast('先选择一份材料查看依据。');return}
+     if(x.actions.chat()){x.actions.chat(false);x.side=true}else x.side=!x.side
+   }
+   layout(x);remember(x)
+   const r=x.doc
+   if(!r)return
+   if(a==='version'){x.v=Number(k);render(x);return}
+   if(a==='use'&&confirm('切换当前版本后，旧依据需要重新核对。继续吗？'))return update(x,{use:x.v})
+   if(a==='star')return update(x,{star:!r.star})
+   if(a==='edit')return form(x,true)
+   if(a==='state')return modal('<div class="stack"><h2>材料状态</h2>'+select('knState','状态',states,r.state)+'<small>撤回会使旧引用失效。改回其他状态后仍需重新提炼。</small></div>','保存',()=>update(x,{state:val('knState')}))
+   if(['keep','later','ignore'].includes(a))return update(x,{state:{keep:'研读中',later:'稍后',ignore:'已忽略'}[a]})
+   if(a==='export'){
+     const v=snap(x)
+     await navigator.clipboard.writeText(['# '+v.title,v.url,v.author+' · '+v.coverage+' · '+v.locator,v.body,x.v===r.version?r.notes:''].filter(Boolean).join('\n\n'))
+     toast('已复制 Markdown 到剪贴板。')
+   }
+ }
+ document.addEventListener('click',e=>{
+   const b=e.target.closest('[data-kn]')
+   if(!b||!current||busy)return
+   action(current,b.dataset.kn,b.dataset.value).catch(err=>toast(err.message))
+ })
+ document.addEventListener('keydown',e=>{
+   const x=current
+   if(!x||e.isComposing||$('pop').open)return
+   if(e.metaKey&&e.key.toLowerCase()==='k'){
+     e.preventDefault();if(x.focus)action(x,'focus','');x.drawer=true;x.hidden=false;layout(x);$('knQuery').focus()
+   }else if(e.key==='Escape'){
+     if(x.drawer){x.drawer=false;layout(x)}
+     else if(x.focus)action(x,'focus','')
+     else if(x.side){x.side=false;layout(x)}
+   }
+ })
+ return {open,close,layout:()=>current&&layout(current),focus:()=>!!current?.focus}
+})()

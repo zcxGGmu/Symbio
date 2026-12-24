@@ -35,6 +35,7 @@ static NSTextField *label(NSString *s,CGFloat size,NSFontWeight weight,int color
 }
 
 @interface Row : NSButton
+@property BOOL dark;
 @property BOOL chosen;
 @property BOOL hover;
 @property(strong) NSColor *ink;
@@ -54,14 +55,14 @@ static NSTextField *label(NSString *s,CGFloat size,NSFontWeight weight,int color
 - (void)drawRect:(NSRect)dirty {
     NSRect r=NSInsetRect(self.bounds,0,1);
     if(self.chosen||self.hover||self.isHighlighted) {
-        [rgb(self.chosen?0xd3eee5:self.isHighlighted?0xdbe7e4:0xe4edeb) setFill];
+        [rgb(self.dark?(self.chosen?0x23413c:0x263338):(self.chosen?0xd3eee5:self.isHighlighted?0xdbe7e4:0xe4edeb)) setFill];
         [[NSBezierPath bezierPathWithRoundedRect:r xRadius:8 yRadius:8] fill];
     }
     if(self.image){
         NSImage *icon=[self.image copy];
         icon.template=NO;
         [icon lockFocus];
-        [(self.chosen?rgb(0x007562):self.ink) setFill];
+        [(self.dark?rgb(self.chosen?0x83d9bd:0xa8c4c1):(self.chosen?rgb(0x007562):self.ink)) setFill];
         NSRectFillUsingOperation(NSMakeRect(0,0,icon.size.width,icon.size.height),NSCompositingOperationSourceIn);
         [icon unlockFocus];
         CGFloat scale=MIN(18/icon.size.width,17/icon.size.height);
@@ -70,12 +71,12 @@ static NSTextField *label(NSString *s,CGFloat size,NSFontWeight weight,int color
                 fromRect:NSZeroRect operation:NSCompositingOperationSourceOver fraction:1 respectFlipped:YES hints:nil];
     }
     NSDictionary *style=@{NSFontAttributeName:[NSFont systemFontOfSize:14 weight:self.chosen?NSFontWeightSemibold:NSFontWeightRegular],
-        NSForegroundColorAttributeName:rgb(self.chosen?0x006755:0x263f3b)};
+        NSForegroundColorAttributeName:rgb(self.dark?(self.chosen?0x83d9bd:0xdfe9e8):(self.chosen?0x006755:0x263f3b))};
     [self.title drawAtPoint:NSMakePoint(42,round(NSMidY(r)-[self.title sizeWithAttributes:style].height/2)) withAttributes:style];
     if(self.tag>0){
         NSString *key=[NSString stringWithFormat:@"⌘%ld",(long)self.tag];
         NSDictionary *attr=@{NSFontAttributeName:[NSFont systemFontOfSize:11],
-            NSForegroundColorAttributeName:rgb(self.chosen?0x43826f:0x82968f)};
+            NSForegroundColorAttributeName:rgb(self.dark?0x9aadae:(self.chosen?0x43826f:0x82968f))};
         [key drawAtPoint:NSMakePoint(NSMaxX(r)-33,round(NSMidY(r)-7)) withAttributes:attr];
     }
 }
@@ -136,6 +137,7 @@ static NSTextField *label(NSString *s,CGFloat size,NSFontWeight weight,int color
 @interface Symbio : NSObject<NSApplicationDelegate,NSWindowDelegate,NSToolbarDelegate,WKUIDelegate,WKNavigationDelegate,WKScriptMessageHandler>
 @property(strong) NSWindow *window;
 @property(strong) Sidebar *sidebar;
+@property BOOL readingFocus,readingDark;
 @property(strong) WKWebView *board;
 @property(strong) NSView *cover;
 @property(strong) NSTextField *message;
@@ -222,6 +224,10 @@ static NSTextField *label(NSString *s,CGFloat size,NSFontWeight weight,int color
 - (void)choose:(id)sender {
     NSString *cmd=[sender isKindOfClass:NSToolbarItem.class]?[sender itemIdentifier]:[sender identifier];
     if([cmd isEqual:@"toggle"]){
+        if(self.readingFocus){
+            [self.board evaluateJavaScript:@"document.querySelector('#kn [data-kn=focus]')?.click()" completionHandler:nil];
+            return;
+        }
         self.sidebar.hidden=!self.sidebar.hidden;
         [NSUserDefaults.standardUserDefaults setBool:self.sidebar.hidden forKey:@"hideSidebar"];
         [self fit];return;
@@ -248,10 +254,24 @@ static NSTextField *label(NSString *s,CGFloat size,NSFontWeight weight,int color
     self.loaded=YES;self.cover.hidden=YES;[self.spinner stopAnimation:nil];
     BOOL practice=[m.body[@"practice"] boolValue];
     NSString *active=[view isEqual:@"help"]?view:(scene.length?scene:([@[@"rules",@"mail",@"grow"] containsObject:view]?view:@"home"));
+    BOOL focus=[m.body[@"readingFocus"] boolValue],dark=[m.body[@"readingDark"] boolValue];
+    if(focus!=self.readingFocus){
+        self.readingFocus=focus;
+        self.sidebar.hidden=focus||[NSUserDefaults.standardUserDefaults boolForKey:@"hideSidebar"];
+        [self fit];
+    }
+    if(dark!=self.readingDark){
+        self.readingDark=dark;
+        self.window.appearance=[NSAppearance appearanceNamed:dark?NSAppearanceNameDarkAqua:NSAppearanceNameAqua];
+        self.sidebar.layer.backgroundColor=rgb(dark?0x121a1e:0xeff5f3).CGColor;
+        self.sidebar.brand.textColor=rgb(dark?0xdfe9e8:0x153c34);
+        self.sidebar.groupA.textColor=self.sidebar.groupB.textColor=rgb(dark?0x9aadae:0x718b84);
+    }
     Row *zone=self.sidebar.rows[@"zone"],*runtime=self.sidebar.rows[@"runtime"];
     zone.title=practice?@"返回正式库":@"切换到练习区";
     runtime.title=[m.body[@"configured"] boolValue]?([m.body[@"running"] boolValue]?@"DSH 处理中":@"DSH 核心 · 远程"):@"DSH 未配置";
     for(Row *r in self.sidebar.rows.allValues){
+        r.dark=dark;
         r.chosen=[r.identifier isEqual:active]||([r.identifier isEqual:view]&&![view isEqual:@"home"]);
         r.accessibilityLabel=r.title;r.needsDisplay=YES;
     }

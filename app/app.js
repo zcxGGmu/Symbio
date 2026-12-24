@@ -592,7 +592,7 @@ document.addEventListener('click',async e=>{
 function desktopState(){
  if(!document.documentElement.classList.contains('desktop'))return
  window.webkit?.messageHandlers?.symbio?.postMessage({
-   scene,view,practice,configured:S.available===true,running:!!(Chat.running()||S.busy)
+   scene,view,practice,readingFocus:Knowledge.focus(),readingDark:document.body.classList.contains('kn-dark'),configured:S.available===true,running:!!(Chat.running()||S.busy)
  })
 }
 window.SymbioDesktop={
