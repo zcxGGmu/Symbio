@@ -16,7 +16,7 @@ from desk import check, clean, ident
 STATES = ('收件箱', '研读中', '待验证', '已归档', '稍后', '已忽略', '已撤回')
 KINDS = ('论文', '文章', '项目', '日报与新闻', '实测', '个人笔记')
 COVERAGE = ('仅标题', '摘要', '节选', '本人提供全文', '实测记录', '日报转述')
-ARCHIVE = re.compile(r'review/knowledge/[a-f0-9]{16}\.json')
+ARCHIVE = re.compile(r'review/knowledge/(?:[a-f0-9]{16}|subscriptions)\.json')
 
 
 def now():
@@ -74,6 +74,9 @@ def write(path, obj):
 
 
 def validate(obj, name):
+    if name=='subscriptions':
+        import knowledge_feeds
+        return knowledge_feeds.normalize(obj)
     check(obj['id']==ident(name) and type(obj['rev']) is int and obj['rev']>0 and
           obj['state'] in STATES and obj['kind'] in KINDS and obj['versions'] and
           1<=obj['version']<=len(obj['versions']), '知识记录格式错误。')
@@ -219,6 +222,9 @@ def from_daily(d):
 def action(d):
     check(d['scene']=='review','请进入个人复盘。')
     op=d['op']
+    if op in ('knowledgeConfigure','knowledgeRefresh','knowledgeStatus'):
+        import knowledge_feeds
+        return knowledge_feeds.action(d)
     if op=='knowledgeList':return listing(d)
     if op=='knowledgeRead':return read(d['id'])
     with writing():

@@ -1,0 +1,161 @@
+"""Independent public discovery, with no model, archive or notebook inputs."""
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime
+import json
+import re
+import subprocess
+import threading
+import time
+
+import desk
+import knowledge as library
+import news_sources
+import review
+
+CATALOG=dict(news_sources.CATALOG)
+for code, label in [('AI','人工智能'),('IR','信息检索'),('LG','机器学习')]:
+    name='arXiv · '+label
+    CATALOG[name]=dict(name=name,url='https://rss.arxiv.org/rss/cs.'+code,host='arxiv.org',
+                       mode='paper',custom=False,category='研究',mixed=False)
+DEFAULT=dict(hours=24,include='agent, memory, retrieval, benchmark, 记忆, 检索, 评测, 智能体',exclude='',
+             feeds=['arXiv · 人工智能','arXiv · 信息检索','OpenAI','DeepMind'],custom=[])
+RUNNING=set()
+GUARD=threading.Lock()
+
+
+def normalize(d):
+    feeds=d['feeds']
+    custom=d['custom']
+    desk.check(isinstance(custom,list) and len(custom)<=12 and isinstance(feeds,list)
+        and 1<=len(feeds)+len(custom)<=16 and len(set(feeds))==len(feeds)
+        and all(k in CATALOG for k in feeds),'请选择 1 至 16 个独立来源。')
+    desk.check(d['hours'] in (6,12,24,48,168),'请重新选择频率。')
+    for u in custom:news_sources.custom(dict(name='订阅',url=u,region='world'))
+    return dict(hours=d['hours'],feeds=feeds,custom=list(dict.fromkeys(custom)),
+                include=desk.clean(d['include'],500),exclude=desk.clean(d['exclude'],500))
+
+
+def load(name,default):
+    p=library.base()/name
+    desk.check(not p.is_symlink(),'订阅配置路径异常。')
+    return json.loads(p.read_text('utf-8')) if p.is_file() else default
+
+
+def config():
+    return normalize(load('subscriptions.json',DEFAULT))
+
+
+def status():
+    state=load('clock.json',{})
+    return dict(config=config(),catalog=list(CATALOG),enabled=state.get('enabled',False),
+                last=state.get('last',''),results=state.get('results',[]),running=desk.root() in RUNNING)
+
+
+def specs(cfg):
+    for name in cfg['feeds']:
+        spec=CATALOG[name]
+        # Keep replacements as well as new submissions, without changing the news filter.
+        yield dict(spec,mode='research') if spec['mode']=='paper' else spec
+    for i,url in enumerate(cfg['custom'],1):
+        yield news_sources.custom(dict(name='订阅 '+str(i),url=url,region='world'))
+
+
+def candidates(spec,cfg):
+    raw=news_sources.download(spec)
+    clock=datetime.now().astimezone()
+    parse=review.model_entries if spec['mode']=='hub' else review.feed_entries
+    rules=[[library.fold(s.strip()) for s in re.split('[，,、\n]',cfg[k]) if s.strip()]
+           for k in ('include','exclude')]
+    yielded=0
+    for row in parse(spec,raw,clock):
+        text=library.fold(row['title']+' '+row['text'])
+        hits=[w for w in rules[0] if w in text]
+        if rules[0] and not hits or any(w in text for w in rules[1]):continue
+        subject='AI 前沿'
+        for pattern,category in [('memory|记忆','记忆 / 记忆架构'),('retrieval|检索','检索 / 检索方法'),
+                ('agent|智能体','Agent'),('benchmark|评测','评测'),('model|模型','模型')]:
+            if re.search(pattern,text):
+                subject=category
+                break
+        yield dict(title=row['title'],url=row['url'],author=row['source'],body=row['text'],
+                   coverage='摘要' if spec['mode']=='research' or row['kind']=='摘要' else '节选',
+                   locator=row['at'][:10],subject=subject,reason=', '.join(hits)[:200] or '订阅全部',
+                   kind={'research':'论文','release':'项目','hub':'项目'}.get(spec['mode'],'文章'))
+        yielded+=1
+        if yielded>=30:return
+
+
+def fetch(spec,cfg):
+    try:
+        return list(candidates(spec,cfg)),''
+    except (ValueError,TypeError,KeyError,OSError,subprocess.SubprocessError) as e:
+        return [],review.problem(e)
+
+
+def run(root,practice,cfg,token):
+    desk.ZONE.practice=practice
+    try:
+        results=[]
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            jobs=[(s,pool.submit(fetch,s,cfg)) for s in specs(cfg)]
+            for spec,job in jobs:
+                rows,error=job.result()
+                for data in rows:
+                    try:
+                        with library.writing():
+                            if load('clock.json',{}).get('token')!=token:return
+                            via=spec['name'] if not spec['custom'] else spec['url']
+                            library.capture(data,via,True)
+                    except (KeyError,ValueError,OSError):
+                        error='部分条目未保存，请检查链接或存储。'
+                results.append(dict(name=spec['name'],count=len(rows),error=error))
+        with library.writing():
+            state=load('clock.json',{})
+            if state.get('token')!=token:return
+            failed=all(r['error'] for r in results)
+            delay=cfg['hours']*3600
+            tries=state.get('tries',0)+1 if failed else 0
+            if 0<tries<3:delay=1800*tries
+            state.update(last=library.now(),results=results,tries=tries%3,due=time.time()+delay)
+            library.write(library.base()/'clock.json',state)
+    finally:
+        with GUARD:RUNNING.discard(root)
+
+
+def start(manual=False):
+    root=desk.root()
+    with GUARD:
+        if root in RUNNING:return
+        with library.writing():
+            cfg=config()
+            state=load('clock.json',{})
+            if not manual and (not state.get('enabled') or state.get('due',0)>time.time()):return
+            token=desk.uid()
+            state.update(token=token,due=time.time()+900)
+            library.write(library.base()/'clock.json',state)
+        RUNNING.add(root)
+        threading.Thread(target=run,args=(root,getattr(desk.ZONE,'practice',False),cfg,token),
+                         name='knowledge-feeds',daemon=True).start()
+
+
+def action(d):
+    op=d['op']
+    if op=='knowledgeConfigure':
+        cfg=normalize(d['config'])
+        with library.writing():
+            library.write(library.base()/'subscriptions.json',cfg)
+            library.write(library.base()/'clock.json',dict(enabled=d.get('enabled') is True))
+        if d.get('enabled') is True:start()
+    if op=='knowledgeRefresh':start(True)
+    return status()
+
+
+def watch(stop):
+    while not stop.is_set():
+        for zone in (False,True):
+            desk.ZONE.practice=zone
+            try:
+                if load('clock.json',{}).get('enabled'):start()
+            except (KeyError,TypeError,OSError,ValueError):
+                pass
+        stop.wait(60)

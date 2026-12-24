@@ -206,7 +206,9 @@ if __name__=='__main__':
     server.daemon_threads=False
     server.desktop_key=secrets.token_hex(32)
     import daily
+    import knowledge_feeds
     stopped=threading.Event()
+    threading.Thread(target=knowledge_feeds.watch,args=(stopped,),name='knowledge-clock',daemon=True).start()
     threading.Thread(target=daily.watch,args=(stopped,),name='daily-clock',daemon=True).start()
     threading.Thread(target=supervise,args=(server,sys.stdin,sys.stdout),daemon=True).start()
     try: server.serve_forever(poll_interval=.15)

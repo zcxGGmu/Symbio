@@ -1,0 +1,51 @@
+import time
+import zipfile
+from unittest.mock import patch
+
+import desk
+import knowledge_feeds as feeds
+import restore_backup
+from test_knowledge import Store
+from pathlib import Path
+
+PAPER=b'''<rss><channel><item><title>Agent Memory</title>
+<link>https://arxiv.org/abs/2412.12345v2</link><pubDate>Fri, 25 Dec 2026 01:00:00 GMT</pubDate>
+<announce_type>replace</announce_type><description>retrieval</description></item></channel></rss>'''
+
+
+class Discovery(Store):
+    def test_public_candidates(self):
+        cfg=dict(feeds.DEFAULT,feeds=['arXiv · 人工智能'])
+        def wait():
+            for _ in range(100):
+                if not self.call('Status')['running']:return
+                time.sleep(.04)
+            self.fail('worker did not finish')
+        with patch('news_sources.download',return_value=PAPER) as download, patch('engine.generate') as generate:
+            self.call('Configure',config=cfg,enabled=True)
+            wait()
+            feeds.start()
+            self.assertEqual(download.call_count,1)
+            row=self.call('List')['rows'][0]
+            self.assertEqual((row['state'],row['publication']),('收件箱','v2'))
+            self.call('Refresh')
+            wait()
+            self.assertEqual(len(self.call('List')['rows']),1)
+            self.call('Configure',config=dict(cfg,exclude='retrieval'),enabled=True)
+            wait()
+            self.assertEqual(self.call('Status')['results'][0]['count'],0)
+            generate.assert_not_called()
+            archive=Path(desk.backup()['path'])
+            with zipfile.ZipFile(archive) as z:self.assertNotIn('review/knowledge/clock.json',z.namelist())
+            restored=restore_backup.restore(archive,desk.DATA/'restored')
+            with patch.object(desk,'DATA',restored):
+                self.assertFalse(self.call('Status')['enabled'])
+                self.assertEqual(self.call('Status')['config']['exclude'],'retrieval')
+
+    def test_invalid_or_offline(self):
+        with self.assertRaises(ValueError):
+            self.call('Configure',config=dict(feeds.DEFAULT,custom=['http://localhost/']))
+        with patch('news_sources.download',side_effect=OSError()):
+            rows,error=feeds.fetch(next(feeds.specs(feeds.DEFAULT)),feeds.DEFAULT)
+            self.assertFalse(rows)
+            self.assertTrue(error)
