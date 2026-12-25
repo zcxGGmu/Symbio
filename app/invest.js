@@ -57,7 +57,9 @@ const Invest=(()=>{
    if(!sessions.has(practice))sessions.set(practice,session())
    v=sessions.get(practice);render()
    if(!v.ready||!v.db&&!v.dbError)InvestData.init(context())
+   else InvestData.tick(context())
  }
+ setInterval(()=>{if(shown&&v?.ready)InvestData.tick(context())},60000)
  function components(){custom=true;home()}
  function back(){custom=false;home()}
  function go(page){v.page=page;v.full=false;render()}
@@ -263,6 +265,7 @@ const Invest=(()=>{
      break
    case 'retryStore':v.dbError='';v.empty=false;render();return InvestData.init(context())
    case 'database':return InvestData.panel(context())
+   case 'stopSync':v.stopSync=true;return
    case 'dataFull':case 'archive':case 'dataAdd':case 'dataSync':return InvestData.sync(context(),a,k)
    case 'useStore':
      if(!v.db.stocks.length){q('#dbstatus').textContent='请先添加或同步股票。';return}

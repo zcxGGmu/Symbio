@@ -78,6 +78,7 @@ const InvestQuant=(()=>{
    }
    return w.quant
  }
+ function recalculate(q,stocks){compute(q,stocks,q.opt)}
  function compute(q,pool,opt){
    q.month='';q.opt=opt;q.result=null;q.error=''
    try{q.result=run(pool,opt);q.version++}catch(e){q.error=e.message}
@@ -136,7 +137,7 @@ const InvestQuant=(()=>{
  function view(c){
    const q=state(c),r=q.result
    return `<main class="quant">${settings(c,q)}<section class="backtest">
-   <header><strong>多因子轮动</strong><span class="tag">模拟回测</span><i></i>${r?`<small>${r.curve[0].date}　—　${last(r.curve).date}</small>`:''}${c.btn('rules','计算口径 ↗','','accent')}</header>
+   <header><strong>多因子轮动</strong><span class="tag">${c.v.live?'不复权 · 模拟':'模拟回测'}</span><i></i>${r?`<small>${r.curve[0].date}　—　${last(r.curve).date}</small>`:''}${c.btn('rules','计算口径 ↗','','accent')}</header>
    ${q.error?`<div class="empty">${html(q.error)}</div>`:`${headline(c,r)}${chart(c,r,q.month)}
    <div class="tabs">${c.tabs('panel',['月度收益','模拟成交'],q.panel)}<i></i>${q.month?c.btn('month',q.month+'　×','','active'):''}<small>${q.panel==='月度收益'?'选择月份查看成交':r.opt.unit+'　·　含估算费用'}</small></div>
    <div class="scroll">${q.panel==='月度收益'?heatmap(c,r,q.month):trades(c,q)}</div>`}</section></main>`
@@ -164,7 +165,7 @@ const InvestQuant=(()=>{
    else q.panel=k
    c.render();return true
  }
- return {run,rank,defaults,state,view,bind,action,chart}
+ return {run,rank,defaults,state,view,bind,action,chart,recalculate}
 })()
 if(typeof module!=='undefined')module.exports=InvestQuant
 else Invest.register('量化',InvestQuant)

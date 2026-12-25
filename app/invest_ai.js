@@ -160,6 +160,9 @@ const InvestAI=(()=>{
  }
  function action(c,a,k){
    if(!a.startsWith('ai')||!c.v.live)return false
+   if((c.v.progress||c.v.reading)&&['aiAgenda','aiPreview','aiPlan','aiSend'].includes(a)){
+     toast('正在更新研究证据，请稍后再分析。');return true
+   }
    const {form,previous,r}=current(c),{v}=c
    switch(a){
    case 'aiAgenda':case 'aiPlan':plan(c,a==='aiPlan').catch(e=>toast(e.message));break

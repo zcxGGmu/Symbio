@@ -97,6 +97,7 @@ const InvestResearch=(()=>{
  async function syncDisclosure(c){
    const {v,s}=c
    if(v.reading||v.cut||!v.live)return
+   if(v.progress||v.reviewBusy){toast('请等待当前同步或分析完成。');return}
    v.reading=true;c.render()
    try{
      const r=await api('investDisclose',{code:s.code},c.zone)

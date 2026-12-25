@@ -275,6 +275,8 @@ def action(d):
     if op == 'investDisclose':
         import invest_disclosure
         counts=invest_disclosure.sync(code)
+        if d.get('countsOnly') is True:
+            return counts
         stock=next((s for s in snapshot()['stocks'] if s['code']==code),None)
         desk.check(stock,'该标的已归档。')
         return dict(counts,events=stock['events'],research=stock['research'])
