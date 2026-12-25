@@ -96,7 +96,7 @@
 
 1. 核对下载来源和校验值。双击 DMG，把 **Symbio.app** 拖到「应用程序」，推出磁盘映像。安装包自带 Python 和 PyYAML。最低系统设为 macOS 13，未逐版验证，不支持 Intel Mac。
 2. 从「应用程序」打开共生。首次启动资料库为空，可以直接记便笺、建任务、做备份。升级前请先备份，按 `⌘Q` 退出旧版。
-3. **需要 AI 时**，另装 [DeepSeek Harness 桌面版](https://www.deepseek.com/download/)，在 DSH 登录并选择默认模型。重开共生，按 `⌘,` 核对服务商与模型。源码版可在此[获取型号、测试连接与切换模型](USER_GUIDE.md#切换-dsh-模型)。账号直连无需另填密钥，也支持 DSH 已配置的 `llm-pi-ai` 自定义 HTTPS 服务。
+3. **需要 AI 时**，另装 [DeepSeek Harness 桌面版](https://www.deepseek.com/download/)，在 DSH 登录并选择默认模型。重开共生，按 `⌘,` 核对服务商与模型。源码版可点 DSH 输入框右下角的型号，再选「模型」[切换当前对话的模型](USER_GUIDE.md)。账号直连无需另填密钥，也支持 DSH 已配置的 `llm-pi-ai` 自定义 HTTPS 服务。
 
 > [!IMPORTANT]
 > 4.0.1 使用临时签名，未经 Apple 公证。若无法验证开发者，仅在核对来源和校验值并信任该版本后，按 [Apple 说明](https://support.apple.com/zh-cn/102445) 操作。若提示文件损坏或含恶意软件，请停止安装。

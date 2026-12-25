@@ -134,6 +134,58 @@ class ModelSelection(unittest.TestCase):
         self.assertEqual(self.catalog()['choice'],'unused')
         self.assertNotIn('flash',json.dumps(self.catalog()))
 
+    def single_model(self):
+        path=self.home/'profiles/desktop/cordis.patch.yml'
+        profile=json.loads(path.read_text())
+        profile[1]['config']['providers']['example']['models']=[dict(id='v4',input=['text','image'])]
+        path.write_text(json.dumps(profile))
+
+    def test_first_composer_has_choices_without_settings_or_reconnect(self):
+        self.single_model()
+        opened=[]
+        def launch(worker,route):
+            worker.info=route['info']
+            opened.append(models.service_of(route)['models'])
+        with patch.dict(native_host.WORKERS,{},clear=True),patch.dict(native_host.PASSES,{},clear=True), \
+                patch.object(native_host.Web,'start',launch),patch.object(models,'discover',return_value=['v4','other']) as fetch:
+            try:
+                self.assertEqual(engine.status()['model'],'v4')
+                self.catalog()
+                fetch.assert_not_called()
+                first=native_host.open_frame(dict(scene='knowledge'),'http://127.0.0.1:18761')
+                second=native_host.open_frame(dict(scene='read'),'http://127.0.0.1:18761')
+                self.assertIn('右下角',first['modelNotice'])
+                self.assertFalse(second['modelNotice'])
+                self.assertEqual(first['revision'],second['revision'])
+                self.assertEqual(first['runtime']['model'],'v4')
+                self.assertEqual(self.catalog()['choice'],'')
+                self.assertEqual(opened[0],opened[1])
+                self.assertEqual([m['id'] for m in opened[0]],['v4','other'])
+                self.assertEqual(opened[0][0]['input'],['text','image'])
+                self.assertEqual(opened[0][1]['input'],['text'])
+                fetch.assert_called_once()
+                self.run_model.assert_not_called()
+            finally:
+                for worker in native_host.WORKERS.values():worker.close()
+
+    def test_composer_discovery_failure_leaves_original_and_can_retry(self):
+        self.single_model()
+        with patch.object(models,'discover',side_effect=[ValueError('private'),['v4','other']]):
+            warning=models.prepare_native()
+            self.assertIn('重试',warning)
+            self.assertNotIn('private',warning)
+            self.assertFalse(models.settings_file().exists())
+            self.assertEqual(engine.status()['model'],'v4')
+            self.assertIn('2 个型号',models.prepare_native())
+        self.run_model.assert_not_called()
+
+    def test_native_does_not_query_managed_or_already_populated_catalogs(self):
+        with patch.object(models,'discover') as fetch:
+            self.assertEqual(models.prepare_native(),'')
+            self.account()
+            self.assertEqual(models.prepare_native(),'')
+            fetch.assert_not_called()
+
     def test_catalog_change_marks_native_host_stale_without_interrupting(self):
         w=Mock(ready=True,busy=1,warning=False,revision=self.catalog()['revision'])
         w.proc.poll.return_value=None

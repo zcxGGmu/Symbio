@@ -256,6 +256,9 @@ def open_frame(d,origin):
     desk.check(scene in SCOPES,'无效场景')
     practice=d.get('practice') is True
     key=(practice,scene)
+    # Keep slow service discovery outside the host lock so other conversations
+    # can keep syncing and reporting their in-flight status.
+    notice=engine.model_selection.prepare_native()
     with LOCK:
         desk.check(not STOPPING,'工作台正在退出。')
         w=WORKERS.get(key)
@@ -283,7 +286,7 @@ def open_frame(d,origin):
         token=secrets.token_urlsafe(32)
         PASSES[token]=(w.used+45,w)
         return dict(path='/frame/'+token,origin='http://127.0.0.1:'+str(w.port),runtime=w.info,
-                    scene=scene,practice=practice,revision=w.revision,imported=bool(w.imported))
+                    scene=scene,practice=practice,revision=w.revision,modelNotice=notice,imported=bool(w.imported))
 
 def redirect(key):
     with LOCK:

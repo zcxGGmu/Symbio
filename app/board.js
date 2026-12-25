@@ -126,9 +126,9 @@ const Board=(()=>{
  function header(k){
    const el=panel(k),wide=full===k
    let extras=''
-   if(k==='native')extras=control('models','','模型')+control('quote','','引用')+control('extract','','摘取')+control('reload','','重新连接 DSH','reload','only')
+   if(k==='native')extras=control('quote','','引用')+control('extract','','摘取')+control('reload','','重新连接 DSH','reload','only')
    if(k==='native'&&research()){
-     el.firstElementChild.innerHTML='<div class="rv-dsh-head">'+glyph('native',17)+'<b>DSH · 知识收集</b><i id="nativeLamp"></i></div><div class="panelTools">'+control('models','','模型')+control('reload','','重新连接 DSH','reload','only')+control('expand',k,wide?'还原会话':'展开会话',wide?'fold':'expand','only')+'<button class="bc only" title="收起会话" aria-label="收起会话" data-rv="chat">'+glyph('cross')+'</button></div>'
+     el.firstElementChild.innerHTML='<div class="rv-dsh-head">'+glyph('native',17)+'<b>DSH · 知识收集</b><i id="nativeLamp"></i></div><div class="panelTools">'+control('reload','','重新连接 DSH','reload','only')+control('expand',k,wide?'还原会话':'展开会话',wide?'fold':'expand','only')+'<button class="bc only" title="收起会话" aria-label="收起会话" data-rv="chat">'+glyph('cross')+'</button></div>'
      return
    }
    if(k==='native'&&Review.active()){
@@ -241,7 +241,7 @@ const Board=(()=>{
    }
    api('nativeOpen',{scene:f.scene},practice).then(x=>{
      if(!el.isConnected||x.scene!==f.scene||x.practice!==f.practice)return
-     f.origin=x.origin;f.runtime=x.runtime;f.revision=x.revision
+     f.origin=x.origin;f.runtime=x.runtime;f.revision=x.revision;f.modelNotice=x.modelNotice
      const iframe=document.createElement('iframe')
      f.frame=iframe
      iframe.title=nativeTitle(f.scene)+' · DeepSeek Harness 原生会话'
@@ -264,6 +264,7 @@ const Board=(()=>{
    if(v.event==='ready'){
      clearTimeout(f.timeout)
      f.el.querySelector('.startup')?.remove()
+     if(!f.online&&f.modelNotice&&f.key===nativeKey()&&!f.el.hidden)toast(f.modelNotice)
      f.online=true;f.id=v.id;lamp(f);return
    }
    if(f.key!==nativeKey()||!(Review.active()?Review.chatOpen():enabled('native')))return
@@ -455,7 +456,6 @@ const Board=(()=>{
      const f=frames.get(nativeKey());if(!f?.online)throw Error('DSH 还未就绪。')
      f.extractUntil=Date.now()+3000;post(f,'extract');return
    }
-   case 'models':await doAction('runtime','');return
    case 'reload':await reconnect();return
    case 'step':stepForm(Number(k));return
    case 'addStep':stepForm(b.checks.length||S.scenes[scene].steps.length);return
