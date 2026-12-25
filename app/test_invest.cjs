@@ -74,3 +74,76 @@ assert.equal(calendar.tradingDay(Date.parse('2026-05-18T09:14:59Z')),'')
 assert.equal(calendar.tradingDay(Date.parse('2026-05-18T09:15:00Z')),'2026-05-18')
 assert.equal(calendar.tradingDay(Date.parse('2026-05-16T10:30:00Z')),'')
 console.log('OK: opt-in market refresh follows the UTC+8 weekday cutoff')
+
+const stale={code:'00700.HK',provider:'腾讯证券',fetched:'2026-05-15T18:00:00+08:00',
+  bars:[{date:'2026-05-12',provider:'旧来源'},{date:'2026-05-15',provider:'腾讯证券'}]}
+const failure={code:stale.code,at:'2026-05-18T18:20:00+08:00',count:0,warning:'接口异常'}
+const fallback={...failure,at:'2026-05-18T18:21:00+08:00',count:45,warning:'主来源异常'}
+const other={...failure,code:'600519.SH',count:45,warning:''}
+const db={runs:[other,failure],now:failure.at}
+const failed=calendar.freshness(db,stale)
+assert.equal(failed.day,'2026-05-15')
+assert.equal(failed.state,'更新失败，沿用缓存')
+assert.equal(failed.reason,'接口异常')
+assert.equal(failed.success,'2026-05-15 18:00')
+assert.equal(failed.attempt,'2026-05-18 18:20')
+assert.equal(calendar.freshness(db,{...stale,code:other.code}).state,'已入库')
+const restored=calendar.freshness({...db,runs:[fallback,failure]},
+  {...stale,fetched:fallback.at,bars:[{date:'2026-05-18',provider:'备用来源'}]})
+assert.equal(restored.provider,'备用来源')
+assert.equal(restored.state,'备用源成功')
+assert.equal(restored.reason,'主来源异常')
+const unknown=calendar.freshness({...db,runs:[other],now:'2026-05-21T11:00:00+08:00'},stale)
+assert.equal(unknown.attempt,'未知')
+assert.equal(unknown.success,failed.success)
+assert.match(unknown.state,/相隔 6 天/)
+assert.equal(calendar.freshness(db,{...stale,bars:[]}).state,'暂无行情')
+const past=calendar.freshness(db,stale,'2026-05-12')
+assert.equal(past.provider,'旧来源')
+assert.equal(past.day,'2026-05-12')
+assert.ok(!JSON.stringify(past).includes('18:'))
+assert.equal(calendar.freshness(db,stale,'2026-05-01').day,'')
+console.log('OK: per-symbol freshness, missing logs, fallback, empty and replay states')
+
+async function checkRefresh(){
+  global.html=String
+  global.InvestMarket=M
+  global.toast=()=>{}
+  const stock={...stale,name:'测试',events:[],kind:'stock'}
+  const snapshot={...db,stocks:[stock],indices:[],benchmarks:[stock.code],inactive:[]}
+  const v={db:snapshot,page:'盯盘',code:stock.code,live:true,work:{},offset:17}
+  let body,rendered=0,active=true
+  const ctx={s:stock,v,zone:true,active:()=>active,dialog:(_,text)=>body=text,render:()=>rendered++,
+    btn:(op,text)=>op+text,q:key=>key.startsWith('#')&&key!=='#dbstatus'?{}:null}
+  calendar.panel(ctx)
+  assert.match(body,/dataRetry重试/)
+  assert.match(body,/接口异常/)
+  assert.match(calendar.stamp(ctx),/更新失败/)
+  assert.match(calendar.footer(ctx),/更新失败/)
+  v.cut='2026-05-12'
+  calendar.panel(ctx)
+  assert.doesNotMatch(body+calendar.stamp(ctx)+calendar.footer(ctx),/05-15|接口异常|18:20|腾讯证券/)
+  v.cut=''
+  let calls=[]
+  global.api=async(op,args,zone)=>{
+    calls.push([op,args,zone])
+    return op==='investSync'?{ok:true}:{...snapshot,runs:[fallback]}
+  }
+  await calendar.sync(ctx,'dataRetry',stock.code)
+  assert.deepEqual(calls[0],['investSync',{code:stock.code,full:true},true])
+  assert.equal(calls.length,2)
+  assert.equal(v.offset,17)
+  assert.match(calendar.stamp(ctx),/备用源成功/)
+  const installed=v.db
+  for(const change of [()=>v.code=other.code,()=>v.cut='2026-05-12',()=>active=false]){
+    v.code=stock.code;v.cut=''
+    const running=calendar.sync(ctx,'dataRetry',stock.code)
+    change()
+    await running
+    assert.equal(v.db,installed)
+    assert.equal(v.progress,'')
+    assert.equal(rendered,1)
+  }
+  console.log('OK: panel, quote, footer, retry and stale responses across replay, stock and zone switches')
+}
+checkRefresh().catch(err=>{console.error(err);process.exitCode=1})

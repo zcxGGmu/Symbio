@@ -30,7 +30,7 @@ const Invest=(()=>{
  const badge=s=>`<b class="mark ${s.mark.length>1?'sm':''}" style="--brand:${s.color}">${html(s.mark)}</b>`
  const stock=()=>v.pool.find(s=>s.code===v.code)
  const history=s=>v.cut?s.bars.filter(b=>b.date<=v.cut):s.bars
- const source=()=>v.live?'行情库 · '+stock().provider:v.demo?'模拟数据':'本地 CSV'
+ const source=()=>v.live?'行情库 · '+InvestData.freshness(v.db,stock(),v.cut).provider:v.demo?'模拟数据':'本地 CSV'
  const prefs=()=>['invest',practice?'practice':'main'].join('.')
  function persist(){
    const {layout,theme,hidden,ma,macd,volume}=v
@@ -128,7 +128,7 @@ const Invest=(()=>{
    const metrics=[['今开',fmt(b.open)],['最高',fmt(b.high)],['最低',fmt(b.low)],['成交量',compact(b.volume)],['口径',s.adjust]]
    return `<header class="quote">${btn('search',badge(s)+`<div><strong>${html(s.name)}</strong><small>${s.code}　⌄</small></div>`,'','symbol')}${tool('star','star',v.hidden.includes(s.code)?'加入自选':'移出自选',s.code,v.hidden.includes(s.code)?'':'accent')}<em></em>
     <div class="price ${tone(n)}">${fmt(b.close)} <small>${currency(s.code)}</small></div><b class="change ${tone(n)}">${p?'<span>'+signed(b.close-p,'')+'</span><span>'+signed(n)+'</span>':'首条记录'}</b><em></em>
-    <div class="metrics">${metrics.map(([k,x])=>`<div><small>${k}</small>${x}</div>`).join('')}</div></header>`
+    ${v.live?InvestData.stamp(context()):''}<div class="metrics">${metrics.map(([k,x])=>`<div><small>${k}</small>${x}</div>`).join('')}</div></header>`
  }
  function spark(a,c){
    if(a.length<2)return '—'
@@ -266,7 +266,7 @@ const Invest=(()=>{
    case 'retryStore':v.dbError='';v.empty=false;render();return InvestData.init(context())
    case 'database':return InvestData.panel(context())
    case 'stopSync':v.stopSync=true;return
-   case 'dataFull':case 'archive':case 'dataAdd':case 'dataSync':return InvestData.sync(context(),a,k)
+   case 'dataRetry':case 'dataFull':case 'archive':case 'dataAdd':case 'dataSync':return InvestData.sync(context(),a,k)
    case 'useStore':
      if(!v.db.stocks.length){q('#dbstatus').textContent='请先添加或同步股票。';return}
      if(!v.demo&&!v.live&&v.work.materials&&[...v.work.materials.values()].some(x=>x.length)&&!confirm('退出临时 CSV 后，未保存的材料将丢失。继续？'))return

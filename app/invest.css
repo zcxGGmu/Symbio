@@ -228,7 +228,14 @@ form input,form select,form textarea{color:var(--fg)}
 
 .terminal>.onboard{grid-row:1/-1;background:radial-gradient(ellipse at 50% 30%,#21232b,transparent 68%)}
 .onboard h2{font-size:32px;color:var(--fg)}.onboard>small{color:var(--a);letter-spacing:.28em}
-dialog:has(.db){width:min(780px,95vw)}
+dialog:has(.db){width:min(910px,95vw)}
+.db .current{background:#ffffff05;box-shadow:inset 2px 0 var(--a)}
+.db td .reason{white-space:normal;max-width:16em;line-height:1.45;overflow-wrap:anywhere}
+.quote .asof{font-size:clamp(11px,1.1cqw,14px);font-variant-numeric:tabular-nums;line-height:1.65;text-align:left;padding:3px 6px}
+.quote .asof small{display:block}
+@container (max-width:810px){.quote .asof+.metrics>div:nth-child(n+3){display:none}}
+@container (max-width:620px){.quote .asof+.metrics{display:none}}
+@container (max-width:430px){.quote .asof{display:none}}
 .db .scroll{max-height:40vh;margin:8px 0}
 .db td{padding:6px 12px;font-size:.93em}
 .db td small{display:block;color:var(--dim)}

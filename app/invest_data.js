@@ -78,17 +78,45 @@ const InvestData=(()=>{
     <p>${html(v.dbError||'将 A 股、港股日线和市场指数保存到本机。可从默认股票池开始，也可以按代码添加。')}</p>
     <div>${v.ready?btn('database','打开行情库','','primary'):btn('retryStore','重新读取','','primary')} ${btn('demo','浏览模拟终端')} ${btn('import','导入临时 CSV')} ${btn('desktop','返回主工作台','home')}</div></main>`
  }
+ // The newest-first log covers all symbols. A missing row proves nothing.
+ function freshness(db,s,cut=''){
+   const bars=s.bars||[],bar=cut?last(bars.filter(b=>b.date<=cut)):last(bars)
+   const day=bar?.date||'',provider=bar?.provider||(!cut&&s.provider)||'来源未知'
+   if(cut)return {day,provider,state:day?'历史回放':'暂无行情',alert:false}
+   const log=db.runs?.find(x=>x.code===s.code)
+   const stamp=t=>t?t.slice(0,16).replace('T',' '):'未知'
+   const days=(Date.parse(db.now?.slice(0,10))-Date.parse(day))/86400000
+   const old=days>4,failed=log?.count===0
+   const state=!day?'暂无行情':failed?'更新失败，沿用缓存':log?.warning?'备用源成功':
+     old?'相隔 '+days+' 天':log?'已入库':'尝试时间未知'
+   return {day,provider,state,alert:!day||failed||!!log?.warning||old||!log,
+     failed,success:stamp(s.fetched),attempt:stamp(log?.at),reason:log?.warning||''}
+ }
+ function stamp(c){
+   const {v,s,btn}=c,x=freshness(v.db,s,v.cut)
+   const label=v.cut?'回放':v.syncCode===s.code?'同步中':x.alert?x.state:'日线'
+   const title=v.cut?'查看回放时点':x.provider+' · 最近成功 '+x.success+' · 最近尝试 '+x.attempt+' (UTC+8) '+x.reason
+   return btn('database',`<small>截至 ${html(x.day||'未知')}</small>${html(label)}`,'',
+     'asof'+(x.alert?' accent':''),title)
+ }
  function panel(c,message=''){
    const {v,btn,dialog}=c,d=v.db
    if(!d){toast(v.dbError||'正在读取行情库，请稍后重试。');init(c);return}
    const rows=d.stocks.concat(d.indices),first=rows.length===0
-   const errors=new Map()
-   for(const log of d.runs)if(!errors.has(log.code))errors.set(log.code,log)
+   if(v.cut){
+     const x=freshness(d,c.s,v.cut)
+     dialog('历史回放',`<p>${html(c.s.code+' · '+x.provider+' · 日线截至 '+(x.day||'未知'))}</p>
+       <p>退出回放后可查看最近更新与同步行情。</p>${btn('close','返回回放','','primary')}`)
+     return
+   }
    const list=rows.map(s=>{
-     const log=errors.get(s.code),date=last(s.bars).date
-     const stale=Date.parse(d.now)-Date.parse(date+'T16:00:00+08:00')>4*86400000
-     return `<tr><td>${html(s.name)}<small>${html(s.code)}</small></td><td class="${stale||log?.count===0?'accent':''}">${date}${stale?' · 较早':''}</td><td>${html(s.provider)}<small>${html(s.fetched.slice(5,16).replace('T',' '))}</small></td>
-       <td>${log?.count===0?'保留缓存':log?.warning?'备用源':'已入库'}</td><td>${btn('dataFull','回补',s.code,'accent')}${s.kind==='stock'?btn('archive','归档',s.code):''}</td></tr>`
+     const x=freshness(d,s)
+     return `<tr class="${s.code===v.code?'current':''}"><td>${html(s.name)}<small>${html(s.code)}</small></td>
+       <td>${html(x.day||'—')}<small>${html(x.provider)}</small></td>
+       <td>成功 ${html(x.success)}<small>尝试 ${html(x.attempt)}</small></td>
+       <td class="${x.alert?'accent':''}">${html(v.syncCode===s.code?'同步中':x.state)}
+         ${x.reason?`<small class="reason">${html(x.reason)}</small>`:''}</td>
+       <td>${btn(x.failed?'dataRetry':'dataFull',x.failed?'重试':'回补',s.code,'accent')}${s.kind==='stock'?btn('archive','归档',s.code):''}</td></tr>`
    }).join('')
    dialog('行情库　·　'+(c.zone?'练习区':'正式库'),`<div class="db">
     <div class="dbinfo"><strong>${d.stocks.length} 只股票　${d.indices.length} 个指数</strong><i></i>${v.live?'':btn('useStore','使用本机行情','','accent')}</div>
@@ -98,7 +126,7 @@ const InvestData=(()=>{
     <label><input id="dailyCollect" type="checkbox" ${get(c,'auto')==='yes'?'checked':''}> 工作日 17:15 后自动更新一次（UTC+8）</label>
     ${v.progress?btn('stopSync','停止后续同步','','accent'):''}</div>
     <p id="dbstatus" role="status" class="accent">${html(v.progress||message||v.lastSync||(first?'默认跟踪 10 只股票和 4 个指数。':'自动更新仅在投资终端打开时运行，不调用模型。'))}</p>
-    <div class="scroll"><table><thead><tr><th>证券</th><th>最新交易日</th><th>来源 / 同步时间</th><th>状态</th><th>操作</th></tr></thead><tbody>${list}</tbody></table></div>
+    <div class="scroll"><table><thead><tr><th>证券</th><th>日线 / 来源</th><th>最近同步 · UTC+8</th><th>状态</th><th>操作</th></tr></thead><tbody>${list}</tbody></table></div>
     ${d.inactive.length?'<p>归档标的，点击重新跟踪　'+d.inactive.map(k=>btn('dataFull',html(k),k,'accent')).join('')+'</p>':''}
     <p>此处自动更新只同步数据。要自动研读并调用模型，请到「简报」设置。</p>
     <p>腾讯证券优先，股票可回退到东方财富。首次和回补请求 510 条，后续滚动更新。归档保留数据库记录，会从当前股票池及回测中移出。</p>
@@ -109,7 +137,10 @@ const InvestData=(()=>{
  }
  async function sync(c,a,k){
    const {v,q}=c,d=v.db
-   if(v.progress||v.reviewBusy||v.reading){toast('请等待当前同步或分析完成。');return}
+   if(v.cut||v.progress||v.reviewBusy||v.reading){toast('请先退出回放或等待当前同步与分析完成。');return}
+   const {code:focus,page,live}=v
+   const request=v.syncSerial=(v.syncSerial||0)+1
+   const current=()=>request===v.syncSerial&&c.active()&&v.db===d&&v.code===focus&&v.page===page&&v.live===live&&!v.cut
    const codes=a==='dataSync'?[...(d.stocks.length?d.stocks.map(s=>s.code):d.defaults),...d.benchmarks]:
      [a==='dataAdd'?q('#ticker').value.trim().toUpperCase():k]
    if(a==='archive'&&!confirm('归档 '+k+' 并重新计算当前股票池？历史记录保留。'))return
@@ -131,10 +162,13 @@ const InvestData=(()=>{
        data=await api('investArchive',{code:k},c.zone)
      }else{
        for(const [i,code] of codes.entries()){
+         if(!current())return
          if(v.stopSync)break
+         v.syncCode=code
          status('正在同步　'+code+'　'+(i+1)+' / '+codes.length)
          try{
-           const r=await api('investSync',{code,full:a==='dataFull'},c.zone)
+           const r=await api('investSync',{code,full:a==='dataFull'||a==='dataRetry'},c.zone)
+           if(!current())return
            if(!r.ok)failures.push(code+' '+r.warning)
            if(!v.stopSync&&docs&&!d.benchmarks.includes(code)&&(r.ok||r.day)){
              status('正在核对披露　'+code+'　'+(i+1)+' / '+codes.length)
@@ -144,12 +178,14 @@ const InvestData=(()=>{
            }
          }catch(err){failures.push(code+' '+err.message)}
        }
+       if(!current())return
        data=await api('investStore',{},c.zone)
      }
+     if(!current())return
      const message=(v.stopSync?'本轮已停止。':'')+(failures.length?failures.join('；'):a==='archive'?'已归档':v.stopSync?'已保留完成的更新。':'已检查 '+codes.length+' 个标的'+(docs?'及公开披露。':'的日线。'))
      v.lastSync=message
      if(a==='dataSync'&&!v.stopSync&&tradingDay(Date.now()))set(c,'last',tradingDay(Date.now()))
-     v.progress=''
+     v.progress='';v.syncCode=''
      const first=v.empty
      if(v.live||v.empty)install(c,data,a==='dataAdd'?codes[0]:null)
      else v.db=decorate(data)
@@ -158,17 +194,29 @@ const InvestData=(()=>{
      c.render()
      if(q('#dbstatus')&&c.pop.open)panel(c,message)
      else toast(message)
-   }catch(err){status(err.message);v.progress='';if(c.active()){c.render();toast(err.message)}}
-   finally{v.progress=''}
+   }catch(err){
+     if(current()){status(err.message);v.lastSync=err.message;toast(err.message)}
+   }finally{
+     if(v.syncSerial===request){
+       v.progress='';v.syncCode=''
+       if(c.active()){
+         const button=q('footer [data-i="database"]')
+         if(button)button.textContent='●　'+(c.zone?'练习区 · ':'')+'行情库'
+         q('[data-i="stopSync"]')?.remove()
+       }
+     }
+   }
  }
  function footer(c){
-   const {v,btn,fmt,tone,signed,s,bars}=c
-   const info=v.cut?[]:v.db.indices
+   const {v,btn,fmt,tone,signed,s}=c
+   const current=freshness(v.db,s,v.cut)
+   const info=v.cut?[]:v.db.indices.filter(i=>i.bars.length)
    const labels=info.map(x=>{
      const b=last(x.bars),n=pct(b.close,x.bars.at(-2)?.close)
-     return `<span title="${html(x.provider)}　${b.date}">${html(x.name.replace('恒生科技指数','恒生科技'))}　<span class="${tone(n)}">${fmt(b.close)}　${signed(n)}</span></span>`
+     const item=freshness(v.db,x)
+     return `<span title="${html(item.provider+' · '+item.day+' · '+item.state)}">${item.alert?'<b class="accent">! </b>':''}${html(x.name.replace('恒生科技指数','恒生科技'))}　<span class="${tone(n)}">${fmt(b.close)}　${signed(n)}</span></span>`
    })
-   return `<footer>${btn('database','●　'+(c.zone?'练习区 · ':'')+(v.progress?'同步中':'行情库'),'','accent','管理数据源和股票池')}<em></em>${labels.join('<em></em>')||'<i></i>'}<em></em><small>${v.cut?'回放':html(s.provider)}　${last(bars).date}</small></footer>`
+   return `<footer>${btn('database','●　'+(c.zone?'练习区 · ':'')+(v.progress&&!v.cut?'同步中':'行情库'),'','accent','管理数据源和股票池')}<em></em>${labels.join('<em></em>')||'<i></i>'}<em></em><small>${v.cut?'回放 · ':current.alert?html(current.state)+' · ':''}${html(current.provider)}　${html(current.day||'—')}</small></footer>`
  }
  function observed(c,side){
    const {s,bars,fmt,colored,btn,compact}=c
@@ -178,8 +226,8 @@ const InvestData=(()=>{
    return `<section class="box observe ${side?'side':''}"><header>区间表现<i></i>${btn('database','行情库 ↗','','accent')}</header>
     <article><div class="obsrow">${items}</div><div class="range"><b style="left:${pos}%"></b></div>
     <div class="obsrow"><small>${fmt(low)}</small><small>近 ${a.length} 期价格区间</small><small>${fmt(high)}</small></div>
-    ${side?`<h4>日线记录</h4>${a.slice(-9).reverse().map(x=>`<div class="obsrow"><small>${x.date.slice(5)}</small>${fmt(x.close)}<small>${compact(x.volume)}</small></div>`).join('')}<p>${html(s.provider)} · ${s.currency}<br>不复权，成交量按股</p>`:''}</article></section>`
+    ${side?`<h4>日线记录</h4>${a.slice(-9).reverse().map(x=>`<div class="obsrow"><small>${x.date.slice(5)}</small>${fmt(x.close)}<small>${compact(x.volume)}</small></div>`).join('')}<p>${html(freshness(c.v.db,s,c.v.cut).provider)} · ${s.currency}<br>不复权，成交量按股</p>`:''}</article></section>`
  }
- return {init,entry,panel,sync,install,footer,observed,tick,tradingDay}
+ return {init,entry,panel,sync,install,footer,observed,tick,tradingDay,freshness,stamp}
 })()
 if(typeof module!=='undefined')module.exports=InvestData
