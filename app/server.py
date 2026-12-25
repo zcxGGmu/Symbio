@@ -46,6 +46,8 @@ ASSETS={
     '/review-art.js':('review-art.js','application/javascript'),
     '/review.css':('review.css','text/css'),
     '/board.js':('board.js','application/javascript'),
+    '/ai_providers/panel.js':('ai_providers/panel.js','application/javascript'),
+    '/ai_providers/panel.css':('ai_providers/panel.css','text/css'),
     '/board.css':('board.css','text/css'),
     '/grid.js':('grid.js','application/javascript'),
     '/chat.js':('chat.js','application/javascript'),

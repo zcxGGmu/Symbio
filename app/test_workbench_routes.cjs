@@ -11,7 +11,7 @@ let investments=0
 const env=vm.createContext({
  $,document:{...events,getElementById:$,body:{classList:{toggle(){}}}},window:events,...events,
  matchMedia:()=>events,setInterval(){},AbortController,practice:false,scene:'read',S:{scenes:{}},
- icon(){},sc:key=>key,html:text=>text,Chat:{follow(){}},Review:{route(){}},
+ icon(){},sc:key=>key,html:text=>text,Chat:{follow(){}},Review:{route(){}},AiPanel:{hide(){}},
  Maker:{route(){$('studio').hidden=false},active:()=>false},
  Invest:{route(){},active:()=>env.scene==='invest',open(){investments++}},
  api(op,{scene}){assert.equal(op,'boardOpen');boards.push(scene);return new Promise(()=>{})},
