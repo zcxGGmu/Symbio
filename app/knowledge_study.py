@@ -177,6 +177,7 @@ def details(item):
             v['checks']=knowledge_audit.arithmetic(v['body'])
             for audit in v.get('audits',[]):
                 audit['cautions']=knowledge_audit.arithmetic(audit['summary'])
+                audit['statisticalNote']=knowledge_audit.statistical_note(audit['summary'],audit['issues'])
         for ref in v.get('sources',[]):
             try:
                 source(ref)

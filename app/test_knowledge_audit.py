@@ -109,6 +109,11 @@ class Audits(SessionBase):
             self.assertFalse(audit.arithmetic(line))
         self.assertFalse(audit.arithmetic('0'*80000))
 
+    def test_unexecuted_statistics_are_labelled(self):
+        for s in ('我对 7 格做 Bonferroni 校正后仍显著','检验得到 p < 0.05','Fisher 精确检验','95% 置信区间为（-1,2）'):
+            self.assertIn('未运行统计检验',audit.statistical_note('成功率',[dict(self.issue,reason=s)]))
+        self.assertFalse(audit.statistical_note('样本量未报告',[self.issue]))
+
     def test_recompute(self):
         self.assertFalse(audit.arithmetic('15/20=75% 1/3（33.3%） 70% → 75% 提升5个百分点。5 个百分点相当于每20次多1次。'))
         self.assertEqual(len(audit.arithmetic('15/20=70% 70%→75%提升10个百分点 5 个百分点相当于每10次多1次 1/0=80%')),4)

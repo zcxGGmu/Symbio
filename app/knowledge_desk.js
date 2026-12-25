@@ -200,7 +200,8 @@ const KnowledgeDesk=(()=>{
    return checks+records.map((r,i)=>'<details class="kd-audit" '+(v.audit?'open':'')+'><summary>独立复核　·　'+
      (r.issues.length?r.issues.length+' 项待核':'未列出疑点')+'　'+html(r.at.slice(0,16).replace('T',' '))+'</summary>'+
      '<small>'+html(r.model)+'　·　'+r.parts+' 处原文　·　'+r.sheets.length+' / '+r.totalPages+' 页附原图</small>'+
-     '<div class="kd-pages">'+auditPages(v,r,button)+'</div><p>'+html(r.summary)+'</p>'+
+     '<div class="kd-pages">'+auditPages(v,r,button)+'</div>'+
+     (r.statisticalNote?'<p class="kn-callout">'+html(r.statisticalNote)+'</p>':'')+'<p>'+html(r.summary)+'</p>'+
      (r.cautions?.length?'<strong>复核摘要中的等式也需核对</strong>'+issueList(r.cautions,'复核摘要'):'')+issueList(r.issues)+
      '<small>同一模型独立审读，仅供核查。请以原始材料为准。</small></details>').join('')
  }
