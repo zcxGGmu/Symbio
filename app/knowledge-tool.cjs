@@ -18,7 +18,11 @@ async function request(args,exec){
    await fs.rename(tmp,signal)
    for(let i=0;i<3800;i++){
      if(exec.signal?.aborted)throw Error('知识操作已取消')
-     try{return await fs.readFile(answer,'utf8')}catch(e){if(e.code!=='ENOENT')throw e}
+     try{
+       const response=await fs.readFile(answer,'utf8')
+       if(JSON.parse(response).stopTurn)exec.agent.cancel({kind:'user',keepInbox:true})
+       return response
+     }catch(e){if(e.code!=='ENOENT')throw e}
      await new Promise(resolve=>setTimeout(resolve,200))
    }
    throw Error('等待知识工作台超时')
@@ -41,6 +45,7 @@ module.exports={
        candidate:string('collect 必填，本次 discover 返回的一条 key'),
        target:string('revise、link、move 的本地目标文章 id'),
        ids:{type:'array',description:'read 可选文章 id 列表，默认当前目录前 20 份。report 和 revise 必填，按 [1] [2] 顺序列已读依据 id',items:{type:'string'}},
+       skip:{type:'integer',description:'read 按目录续读时跳过的篇数，默认 0，每页 20 份'},
        offset:{type:'integer',description:'read 正文起点，默认 0，续读时用'},
        title:string('报告标题'),body:string('完整 Markdown 正文，每份依据必须在文中以 [1] 等标出')
      }},

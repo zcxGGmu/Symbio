@@ -9,7 +9,7 @@ module.exports={
    let primary=config.focus
    ctx.on('agent/status',({agent,status})=>{
      if(status==='running'){
-       if(config.scene==='knowledge'&&!primary){
+       if(config.scene==='knowledge'&&(!primary||primary===agent.id)){
          primary=agent.id
          process.stdout.write('SYMBIO_SESSION '+primary+'\n')
        }

@@ -191,9 +191,11 @@ class Web:
             if m:self.token=m[1].decode();self.startup.set()
             status=re.fullmatch(rb'SYMBIO_BUSY (\d+)\s*',raw)
             if status:self.busy=int(status[1])
-            if self.scene=='knowledge' and not self.focus and raw.startswith(b'SYMBIO_SESSION '):
+            if self.scene=='knowledge' and raw.startswith(b'SYMBIO_SESSION '):
                 sid=raw[15:].strip().decode('ascii','ignore')
-                if dialogue.ID.fullmatch(sid):self.focus=sid
+                if dialogue.ID.fullmatch(sid) and (not self.focus or self.focus==sid):
+                    self.focus=sid
+                    self.channel.refused=False
         self.startup.set()
         self.busy=0
 

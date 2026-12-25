@@ -53,6 +53,10 @@ class Session(Store):
         self.call('Poll',session=self.sid)
         self.call('Decide',session=self.sid,token=token,approve=False)
         self.assertFalse(shelf.folders())
+        self.assertTrue(self.c.refused)
+        with self.assertRaises(ValueError):
+            self.c.prepare(self.sid,dict(plan='继续',action='read',folder='世界模型'))
+        self.c.refused=False  # Simulate the next native turn.
         token=self.propose('folder',folder='世界模型')
         self.decide(token)
         with self.assertRaises(ValueError):self.decide(token)
