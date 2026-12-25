@@ -16,8 +16,8 @@ static NSArray *scenes(void) {
              @[@"read",@"书籍阅读",@"book",@0x258665],
              @[@"invest",@"投资体系",@"chart.line.uptrend.xyaxis",@0x467bb5],
              @[@"video",@"视频制作",@"video",@0x9166b8],
-             @[@"career",@"传统岗位转行",@"briefcase",@0x507f94],
-             @[@"film",@"影视收藏",@"film",@0xb16277],
+             @[@"career",@"工作相关",@"briefcase",@0x507f94],
+             @[@"film",@"个人爱好",@"film",@0xb16277],
              @[@"radar",@"副业雷达",@"dot.radiowaves.left.and.right",@0x278789],
              @[@"media",@"自媒体工作台",@"rectangle.3.group",@0x007965]];
 }

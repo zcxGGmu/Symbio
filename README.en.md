@@ -65,8 +65,8 @@ Press `⌘0` for the [overview](docs/images/overview.jpg). Each workspace keeps 
 | `⌘2` | Reading | Find the original page and see what your paraphrase missed |
 | `⌘3` | Investment research | Revisit the original data, assumptions, and evidence that would change your mind |
 | `⌘4` | Video | Resume at a timecode and check the requirements for each platform |
-| `⌘5` | Career change | Compare shifts and qualifications, then prepare a question for the interview |
-| `⌘6` | Film library | Tell different cuts apart and track missing episodes, audio, and subtitles |
+| `⌘5` | Work | Compare shifts and qualifications, then prepare a question for the interview |
+| `⌘6` | Hobbies | Tell different cuts apart and track missing episodes, audio, and subtitles |
 | `⌘7` | Side projects | Compare inquiries, paid orders, and hours spent before you take on more work |
 | `⌘8` | Creator studio · Source only | Develop an idea into a draft, send it to Video, and review each platform’s edit |
 
