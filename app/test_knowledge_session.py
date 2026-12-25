@@ -193,6 +193,16 @@ class Session(SessionBase):
         self.assertEqual(len(self.call('List')['rows']),2)
         self.assertFalse(self.call('Trash'))
 
+    def test_manual_removal_clears_dsh_read_grants(self):
+        row=self.call('Add',subject='课程',body='测试正文')
+        self.direct('read',folder='课程',ids=[row['id']])
+        self.assertIn(row['id'],self.c.read)
+        targets=[dict(folder='课程')]
+        proposal=self.call('DeletePlan',targets=targets)
+        self.call('Delete',targets=targets,token=proposal['token'])
+        self.assertNotIn(row['id'],self.c.read)
+        self.assertNotIn(row['id'],self.c.allowed)
+
     def test_manual_recovery_preserves_empty_folder_and_invalidates_old_source(self):
         import knowledge_study as study
         a=self.call('Add',subject='课程',body='教材')

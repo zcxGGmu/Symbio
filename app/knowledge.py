@@ -18,7 +18,7 @@ KINDS = ('论文', '文章', '项目', '日报与新闻', '实测', '个人笔�
 IMPORTED = ('网页正文','项目说明','仓库快照','PDF 全文','PDF 逐页提取')
 COVERAGE = ('仅标题', '摘要', '节选', '本人提供全文', '实测记录', '日报转述', '综合分析')
 PAPER = re.compile(r'review/knowledge/papers/[0-9a-f]{64}\.pdf')
-ARCHIVE = re.compile(r'review/knowledge/(?:[a-f0-9]{16}|subscriptions|folders)\.json')
+ARCHIVE = re.compile(r'review/knowledge/(?:[a-f0-9]{16}|subscriptions|folders|recycle)\.json')
 
 
 def now():
@@ -76,6 +76,9 @@ def write(path, obj):
 
 
 def validate(obj, name):
+    if name=='recycle':
+        import knowledge_removal
+        return knowledge_removal.validate(obj)
     if name=='folders':
         import knowledge_library
         return knowledge_library.validate(obj)
@@ -229,7 +232,7 @@ def listing(d,*,research=False,removed=False):
             if removed:
                 for folder,event in row.get('removed',{}).items():
                     rows.append(dict(id=row['id'],rev=row['rev'],folder=folder,title=version(row)['title'],
-                                     at=event['at'],shared=not row.get('trashed',False)))
+                                     at=event['at'],shared=not row.get('trashed',False),**({'group':event['group']} if event.get('group') else {})))
                 continue
             if row.get('trashed'):continue
             v=version(row)
@@ -312,12 +315,20 @@ def action(d):
     if op=='knowledgeList':
         import knowledge_library
         return dict(listing(d),folders=knowledge_library.folders())
-    if op=='knowledgeTrash':return listing({},removed=True)['rows']
-    if op=='knowledgeRestore':
+    if op in ('knowledgeTrash','knowledgeRestore','knowledgeDeletePlan','knowledgeDelete'):
         import knowledge_library as shelf
+        import knowledge_removal as removal
         with writing():
-            return shelf.apply_change(dict(action='restore',folder=shelf.path(d['folder']),
-                                      changes=[dict(id=ident(d['id']),rev=d['rev'])]))
+            if op=='knowledgeTrash':return removal.trash()
+            if op=='knowledgeDeletePlan':return removal.plan(d['targets'])
+            if op=='knowledgeDelete':result=removal.remove(d)
+            elif 'directory' in d:result=removal.restore(d)
+            else:result=shelf.apply_change(dict(action='restore',folder=shelf.path(d['folder']),
+                                       changes=[dict(id=ident(d['id']),rev=d['rev'])]))
+        # Drop read grants after releasing the shelf lock (DSH acquires these locks in reverse).
+        import knowledge_session
+        knowledge_session.forget(result['changed'])
+        return result
     if op=='knowledgeFolder':
         import knowledge_library
         with writing():return knowledge_library.create(d['path'])

@@ -640,6 +640,16 @@ class Channel:
                 except OSError:pass
 
 
+def forget(ids):
+    with native_host.LOCK:
+        w=native_host.WORKERS.get((desk.ZONE.practice,'knowledge'))
+    if w and w.ready:
+        with w.channel.lock:
+            for key in ids:
+                w.channel.read.pop(key,None)
+                w.channel.allowed.pop(key,None)
+
+
 def action(d):
     with native_host.LOCK:
         w=native_host.WORKERS.get((desk.ZONE.practice,'knowledge'))

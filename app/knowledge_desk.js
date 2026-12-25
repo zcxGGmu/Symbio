@@ -25,8 +25,9 @@ const KnowledgeDesk=(()=>{
      return [...node.children].map(([name,child])=>{
        const path=prefix?prefix+' / '+name:name,open=x.tree.has(path)
        const branch='<button class="kn-branch '+(path===x.folder?'chosen':'')+'" data-kn="branch" data-value="'+html(path)+'" aria-expanded="'+open+'"><i>'+ (open?'⌄':'›')+'</i>'+Review.ico('folder')+'<span>'+html(name)+'</span><small>'+child.ids.size+'</small></button>'
-       if(!open)return branch
-       return branch+'<div class="kn-group">'+display(child,path)+child.files.map(r=>row(x,r,path)).join('')+'</div>'
+       const item=x.removal?x.removal.wrap(branch,path):branch
+       if(!open)return item
+       return item+'<div class="kn-group">'+display(child,path)+child.files.map(r=>row(x,r,path)).join('')+'</div>'
      }).join('')
    }
    return display(root,'')

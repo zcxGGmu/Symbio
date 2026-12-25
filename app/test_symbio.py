@@ -45,9 +45,10 @@ class SymbioInterface(unittest.TestCase):
         self.assertIn(server.TOKEN,page)
         self.assertEqual(headers['Cache-Control'],'no-store')
         assets=set(re.findall(r'(?:src|href)="([^"]+)"',page))
-        self.assertEqual(assets,{'/style.css','/symbio.svg','/visuals.js','/app.js','/chat.js','/chat.css','/grid.js','/board.js','/board.css','/review.js','/knowledge.js','/knowledge_desk.js','/knowledge_study.js','/knowledge_repository.js','/knowledge_reading.js','/knowledge_region.js','/vendor/marked.min.js','/vendor/highlight.min.js','/knowledge.css','/review-art.js','/review.css','/source_manager.js','/daily.js','/daily.css','/maker.js'})
+        self.assertEqual(assets,{'/style.css','/symbio.svg','/visuals.js','/app.js','/chat.js','/chat.css','/grid.js','/board.js','/board.css','/review.js','/knowledge.js','/knowledge_desk.js','/knowledge_study.js','/knowledge_repository.js','/knowledge_removal.js','/knowledge_reading.js','/knowledge_region.js','/vendor/marked.min.js','/vendor/highlight.min.js','/knowledge.css','/review-art.js','/review.css','/source_manager.js','/daily.js','/daily.css','/maker.js'})
         self.assertLess(page.index('/knowledge_desk.js'),page.index('/knowledge.js'))
-        for private in ('/knowledge-tool.cjs','/knowledge_session.py','/symbio-web.cjs'):
+        self.assertLess(page.index('/knowledge_removal.js'),page.index('/knowledge.js'))
+        for private in ('/knowledge_removal.py','/knowledge-tool.cjs','/knowledge_session.py','/symbio-web.cjs'):
             self.assertEqual(self.get(private)[0],404)
         self.assertEqual(self.get('/maker.css')[0],200)
         for url in assets:

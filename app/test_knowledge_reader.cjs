@@ -24,8 +24,9 @@ vm.runInContext(fs.readFileSync(require.resolve('./knowledge_desk.js'),'utf8'),e
 vm.runInContext(fs.readFileSync(require.resolve('./knowledge_repository.js'),'utf8'),env)
 vm.runInContext(fs.readFileSync(require.resolve('./knowledge_region.js'),'utf8'),env)
 vm.runInContext(fs.readFileSync(require.resolve('./knowledge_reading.js'),'utf8'),env)
+vm.runInContext(fs.readFileSync(require.resolve('./knowledge_removal.js'),'utf8'),env)
 const reader=vm.runInContext(fs.readFileSync(require.resolve('./knowledge.js'),'utf8')+'\nKnowledge',env)
-function click(kn,value=''){events.click({target:{closest:()=>({dataset:{kn,value}})}})}
+function click(kn,value='',folder=''){events.click({target:{closest:()=>({dataset:{kn,value,folder},closest:()=>$('knItems')})}})}
 function count(key){return ($(key).innerHTML.match(/data-kn="read"/g)||[]).length}
 async function repository(){
  const repo=vm.runInContext('KnowledgeRepo',env)
@@ -263,6 +264,33 @@ async function verify(){
  assert.equal($('kdDecision').hidden,true)
  click('branch','记忆')
  assert.equal(count('knItems'),94)
+ click('batchStart')
+ assert.equal($('knGroupHead').hidden,true)
+ assert.match($('knBatch').innerHTML,/已选 0 项/)
+ assert.equal(($('knItems').innerHTML.match(/role="checkbox"/g)||[]).length,95)
+ click('read','3')
+ assert.match($('knBatch').innerHTML,/已选 1 项/)
+ click('read','5')
+ assert.match($('knBatch').innerHTML,/已选 2 项/)
+ click('pick','','记忆')
+ assert.match($('knBatch').innerHTML,/已选 1 项/)
+ assert.equal(($('knItems').innerHTML.match(/aria-checked="true"/g)||[]).length,95)
+ click('batchClear')
+ assert.match($('knBatch').innerHTML,/已选 0 项/)
+ click('batchCancel')
+ assert.equal($('knGroupHead').hidden,false)
+ assert.doesNotMatch($('knItems').innerHTML,/role="checkbox"/)
+ const removal=vm.runInContext('KnowledgeRemoval',env)
+ assert.ok(removal.within('A / B','A'))
+ assert.ok(!removal.within('AB','A'))
+ env.html=s=>String(s).replaceAll('<','&lt;')
+ const confirm=removal.summary({groups:[{folder:'组',paths:['组','组 / 课'],tracks:{}}],
+   changes:[{title:'<script>',version:1,remove:['组'],remaining:['其他目录'],repo:true}]})
+ assert.match(confirm,/仅移除目录引用/)
+ assert.match(confirm,/仍保留在　其他目录/)
+ assert.match(confirm,/1 个子目录/)
+ assert.doesNotMatch(confirm,/<script>/)
+ env.html=String
  click('tab','全部')
  assert.equal(count('knItems'),40)
  $('knPage').scrollTop=237

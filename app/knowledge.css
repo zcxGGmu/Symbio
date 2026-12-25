@@ -359,3 +359,42 @@ body.kn-mode.kn-dark {--ink:#dfe9e8;--muted:#9aadae;--paper:#172023;--wash:#121a
 #kn #knBody[data-page]{scroll-margin-top:12px}
 #kn .kd-inline-art{display:block;margin:14px auto 20px;max-width:100%;height:auto}
 #kn .kd-art-note{margin:8px 0;font-size:12px;color:var(--muted)}
+
+/* Manual shelf selection and reversible removal. */
+#kn #knGroupHead[hidden],#kn #knShelfMenu[hidden],#kn #knBatch[hidden]{display:none}
+#kn #knGroupHead{gap:2px;padding-left:5px;white-space:nowrap}
+#kn #knGroupHead button:not(.only),#kn #knBatch button{font-size:12px;padding:4px 6px}
+#kn #knGroupHead button.only{width:25px}
+#knBatch{margin-top:9px;padding:5px 0 0;border-top:1px solid var(--line);font-size:12px;color:var(--muted)}
+#knBatch>div{display:flex;align-items:center;justify-content:space-between;gap:2px}
+#knBatch b{padding-left:6px;color:var(--accent);font-variant-numeric:tabular-nums}
+#kn #knBatch button:disabled{opacity:.42;pointer-events:none}
+#kn .km-row{display:flex;align-items:center;gap:1px;border-radius:7px;margin:2px 0}
+#kn .km-row>.kn-entry,#kn .km-row>.kn-branch,#kn .km-row>.kr-root{flex:1;min-width:0;padding-left:2px;margin:0}
+#kn .km-row .chosen{background:transparent}
+#kn .km-row.is-picked{background:var(--tint)}
+#kn .km-row button[role=checkbox]{flex:0 0 23px;align-self:stretch;padding:0}
+#kn .km-row button[role=checkbox] i{height:15px;width:15px;display:grid;place-items:center;border:1px solid var(--muted);border-radius:5px}
+#kn .km-row [aria-checked=true] i{background:var(--accent);color:var(--paper);border-color:var(--accent)}
+#kn .km-row [aria-checked=true] i::before{content:'✓';font:600 11px/1 system-ui}
+#kn .km-row button[role=checkbox]:disabled{opacity:.55}
+#kn #knShelfMenu{position:absolute;z-index:20;display:grid;gap:2px;padding:5px;width:184px;border:1px solid var(--line);background:var(--paper);border-radius:11px;box-shadow:0 9px 28px #0002,0 1px 4px #0001}
+#kn #knShelfMenu small{display:block;padding:4px 9px 6px;font-size:11.5px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;min-width:0;border-bottom:1px solid var(--line);margin-bottom:2px}
+#kn #knShelfMenu button{justify-content:start;text-align:left}
+#kn .km-delete{color:#bd382c}
+.kn-dark #kn .km-delete{color:#ff9388}
+#kn .km-delete:hover{background:#dc4b3b15}
+.kn-mode.kn-dark #pop:has(.km-dialog){--ink:inherit;--line:inherit;--muted:inherit;--accent:inherit}
+.kn-mode #pop:has(.km-dialog){color:var(--ink);background:var(--paper);border:1px solid var(--line);border-radius:16px;--sub:var(--muted)}
+#pop:has(.km-dialog) .actions{background:var(--paper)}
+#pop:has(.km-dialog) :is(#cancel,.kn-candidate){background:var(--wash);border-color:var(--line);color:var(--ink)}
+#pop:has(.km-dialog) :is(#cancel,.kn-candidate):hover{background:var(--hover);color:var(--accent)}
+#pop:has(.km-dialog) #ok{background:#126654;color:white;border-color:transparent}
+#pop:has(.km-dialog) #ok:hover{filter:brightness(1.12)}
+#pop:has(.km-confirm) #ok{background:#bd382c;border-color:#bd382c;color:white}
+#pop .km-confirm h2,#pop .km-confirm p{color:var(--ink);margin:0}
+#pop .km-confirm small{color:var(--muted);display:block;line-height:1.6}
+#pop .km-review{max-height:43vh;overflow:auto;padding:0 14px;background:var(--wash);border:1px solid var(--line);border-radius:10px;overflow-wrap:anywhere}
+#pop .km-review>div{padding:10px 0;line-height:1.6;font-size:14px}
+#pop .km-review>div+div{border-top:1px solid var(--line)}
+#pop .km-review .km-kept{color:var(--accent)}

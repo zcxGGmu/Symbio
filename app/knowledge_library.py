@@ -98,6 +98,52 @@ def change_plan(op,folder,ids):
     return changes
 
 
+def change_row(row,folder,op,now,group=None):
+    # One row can lose several directory associations in the same manual batch.
+    old=dict(subject=row['subject'],also=row.get('also',[]),state=row['state'])
+    remaining=[f for f in paths(row) if f!=folder]
+    removed=row.setdefault('removed',{})
+    if op=='delete':
+        removed[folder]=dict(at=now,state=row['state'])
+        if group:removed[folder]['group']=group
+        if remaining:
+            row['subject']=remaining[0]
+            row['also']=remaining[1:]
+        else:
+            row.update(trashed=True,state='已撤回',epoch=row.get('epoch',1)+1)
+    else:
+        event=removed.pop(folder)
+        if row.pop('trashed',False):
+            row.update(subject=folder,also=[],state=event['state'],epoch=row.get('epoch',1)+1)
+        else:
+            row.setdefault('also',[]).append(folder)
+    row['events'].append(dict(at=now,action=op,folder=folder,before=old))
+
+
+def save_changes(originals,rows,files):
+    previous={}
+    for name in files:
+        dest=lib.base()/name
+        check(not dest.is_symlink(),'目录配置不能使用链接。')
+        previous[name]=dest.read_bytes() if dest.exists() else None
+    saved=[]
+    written=[]
+    try:
+        for row,original in zip(rows,originals):
+            lib.commit(row)
+            saved.append(original)
+        for name,data in files.items():
+            lib.write(lib.base()/name,data)
+            written.append(name)
+    except Exception:
+        for name in reversed(written):
+            dest=lib.base()/name
+            if previous[name] is None:dest.unlink(missing_ok=True)
+            else:lib.native_host.atomic(dest,previous[name])
+        for original in saved:lib.write(lib.base()/(original['id']+'.json'),original)
+        raise
+
+
 def apply_change(p):
     """Check the entire batch under the shelf write lock before committing any row."""
     folder,op=p['folder'],p['action']
@@ -109,37 +155,13 @@ def apply_change(p):
     originals=[lib.read(key) for key in ids]
     rows=deepcopy(originals)
     now=lib.now()
-    for row,change in zip(rows,fresh):
-        old=dict(subject=row['subject'],also=row.get('also',[]),state=row['state'])
-        removed=row.setdefault('removed',{})
-        if op=='delete':
-            removed[folder]=dict(at=now,state=row['state'])
-            if change['remaining']:
-                row['subject']=change['remaining'][0]
-                row['also']=change['remaining'][1:]
-            else:
-                row.update(trashed=True,state='已撤回',epoch=row.get('epoch',1)+1)
-        else:
-            event=removed.pop(folder)
-            if row.pop('trashed',False):
-                row.update(subject=folder,also=[],state=event['state'],epoch=row.get('epoch',1)+1)
-            else:
-                row.setdefault('also',[]).append(folder)
-        row['events'].append(dict(at=now,action=op,folder=folder,before=old))
+    for row in rows:
+        change_row(row,folder,op,now)
     # Keep a formerly implicit folder visible when its final item is removed.
     index=folders()
     persist=op=='delete' and not any(f['path']==folder for f in index)
     if persist:index=validate(index+[dict(id=desk.uid(),at=now,path=folder)])
-    saved=[]
-    try:
-        for row,original in zip(rows,originals):
-            lib.commit(row)
-            saved.append(original)
-        if persist:
-            lib.write(lib.base()/'folders.json',index)
-    except Exception:
-        for original in saved:lib.write(lib.base()/(original['id']+'.json'),original)
-        raise
+    save_changes(originals,rows,{'folders.json':index} if persist else {})
     total=sum(bool(c['remaining']) for c in fresh)
     status=(f'已从目录删除 {len(ids)} 篇，其中 {total} 篇仍在其他目录' if op=='delete'
             else f'已恢复 {len(ids)} 篇')

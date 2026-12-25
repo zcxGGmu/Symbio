@@ -283,7 +283,7 @@ const KnowledgeRepo=(()=>{
      const n=here&&version()?.origin?.archive?x.v:r.repoVersion
      if(!n)return ''
      const key=r.id+':'+n,folderName=folder||KnowledgeDesk.paths(r)[0]
-     const st=state(r.id,n,folderName),open=st.expanded,chosen=here&&x.v===n
+     const st=state(r.id,n,folderName),open=st.expanded&&!x.removal?.batch,chosen=here&&x.v===n
      const attrs=' data-value="'+key+'" data-folder="'+html(folderName)+'"'
      const pick=chosen?st.pick??selection.id:null
      const title=chosen?version().title:r.title
