@@ -561,6 +561,9 @@ def action(d):
         if op.startswith('maker'):
             import production
             return production.action(d)
+        if op in ('investAgendaPreview','investAgendaGenerate'):
+            import invest_ai
+            return invest_ai.agenda_action(d)
         if op in ('investReviewPreview','investReviewGenerate'):
             import invest_ai
             return invest_ai.action(d)

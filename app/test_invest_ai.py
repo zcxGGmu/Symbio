@@ -80,3 +80,18 @@ class ResearchSession(unittest.TestCase):
         self.assertNotIn('私人',self.preview()['prompt'])
         with self.assertRaises(ValueError):
             ai.parse('invalid',[])
+
+    def test_pool_agenda(self):
+        row=dict(code='600519.SH',reason='原因',question='追问',refs=['E1'])
+        p=desk.action(dict(op='investAgendaPreview'))
+        self.assertNotIn('私人',p['prompt'])
+        with patch.object(engine,'run',return_value=json.dumps(dict(agenda=[row]))):
+            saved=desk.action(dict(op='investAgendaGenerate',ticket=p['ticket']))
+        self.assertEqual(saved,m.snapshot()['agenda'])
+        inputs=ai.pool(m.snapshot()['stocks'])
+        for proposals in ([dict(row,code='00001.HK')],[row,row],[dict(row,refs=['E85'])],[]):
+            with self.assertRaises(ValueError):
+                ai.agenda_parse(json.dumps(dict(agenda=proposals)),inputs)
+        with patch.object(m,'fetch',return_value=tx(bars=[BARS[0],[*BARS[1][:-1],'301']])):
+            m.refresh('600519.SH',True)
+        self.assertIsNone(m.snapshot()['agenda'])

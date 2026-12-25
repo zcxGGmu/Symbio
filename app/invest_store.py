@@ -254,9 +254,10 @@ def snapshot():
                 stocks.append(item)
         import invest_ai
         invest_ai.scan(stocks, indices, db)
+        agenda=invest_ai.agenda_snapshot(db,stocks)
         runs = [dict(x) for x in db.execute('SELECT * FROM updates ORDER BY id DESC LIMIT 50')]
         inactive = [r[0] for r in db.execute('SELECT code FROM instruments WHERE active=0')]
-    return dict(stocks=stocks, indices=indices, runs=runs, inactive=inactive,
+    return dict(stocks=stocks, indices=indices, agenda=agenda, runs=runs, inactive=inactive,
                 defaults=DEFAULTS, benchmarks=INDEX, now=clock().isoformat())
 
 

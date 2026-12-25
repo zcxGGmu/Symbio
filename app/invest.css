@@ -289,3 +289,6 @@ dialog:has(.aiPrompt){width:min(680px,85vw)}
 @media(max-width:1450px){nav .tabs button{padding-inline:11px}nav .tabs{margin-left:5px;gap:5px}.proof header:first-child{padding:0 10px}.candidate .spark{width:19%}}
 @media(max-width:1210px){nav .layout span,nav .search span{display:none}.search{width:auto}.aiwork header{padding:0 12px}.aiwork .key{gap:11px}.candidate .mark{width:26px;height:26px}.candidate .mark.sm{font-size:8px}}
 @media(max-width:1010px){nav .tabs button{padding-inline:6px}nav .tabs{gap:3px}.aiwork{grid-template-columns:190px minmax(0,1fr) 270px}.candidate .mark,.proof header:first-child small,.aitrend .key small,.radar header small{display:none}.aiwork .key{gap:5px;flex-wrap:wrap}.candidate{padding-inline:10px}.compose{padding-inline:10px}.assistant .tabs{font-size:12px}.proofitem{gap:7px}.aiwork header{gap:4px}.proof header:first-child strong{font-size:1.08em}.assistant select{font-size:11px}}
+.queueHint{display:flex;align-items:center;gap:4px;padding:9px 12px;flex-wrap:wrap}
+.askline p{margin:7px 0;color:var(--dim);line-height:1.65}.askline button.accent{padding-left:0}
+@media(max-width:1100px){.queueHint{font-size:11px;padding:6px 9px}.queueHint button{padding:4px}}

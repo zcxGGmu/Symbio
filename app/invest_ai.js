@@ -13,12 +13,15 @@ const InvestAI=(()=>{
  }
  function queue(c){
    const {v,s,btn,badge}=c
-   const stocks=[...v.pool].sort((a,b)=>b.research.priority-a.research.priority)
+   const list=v.db.agenda?.agenda||[]
+   const order=x=>list.findIndex(row=>row.code===x.code)
+   const score=x=>order(x)<0?x.research.priority:100-order(x)
+   const stocks=[...v.pool].sort((a,b)=>score(b)-score(a))
    return `<section class="radar"><header><strong>研究队列</strong><i></i><small>${stocks.length} 只</small></header>
-    <div class="queueHint">本地扫描 · 按复查优先级排列</div>
+    <div class="queueHint">${list.length?'AI 议程 · '+list.length+' 个优先问题':'本地扫描 · 复查优先级'}<i></i>${btn('aiAgenda',v.reviewBusy==='agenda'?'分析中…':'✦ 全池研判','','active')}</div>
     <div class="scroll">${stocks.map(x=>{
       const r=x.research
-      return btn('aiSelect',`${badge(x)}<div><b>${html(x.name)}</b><small>${x.code}</small><span>${r.changed?'新证据 · ':''}${html(r.label)}</span></div>${c.spark(x.bars.slice(-30).map(b=>b.close),'accent')}`,x.code,'candidate '+(x===s?'selected':''))
+      return btn('aiSelect',`${badge(x)}<div><b>${html(x.name)}</b><small>${x.code}</small><span>${order(x)>=0?'✦ '+(order(x)+1)+' · ':''}${r.changed?'新证据 · ':''}${html(r.label)}</span></div>${c.spark(x.bars.slice(-30).map(b=>b.close),'accent')}`,x.code,'candidate '+(x===s?'selected':''))
     }).join('')}</div>
     ${btn('database','管理行情库　↗','','accent')}</section>`
  }
@@ -43,9 +46,13 @@ const InvestAI=(()=>{
  }
  function evidence(c){
    const {s,btn,bars}=c,{r}=current(c),price=last(bars)
+   const plan=c.v.db.agenda,idea=plan?.agenda.find(x=>x.code===s.code)
+   const suggestion=idea?`<small>✦ AI 议程　/　${html(plan.model)}　${html(plan.created.slice(5,16).replace('T',' '))}</small>
+     <h3>${html(idea.question)}</h3><p>${html(idea.reason)}　${idea.refs.map(id=>btn('aiSource',html(id),id,'ref')).join(' ')}</p>
+     ${btn('aiAdopt','采用此问题 ↗','','accent')}`:`<small>当前线索　/　${html(r.label)}</small><h3>${html(r.question)}</h3>`
    return `<section class="proof scroll">
     <header>${btn('page',c.badge(s)+'<strong>'+html(s.name)+'</strong><small>'+s.code+'</small>','盯盘')}<i></i><strong>${c.fmt(price.close)}</strong><small>${s.currency}</small>${c.colored(pct(price.close,bars.at(-2)?.close))}</header>
-    ${trend(c)}<div class="askline"><small>当前线索　/　${html(r.label)}</small><h3>${html(r.question)}</h3></div>
+    ${trend(c)}<div class="askline">${suggestion}</div>
     <header><b>本轮证据</b><small>${r.items.length} 条</small><i></i>${btn('discloseSync',c.v.reading?'同步中…':'同步披露 ↻','','accent')}</header>
     ${r.items.map(x=>btn('aiSource',`<span>${html(x.id)}</span><div><b>${html(x.title)}</b>　<small>${html(x.date)}　·　${html(x.source)}</small><p>${html(x.text)}</p></div>↗`,x.id,'proofitem')).join('')}
     </section>`
@@ -106,6 +113,7 @@ const InvestAI=(()=>{
    delete v.confirm;c.pop.close();v.reviewBusy=s.code;form.error='';c.render()
    try{
      const h=await api('investReviewGenerate',{...p.body,ticket:p.ticket},c.zone)
+     v.db.agenda=null
      r.history.unshift(h);r.changed=false;form.selected=h.id
      if(!v.pool.includes(s)&&v.live){
        const data=await api('investStore',{},c.zone)
@@ -114,6 +122,31 @@ const InvestAI=(()=>{
      if(c.active())toast(s.name+' · 已保存本轮研判，请核对引用。')
    }catch(e){form.error=e.message;if(c.active())toast(e.message)}
    finally{v.reviewBusy='';if(c.active())c.render()}
+ }
+ async function plan(c,submit){
+   const {v,btn}=c
+   if(v.reviewBusy)return
+   if(!submit){
+     const p=await api('investAgendaPreview',{},c.zone)
+     if(!c.active()||!v.live||v.page!=='AI 投研')return
+     c.dialog('全池研判 · 发送预览',`<div class="aiPrompt"><small>${html(p.runtime?.model||'DSH')}　·　未发送</small>
+       <p>包含行情库全部在跟踪的股票，包括自选中隐藏的标的。发送证券名称、代码、公开证据摘要和是否有新证据。不包含持仓金额、个人笔记或研判正文。</p>
+       <pre>${html(p.prompt)}</pre>${p.ticket?btn('aiPlan','确认并生成研究议程','','primary'):html(p.runtime?.error||'请配置 DSH')} ${btn('close','取消')}</div>`)
+     v.agendaTicket=p.ticket
+     return
+   }
+   const ticket=v.agendaTicket
+   delete v.agendaTicket
+   c.pop.close();v.reviewBusy='agenda';c.render()
+   try{
+     const result=await api('investAgendaGenerate',{ticket},c.zone)
+     if(!c.active()||!v.live)return
+     const data=await api('investStore',{},c.zone)
+     if(!c.active()||!v.live||data.agenda?.created!==result.created)return
+     v.db.agenda=data.agenda
+     if(v.page==='AI 投研'){v.code=result.agenda[0].code;v.offset=0}
+     toast('研究议程已生成，选择带 ✦ 的股票查看问题与依据。')
+   }finally{v.reviewBusy='';if(c.active())c.render()}
  }
  function memo(c){
    if(!c.v.live)return {}
@@ -129,6 +162,8 @@ const InvestAI=(()=>{
    if(!a.startsWith('ai')||!c.v.live)return false
    const {form,previous,r}=current(c),{v}=c
    switch(a){
+   case 'aiAgenda':case 'aiPlan':plan(c,a==='aiPlan').catch(e=>toast(e.message));break
+   case 'aiAdopt':form.task='解释变化';form.question=c.v.db.agenda.agenda.find(x=>x.code===c.s.code).question;c.render();c.q('#aiQuestion').focus();break
    case 'aiSelect':v.code=k;v.offset=0;c.render();break
    case 'aiTask':form.task=k;form.question=k==='寻找反证'?'请挑战我的假设，找出最有力的反证和证据缺口。我的假设是 ':'';c.render();c.q('#aiQuestion')?.focus();break
    case 'aiPreview':preview(c).catch(e=>toast(e.message));break
