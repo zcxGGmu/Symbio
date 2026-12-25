@@ -509,6 +509,11 @@ def backup():
                 rel=str(f.relative_to(base))
                 entries[rel]=hashlib.sha256(content).hexdigest()
                 z.writestr(rel,content)
+        import invest_store
+        data=invest_store.archive(base)
+        if data is not None:
+            entries[invest_store.ARCHIVE]=hashlib.sha256(data).hexdigest()
+            z.writestr(invest_store.ARCHIVE,data)
         z.writestr('清单.json',json.dumps(entries,ensure_ascii=False,indent=2))
     with zipfile.ZipFile(tmp) as z:
         check(z.testzip() is None and all(hashlib.sha256(z.read(n)).hexdigest()==h for n,h in entries.items()),'备份校验失败。')
@@ -556,6 +561,9 @@ def action(d):
         if op.startswith('maker'):
             import production
             return production.action(d)
+        if op in ('investStore','investSync','investArchive'):
+            import invest_store
+            return invest_store.action(d)
         if op=='investFeed':
             import invest
             return invest.feed(d)

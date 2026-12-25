@@ -4,7 +4,7 @@ from pathlib import Path
 from datetime import datetime
 if __name__=='__main__' and sys.flags.isolated:
     sys.path.insert(0,str(Path(__file__).resolve().parent))
-import boards,native_host,engine,daily,production,knowledge,knowledge_repository,knowledge_assets
+import invest_store,boards,native_host,engine,daily,production,knowledge,knowledge_repository,knowledge_assets
 from scenes import SCENES
 
 CHAT_SCENES='|'.join(map(re.escape,SCENES))
@@ -20,6 +20,7 @@ def restore(file,output):
         if not isinstance(entries,dict) or set(entries)!=set(names)-{'清单.json'}:
             raise ValueError('备份文件列表与清单不匹配。')
         for name in entries:
+            if name==invest_store.ARCHIVE and archive.getinfo(name).file_size<=invest_store.LIMIT:continue
             rel=Path(name)
             native=native_host.archive_path(rel)
             layout=len(rel.parts)==2 and rel.parts[0]=='布局' and rel.stem in native_host.SCOPES and rel.suffix=='.json'
@@ -35,6 +36,9 @@ def restore(file,output):
                 data=archive.read(name)
                 if hashlib.sha256(data).hexdigest()!=digest:
                     raise ValueError('文件内容与清单不匹配。')
+                if name==invest_store.ARCHIVE:
+                    invest_store.restore(folder,data)
+                    continue
                 if knowledge_assets.ARCHIVE.fullmatch(name) and name.endswith('.img'):knowledge_assets.verify(data,Path(name).stem)
                 if knowledge_repository.ARCHIVE.fullmatch(name):knowledge_repository.verify(data,Path(name).stem)
                 if knowledge.PAPER.fullmatch(name):
