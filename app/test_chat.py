@@ -75,9 +75,9 @@ class SceneChat(unittest.TestCase):
                 self.assertEqual(opened(scene,practice),x)
                 self.assertNotIn('archive',json.dumps(x))
                 self.assertNotIn('fake-secret',json.dumps(x))
-        self.assertEqual(len(ids),16)
+        self.assertEqual(len(ids),2*len(desk.SCENES))
         self.assertNotIn('turns',json.dumps(base.state()))
-        self.assertEqual(self.process.call_count,16)
+        self.assertEqual(self.process.call_count,2*len(desk.SCENES))
 
     def test_native_resume_new_and_history(self):
         a=send(opened(),'虚构的代号')

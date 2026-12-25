@@ -13,6 +13,7 @@ static NSImage *symbol(NSString *name,CGFloat size) {
 }
 static NSArray *scenes(void) {
     return @[@[@"review",@"个人复盘",@"sun.horizon",@0xb27c39],
+             @[@"inspiration",@"灵感收集",@"lightbulb",@0xc38322],
              @[@"read",@"书籍阅读",@"book",@0x258665],
              @[@"invest",@"投资体系",@"chart.line.uptrend.xyaxis",@0x467bb5],
              @[@"video",@"视频制作",@"video",@0x9166b8],
@@ -355,7 +356,7 @@ static NSTextField *label(NSString *s,CGFloat size,NSFontWeight weight,int color
     }else if(a.targetFrame&&web==self.board){
         NSInteger port=url.port.integerValue;
         allow=(local&&[url.path hasPrefix:@"/frame/"])||
-            ([url.scheme isEqual:@"http"]&&[url.host isEqual:@"127.0.0.1"]&&port>=28770&&port<=28787)||
+            ([url.scheme isEqual:@"http"]&&[url.host isEqual:@"127.0.0.1"]&&port>=28770&&port<=28789)||
             [url.absoluteString isEqual:@"about:blank"];
     }
     answer(allow?WKNavigationActionPolicyAllow:WKNavigationActionPolicyCancel);

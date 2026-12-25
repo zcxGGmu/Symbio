@@ -1,5 +1,5 @@
 """Exercise the Mac-only entry point on an isolated socket, never the live app."""
-import http.client,io,json,plistlib,secrets,threading,unittest
+import http.client,io,json,plistlib,re,secrets,threading,unittest
 from unittest.mock import patch
 import server
 
@@ -67,8 +67,9 @@ class MacClient(unittest.TestCase):
         self.assertFalse(info.get('LSUIElement'))
         self.assertTrue((p/'MacOS'/info['CFBundleExecutable']).is_file())
         source=(server.BASE/'Symbio.m').read_text()
-        for key,item in server.desk.SCENES.items():
-            self.assertIn('@"'+key+'",@"'+item['name']+'"',source)
+        catalog=source.split('static NSArray *scenes(void) {')[1].split('}')[0]
+        self.assertEqual(re.findall(r'@\[@"(\w+)",@"([^"]+)"',catalog),
+                         [(key,item['name']) for key,item in server.desk.SCENES.items()])
         self.assertNotIn('openURL:[NSURL URLWithString:',source)
 
 if __name__=='__main__':unittest.main()

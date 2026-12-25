@@ -26,7 +26,7 @@ desk.py dialogue.py engine.py model_selection.py model-catalog.cjs frame-bridge.
 native_host.py restore_backup.py scenes.py server.py style.css symbio-web.cjs
 symbio.svg verify.py visuals.js knowledge_repository.js knowledge_editor.js knowledge_organize.js knowledge_removal.js knowledge_reading.js knowledge_region.js vendor/marked.min.js vendor/highlight.min.js
 vendor/marked-LICENSE.txt vendor/highlight-LICENSE.txt""".split()
-SCENES = 'review read invest video career film radar media'.split()
+SCENES = 'review inspiration read invest video career film radar media'.split()
 MINIMUM = '13.0'
 NAME = 'Symbio-4.0.1-macOS-arm64.dmg'
 

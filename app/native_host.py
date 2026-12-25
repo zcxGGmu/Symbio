@@ -3,7 +3,11 @@ import atexit, http.client, json, os, re, secrets, shutil, subprocess, tempfile,
 from pathlib import Path
 import desk, engine, dialogue, conversations
 
-SCOPES=('review','read','invest','video','career','film','radar','media','knowledge')
+# Fixed (personal, practice) offsets preserve WebKit origins across sidebar changes.
+SCOPES={
+    'review':(0,7),'read':(1,8),'invest':(2,9),'video':(3,10),'career':(4,11),
+    'film':(5,12),'radar':(6,13),'media':(14,15),'knowledge':(16,17),'inspiration':(18,19)
+}
 PORT=28770
 LOCK=threading.RLock()
 WORKERS={}
@@ -13,7 +17,8 @@ FILENAME=dialogue.FILENAME
 NOTICE=re.compile(r'^[0-9.-]{1,32}$')
 
 def origins():
-    return ' '.join('http://127.0.0.1:'+str(PORT+i) for i in range(2*len(SCOPES)))
+    offsets=sorted(i for pair in SCOPES.values() for i in pair)
+    return ' '.join('http://127.0.0.1:'+str(PORT+i) for i in offsets)
 
 def atomic(dest,data):
     dest.parent.mkdir(parents=True,exist_ok=True)
@@ -84,7 +89,7 @@ def make_route(scene,store,documents,origin,focus,notice,route=None):
 class Web:
     def __init__(self,scene,practice,origin):
         self.scene,self.practice,self.origin=scene,practice,origin
-        self.port=PORT+(16+int(practice) if scene=='knowledge' else 14+int(practice) if scene=='media' else SCOPES.index(scene)+7*int(practice))
+        self.port=PORT+SCOPES[scene][int(practice)]
         self.base=desk.root()
         self.disk=self.base/'原生会话'/scene
         self.tmp=Path(tempfile.mkdtemp(prefix='symbio-web-'+scene+'-'))

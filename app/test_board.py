@@ -120,19 +120,34 @@ class Boards(unittest.TestCase):
         finally:w.proc=None
 
     def test_separate_ports(self):
-        scopes=set()
-        for scene in desk.SCENES:
+        expected={'review':(28770,28777),'read':(28771,28778),'invest':(28772,28779),
+                  'video':(28773,28780),'career':(28774,28781),'film':(28775,28782),
+                  'radar':(28776,28783),'media':(28784,28785),'knowledge':(28786,28787),
+                  'inspiration':(28788,28789)}
+        self.assertEqual(set(expected),set(desk.SCENES)|{'knowledge'})
+        for scene,ports in expected.items():
             for practice in [False,True]:
                 w=host.Web(scene,practice,'http://127.0.0.1:18762')
-                scopes.add(w.port)
+                self.assertEqual(w.port,ports[practice])
                 w.close()
-        self.assertEqual(len(scopes),16)
-        for practice in (False,True):
-            w=host.Web('knowledge',practice,'http://127.0.0.1:18762')
-            scopes.add(w.port)
-            w.close()
-        self.assertEqual(len(scopes),18)
-        self.assertEqual(len(host.origins().split()),18)
+        self.assertEqual(host.origins().split(),['http://127.0.0.1:'+str(i) for i in range(28770,28790)])
+
+    def test_inspiration_backup_restores_notes_and_both_chats(self):
+        scene='inspiration'
+        board=read(scene)
+        board['notes']['note']='雨天的伞'
+        write(board)
+        chat=conversations.blank(scene)
+        conversations.save(chat,[])
+        w=self.worker(scene)
+        dialogue.restore(w.store,native())
+        w.flush()
+        backup=Path(desk.action(dict(op='backup'))['path'])
+        folder=restore(backup,desk.DATA.parent/'recovery')
+        with patch.object(desk,'DATA',folder):
+            self.assertEqual(read(scene)['notes'],board['notes'])
+            self.assertEqual(conversations.load(scene,chat['id']),chat)
+            self.assertEqual(host.logs(self.worker(scene).disk)[0].read_bytes(),b'native')
 
     def test_legacy_copy_respects_refs_and_route_and_never_changes_original(self):
         w=self.worker()

@@ -65,7 +65,14 @@ class SymbioInterface(unittest.TestCase):
     def test_all_scenes_have_art(self):
         visuals=self.get('/visuals.js')[2]
         self.assertEqual(set(re.findall(r"^ (\w+):\['#",visuals,flags=re.M)),set(desk.SCENES))
-        self.assertEqual(len(desk.SCENES),8)
+        self.assertEqual(len(desk.SCENES),9)
+        self.assertEqual(list(desk.SCENES)[:2],['review','inspiration'])
+        self.assertEqual([desk.SCENES[k]['name'] for k in ('inspiration','career','film')],
+                         ['灵感收集','工作相关','个人爱好'])
+        manifest=(server.BASE/'packaging'/'build.py').read_text()
+        self.assertEqual(re.search(r"^SCENES = '([^']+)'",manifest,flags=re.M)[1].split(),list(desk.SCENES))
+        starters=self.get('/chat.js')[2]
+        self.assertEqual(set(re.findall(r"^  (\w+):\['",starters,flags=re.M)),set(desk.SCENES))
         self.assertNotRegex(visuals,r'https?://')
 
     def test_local_speaker_previews(self):

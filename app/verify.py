@@ -30,6 +30,11 @@ def audit(t):
             flags.append('草稿含因果判断。若只有前后两次观察，请改为“可能”并注明混杂因素。')
         if not t['fields'][3] and re.search('未执行|没有执行|已经执行',out):
             flags.append('未单列上次行动记录，不能由空白推断是否执行。')
+    elif key=='inspiration':
+        for quote in re.findall(r'“([^”]+)”',out):
+            if quote not in raw:
+                flags.append('请核对引号里的内容。材料中找不到这段原话，若是新联想，请单独标明。')
+                break
     elif key=='read':
         if '反例' in out:
             flags.append('反例应当削弱原主张。换一种说法支持原主张的例子，不能算作反例。')

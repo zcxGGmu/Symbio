@@ -32,6 +32,11 @@ const sceneArt={
   <g transform="rotate(33 45 35)"><path d="M41 21q0-4 4-4t4 4v25l-4 8-4-8Z" fill="#ffcb72"/>
   <path d="M45 21h4v25h-4z" fill="#ed9452"/><path d="M41 46h8l-4 8Z" fill="#fff0c9"/><path d="m43 50 2 4 2-4Z" fill="#275852"/>
   <rect x="41" y="21" width="8" height="3" fill="#f7fffb"/></g>`],
+ inspiration:['#ffe68b','#f39a38','#a25916','#fff0cd','随想与线索',`
+  <path d="M22 43c0-8-9-9-9-20a17 17 0 1 1 34 0c0 11-9 12-9 20Z" fill="url(#paint-inspiration)"/>
+  <path d="M19 22q1-8 9-10m0 30-3-16 5 4 5-4-3 16" fill="none" stroke="#fff9dc" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="22" y="42" width="16" height="11" rx="4" fill="#506999"/><path d="M23 47h14" stroke="#bacced" stroke-width="2"/>
+  <path d="M8 14l-4-3m4 16-5 1m49-14 4-3m-4 16 5 1" stroke="#eca334" stroke-width="3" stroke-linecap="round"/>`],
  read:['#8cc3ff','#467ee1','#3358b4','#e3f0ff','精读与摘记',`
   <path d="M3 16q15-2 27 5Q42 14 57 16v33q-15-2-27 4Q18 47 3 49Z" fill="var(--d)"/>
   <path d="M4 13q14-2 26 5Q42 11 56 13v33q-15-2-26 5Q19 44 4 46Z" fill="url(#paint-read)"/>

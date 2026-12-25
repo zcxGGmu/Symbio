@@ -22,7 +22,7 @@ Yesterday, halfway through a chat with AI, you found the perfect opening for you
 <p align="center"><sub>Symbio 4.0 · Chinese interface · Fictional sample data and an unsent prompt · Click any screenshot to enlarge</sub></p>
 
 > [!NOTE]
-> [**Symbio 4.0.1**](https://github.com/zcxGGmu/Symbio/releases/tag/v4.0.1) for Apple Silicon includes seven workspaces and supports signing in through DSH. **Building from source** adds an eighth workspace for creators, a daily AI news digest, and local video production tools. Each build keeps its own library.
+> [**Symbio 4.0.1**](https://github.com/zcxGGmu/Symbio/releases/tag/v4.0.1) for Apple Silicon includes seven workspaces and supports signing in through DSH. **Building from source** adds Idea capture, Creator studio, a daily AI news digest, and local video production tools. Each build keeps its own library.
 
 ## First steps
 
@@ -30,7 +30,7 @@ Yesterday, halfway through a chat with AI, you found the perfect opening for you
 
 Switch to the practice library (练习区) in the sidebar. You can do the whole exercise by hand. Practice records stay separate from your main library.
 
-**Start with a question.** Press `⌘2` for Reading and `⌘N` for a new task. Try “Why does the page look familiar when I reread it, yet I can’t explain it with the book closed?” Add a short passage, its page number, and your interpretation. Save it to your Mac (保存到本机).
+**Start with a question.** Open Reading and press `⌘N` for a new task. Try “Why does the page look familiar when I reread it, yet I can’t explain it with the book closed?” Add a short passage, its page number, and your interpretation. Save it to your Mac (保存到本机).
 
 **Pass along one sentence.** Start a handoff (发起协作) to Video. Specify the purpose and expiry date. In the inbox (协作箱), accept it with 接收并开始. The new task gets your summary. The full note stays in Reading.
 
@@ -59,16 +59,17 @@ If two separate reviewed tasks flag the same version of a memory as incorrect, S
 
 Press `⌘0` for the [overview](docs/images/overview.jpg). Each workspace keeps its own conversations, layout, and memories.
 
-| Shortcut | Workspace | Where you can pick up |
+| Default shortcut in source build | Workspace | Where you can pick up |
 | :--- | :--- | :--- |
 | `⌘1` | Personal review | Check whether last week’s small change actually helped |
-| `⌘2` | Reading | Find the original page and see what your paraphrase missed |
-| `⌘3` | Investment research | Revisit the original data, assumptions, and evidence that would change your mind |
-| `⌘4` | Video | Resume at a timecode and check the requirements for each platform |
-| `⌘5` | Work | Compare shifts and qualifications, then prepare a question for the interview |
-| `⌘6` | Hobbies | Tell different cuts apart and track missing episodes, audio, and subtitles |
-| `⌘7` | Side projects | Compare inquiries, paid orders, and hours spent before you take on more work |
-| `⌘8` | Creator studio · Source only | Develop an idea into a draft, send it to Video, and review each platform’s edit |
+| `⌘2` | Idea capture · Source only | Keep the original thought, what sparked it, and a keyword to find it again |
+| `⌘3` | Reading | Find the original page and see what your paraphrase missed |
+| `⌘4` | Investment research | Revisit the original data, assumptions, and evidence that would change your mind |
+| `⌘5` | Video | Resume at a timecode and check the requirements for each platform |
+| `⌘6` | Work | Compare shifts and qualifications, then prepare a question for the interview |
+| `⌘7` | Hobbies | Tell different cuts apart and track missing episodes, audio, and subtitles |
+| `⌘8` | Side projects | Compare inquiries, paid orders, and hours spent before you take on more work |
+| `⌘9` | Creator studio · Source only | Develop an idea into a draft, send it to Video, and review each platform’s edit |
 
 <details>
 <summary><strong>Arrange your own workspace</strong> · 11 components</summary>

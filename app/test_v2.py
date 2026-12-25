@@ -41,7 +41,7 @@ class Workflows(unittest.TestCase):
         patcher=patch.object(desk,'DATA',Path(folder.name))
         patcher.start()
         self.addCleanup(patcher.stop)
-    def test_42_directed_pairs(self):
+    def test_all_directed_pairs(self):
         rows={k:task(k,'不传的标题'+k) for k in SCENES}
         for k in rows:note(k,'私有标记'+k+'结束')
         pairs=0
@@ -62,8 +62,8 @@ class Workflows(unittest.TestCase):
                 move(work,'withdraw')
                 with self.assertRaises(ValueError):prompt(work)
                 pairs+=1
-        self.assertEqual(pairs,56)
-    def test_21_memory_cases(self):
+        self.assertEqual(pairs,len(SCENES)*(len(SCENES)-1))
+    def test_all_scene_memory_cases(self):
         n=0
         for k in SCENES:
             t=task(k)
@@ -76,7 +76,7 @@ class Workflows(unittest.TestCase):
                 self.assertEqual(m['rule'] in prompt(t),expected)
                 self.assertNotIn(m['rule'],prompt(t,False))
                 n+=1
-        self.assertEqual(n,24)
+        self.assertEqual(n,3*len(SCENES))
     def test_practice_isolation(self):
         t=task('read','虚构',True)
         note('read','专用代号',practice=True)
@@ -351,6 +351,7 @@ class Workflows(unittest.TestCase):
             self.assertFalse(pair_checks(raw))
     def test_all_scene_draft_checks(self):
         samples={'media':('已发布','授权'),'review':('停止预留读书时间','无效做法'),
+                 'inspiration':('原话是“风把伞吹走了”','找不到这段原话'),
                  'read':('反例是另一位赊账的老客','削弱原主张'),
                  'invest':('期末应收增长230%，同比0%。','130%'),
                  'video':('两分钟样片 00:10-00:30','30 秒'),

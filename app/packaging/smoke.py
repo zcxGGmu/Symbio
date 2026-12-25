@@ -46,7 +46,7 @@ with patch.object(engine.dsh_route,'DSH',profile):
         assert plugins['llm-pi-ai']['disabled']
         assert 'credentials' not in plugins
 profile.unlink()
-assert len(desk.SCENES)==8 and not desk.action(dict(op='state'))['tasks']
+assert len(desk.SCENES)==9 and not desk.action(dict(op='state'))['tasks']
 for scene in desk.SCENES:
     assert (engine.WORK/'.dsh/skills'/('desk-'+scene)/'SKILL.md').is_file()
     assert desk.action(dict(op='boardOpen',scene=scene))['rev']==0
@@ -97,7 +97,7 @@ def test(bundle):
                 cwd=resources/'payload',check=True,timeout=35,env={'HOME':str(home),'PATH':'/usr/bin:/bin',
                     'PYTHONHOME':'/invalid','PYTHONPATH':'/invalid','LANG':'en_US.UTF-8'})
         subprocess.run([*verify,app],check=True)
-    print('Standalone smoke test passed: clean home, 7 scenes, practice, backup, restore, restart, assets and signature.')
+    print('Standalone smoke test passed: clean home, 9 scenes, practice, backup, restore, restart, assets and signature.')
 
 
 if __name__=='__main__':

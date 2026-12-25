@@ -17,7 +17,7 @@
 /tools/*
 !/tools/git_appledouble.py
 
-# Only the eight built-in workflows and the common instructions are source files.
+# Only the built-in workflows and the common instructions are source files.
 /workspace/*
 !/workspace/AGENTS.md
 !/workspace/.dsh/

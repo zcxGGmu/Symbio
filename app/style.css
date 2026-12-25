@@ -76,8 +76,8 @@ main{min-height:calc(100vh - 182px)}
 .switch button{padding:0;width:33px;height:26px;border:0;border-radius:7px;color:#6c807c;background:none}
 .switch button[aria-pressed=true]{background:#fff;box-shadow:0 1px 4px #183b3420;color:var(--accent)}
 .switch button:hover{color:var(--accent)}
-.tiles{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:clamp(10px,1vw,16px)}
-.tile{position:relative;flex-direction:column;align-items:flex-start;justify-content:flex-start;gap:12px;
+.tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(10px,1vw,16px)}
+.tile{position:relative;align-items:center;justify-content:flex-start;gap:12px;
  text-align:left;padding:19px clamp(13px,1.36vw,22px) 18px;min-width:0;border-radius:16px;border:1px solid var(--line);
  background:#fff;box-shadow:var(--shadow)}
 .tile:hover,.tile.chosen{color:var(--ink);border-color:color-mix(in srgb,var(--shade) 42%,white);background:linear-gradient(132deg,#fff 5%,color-mix(in srgb,var(--tint) 48%,white))}
@@ -209,7 +209,7 @@ footer>span{display:flex;align-items:center;gap:8px}footer i{width:1px;height:13
 @media(max-width:945px){
  .bar{flex-wrap:wrap;gap:0;padding-top:12px}.bar nav{order:3;width:100%;justify-content:flex-start;gap:25px;height:48px}
  .bar{row-gap:3px}.logo,.logo b{font-size:21px}
- .tiles:not(.listview){grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}.tile{padding:15px}
+ .tiles:not(.listview){gap:12px}.tile{padding:15px}
  .tilewords b{font-size:16px}.tilewords small{font-size:13px}
  .listview .tilescope{display:none}.columns,.dashboard{grid-template-columns:minmax(0,1fr)}
  .tasks .tools input{width:215px}.grid{grid-template-columns:1fr}
@@ -226,7 +226,7 @@ footer>span{display:flex;align-items:center;gap:8px}footer i{width:1px;height:13
  .welcome h1{font-size:25px;margin-bottom:18px}.welcome .row{gap:8px}.welcome .row button{font-size:13px;height:37px;padding:0 12px}
  .date{font-size:12px;gap:6px}.sectionHead h2,h2{font-size:17px}
  .panel,.paper{padding:16px;border-radius:14px}.taskCount{margin-bottom:10px}
- .tiles:not(.listview){grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+ .tiles:not(.listview){gap:9px}
  .tile,.listview .tile{padding:12px;gap:9px;flex-direction:row;align-items:center;border-radius:12px}
  .tilearrow{display:none}.tilewords b{font-size:14px}.tilewords small{font-size:12px;margin-top:3px}
  .illustration,.listview .illustration{width:36px}
@@ -239,6 +239,7 @@ footer>span{display:flex;align-items:center;gap:8px}footer i{width:1px;height:13
  footer{margin:22px auto;justify-content:center}
 }
 @media(max-width:530px){
+ .tiles:not(.listview){grid-template-columns:repeat(2,minmax(0,1fr))}
  .tasks .tools{width:100%}.search{flex:1}.tasks .tools input{width:100%}
  .duo{grid-template-columns:1fr}.actions button{flex:1}
  .visual{width:62%;height:56%;top:9%;right:-8%;opacity:.85;mask-image:linear-gradient(90deg,transparent 4%,#000 38%)}
@@ -284,7 +285,7 @@ footer>span{display:flex;align-items:center;gap:8px}footer i{width:1px;height:13
 @media(min-width:780px){
  dialog:has(.coreParts){width:min(95%,788px)}
  dialog:has(.coreParts) .stack{gap:12px}
- .routeList{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:6px}
+ .routeList{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
  .routeList button{padding:10px 2px;font-size:13.5px}
  .coreParts{grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
  .coreParts>div{align-items:flex-start;flex-direction:column}

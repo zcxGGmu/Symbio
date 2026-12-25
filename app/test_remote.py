@@ -49,7 +49,7 @@ class Remote(unittest.TestCase):
                 d=desk.action(dict(t,op='draft',ticket=p['ticket']))
                 self.assertEqual(d['lastRun']['model'],'v4')
                 self.assertEqual(d['state'],'待验收')
-        self.assertEqual(self.run_model.call_count,8)
+        self.assertEqual(self.run_model.call_count,len(desk.SCENES))
     def test_no_ticket(self):
         with self.assertRaises(ValueError):desk.action(dict(self.card(),op='draft'))
         self.run_model.assert_not_called()
