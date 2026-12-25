@@ -38,6 +38,17 @@ class Brief(unittest.TestCase):
             model.assert_not_called()
             out=self.send(p['ticket'])
             self.assertEqual(out['items'][0]['page'],1)
+            stock=m.snapshot()['stocks'][0]
+            research=stock['research']
+            lead=research['lead']
+            cited=[x for x in research['items'] if x['id'] in lead['refs']]
+            self.assertEqual(lead['question'],out['findings'][0]['question'])
+            self.assertEqual(cited[0]['file'],out['items'][0]['file'])
+            self.assertEqual(cited[0]['text'],out['items'][0]['text'])
+            review=desk.action(dict(op='investReviewPreview',code=CODE,question=lead['question'],
+                                    task='解释变化',items=research['items']))
+            self.assertIn('公司经营活动现金流量净额同比下降',review['prompt'])
+            self.assertNotIn('原因还需核对',review['prompt'])
             daily=m.snapshot()['daily']
             self.assertTrue(daily['picks'][0]['seen'])
             self.assertEqual(daily['history'][0]['id'],out['id'])

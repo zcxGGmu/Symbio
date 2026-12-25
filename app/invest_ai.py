@@ -37,8 +37,9 @@ def evidence(stock, indices):
         signals.append((weight,label,question))
 
     ret = change(last['close'],bars[-2]['close']) if len(bars)>1 else None
+    move_text = f'{ret:+.3f}%' if ret and abs(ret)<=.005 else growth(ret)
     add('收盘快照',f"{stock['name']} {code} 收盘 {last['close']} {stock['currency']}，"
-        f"较前收 {growth(ret)}，成交 {last['volume']:,} 股。不复权。",
+        f"较前收 {move_text}，成交 {last['volume']:,} 股。不复权。",
         last['provider'],last['date'],'盯盘')
     if len(bars)>20:
         start = bars[-21]
@@ -88,9 +89,36 @@ def evidence(stock, indices):
     return dict(priority=weight,label=label,question=question,items=items)
 
 
+def daily_leads(db):
+    # Carry the exact sources into follow-up reviews. Never promote model prose to evidence.
+    row = db.execute("SELECT id,payload FROM notes WHERE kind='brief' AND asof=? ORDER BY rowid DESC LIMIT 1",
+                     (str(store.clock().date()),)).fetchone()
+    if not row:
+        return {}
+    brief = json.loads(row['payload'])
+    sources = {x['id']:x for x in brief['items']}
+    leads = {}
+    for rank, finding in enumerate(brief['findings'],1):
+        refs = [sources[k] for k in finding['refs']]
+        code = refs[0]['code']
+        if code not in leads and all(x['code']==code for x in refs):
+            leads[code] = dict(id=row['id'], rank=rank, question=finding['question'], sources=refs)
+    return leads
+
+
 def scan(stocks, indices, db):
+    leads=daily_leads(db)
     for s in stocks:
         packet=evidence(s,indices)
+        lead=leads.get(s['code'])
+        if lead:
+            ids=[]
+            for x in lead.pop('sources'):
+                key='E'+str(len(packet['items'])+1)
+                title=x['title']+(' · 第 '+str(x['page'])+' 页'+(' · OCR' if x['ocr'] else '') if x.get('page') else '')
+                packet['items'].append(dict(x,id=key,title=title,target='简报',uid=lead['id']))
+                ids.append(key)
+            packet['lead']=dict(lead,refs=ids)
         rows=db.execute("""SELECT id,created,payload FROM notes WHERE code=? AND kind='review'
                         ORDER BY created DESC,rowid DESC LIMIT 12""",(s['code'],))
         history=[dict(json.loads(row['payload']),id=row['id'],created=row['created']) for row in rows]

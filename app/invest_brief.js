@@ -91,7 +91,7 @@ const InvestBrief=(()=>{
    v.reviewBusy='brief';c.render()
    try{
      if(a==='briefOpen'){
-       b.doc=await api('investBriefOpen',{id:k},c.zone)
+       b.doc=await api('investBriefOpen',{id:k.split('/')[0]},c.zone)
      }else if(a==='briefPreview'){
        await api('investBriefPrepare',{},c.zone)
        const data=await api('investStore',{},c.zone)
@@ -109,12 +109,17 @@ const InvestBrief=(()=>{
        const ticket=b.ticket
        delete b.ticket
        b.doc=await api('investBriefGenerate',{ticket},c.zone)
-       v.db.daily=(await api('investStore',{},c.zone)).daily
+       const data=await api('investStore',{},c.zone)
+       if(v.live)InvestData.install(c,data)
        if(c.active())toast('简报已生成，可逐项核对原始资料。')
      }
-     b.index=0;b.ref=''
+     b.index=a==='briefOpen'?Number(k.split('/')[1]||1)-1:0
+     b.ref=''
    }catch(e){b.error=e.message;if(c.active())toast(e.message)}
-   finally{v.reviewBusy='';b.loading='';if(show())c.render()}
+   finally{
+     v.reviewBusy='';b.loading=''
+     if(show()){c.render();if(b.index)c.q('.finding.selected')?.scrollIntoView({block:'center'})}
+   }
  }
  function jump(c,item,task){
    const {v}=c

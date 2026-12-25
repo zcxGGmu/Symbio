@@ -61,7 +61,11 @@ const InvestData=(()=>{
      if(v.ready&&!v.empty&&!v.live)v.db=decorate(data)
      else{
        install(c,data)
-       if(data.stocks.length)v.page='AI 投研'
+       if(data.stocks.length){
+         v.page='AI 投研'
+         const first=data.stocks.find(x=>x.research.lead?.rank===1)
+         if(first&&!data.agenda)v.code=first.code
+       }
      }
      v.dbError='';v.ready=true
    }catch(e){v.dbError=e.message;v.empty=true}
