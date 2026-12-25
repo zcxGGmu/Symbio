@@ -59,8 +59,53 @@ const KnowledgeDesk=(()=>{
    }
    return htmlText+Review.markdown(lines.slice(start).join('\n'))
  }
- function citations(el,refs){
+ function positionLabel(item){
+   if(!item.locators)return item.start+'–'+(item.start+Array.from(item.text).length)+' / '+item.total+' 字'
+   const loc=item.locators.filter(s=>/^[sp]/.test(s))
+   const numbers=loc.map(s=>Number(s.slice(1)))
+   const range=numbers.length>2&&numbers.at(-1)-numbers[0]===numbers.length-1?numbers[0]+'–'+numbers.at(-1):numbers.join('、')
+   return '第 '+range+(loc[0]?.startsWith('p')?' 页':' 段')+' · '+Array.from(item.text).length+' 字（含定位）'
+ }
+ function illustration(x,ref,mark,number){
+   const f=mark.figure
+   const figure=document.createElement('figure')
+   figure.className='kd-figure'
+   const open=document.createElement('button')
+   open.type='button'
+   open.dataset.kn='sheet'
+   open.dataset.value=ref.id+':'+ref.version+':'+f.page
+   open.title='核对整页原图'
+   const canvas=document.createElement('canvas')
+   const [a,b]=f.band
+   canvas.width=1100;canvas.height=Math.round(1424*(b-a))
+   const caption=document.createElement('figcaption')
+   caption.textContent='['+number+'] '+f.label+'　·　第 '+f.page+' 页　·　查看完整原页 ↗'
+   const hint=document.createElement('span')
+   hint.textContent='正在读取本地原图…'
+   open.append(canvas,hint)
+   figure.append(open,caption)
+   const render=async()=>{
+     try{
+       const result=await api('knowledgePage',{scene:'review',id:ref.id,version:ref.version,page:f.page},x.zone)
+       if(!figure.isConnected)return
+       const img=new Image()
+       img.src=result.image
+       await img.decode()
+       const w=img.naturalWidth,h=img.naturalHeight
+       canvas.width=w;canvas.height=Math.round(h*(b-a))
+       canvas.getContext('2d').drawImage(img,0,h*a,w,h*(b-a),0,0,w,canvas.height)
+       hint.remove()
+     }catch(e){hint.textContent='原图无法显示 · '+e.message}
+   }
+   const observer=new IntersectionObserver(entries=>{
+     if(entries.some(e=>e.isIntersecting)){observer.disconnect();render()}
+   },{rootMargin:'700px'})
+   observer.observe(figure)
+   return figure
+ }
+ function citations(el,refs,anchors={},x){
    if(!refs?.length)return
+   const displayed=new Set()
    const walker=document.createTreeWalker(el,NodeFilter.SHOW_TEXT)
    const nodes=[]
    while(walker.nextNode()){
@@ -70,14 +115,21 @@ const KnowledgeDesk=(()=>{
    for(const node of nodes){
      const fragment=document.createDocumentFragment()
      let offset=0
-     for(const m of node.data.matchAll(/\[(\d+)\]/g)){
+     for(const m of node.data.matchAll(/\[(\d+)(?::([psft][A-Za-z0-9.]{1,12}))?\]/g)){
        const ref=refs[Number(m[1])-1]
        if(!ref)continue
        const b=document.createElement('button')
        b.type='button';b.className='kd-ref';b.dataset.kn='source';b.dataset.value=ref.id+':'+ref.version
-       b.title=ref.title+' · v'+ref.version
+       const key=m[0].slice(1,-1),mark=anchors[key]
+       if(mark)b.dataset.value+=':'+mark.unit
+       b.title=ref.title+' · v'+ref.version+(mark?' · '+mark.label+'\n'+(mark.excerpt||mark.figure?.caption||''):'')
+       if(mark?.figure&&x&&!displayed.has(key)){
+         displayed.add(key)
+         const block=node.parentElement.closest('p,blockquote,.kd-table,h2,h3,h4')||node.parentElement
+         block.after(illustration(x,ref,mark,m[1]))
+       }
        b.setAttribute('aria-label','来源 '+m[1]+' · '+b.title)
-       b.textContent=m[0]
+       b.textContent=mark?'['+m[1]+' · '+mark.label+']':m[0]
        fragment.append(node.data.slice(offset,m.index),b)
        offset=m.index+m[0].length
      }
@@ -106,14 +158,14 @@ const KnowledgeDesk=(()=>{
        '<details><summary>检查范围</summary>'+html(s.feeds.join('、')+'，自定义来源 '+s.customCount+' 个')+'</details>'
    }else if(p.action==='read'){
      detail='<small>所选内容将发送至已配置的远程模型，并保留在会话历史中。共匹配 '+p.total+' 份，本次可选 '+p.items.length+' 份。</small>'+
-      p.items.map(({ref:r,text,start,total,stale})=>'<div class="kd-excerpt"><label><input type="checkbox" name="kdAllow" value="'+html(r.id)+'" '+(stale?'':'checked')+'>'+html(r.title)+'</label><details><summary>'+html(r.coverage)+' · v'+r.version+' · '+start+'–'+(start+Array.from(text).length)+' / '+total+' 字'+(stale?' · 依据已变化':'')+'</summary><small>'+html([r.locator,r.url].filter(Boolean).join(' · '))+'</small><pre>'+html(text)+'</pre></details></div>').join('')
+      p.items.map(item=>{const {ref:r,text,stale}=item;return '<div class="kd-excerpt"><label><input type="checkbox" name="kdAllow" value="'+html(r.id)+'" '+(stale?'':'checked')+'>'+html(r.title)+'</label><details><summary>'+html(r.coverage)+' · v'+r.version+' · '+positionLabel(item)+(stale?' · 依据已变化':'')+'</summary><small>'+html([r.locator,r.url].filter(Boolean).join(' · '))+'</small><pre>'+html(text)+'</pre></details></div>'}).join('')
    }else if(p.action==='list'){
      detail='<details><summary>将发给远程模型的目录与标题</summary><pre>'+html(p.folders.join('\n')+'\n'+p.items.map(r=>r.folders.join('、')+' · '+r.title+' · '+r.kind+' · v'+r.version+' · '+r.coverage+' · '+r.id).join('\n'))+'</pre></details>'
    }else if(p.data){
      const d=p.data
      detail=(d.origin?'<small>'+html(d.url)+' · '+d.body.length+' 字'+(d.origin.pages?' · 原件 '+(d.origin.bytes/1048576).toFixed(1)+' MB · '+d.origin.ocr.length+' 页 OCR · '+d.origin.empty.length+' 页无文字':'')+'</small>':'')+'<strong>'+html(d.title)+'</strong><small>'+html(d.author+' · '+d.locator+' · '+d.coverage)+'</small><details><summary>核对原文与出处</summary><pre>'+html(d.body)+'</pre><a href="'+html(d.url)+'" rel="noreferrer noopener">'+html(d.url)+' ↗</a></details>'+(p.rev?'<small>同源材料已在书架。沿用《'+html(p.original)+'》，有差异的内容作为待核版本。</small>':'')
    }else if(p.body){
-     detail='<strong>'+html(p.title)+'</strong><small>'+p.body.length+' 字 · '+p.sources.length+' 份依据</small>'+button('preview','在左侧预览全文','file')
+     detail='<strong>'+html(p.title)+'</strong><small>'+p.body.length+' 字 · '+p.sources.length+' 份依据 · '+Object.keys(p.anchors||{}).length+' 处定位 · '+Object.values(p.anchors||{}).filter(a=>a.figure).length+' 张图表</small>'+button('preview','在左侧预览全文','file')
    }else if(p.previous)detail='<strong>'+html(p.previous)+'</strong><small>原目录　'+html(p.origin)+'</small>'
    const remote=['list','read','inspect','search'].includes(p.action)
    return '<div class="kd-head"><b>'+labels[p.action]+'</b><small>等待确认</small></div><div class="kd-scroll"><p>'+html(p.plan)+'</p>'+
@@ -154,7 +206,7 @@ const KnowledgeDesk=(()=>{
    x.preview=()=>{
      if(!x.proposal?.body)return
      $('kdPreview').innerHTML=preview(x.proposal,button)
-     citations($('kdPreview').querySelector('.kn-copy'),x.proposal.sources)
+     citations($('kdPreview').querySelector('.kn-copy'),x.proposal.sources,x.proposal.anchors,x)
      $('kdPreview').hidden=false;$('kdPreview').scrollTop=0
    }
    x.decide=async(token,approve)=>{
@@ -198,5 +250,5 @@ const KnowledgeDesk=(()=>{
    }
    poll()
  }
- return {connect,tree,expand,paths,contains,sources,markdown,citations}
+ return {connect,tree,expand,paths,contains,sources,markdown,citations,positionLabel}
 })()

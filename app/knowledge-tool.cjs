@@ -47,9 +47,10 @@ module.exports={
        candidate:string('collect 必填，本次 discover 返回的一条 key'),
        target:string('revise、link、move 的本地目标文章 id'),
        ids:{type:'array',description:'read 可选文章 id 列表，默认当前目录前 20 份。report 和 revise 必填，按 [1] [2] 顺序列已读依据 id',items:{type:'string'}},
+       pages:{type:'array',items:{type:'integer'},description:'read 指定一篇 PDF 的页码，例如 [2,14]。超长时请分批。'},
        skip:{type:'integer',description:'read 按目录续读时跳过的篇数，默认 0，每页 20 份'},
        offset:{type:'integer',description:'read 正文起点，默认 0，续读时用'},
-       title:string('报告标题'),body:string('完整 Markdown 正文，每份依据必须在文中以 [1] 等标出')
+       title:string('报告标题'),body:string('中文 Markdown。按 ids 引用已读页 [1:p2]、网页/项目段落 [2:s5]，图表单独一行 [1:f1] 或 [1:t2]，无定位符旧材料用 [3]')
      }},
      output:{schema:{type:'string'},render:(_,value)=>[{type:'text',text:value}]},
      execute:request,

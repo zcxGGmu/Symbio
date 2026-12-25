@@ -6,6 +6,7 @@ import re
 import desk
 import knowledge as lib
 import knowledge_study as study
+import knowledge_evidence as evidence
 from desk import check, clean, ident
 
 
@@ -95,12 +96,12 @@ def report(d, session):
     body=clean(d['body'],100000)
     refs=d['sources']
     check(title and body and 1<=len(refs)<=80,'请提供报告标题、正文与依据。')
-    check(set(re.findall(r'\[([0-9]+)\]',body))=={str(i+1) for i in range(len(refs))},
-          '请在正文用 [1]、[2] 等逐一标注对应来源。')
-    for ref in refs:
-        check(citation(study.source(ref))==ref,'原文已变更，请重新读取。')
+    rows=[study.source(ref) for ref in refs]
+    check([citation(r) for r in rows]==refs,'原文已变更，请重新读取。')
+    anchors=evidence.resolve(body,rows)
+    check(anchors==d.get('anchors',{}),'引用位置已改变，请重新核对。')
     snap=dict(title=title,body=body,url='',publication='',at=lib.now(),author='DSH',
-              locator=lib.now()[:10],coverage='综合分析',sources=refs,session=session)
+              locator=lib.now()[:10],coverage='综合分析',sources=refs,session=session,anchors=anchors)
     if d.get('id'):
         row=lib.require(d)
         check(row['kind']=='研究报告' and row['id'] not in {r['id'] for r in refs}

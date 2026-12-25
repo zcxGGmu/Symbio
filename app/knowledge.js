@@ -136,6 +136,10 @@ const Knowledge=(()=>{
    $('knItems').innerHTML=(x.tab==='主题'?KnowledgeDesk.tree(x,rows,row):visible(x,rows).map(r=>row(x,r)).join('')+nextPage(x,rows))||
      (!x.rows.length&&!x.q?'<div class="kn-muted">点击 ＋ 或请 DSH 新建目录</div>':'<div class="kn-muted">当前筛选没有资料<br>'+button('clear','清除筛选')+'</div>')
  }
+ function segments(v){
+   return v.body.split('\n\n').map((part,i)=>'<section class="kd-segment" id="kdUnit'+(i+1)+'"><small>§ '+(i+1)+'</small>'+
+     (v.origin.sha?KnowledgeDesk.markdown(part):'<p>'+html(part)+'</p>')+'</section>').join('')
+ }
  function paper(x,v){
    const o=v.origin
    const key=x.doc.id+':'+x.v+':'
@@ -209,10 +213,10 @@ const Knowledge=(()=>{
      ${v.sources?.some(r=>r.current===false)?'<p class="kn-callout">原始依据已变化或撤回，旧结论需复核，相关记忆已暂停。</p>':''}
      ${projectLinks(x,v)}
      ${v.sources?'':'<h2>'+html(v.coverage)+'</h2>'}
-     <div class="kn-copy" id="knBody">${v.origin?.pages?paper(x,v):v.body?KnowledgeDesk.markdown(v.body,v.sources?v.title:''):'<p>当前只保存了链接。请打开原始链接，使用「整理」补充想要研读的原文。</p>'}</div>
+     <div class="kn-copy" id="knBody">${v.origin?.pages?paper(x,v):v.origin?segments(v):v.body?KnowledgeDesk.markdown(v.body,v.sources?v.title:''):'<p>当前只保存了链接。请打开原始链接，使用「整理」补充想要研读的原文。</p>'}</div>
      ${KnowledgeDesk.sources(v.sources,button)}<div id="knResearch">${live?Research.views(r,button):''}</div></div>`
    if(v.origin?.pages)$('kdJump').onchange=e=>jump(e.target.value)
-   KnowledgeDesk.citations($('knBody'),v.sources)
+   KnowledgeDesk.citations($('knBody'),v.sources,v.anchors,x)
    $('knSources').innerHTML=`<div class="kn-linehead"><b>依据与版本</b>${button('side','收起依据','close','','only')}</div>
      <small>资料范围</small><p>${html(v.coverage)}　·　${v.body.length} 字</p>
      <small>收集入口</small>${r.via.map(i=>'<p>'+html(i)+'</p>').join('')}
@@ -376,8 +380,8 @@ const Knowledge=(()=>{
      const draft=!$('kdPreview').hidden
      const back={id:x.doc?.id,v:x.v,folder:x.folder,preview:draft?x.proposal?.token:'',
        pos:$(draft?'kdPreview':'knPage').scrollTop}
-     const [id,v]=k.split(':');await read(x,id,{back})
-     if(x===current&&x.doc?.id===id){x.v=Number(v);render(x)}
+     const [id,v,unit]=k.split(':');await read(x,id,{back})
+     if(x===current&&x.doc?.id===id){x.v=Number(v);render(x);if(unit)jump(unit)}
      return
    }
    if(a==='folder')return modal('<div class="stack"><h2>新建目录</h2>'+field('kdPath','名称',x.folder?x.folder+' / ':'',0,'例如　世界模型','text',80)+'<small>用 / 添加子目录。空目录也会保留。</small></div>','确认新建',async()=>{
@@ -398,7 +402,7 @@ const Knowledge=(()=>{
        Board.insertReview('请深读'+topic+'目录里的《'+snap(x).title+'》，说明核心主张、证据局限、反例和可验证的问题。\n材料编号　'+x.doc.id)
        return
      }
-     const text=a==='example'?'帮我新建「世界模型」目录，收集最近值得关注的论文和行业资讯。':a==='gather'?'请为'+topic+'目录做全网搜索，收集论文原文、官方发布并检查相关开源项目。':'请读取'+topic+'目录里的资料，在原目录总结成一篇中文研究报告，突出发展方向、技术局限和可以亲自验证的事情。'
+     const text=a==='example'?'帮我新建「世界模型」目录，收集最近值得关注的论文和行业资讯。':a==='gather'?'请为'+topic+'目录做全网搜索，收集论文原文、官方发布并检查相关开源项目。':'请读取'+topic+'目录里的资料，在原目录总结成一篇图文并茂的中文研究报告。精确标注页码和段落，嵌入原论文关键图表，分析机制、证据、边界、反例和复现实验。'
      Board.insertReview(text);return
    }
    if(a==='reload')return init(x,{})

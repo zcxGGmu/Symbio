@@ -211,7 +211,7 @@ def listing(d):
             row=read(p.stem)
             v=version(row)
             info={k:x for k,x in row.items() if k not in ('versions','events','notes','runs','method','comparisons')}
-            info.update({k:x for k,x in v.items() if k not in ('body','at','origin')})
+            info.update({k:x for k,x in v.items() if k not in ('body','at','origin','anchors')})
             info['created']=row['versions'][0]['at']
             info['count']=len(row['versions'])
             if query:

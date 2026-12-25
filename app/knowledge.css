@@ -223,3 +223,12 @@ body.kn-mode.kn-dark {--ink:#dfe9e8;--muted:#9aadae;--paper:#172023;--wash:#121a
 #kdRaster{overflow:auto;max-height:71vh;text-align:center}
 #kdRaster img{display:block;margin:auto;max-width:100%}
 #kdRaster.zoom img{max-width:none}
+#kn .kd-segment{scroll-margin:60px;position:relative}
+#kn .kd-segment>small{position:absolute;right:calc(100% + 6px);width:34px;top:.55em;font-size:10px;letter-spacing:0;line-height:1;font-variant-numeric:tabular-nums;color:var(--muted);opacity:.72;text-align:right}
+#kn .kn-copy button.kd-ref{white-space:nowrap;background:var(--tint);margin:0 2px;vertical-align:.16em;padding:4px 5px}
+#kn .kd-figure{margin:1em 0 1.6em}
+#kn .kd-figure button{background:white;border:1px solid var(--line);padding:0;position:relative;width:100%;display:block;overflow:hidden;border-radius:9px;cursor:zoom-in}
+#kn .kd-figure canvas{display:block;width:100%;height:auto}
+#kn .kd-figure span{position:absolute;top:46%;left:0;width:100%;color:#526865;font-size:13px}
+#kn .kd-figure figcaption{margin:9px 0 0;color:var(--muted);font-size:12px;line-height:1.6;text-align:center}
+@container (max-width:750px){#kn .kd-segment>small{position:static;display:block;width:auto;text-align:left;margin-bottom:6px}}
