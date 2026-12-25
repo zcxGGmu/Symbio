@@ -1,6 +1,8 @@
 'use strict'
 // Symbio artwork is self-contained. No font, icon CDN or external renderer.
 const symbols={
+ bell:'M18 9a6 6 0 0 0-12 0c0 6-3 6-3 8h18c0-2-3-2-3-8ZM10 20q2 3 4 0M12 2v1',
+ messages:'M9 14H7l-4 3V5q0-2 2-2h10q2 0 2 2v2M12 9h8q1 0 1 1v11l-4-3h-5q-2 0-2-2v-5q0-2 2-2Z',
  sliders:'M3 7h3m5 0h10M3 17h10m5 0h3M11 7a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0ZM18 17a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0Z',
  keyboard:'M4 5h16q2 0 2 2v10q0 2-2 2H4q-2 0-2-2V7q0-2 2-2ZM6 9h.1m3.9 0h.1m3.9 0h.1m3.9 0h.1M6 12h.1m3.9 0h.1m3.9 0h.1m3.9 0h.1M8 15h8',
  settings:'m10 2-.7 2.6-2 .9-2.5-.9-2.1 3.6L4.6 10v3.9l-2 1.9 2.2 3.6 2.5-.9 2 .9L10 22h4l.7-2.6 2-.9 2.5.9 2.2-3.6-2-1.9V10l2-1.8-2.2-3.6-2.5.9-2-.9L14 2ZM15.5 12a3.5 3.5 0 1 1-7 0 3.5 3.5 0 1 1 7 0Z',

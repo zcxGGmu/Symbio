@@ -5,7 +5,7 @@ let listMode=Settings.get('layout')==='list'
 document.querySelectorAll('nav button').forEach(b=>b.insertAdjacentHTML('afterbegin',icon(b.dataset.act,17)))
 $('engine').insertAdjacentHTML('afterbegin',icon('shield',15))
 let practice=false, S,scene='',current=null,dirty=false,busy=false,timer,view='home',filter='',keyword=''
-function toast(text){$('notice').textContent=text;clearTimeout(timer);timer=setTimeout(()=>$('notice').textContent='',4600)}
+function toast(text,duration=4600){$('notice').textContent=text;clearTimeout(timer);timer=setTimeout(()=>$('notice').textContent='',duration)}
 async function api(op,body={},zone=practice){
  const r=await fetch(op==='knowledgeReading'&&body.frames?'/knowledge-region':'/api',{method:'POST',headers:{'Content-Type':'application/json','X-Local':document.querySelector('meta[name=local-key]').content},body:JSON.stringify({...body,op,practice:zone})})
  const v=await r.json(); if(!r.ok)throw Error(v.error||'本机操作失败');return v
@@ -401,13 +401,14 @@ function modelPanel(root,c,message='',tested=new Map()){
    return
  }
  const stale=Board.modelsChanged(c.revision)
- root.innerHTML='<div class="line"><label for="modelChoice">共生默认模型 · '+c.models.length+' 个型号</label>'+
-   '<button class="link" id="modelRefresh">获取模型列表</button></div>'+
-   '<div class="modelRow"><select id="modelChoice"></select>'+
-   '<button id="modelProbe">测试远程连接</button><button class="primary" id="modelSave">应用默认</button></div>'+
-   '<small id="modelHint"></small><small>仅切换当前对话，请点 DSH 输入框下方的模型名。获取列表只查询型号，实际使用权限以服务回复为准。</small>'+
-   '<small role="status"></small>'+(stale?'<div class="line"><small>面板需重新连接，已有会话保留原选择。</small><button id="modelReconnect">重新连接当前面板</button></div>':'')
- const selector=$('modelChoice'),note=root.querySelector('[role=status]')
+ const field=name=>root.querySelector('[data-model="'+name+'"]')
+ root.innerHTML='<div class="line"><label for="'+root.id+'Choice">共生默认模型 · '+c.models.length+' 个型号</label>'+
+   '<button class="link" data-model="Refresh">获取模型列表</button></div>'+
+   '<div class="modelRow"><select id="'+root.id+'Choice" data-model="Choice"></select>'+
+   '<button data-model="Probe">测试远程连接</button><button class="primary" data-model="Save">应用默认</button></div>'+
+   '<small data-model="Hint"></small><small>仅切换当前对话，请点 DSH 输入框下方的模型名。获取列表只查询型号，实际使用权限以服务回复为准。</small>'+
+   '<small role="status"></small>'+(stale?'<div class="line"><small>面板需重新连接，已有会话保留原选择。</small><button data-model="Reconnect">重新连接当前面板</button></div>':'')
+ const selector=field('Choice'),note=root.querySelector('[role=status]')
  function options(value){
    selector.innerHTML='<option value="">跟随 DSH 桌面版 · '+html(c.desktop)+'</option>'+
      c.models.map(m=>'<option value="'+html(m.id)+'">'+html(m.id)+(m.image?'　· 可读图':'')+
@@ -417,8 +418,8 @@ function modelPanel(root,c,message='',tested=new Map()){
  function reflect(){
    const m=c.models.find(m=>m.id===(selector.value||c.desktop))
    const result=tested.get(m.id)
-   $('modelSave').disabled=selector.value===c.choice
-   $('modelHint').textContent=(m.image?'支持论文原页研读。':'未声明图片输入，无法研读论文原页。')+
+   field('Save').disabled=selector.value===c.choice
+   field('Hint').textContent=(m.image?'支持论文原页研读。':'未声明图片输入，无法研读论文原页。')+
      '默认值用于新会话、日报和独立研读等任务，正式库与练习区共用。'
    note.classList.toggle('danger',result?.ok===false)
    note.textContent=result?.text||(c.missing&&selector.value===c.choice?'当前默认型号已不在列表中，请重新选择。':
@@ -438,7 +439,7 @@ function modelPanel(root,c,message='',tested=new Map()){
      }
      await sync()
      if(!root.isConnected)return
-     $('runtimeRoute').innerHTML=routeCard(result.runtime)
+     root.previousElementSibling.innerHTML=routeCard(result.runtime)
      modelPanel(root,result,refresh?'已更新模型列表。':'默认模型已保存。',refresh?new Map():tested)
    }catch(e){
      if(probe)tested.set(id,{ok:false,text:id+' 测试失败。'+e.message})
@@ -453,18 +454,18 @@ function modelPanel(root,c,message='',tested=new Map()){
  selector.onchange=reflect
  options(c.choice);reflect()
  if(message&&!c.missing)note.textContent=message
- $('modelRefresh').onclick=()=>request('modelRefresh')
- $('modelProbe').onclick=()=>request('probe')
- $('modelSave').onclick=()=>request('modelSelect')
- if(stale)$('modelReconnect').onclick=async()=>{
-   try{if(await Board.reconnect())$('pop').close()}
+ field('Refresh').onclick=()=>request('modelRefresh')
+ field('Probe').onclick=()=>request('probe')
+ field('Save').onclick=()=>request('modelSelect')
+ if(stale)field('Reconnect').onclick=async()=>{
+   try{if(await Board.reconnect())root.closest('dialog')?.close()}
    catch(e){note.textContent=e.message}
  }
 }
 async function runtimePanel(){
  const catalog=S.available?await api('modelCatalog'):null
  modal(`<div class="stack"><h2>DSH 核心</h2><div id="runtimeRoute">${routeCard(catalog?.runtime||S.runtime)}</div>
- <section id="modelPanel" ${catalog?'':'hidden'}></section>
+ <section id="modelPanel" class="modelPanel" ${catalog?'':'hidden'}></section>
  <div class="line"><h3>工作场景</h3><small>各自绑定原生会话、布局与记忆</small></div>
  <div class="routeList">${Object.entries(S.scenes).map(([k,s])=>button('toScene',s.name,k)).join('')}</div>
  <h3>本地组件</h3><div class="coreParts">
@@ -597,7 +598,10 @@ async function doAction(a,k){
   modal('<h2>本地备份与校验完成</h2><p>共 '+r.count+' 份文件。此副本仍在同一磁盘，未加密。</p><pre>'+html(r.path)+'</pre>');break
  }
 
- case 'save':{const t=await save();edit(t);toast(t.event==='内容更改，重新验收'?'内容已更改，请重新验收。':'已保存在本机 · v'+t.rev);break}
+ case 'save':{const t=await save();edit(t)
+  if(t.event==='内容更改，重新验收')toast('内容已更改，请重新验收。')
+  else Settings.notify('taskSaved','已保存在本机 · v'+t.rev)
+  break}
  case 'lookup':await openLibrary();break
  case 'preview':{
    const remember=$('remember').checked,t=await save();const v=await api('preview',{id:t.id,rev:t.rev,remember,picks:manual?.picks});edit(t);$('remember').checked=remember;rememberState()
@@ -719,4 +723,9 @@ window.SymbioDesktop={
    finally{pending=false;desktopState()}
  }
 }
-sync().then(()=>{scene=Settings.startup();home()}).catch(e=>{$('main').textContent='读取失败，请检查本机控制台。'+e.message})
+sync().then(()=>{
+ scene=Settings.startup()
+ home()
+ const due=S.tasks.filter(t=>t.due&&t.due<=S.today&&progress(t)).length
+ if(due)Settings.notify('due','有 '+due+' 项任务今天到期或已逾期，请在总览中复查。')
+}).catch(e=>{$('main').textContent='读取失败，请检查本机控制台。'+e.message})

@@ -110,17 +110,22 @@ const Chat=(()=>{
     <button class="sendBtn" data-chat="send" title="发送给 DSH · Enter" aria-label="发送消息"><svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 17V3m-6 6 6-6 6 6"/></svg><span>发送</span></button></div></div>
     <div class="chatFoot"><button data-chat="identity" title="${html(info.host)}">${html(info.model||'DSH')} ${icon('down',12)}</button><span>远程推理 · 包含本会话历史</span></div>
     </div>`
+   updateSendKey()
    const text=$('chatText')
    text.value=requests.has(scope)?'':selected.text
    text.oninput=()=>{selected.text=text.value;resize();buttons()}
    text.onkeydown=e=>{
-     if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing&&e.keyCode!==229){
+     if(Settings.sendKey(e)){
        e.preventDefault()
        if(!$('chat').querySelector('.sendBtn').disabled)$('chat').querySelector('.sendBtn').click()
      }
    }
    paintRefs();paintPending();resize()
    $('chatLog').scrollTop=x.turns.length||x.pending?.text||requests.has(scope)?$('chatLog').scrollHeight:0
+ }
+ function updateSendKey(){
+   const send=$('chat').querySelector('.sendBtn')
+   if(send)send.title='发送给 DSH · '+(Settings.get('sendKey')==='command'?'⌘ + Enter':'Enter')
  }
  function resize(){
    const input=$('chatText')
@@ -216,7 +221,7 @@ const Chat=(()=>{
    const p=await api('chatPreview',req)
    ensure(req)
    if(selected!==identity())return
-   if(!force&&!req.attach.length&&p.ticket&&['host','provider','model'].every(k=>p.runtime[k]===S.runtime[k])){
+   if(!force&&!Settings.get('preview')&&!req.attach.length&&p.ticket&&['host','provider','model'].every(k=>p.runtime[k]===S.runtime[k])){
       return submit(req,p)
    }
    modal(`<div class="stack"><h2>本轮对话 · ${html(sc(scene))}</h2>${routeCard(p.runtime)}
@@ -248,7 +253,8 @@ const Chat=(()=>{
    }catch(e){err=e}
    finally{requests.delete(bound);S.busy=false;renderMode()}
    if(bound!==identity()||scope!==bound||$('chat').hidden){
-     toast(sc(req.scene)+(err?' · 发送失败，输入已保留':' · 收到新回复'))
+     if(err)toast(sc(req.scene)+' · 发送失败，输入已保留')
+     else Settings.notify('replies',sc(req.scene)+' · 收到新回复')
      const rail=$('sceneRail').querySelector('[data-key="'+req.scene+'"] .pendingDot')
      if(rail)rail.remove()
      return
@@ -263,7 +269,8 @@ const Chat=(()=>{
      return
    }
    data=reply;render()
-   if(!matchMedia('(max-width:959px)').matches)$('chatText').focus({preventScroll:true})
+   if(Settings.isOpen())Settings.notify('replies',sc(req.scene)+' · 收到新回复')
+   else if(!matchMedia('(max-width:959px)').matches)$('chatText').focus({preventScroll:true})
  }
  function transfer(t,a,i){
    if(data.blocked||data.restricted||!leave())return
@@ -325,5 +332,5 @@ const Chat=(()=>{
  addEventListener('beforeunload',e=>{
    if(requests.size||[...drafts.values()].some(v=>v.text.trim())){e.preventDefault();e.returnValue=''}
  })
- return {follow,pane,initial,hasDraft:()=>[...drafts.values()].some(x=>x.text.trim()||x.attach.length),quote:()=>click('quoteTask'),running:()=>requests.size>0}
+ return {follow,pane,initial,updateSendKey,hasDraft:()=>[...drafts.values()].some(x=>x.text.trim()||x.attach.length),quote:()=>click('quoteTask'),running:()=>requests.size>0}
 })()

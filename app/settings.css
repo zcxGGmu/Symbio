@@ -54,3 +54,21 @@
  .pref-scene kbd{margin-right:0}
  .pref-brand{flex-wrap:wrap}
 }
+#appearance .pref-action,#appearance .modelPanel button{font-size:var(--fs-13);background:var(--base);border:1px solid var(--line);border-radius:8px;color:var(--body-text);padding:8px 13px;flex:none}
+#appearance :is(.pref-action,.modelPanel button):hover:enabled{color:var(--accent);border-color:var(--accent-line);background:var(--pale)}
+#appearance .modelPanel button.link{color:var(--accent);border:0;padding:5px 0}
+#appearance .modelPanel button.primary{color:var(--on-accent);border-color:var(--accent);background:var(--accent)}
+#appearance .modelPanel button.primary:hover:enabled{background:var(--deep)}
+.pref-note{margin:12px 0;color:var(--sub);font-size:var(--fs-13);line-height:1.6}
+#prefNotice:not(:empty){position:absolute;bottom:24px;left:50%;transform:translateX(-50%);max-width:90%;padding:12px 20px;
+ color:var(--base);background:var(--ink);box-shadow:0 4px 24px #10241b20;border-radius:12px;pointer-events:none;z-index:1}
+#prefModels{margin-top:12px;overflow-wrap:anywhere}
+#prefModels .modelPanel{margin-top:16px;line-height:1.6;border:0;padding-bottom:0}
+#prefModels .modelPanel small,.pref-disconnected small{font-size:var(--fs-13)}
+.pref-disconnected{display:flex;gap:14px;border:1px solid var(--line);background:var(--field);border-radius:13px;padding:18px}
+.pref-disconnected svg{color:var(--accent);flex:none}
+.pref-disconnected p{margin:6px 0}
+@container(max-width:525px){
+ #prefModels .modelRow{flex-wrap:wrap}
+ #prefModels .modelPanel select{flex-basis:100%}
+}

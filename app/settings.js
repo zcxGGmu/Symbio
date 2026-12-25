@@ -8,13 +8,18 @@ const Settings=(()=>{
    general:['通用','sliders',general],
    appearance:['外观','palette'],
    shortcuts:['快捷键','keyboard',shortcuts],
-   scenes:['场景与布局','grid',scenes]
+   notices:['通知','bell',notices],
+   scenes:['场景与布局','grid',scenes],
+   chat:['对话与模型','messages',conversation]
  }
- const defaults={start:'last',layout:'cards',motion:false,hints:true,order:[]}
+ const defaults={start:'last',layout:'cards',motion:false,hints:true,order:[],
+   replies:true,taskSaved:true,due:false,duration:'5',sendKey:'enter',preview:false}
+ const choices={duration:['3','5','8'],sendKey:['enter','command'],layout:['cards','list']}
  let values={...defaults},page='general',panel,sidebar=true,original=[]
  try{
    const saved=JSON.parse(localStorage.getItem(key))
    for(const k of Object.keys(defaults)){
+     if(choices[k]&&!choices[k].includes(saved?.[k]))continue
      if(Array.isArray(defaults[k])){
        if(Array.isArray(saved?.[k]))values[k]=saved[k].filter(x=>typeof x==='string')
      }else if(typeof saved?.[k]===typeof defaults[k])values[k]=saved[k]
@@ -75,6 +80,65 @@ const Settings=(()=>{
      '<div id="shortcutList">'+commands.map(([label,keys])=>group(label,keys.map(([name,key])=>
        row(name,'','<kbd>'+html(key)+'</kbd>')).join(''))).join('')+'</div><p id="shortcutEmpty" hidden>没有匹配的快捷键。</p>'
  }
+ function notices(){
+   return group('应用内提醒',
+     row('后台回复','离开经典对话后，收到新回复时提醒。',toggle('replies','后台回复'))+
+     row('任务保存','手动保存任务后显示确认。',toggle('taskSaved','任务保存'))+
+     row('到期复查','启动时提醒正式库中今天到期和逾期的任务数量。',toggle('due','到期复查')))+
+     group('显示方式',row('停留时间','适用于上面的应用内提醒。',select('duration','停留时间',choices.duration.map(n=>[n,n+' 秒'])))+
+       row('测试通知','提醒只出现在共生窗口内。','<button class="pref-action" id="testNotice">发送测试通知</button>'))+
+     '<p class="pref-note">错误提示、撤销操作和需要确认的请求会始终显示。</p>'
+ }
+ let noticeTimer
+ function notify(kind,text){
+   if(kind&&!values[kind])return
+   const duration=Number(values.duration)*1000
+   if(!panel?.open){toast(text,duration);return}
+   clearTimeout(noticeTimer)
+   $('prefNotice').textContent=text
+   noticeTimer=setTimeout(()=>$('prefNotice').textContent='',duration)
+ }
+ function conversation(){
+   return '<section class="pref-section"><div class="ap-row"><h2>DSH 核心</h2>'+
+     '<button class="pref-link" id="checkModels">重新检测</button></div>'+
+     '<div id="prefModels"><p>正在读取本机配置…</p></div></section>'+
+     group('经典对话',
+       row('发送消息','Shift + Enter 始终换行。',select('sendKey','发送消息',[['enter','Enter'],['command','⌘ + Enter']]))+
+       row('每次发送前预览','核对本轮消息、指令和上下文后再发送。',toggle('preview','每次发送前预览')))+
+     '<p class="pref-note">附带引用或服务变更时仍需确认。原生 DSH 输入框沿用自己的发送方式。</p>'
+ }
+ async function loadModels(){
+   const target=$('prefModels'),refresh=$('checkModels')
+   refresh.disabled=true
+   target.innerHTML='<p>正在读取本机配置…</p>'
+   try{
+     const catalog=await api('modelCatalog')
+     if(!target.isConnected)return
+     target.innerHTML='<div>'+routeCard(catalog.runtime)+'</div><div class="modelPanel" id="settingsModelPanel"></div>'+
+       '<p>测试连接会向模型发送固定测试句，可能消耗少量额度。</p>'
+     const root=$('settingsModelPanel')
+     modelPanel(root,catalog)
+     if(catalog.managed){
+       root.insertAdjacentHTML('beforeend','<div><button>测试远程连接</button></div><small role="status"></small>')
+       const button=root.querySelector('button'),status=root.querySelector('small')
+       button.onclick=async()=>{
+         button.disabled=true
+         status.textContent='正在测试连接…'
+         try{const r=await api('probe');status.textContent=r.model+' 连接测试通过。'}
+         catch(e){status.textContent=e.message}
+         finally{button.disabled=false}
+       }
+     }
+   }catch(e){
+     target.innerHTML='<div class="pref-disconnected">'+icon('messages',21)+
+       '<div><b>暂未连接 DSH</b><p></p><small>在 DeepSeek Harness 桌面版登录并选择模型，然后点「重新检测」。</small></div></div>'
+     target.querySelector('p').textContent=e.message
+   }finally{refresh.disabled=false}
+ }
+ function sendKey(e){
+   return e.key==='Enter'&&!e.shiftKey&&!e.altKey&&!e.isComposing&&e.keyCode!==229&&
+     (values.sendKey==='enter'||e.metaKey||e.ctrlKey)
+ }
  function scenes(){
    const keys=Object.keys(S.scenes)
    const order=keys.map((k,i)=>{
@@ -134,6 +198,7 @@ const Settings=(()=>{
    $('appearancePage').hidden=!!content
    $('preferencesPage').hidden=!content
    $('preferencesPage').innerHTML=content?'<h1>'+title+'</h1>'+content():''
+   if(page==='chat')loadModels()
  }
  function show(name){
    page=name
@@ -151,7 +216,11 @@ const Settings=(()=>{
    $('openSettings').insertAdjacentHTML('afterbegin',icon('settings',17))
    $('openSettings').onclick=()=>open()
    $('closeSettings').onclick=()=>panel.close()
-   panel.addEventListener('close',()=>desktopState())
+   panel.addEventListener('close',()=>{
+     clearTimeout(noticeTimer)
+     $('prefNotice').textContent=''
+     desktopState()
+   })
    $('settingsCategories').innerHTML=Object.entries(pages).map(([id,[title,symbol]])=>
      (id==='scenes'?'<small>工作台</small>':'')+'<button data-page="'+id+'">'+icon(symbol,17)+title+'</button>').join('')
    panel.addEventListener('click',e=>{
@@ -165,6 +234,8 @@ const Settings=(()=>{
        button.setAttribute('aria-checked',on)
      }
      if(button.id==='resetOrder')reorder(original)
+     if(button.id==='testNotice')notify(null,'这是一条测试通知，将在 '+values.duration+' 秒后消失。')
+     if(button.id==='checkModels')loadModels()
      if(move){
        const keys=Object.keys(S.scenes),from=keys.indexOf(key),to=from+Number(move)
        if(from<0||!keys[to])return
@@ -176,7 +247,10 @@ const Settings=(()=>{
      }
    })
    panel.addEventListener('change',e=>{
-     if(e.target.matches('select[data-pref]'))change(e.target.dataset.pref,e.target.value)
+     if(e.target.matches('select[data-pref]')){
+       change(e.target.dataset.pref,e.target.value)
+       if(e.target.dataset.pref==='sendKey')Chat.updateSendKey()
+     }
    })
    panel.addEventListener('input',e=>{if(e.target.id==='shortcutSearch')filter(e.target)})
    window.addEventListener('keydown',e=>{
@@ -184,11 +258,11 @@ const Settings=(()=>{
        e.preventDefault()
        open()
      }
-     if(panel.open)e.stopPropagation()
+     if(panel.open&&!$('pop').open)e.stopPropagation()
    },true)
  }
  document.addEventListener('DOMContentLoaded',mount)
- return {open,initial,startup,orderChanged,layout,get:name=>values[name],isOpen:()=>!!panel?.open,
+ return {open,initial,startup,orderChanged,layout,notify,sendKey,get:name=>values[name],isOpen:()=>!!panel?.open,
    setSidebar(on){
      sidebar=!!on
      panel?.querySelector('[data-pref=sidebar]')?.setAttribute('aria-checked',sidebar)
