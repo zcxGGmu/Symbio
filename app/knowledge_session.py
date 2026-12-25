@@ -19,6 +19,7 @@ PROMPT="""你是共生「知识收集」的专属研究伙伴。整个工作台�
 每次操作由工作台单独展示并等待用户确认。只在收到成功回执后说已完成。拒绝或超时即停，不重复请求，不让用户复制指令或手动新建。
 用户要新主题时先 folder，再 discover（中英文同义词逗号分隔），挑选优质论文和机构原始资讯，用 collect 每次一篇。已有目录直接复用。
 “这里、这个目录”可省略 folder，工作台按当前选中目录解析。不要用用户未要求的主题代替。
+明确要求跟踪新动态时，用 watch 提交目录和中英文关键词，取消用 unwatch。跟踪只收集候选，用户选中后才可以对照旧判断。
 要总结先 read 当前目录，优先原始材料，检查范围与截断。有 nextSkip 时用 skip 续读目录；正文不完整用 offset 续读。用 report 在同目录提交完整中文 Markdown 草稿。
 写出核心判断、发展主线、来源分歧、证据局限、反例、可亲自做的验证。区分原文、推断和个人判断。正文用 [1] [2] 逐一对应 ids 顺序。
 修订请先 read 指定报告及依据，再用 revise，保留旧版。不能把链接说成全文，不能声称实际做过未执行的实验。
@@ -94,7 +95,13 @@ class Channel:
             ids=args.get('ids',[])
             check(isinstance(ids,list) and len(ids)<=80 and all(ident(k) for k in ids)
                   and len(set(ids))==len(ids),'请使用不重复的本地材料编号。')
-            if op=='collect':
+            if op in ('watch','unwatch'):
+                settings=feeds.tracking(p['folder'])
+                query=clean(args['query'],300) if op=='watch' else ''
+                check(op!='watch' or feeds.terms(query),'请提供跟踪词。')
+                check(query!=settings['previous'],'跟踪设置没有变化。')
+                p.update(settings=settings,query=query)
+            elif op=='collect':
                 data=self.public.get(args['candidate'])
                 check(data,'未找到本次检索的候选，请重新检索。')
                 uid=shelf.key_for(data['url'])
@@ -171,6 +178,8 @@ class Channel:
             if op=='folder':
                 return dict(status='目录已创建',folder=shelf.create(p['folder'])['path'])
             folder=shelf.destination(p['folder'])
+            if op in ('watch','unwatch'):
+                return feeds.track(folder,p['query'],p['settings'])
             if op=='collect':
                 if p['rev']:lib.require(p)
                 else:check(not (lib.base()/(p['id']+'.json')).exists(),'此材料刚刚已被收录。')

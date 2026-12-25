@@ -94,6 +94,34 @@ class Session(Store):
         with self.assertRaises(ValueError):self.decide(token)
         self.assertEqual(len(self.call('List')['rows']),2)
 
+    def test_tracking_requires_consent_and_keeps_the_schedule(self):
+        import knowledge_feeds as feeds
+        from test_knowledge_feeds import PAPER
+        self.call('Folder',path='记忆')
+        self.call('Configure',config=dict(feeds.DEFAULT,include='不匹配'),enabled=False)
+        token=self.propose('watch',folder='记忆',query='Memory,记忆')
+        self.assertFalse(feeds.config()['tracks'])
+        self.decide(token)
+        cfg=self.call('Status')['config']
+        self.assertEqual(cfg['tracks'],{'记忆':'Memory,记忆'})
+        self.assertFalse(self.call('Status')['enabled'])
+        with patch('news_sources.download',return_value=PAPER):
+            spec=next(feeds.specs(cfg))
+            row,=feeds.candidates(spec,cfg)
+            self.assertEqual(row['watched'],['记忆'])
+            self.assertFalse(list(feeds.candidates(spec,dict(cfg,exclude='agent'))))
+        with lib.writing():feeds.queue([row])
+        self.assertEqual(self.call('Status')['counts'],{'记忆':1})
+        self.assertFalse(self.call('List')['rows'])
+        token=self.propose('unwatch',folder='记忆')
+        self.call('Configure',config=dict(cfg,hours=6),enabled=False)
+        with self.assertRaises(ValueError):self.decide(token)
+        self.decide(self.propose('unwatch',folder='记忆'))
+        self.assertFalse(feeds.config()['tracks'])
+        self.assertEqual(len(self.call('Inbox')),1)
+        with self.assertRaises(ValueError):
+            self.call('Configure',config=cfg,seenTracks=cfg['tracks'],enabled=False)
+
     def test_pinned_session_wins_over_newer_history(self):
         data=native()
         self.web.focus=dialogue.restore(self.web.store,data)

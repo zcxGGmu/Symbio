@@ -32,8 +32,33 @@ def normalize(d):
         and all(k in CATALOG for k in feeds),'请选择 1 至 16 个独立来源。')
     desk.check(d['hours'] in (6,12,24,48,168),'请重新选择频率。')
     for u in custom:news_sources.custom(dict(name='订阅',url=u,region='world'))
-    return dict(hours=d['hours'],feeds=feeds,custom=list(dict.fromkeys(custom)),
+    tracks=d.get('tracks',{})
+    desk.check(isinstance(tracks,dict) and len(tracks)<=32,'最多跟踪 32 个目录。')
+    for name,query in tracks.items():
+        desk.check(desk.clean(name,80) and terms(desk.clean(query,300)),'请核对跟踪目录和关键词。')
+    return dict(hours=d['hours'],feeds=feeds,tracks=tracks,custom=list(dict.fromkeys(custom)),
                 include=desk.clean(d['include'],500),exclude=desk.clean(d['exclude'],500))
+
+
+def terms(query):
+    return [library.fold(s.strip()) for s in re.split('[，,、\\n]',query) if s.strip()]
+
+
+def tracking(folder):
+    cfg=config()
+    return dict(previous=cfg['tracks'].get(folder,''),enabled=load('clock.json',{}).get('enabled',False),
+                hours=cfg['hours'],feeds=cfg['feeds'],customCount=len(cfg['custom']))
+
+
+def track(folder,query,expected):
+    # One approval mutates one named rule, never the schedule or any publisher.
+    desk.check(tracking(folder)==expected,'订阅设置有变化，请重新核对。')
+    cfg=config()
+    if query:cfg['tracks'][folder]=query
+    else:cfg['tracks'].pop(folder,None)
+    library.write(library.base()/'subscriptions.json',normalize(cfg))
+    state='下次检查生效' if expected['enabled'] else '自动检查已暂停，可手动刷新'
+    return dict(tracking=True,status='已保存跟踪规则，'+state if query else '已停止跟踪，保留已有候选',folder=folder)
 
 
 def load(name,default):
@@ -48,7 +73,11 @@ def config():
 
 def status():
     state=load('clock.json',{})
-    return dict(count=len(inbox()),config=config(),catalog=list(CATALOG),enabled=state.get('enabled',False),
+    counts={}
+    cached=inbox()
+    for item in cached:
+        for folder in item.get('watched',[]):counts[folder]=counts.get(folder,0)+1
+    return dict(count=len(cached),counts=counts,config=config(),catalog=list(CATALOG),enabled=state.get('enabled',False),
                 last=state.get('last',''),results=state.get('results',[]),running=desk.root() in RUNNING)
 
 
@@ -75,27 +104,28 @@ def candidates(spec,cfg):
     raw=news_sources.download(spec)
     clock=datetime.now().astimezone()
     parse=review.model_entries if spec['mode']=='hub' else review.feed_entries
-    rules=[[library.fold(s.strip()) for s in re.split('[，,、\n]',cfg[k]) if s.strip()]
-           for k in ('include','exclude')]
-    yielded=0
+    rules=[terms(cfg[k]) for k in ('include','exclude')]
+    tracks={name:terms(query) for name,query in cfg.get('tracks',{}).items()}
+    matches=[]
     for row in parse(spec,raw,clock):
         if spec['mode']=='research':row=paper_entry(row)
         if datetime.fromisoformat(row['at'])>clock:continue
         text=library.fold(row['title']+' '+row['text'])
         hits=[w for w in rules[0] if w in text]
-        if rules[0] and not hits or any(w in text for w in rules[1]):continue
+        watched=[name for name,words in tracks.items() if any(word in text for word in words)]
+        if (rules[0] and not hits and not watched) or any(w in text for w in rules[1]):continue
         subject='AI 前沿'
         for pattern,category in [('memory|记忆','记忆 / 记忆架构'),('retrieval|检索','检索 / 检索方法'),
                 ('agent|智能体','Agent'),('benchmark|评测','评测'),('model|模型','模型')]:
             if re.search(pattern,text):
                 subject=category
                 break
-        yield dict(title=row['title'],url=row['url'],author=row['source'],body=row['text'],
+        matches.append(dict(watched=watched,title=row['title'],url=row['url'],author=row['source'],body=row['text'],
                    coverage='摘要' if spec['mode']=='research' or row['kind']=='摘要' else '节选',
                    locator=row['at'][:10],subject=subject,reason=', '.join(hits)[:200] or '订阅全部',
-                   kind={'research':'论文','release':'项目','hub':'项目'}.get(spec['mode'],'文章'))
-        yielded+=1
-        if yielded>=30:return
+                   kind={'research':'论文','release':'项目','hub':'项目'}.get(spec['mode'],'文章')))
+    matches.sort(key=lambda r:bool(r['watched']),reverse=True)
+    yield from matches[:30]
 
 
 def fetch(spec,cfg):
@@ -225,8 +255,11 @@ def action(d):
                 library.write(library.base()/'clock.json',dict(enabled=True))
         start()
     if op=='knowledgeConfigure':
-        cfg=normalize(d['config'])
         with library.writing():
+            tracks=config()['tracks']
+            keep=d.get('keepTracks',tracks)
+            desk.check(d.get('seenTracks',tracks)==tracks,'目录跟踪有变化，请重新打开订阅设置。')
+            cfg=normalize(dict(d['config'],tracks={k:v for k,v in tracks.items() if k in keep}))
             library.write(library.base()/'subscriptions.json',cfg)
             library.write(library.base()/'clock.json',dict(enabled=d.get('enabled') is True))
         if d.get('enabled') is True:start()

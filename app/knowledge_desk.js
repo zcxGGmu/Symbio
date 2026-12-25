@@ -61,10 +61,16 @@ const KnowledgeDesk=(()=>{
    const diff=old.length?'<details class="kd-diff"><summary>与当前版本对照 · 按段落查看增删</summary>'+changed(old,new Set(now),'del')+changed(now,new Set(old),'ins')+'</details>':''
    return '<div class="kn-paper"><div class="kn-caption">未保存草稿　/　'+html(p.folder)+'<span class="kn-spacer"></span>'+button('dismiss','返回阅读','back')+'</div><h1>'+html(p.title)+'</h1>'+diff+'<div class="kn-copy">'+markdown(p.body)+'</div>'+sources(refs,button)+'</div>'
  }
- const labels={folder:'新建目录',list:'发送目录与标题',read:'发送所选正文',collect:'收录这一篇',report:'保存研究报告',revise:'保存为新版本',move:'移动这篇材料',link:'添加目录引用'}
+ const labels={watch:'跟踪目录',unwatch:'停止跟踪',folder:'新建目录',list:'发送目录与标题',read:'发送所选正文',collect:'收录这一篇',report:'保存研究报告',revise:'保存为新版本',move:'移动这篇材料',link:'添加目录引用'}
  function approval(p,button){
    let detail=''
-   if(p.action==='read'){
+   if(p.settings){
+     const s=p.settings
+     detail='<strong>'+html(p.query||'停止收集该目录的新候选')+'</strong>'+
+       (s.previous?'<small>原跟踪词　'+html(s.previous)+'</small>':'')+
+       '<small>'+html(s.enabled?'每 '+s.hours+' 小时检查':'目前暂停，可在订阅中开启')+' · 仅缓存候选，不调用模型。保留现有订阅和排除词。</small>'+
+       '<details><summary>检查范围</summary>'+html(s.feeds.join('、')+'，自定义来源 '+s.customCount+' 个')+'</details>'
+   }else if(p.action==='read'){
      detail='<small>所选内容将发送至已配置的远程模型，并保留在会话历史中。共匹配 '+p.total+' 份，本次可选 '+p.items.length+' 份。</small>'+
       p.items.map(({ref:r,text,start,total,stale})=>'<div class="kd-excerpt"><label><input type="checkbox" name="kdAllow" value="'+html(r.id)+'" '+(stale?'':'checked')+'>'+html(r.title)+'</label><details><summary>'+html(r.coverage)+' · v'+r.version+' · '+start+'–'+(start+Array.from(text).length)+' / '+total+' 字'+(stale?' · 依据已变化':'')+'</summary><small>'+html([r.locator,r.url].filter(Boolean).join(' · '))+'</small><pre>'+html(text)+'</pre></details></div>').join('')
    }else if(p.action==='list'){
@@ -126,7 +132,8 @@ const KnowledgeDesk=(()=>{
        if(!active())return
        const previewed=!$('kdPreview').hidden
        hide()
-       if(approve&&(res.id||res.status==='目录已创建')){
+       if(approve&&res.tracking){await refresh(res,true);toast(res.status)}
+       else if(approve&&(res.id||res.status==='目录已创建')){
          x.received=token
          await refresh({...res,previewed})
        }else toast(res.status)

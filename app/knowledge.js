@@ -140,7 +140,7 @@ const Knowledge=(()=>{
    const rows=chosen(x).filter(r=>KnowledgeDesk.contains(r,x.folder)),r=x.doc
    if(!r){
      $('knPage').innerHTML=`<div class="kn-paper"><div class="kn-caption">${x.folder?button('root','全部目录','back'):'知识收集　 /　'+today()}</div><h1>${html(x.folder||(x.q?'搜索结果':x.tab==='最近'?'最近更新':x.filter==='全部'?'全部资料':x.filter))}</h1>
-       ${x.folder?'<div class="kd-ask">'+button('gather','找前沿资料','search')+(rows.length?button('report','总结这个目录','chat','','on'):'')+'</div>':''}
+       ${x.folder?'<div class="kd-ask">'+button('gather','找前沿资料','search')+(rows.length?button('report','总结这个目录','chat','','on'):'')+(x.status?.config?.tracks?.[x.folder]?button('tracked','跟踪候选 · '+(x.status.counts?.[x.folder]||0),'rss'):button('watch','持续跟踪','rss'))+'</div>':''}
        ${x.bad?'<p>有 '+x.bad+' 条记录无法读取，原件已保留。</p>':''}
        ${rows.length?`<div class="kn-summary">${x.tab==='最近'?Math.min(30,rows.length):rows.length} 份材料　·　${rows.filter(v=>v.state==='待验证').length} 项待验证</div>${visible(x,rows).map(v=>`<button class="kn-line" data-kn="read" data-value="${v.id}"><small>${html(v.kind)}　·　${html(v.author||v.subject)}　 ${v.at.slice(0,10)}</small><strong>${html(v.title)}</strong><span>${html(v.snippet||v.question||v.reason||v.coverage)}</span></button>`).join('')}${nextPage(x,rows)}`:
        `<div class="kn-start">${ReviewArt.art('knowledge')}<h2>${x.folder?'目录已就绪':x.rows.length||x.q?'这里暂时没有材料':'想研究什么？'}</h2>
@@ -245,16 +245,16 @@ const Knowledge=(()=>{
    clearTimeout(x.timer)
    x.timer=setTimeout(()=>status(x).catch(e=>toast(e.message)),s.running?1800:60000)
  }
- async function candidates(x,key){
-   const rows=await call(x,'Inbox')
+ async function candidates(x,key,watched=false){
+   const rows=(await call(x,'Inbox')).filter(r=>!watched||r.watched?.includes(x.folder))
    if(x!==current)return
    const r=rows.find(i=>i.key===key)
    if(!r){
      modal('<div class="stack"><h2>订阅候选 · '+rows.length+'</h2><p>本机临时缓存，最多保留 400 条。逐篇核对后才会存入目录。</p>'+
-       (rows.map(i=>button('candidate',i.title+'　·　'+i.author+'　'+i.locator,'',i.key,'kn-candidate')).join('')||'<p>暂无候选。可在订阅中查看检查结果和关键词。</p>')+'</div>','关闭',()=>{})
+       (rows.map(i=>button('candidate',(i.watched?.length?'〔'+i.watched.join('、')+'〕':'')+i.title+'　·　'+i.author+'　'+i.locator,'',i.key,'kn-candidate')).join('')||'<p>暂无候选。可在订阅中查看检查结果和关键词。</p>')+'</div>','关闭',()=>{})
      return
    }
-   modal('<div class="stack"><h2>'+html(r.title)+'</h2><small>'+html([r.author,r.locator,r.coverage].join('　·　'))+'</small><a href="'+html(r.url)+'" rel="noreferrer">查看原始链接 ↗</a><pre>'+html(r.body)+'</pre>'+field('knTarget','保存到目录',x.folder||r.subject,0,'','text',80)+'<small>相同来源会沿用已有材料，新版本需另行核对。</small></div>','确认收录这一篇',async()=>{
+   modal('<div class="stack"><h2>'+html(r.title)+'</h2><small>'+html([r.author,r.locator,r.coverage].join('　·　'))+'</small><a href="'+html(r.url)+'" rel="noreferrer">查看原始链接 ↗</a><pre>'+html(r.body)+'</pre>'+field('knTarget','保存到目录',r.watched?.includes(x.folder)?x.folder:r.watched?.[0]||x.folder||r.subject,0,'','text',80)+'<small>相同来源会沿用已有材料，新版本需另行核对。</small></div>','确认收录这一篇',async()=>{
      const doc=await call(x,'Accept',{key,subject:val('knTarget')})
      if(current!==x)return
      clear(x);await list(x);await read(x,doc.id);await status(x)
@@ -266,6 +266,7 @@ const Knowledge=(()=>{
    const s=x.status,c=s.config
    modal(`<div class="stack"><h2>公开订阅</h2><p>客户端运行时检查公开来源，离线后下次启动补查。最多 16 个来源，每源每轮最多 30 条。独立于日报，不调用模型。</p>
    <div class="checks"><label><input id="knEnabled" type="checkbox" ${s.enabled?'checked':''}>自动收集候选</label></div>
+   ${Object.keys(c.tracks||{}).length?'<b>目录跟踪</b><small>取消勾选并保存即可停止该目录的跟踪。修改关键词可直接告诉右侧 DSH。</small>'+Object.entries(c.tracks).map(([name,q])=>'<label><input name="knTrack" type="checkbox" checked value="'+html(name)+'">'+html(name+' · '+q)+'</label>').join(''):''}
    ${select('knHours','检查间隔（小时）',['6','12','24','48','168'],String(c.hours))}
    ${field('knInclude','命中任意词 · 逗号分隔',c.include,2,'留空收集全部','text',500)}
    ${field('knExclude','排除词',c.exclude,0,'','text',500)}
@@ -275,8 +276,9 @@ const Knowledge=(()=>{
    ${s.results.map(r=>'<p>'+html(r.name)+'　'+html(r.error||r.count+' 条命中（含已有材料）')+'</p>').join('')}</div>`,'保存订阅',async()=>{
      const config={feeds:[...document.querySelectorAll('[name=knFeed]:checked')].map(n=>n.value),
        custom:val('knCustom').split('\n').map(t=>t.trim()).filter(Boolean),include:val('knInclude'),exclude:val('knExclude'),hours:Number(val('knHours'))}
-     await call(x,'Configure',{config,enabled:$('knEnabled').checked})
-     await status(x);toast('订阅设置已保存。')
+     await call(x,'Configure',{config,enabled:$('knEnabled').checked,seenTracks:c.tracks||{},
+       keepTracks:[...document.querySelectorAll('[name=knTrack]:checked')].map(el=>el.value)})
+     await status(x);if(current===x&&!x.doc)page(x);toast('订阅设置已保存。')
    })
  }
  async function refresh(x,res,background=false){
@@ -284,6 +286,7 @@ const Knowledge=(()=>{
    const follow=!background&&!x.q&&(!x.doc||x.doc.id===res.id||res.previewed)
    KnowledgeDesk.expand(x,res.folder)
    if(follow){clear(x);x.tab='主题';x.folder=res.folder}
+   if(res.tracking)await status(x)
    await list(x)
    if(x!==current)return
    if(follow&&res.id)await read(x,res.id)
@@ -306,9 +309,14 @@ const Knowledge=(()=>{
      if(current!==x)return
      clear(x);x.tab='主题';x.folder=item.path;KnowledgeDesk.expand(x,item.path);await list(x);render(x)
    })
-   if(['gather','report','example','discuss'].includes(a)){
+   if(a==='tracked')return candidates(x,'',true)
+   if(['gather','report','example','discuss','watch'].includes(a)){
      x.actions.chat(true)
      const topic='「'+x.folder+'」'
+     if(a==='watch'){
+       Board.insertReview('请为'+topic+'设置持续跟踪，用中英文关键词收集公开候选。我选中新材料后，再帮我核对它是否会改变之前的判断。')
+       return
+     }
      if(a==='discuss'){
        if(!x.doc||x.v!==x.doc.version)return
        Board.insertReview('请用知识工具 read 读取'+topic+'目录中编号为 '+x.doc.id+' 的这篇材料，说明核心主张、证据局限、反例和可验证的问题。')
