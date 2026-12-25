@@ -556,6 +556,9 @@ def action(d):
         if op.startswith('maker'):
             import production
             return production.action(d)
+        if op=='investFeed':
+            import invest
+            return invest.feed(d)
         if op=='draft':return draft(d)
         if op in ('reflect','previewReflect'):return reflect(d)
         if op in ('dailyState','dailyRead','dailySchedule','dailyGenerate','dailyKeywords','dailyPreview','dailySources'):
