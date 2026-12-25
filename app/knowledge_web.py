@@ -5,7 +5,7 @@ from html.parser import HTMLParser
 import json
 import re
 import subprocess
-from urllib.parse import quote, unquote, urlencode, urlsplit, urljoin
+from urllib.parse import quote, unquote, unquote_to_bytes, urlencode, urlsplit, urljoin
 import xml.etree.ElementTree as ET
 
 import knowledge as lib
@@ -131,6 +131,26 @@ def projects(links):
     return list(found.values())[:16]
 
 
+def image_source(attrs):
+    # Prefer the original over a placeholder. For responsive sets use the largest candidate.
+    for name in ('data-original','data-lazy-src','data-src','data-original-src'):
+        if attrs.get(name) and not attrs[name].startswith('data:'):return attrs[name]
+    choices=[]
+    for item in (attrs.get('data-srcset') or attrs.get('srcset') or '').split(','):
+        parts=item.split()
+        if len(parts)==2 and re.fullmatch(r'[0-9]+(?:\.[0-9]+)?[wx]',parts[1]):
+            choices.append((float(parts[1][:-1]),parts[0]))
+    if choices:return max(choices)[1]
+    return attrs.get('src') or (attrs.get('srcset') or '').split(',')[0].strip()
+
+
+def image_url(base,src):
+    url=public(quote(urljoin(base,src.strip()),safe=":/?&=%+@!$()*,-._~;#"))
+    check(urlsplit(url).hostname not in ('api.visitorbadge.io','visitor-badge.laobi.icu','hits.seeyoufarm.com',
+                                        'komarev.com','visitor-badge.glitch.me'),'跳过访问计数器。')
+    return url
+
+
 class Article(HTMLParser):
     blocks=set('p h1 h2 h3 h4 blockquote pre figcaption li tr'.split())
     omit=set('script style noscript nav aside footer form svg button iframe template dialog'.split())
@@ -145,6 +165,29 @@ class Article(HTMLParser):
         self.buf=[]
         self.links=[]
         self.pictures=[]
+        self.source=''
+        self.embedded={}
+        self.svg=None
+
+    def parse(self,markup):
+        self.markup=markup
+        self.starts=[0]+[m.end() for m in re.finditer(r'\n',markup)]
+        self.feed(markup)
+        self.close()
+
+    def markup_offset(self):
+        line,col=self.getpos()
+        return self.starts[line-1]+col
+
+    def picture(self,src,alt):
+        level=2 if any(t=='article' for t,_ in self.stack) else int(any(t=='main' for t,_ in self.stack))
+        if isinstance(src,bytes):
+            import knowledge_repository as repo
+            if not repo.image_type(src):return
+            digest=hashlib.sha256(src).hexdigest()
+            self.embedded[digest]=src
+            src='inline:'+digest
+        self.pictures.append((level,len(self.rows),src,space(alt or '')[:140]))
 
     def flush(self):
         if not self.buf:return
@@ -158,16 +201,31 @@ class Article(HTMLParser):
 
     def handle_starttag(self,tag,attrs):
         a=dict(attrs)
-        hidden=bool(self.stack and self.stack[-1][1]) or tag in self.omit or 'hidden' in a or a.get('aria-hidden')=='true'
+        hidden=bool(self.stack and self.stack[-1][1]) or 'hidden' in a or a.get('aria-hidden')=='true'
+        if tag=='svg' and not hidden and hasattr(self,'markup') and self.svg is None:
+            # Preserve the original XML (including viewBox case). Never put it into the live DOM.
+            if not any(re.fullmatch(r'(?:[0-9]|[12][0-9]|3[0-2])(?:px)?',a.get(k) or '') for k in ('width','height')):
+                self.svg=(len(self.stack),self.markup_offset(),a.get('aria-label') or '内嵌图示')
+        hidden=hidden or tag in self.omit
         if not hidden:
             if tag=='meta':self.meta[a.get('property') or a.get('name')]=a.get('content') or ''
             if tag=='a':self.links.append(a.get('href') or '')
-            if tag=='img' and len(self.pictures)<80:
-                src=a.get('data-src') or a.get('src') or ''
+            if tag=='picture':self.source=''
+            if tag=='source' and any(t=='picture' for t,_ in self.stack) and not self.source:
+                self.source=image_source(a)
+            if tag=='img':
+                src=image_source(a)
+                if (not src or src.startswith('data:')) and any(t=='picture' for t,_ in self.stack):
+                    src=self.source
                 tiny=any(re.fullmatch(r'0*[012](?:px)?',a.get(n) or '') for n in ('width','height'))
-                if src and not tiny and not src.startswith('data:'):
-                    level=2 if any(t=='article' for t,_ in self.stack) else int(any(t=='main' for t,_ in self.stack))
-                    self.pictures.append((level,len(self.rows),src,space(a.get('alt') or '')[:140]))
+                if src and not tiny:
+                    if src.startswith('data:'):
+                        meta,_,payload=src.partition(',')
+                        if meta.startswith('data:image/'):
+                            try:raw=base64.b64decode(payload) if meta.endswith(';base64') else unquote_to_bytes(payload)
+                            except ValueError:raw=b''
+                            self.picture(raw,a.get('alt'))
+                    else:self.picture(src,a.get('alt'))
             if tag in ('br','td','th'):self.buf.append(' ')
         if tag in self.void:return
         if tag in self.blocks or tag=='title':self.flush()
@@ -178,6 +236,14 @@ class Article(HTMLParser):
         if tag in self.void:return
         for n in range(len(self.stack)-1,-1,-1):
             if self.stack[n][0]==tag:
+                if tag=='svg' and self.svg and self.svg[0]==n:
+                    _,start,label=self.svg
+                    self.svg=None
+                    svg=self.markup[start:self.markup_offset()]
+                    if svg.endswith('/>'):svg=svg[:-2]+'>'
+                    if 'xmlns=' not in svg.partition('>')[0]:
+                        svg=svg.replace('<svg','<svg xmlns="http://www.w3.org/2000/svg"',1)
+                    self.picture((svg+'</svg>').encode(),label)
                 if tag in self.blocks or tag=='title':self.flush()
                 del self.stack[n:]
                 break
@@ -210,15 +276,19 @@ class Article(HTMLParser):
         pictures=[]
         seen=set()
         for level,index,src,alt in self.pictures:
-            if level<self.level or len(pictures)>=32:continue
-            try:target=public(urljoin(url,src))
-            except ValueError:continue
-            if not target or target in seen:continue
+            if level<self.level:continue
+            if src.startswith('inline:') and src[7:] in self.embedded:target=src
+            else:
+                try:target=image_url(url,src)
+                except ValueError:continue
             unit=next((units[s] for _,s in self.rows[index:index+8] if s in units),None)
-            if not unit:unit=next((units[s] for _,s in reversed(self.rows[max(0,index-8):index]) if s in units),None)
-            if unit:
-                pictures.append(dict(url=target,alt=alt,unit=unit))
-                seen.add(target)
+            after=not unit
+            if after:unit=next((units[s] for _,s in reversed(self.rows[max(0,index-8):index]) if s in units),None)
+            if unit and (unit,target,after) not in seen:
+                ref=dict(inline=target[7:]) if target.startswith('inline:') else dict(url=target)
+                if after:ref['after']=True
+                pictures.append(dict(ref,alt=alt,unit=unit))
+                seen.add((unit,target,after))
         return pictures
 
 
@@ -272,14 +342,15 @@ def original(url,*,readme_only=False,ref='HEAD'):
     charset=coding[1] if coding else 'utf-8'
     check(charset in ('utf-8','utf8','gb2312','gbk','gb18030','big5','iso-8859-1','windows-1252'),'网页编码暂不支持。')
     article=Article()
-    article.feed(data.decode(charset))
-    article.close()
+    article.parse(data.decode(charset))
     body=article.extract()
     meta=article.meta
     host=urlsplit(final).hostname
-    return dict(url=final,title=space(meta.get('og:title') or article.title or body.splitlines()[0])[:250],
+    pictures=article.illustrations(final,body)
+    embedded={pic['inline']:article.embedded[pic['inline']] for pic in pictures if 'inline' in pic}
+    return dict(url=final,**({'raw':embedded} if embedded else {}),title=space(meta.get('og:title') or article.title or body.splitlines()[0])[:250],
                 author=host,kind='文章',coverage='网页正文',body=body,
                 locator=(meta.get('article:published_time','')[:10]+' · '+str(len(body.split('\n\n')))+' 段').strip(' ·'),
                 origin=dict(digest=hashlib.sha256(data).hexdigest(),projects=projects(article.links),
-                            reader='HTML',byline=meta.get('author','')[:120],
-                            illustrations=article.illustrations(final,body)))
+                            reader='HTML',artworkVersion=2,byline=meta.get('author','')[:120],
+                            illustrations=pictures))

@@ -287,10 +287,21 @@ def action(d):
     op=d['op']
     if op in ('knowledgePoll','knowledgeDecide','knowledgeReading'):
         import knowledge_session
-        return knowledge_session.action(d)
+        import knowledge_assets
+        result=knowledge_session.action(d)
+        if op=='knowledgePoll':
+            artwork=knowledge_assets.status()
+            if artwork:return dict(result,artwork=artwork)
+        if op=='knowledgeDecide' and d.get('approve') and result.get('id') and 'title' in result:
+            knowledge_assets.schedule(result['id'])
+        return result
     if op in ('knowledgeEnter','knowledgeConfigure','knowledgeRefresh','knowledgeStatus','knowledgeInbox','knowledgeAccept'):
         import knowledge_feeds
-        return knowledge_feeds.action(d)
+        result=knowledge_feeds.action(d)
+        if op=='knowledgeEnter':
+            import knowledge_assets
+            knowledge_assets.schedule()
+        return result
     if op in ('knowledgeArtwork','knowledgeRepoFiles','knowledgeRepoFile','knowledgeRepoReveal','knowledgeRepoIndex',
               'knowledgeRepoChapter','knowledgeRepoImages','knowledgeRepoExternal'):
         import knowledge_repository

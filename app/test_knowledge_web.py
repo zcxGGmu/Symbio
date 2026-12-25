@@ -69,6 +69,33 @@ class Gate(sessions.SessionBase):
             self.assertNotIn('body',self.call('List')['rows'][0])
             with self.assertRaises(ValueError):self.update(row,body='改写',coverage='节选')
 
+    def test_approved_web_capture_keeps_inline_diagrams_and_schedules_external_images(self):
+        import knowledge_assets as assets
+        import time
+        self.call('Folder',path='模型')
+        markup=PAGE.replace('<p>研究结果','<svg viewBox="0 0 200 80"><text>模型图</text></svg>'
+                            '<img src="data:image/gif;base64,R0lGOA=="><img src="/arch.png"><p>研究结果')
+        with patch('knowledge_feeds.action',return_value={}):self.call('Enter')
+        def remote(url,**kwargs):
+            if url==URL:return markup.encode(),'text/html',url
+            return b'GIF89a','image/gif',url
+        with patch.object(web,'request',side_effect=remote) as fetch:
+            token=self.propose('inspect',folder='模型',url=URL)
+            self.assertFalse((lib.base()/'artwork').exists())
+            self.assertNotIn('raw',self.call('Poll',session=self.sid)['pending'])
+            self.assertEqual(fetch.call_count,1)
+            key=self.decide(token)['id']
+            for _ in range(150):
+                if not assets.status()['running']:break
+                time.sleep(.02)
+            self.assertEqual(assets.status()['saved'],1)
+            self.assertEqual(fetch.call_count,2)
+        with patch.object(web,'request',side_effect=AssertionError('offline')):
+            for i,kind in enumerate(('svg+xml','gif','gif')):
+                img=self.call('Artwork',id=key,version=1,index=i)
+                self.assertIn('data:image/'+kind,img['image'])
+        self.assertNotIn('模型图',lib.version(lib.read(key))['body'])
+
     def test_article_images_stay_out_of_text_and_require_a_public_source(self):
         markup=PAGE.replace('<p>研究结果','<img src="/fig.png" alt="示意"><img src="http://127.0.0.1/private"><img src="/px" width="1"><p>研究结果')
         def snapshot(html):

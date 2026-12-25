@@ -2,8 +2,6 @@
 import base64
 from contextlib import contextmanager
 import hashlib
-import html
-from urllib.parse import unquote
 import io
 import re
 import stat
@@ -18,6 +16,7 @@ from desk import check, clean
 LIMIT=128*1024*1024
 ARCHIVE=re.compile(r'review/knowledge/repositories/[a-f0-9]{64}\.zip')
 BLOCK=12000
+IMAGE_LIMIT=16*1024*1024
 ERRORS=(zipfile.BadZipFile,NotImplementedError,RuntimeError,EOFError,zlib.error,UnicodeDecodeError)
 
 
@@ -134,7 +133,7 @@ def inventory(files,query='',skip=0,limit=80):
                 nextSkip=skip+limit if skip+limit<len(rows) else None)
 
 
-def image_data(raw):
+def image_type(raw):
     # Supplied only as <img> data, never injected as markup (including SVG).
     for signature,mime in ((b'\x89PNG\r\n\x1a\n','png'),(b'\xff\xd8\xff','jpeg'),(b'GIF8','gif'),
                            (b'BM','bmp'),(b'\0\0\1\0','x-icon')):
@@ -142,23 +141,32 @@ def image_data(raw):
     else:
         if raw[:4]==b'RIFF' and raw[8:12]==b'WEBP':mime='webp'
         elif raw[4:12] in (b'ftypavif',b'ftypavis'):mime='avif'
-        elif re.search(rb'<svg(?:\s|>)',raw[:4096],re.I):mime='svg+xml'
-        else:return ''
-    return 'data:image/'+mime+';base64,'+base64.b64encode(raw).decode()
+        else:
+            root=re.search(rb'<([a-z][\w:.-]*)\b',re.sub(rb'<!--.*?-->',b'',raw[:4096],flags=re.S),re.I)
+            if not root or root[1].lower()!=b'svg':return ''
+            mime='svg+xml'
+    return mime
 
 
-def member(files,file):
+def image_data(raw):
+    mime=image_type(raw)
+    return 'data:image/'+mime+';base64,'+base64.b64encode(raw).decode() if mime else ''
+
+
+def member(files,file,*,images=False):
     check(type(file) is int and 1<=file<=len(files),'仓库文件编号无效。')
     key,item=files[file-1]
     check(not is_link(item),'这是符号链接，未访问链接目标。')
-    check(item.file_size<=5*1024*1024,'单文件预览上限为 5 MiB，原件仍保留在仓库中。')
+    if images and re.search(r'\.(?:png|jpe?g|gif|bmp|ico|webp|avif|svg)$',key,re.I):
+        check(item.file_size<=IMAGE_LIMIT,'图片预览上限为 16 MiB，原件仍保留在仓库中。')
+    else:check(item.file_size<=5*1024*1024,'单文件预览上限为 5 MiB，原件仍保留在仓库中。')
     return key,item
 
 
 def piece(bundle,file,part=1,images=False,*,whole=False):
     z,files=bundle
     check(type(part) is int and part>=1,'仓库文件分段无效。')
-    key,item=member(files,file)
+    key,item=member(files,file,images=images)
     raw=z.read(item)
     if images:
         image=image_data(raw) if re.search(r'\.(?:png|jpe?g|gif|bmp|ico|webp|avif|svg)$',key,re.I) else ''
@@ -209,44 +217,14 @@ def cited(bundle,loc):
     return piece(bundle,int(m[1]),int(m[2]))
 
 
-def artwork(d,v,origin):
-    import knowledge_web as web
-    from urllib.parse import urljoin
-    if origin.get('reader')=='HTML':
-        pictures=origin.get('illustrations')
-        if pictures is None:
-            # A legacy snapshot stored only text. Do not silently pair it with a revised article.
-            fresh=web.original(v['url'])
-            check(fresh['origin']['digest']==origin['digest'] and fresh['body']==v['body'],
-                  '原站内容已变化，无法与旧版配图对应，请重新收录。')
-            pictures=fresh['origin'].get('illustrations',[])
-        if 'index' not in d:return dict(pictures=pictures)
-        i=d['index']
-        check(type(i) is int and 0<=i<len(pictures),'请重新选择网页配图。')
-        url=pictures[i]['url']
-    else:
-        check(not origin.get('archive') and not origin.get('pages'),'请从当前章节打开图片。')
-        src=d['src']
-        check(isinstance(src,str) and 0<len(src)<=1500 and src in html.unescape(v['body']),
-              '当前文章未引用这张配图。')
-        base=v['url']
-        if origin.get('sha') and base.startswith('https://github.com/'):
-            base='https://raw.githubusercontent.com/'+base[19:]+'/'+origin['sha']+'/'+origin['path']
-        url=urljoin(base,src)
-    raw,_,_=web.request(web.public(url),limit=5*1024*1024)
-    image=image_data(raw)
-    check(image,'来源未返回支持的图片。')
-    return dict(image=image)
-
-
 def action(d):
     row=lib.read(d['id'])
     n=d['version']
     check(type(n) is int and 1<=n<=len(row['versions']),'请选择仓库版本。')
     origin=row['versions'][n-1].get('origin',{})
     if d['op']=='knowledgeArtwork':
-        check(not row.get('trashed') and row['state'] not in ('已忽略','已撤回'),'此材料已停用。')
-        return artwork(d,row['versions'][n-1],origin)
+        import knowledge_assets
+        return knowledge_assets.Snapshot(row,n).article(d)
     with open_archive(origin) as bundle:
         if d['op']=='knowledgeRepoIndex':
             # Keep file numbers identical to the DSH inventory and report locators.
@@ -263,20 +241,13 @@ def action(d):
             for file in ids:
                 check(type(file) is int and 1<=file<=len(files),'仓库配图编号无效。')
                 _,item=files[file-1]
-                if is_link(item) or item.file_size>5*1024*1024:continue
+                if is_link(item) or item.file_size>IMAGE_LIMIT:continue
                 data=image_data(z.read(item))
                 if data:images[str(file)]=data
             return dict(images=images)
         if d['op']=='knowledgeRepoExternal':
-            # Only a reader click can request external artwork. Reuse the public, no-cookie adapter.
-            import knowledge_web as web
-            url=web.public(d['url'])
-            source=piece(bundle,d['file'],whole=True)
-            check(unquote(url) in unquote(html.unescape(source['text'])),'这篇文档没有引用该图片。')
-            raw,kind,_=web.request(url,limit=5*1024*1024)
-            image=image_data(raw)
-            check(image and kind.lower().startswith('image/'),'外链未返回支持的图片。')
-            return dict(image=image)
+            import knowledge_assets
+            return knowledge_assets.Snapshot(row,n).chapter(d,bundle)
         if d['op']=='knowledgeRepoFiles':
             return inventory(bundle[1],d.get('query',''),d.get('skip',0))
         if d['op']=='knowledgeRepoFile':

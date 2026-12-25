@@ -468,7 +468,9 @@ class Channel:
             if op=='collect':
                 if p['rev']:lib.require(p)
                 else:check(not (lib.base()/(p['id']+'.json')).exists(),'此材料刚刚已被收录。')
-                attach=repo.attach if p['data'].get('origin',{}).get('archive') else pdf.attach
+                import knowledge_assets
+                origin=p['data'].get('origin',{})
+                attach=repo.attach if origin.get('archive') else knowledge_assets.attach if origin.get('reader')=='HTML' else pdf.attach
                 with attach(p['data'],p.get('raw')):
                     row=lib.capture(dict(p['data'],subject=folder),'DSH · '+p['data']['author'],filed=True,original='origin' in p['data'])
             elif op in ('link','move'):

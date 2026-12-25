@@ -309,6 +309,15 @@ const KnowledgeDesk=(()=>{
        const session=Board.knowledgeSession()
        const state=await call(x,'Poll',{session,folder:x.folder||''})
        if(!active()||x.sending||session!==Board.knowledgeSession())return
+       const art=state.artwork,meter=$('knArtwork')
+       if(meter&&art){
+         const issue=art.missing+art.skipped
+         const label=art.running?'正在保存配图 · '+art.saved+' / '+art.total:
+           issue?'配图待补齐 · '+issue+' 项':'配图已保存 · '+art.saved+' 张'
+         meter.hidden=!issue&&!art.total
+         if(meter.textContent!==label)meter.textContent=label
+         meter.title='本次检查的外部配图，仓库内已有文件不重复保存。'+(issue?'有 '+art.missing+' 张图片暂不可用，'+art.skipped+' 份资料未能核对。下次进入时自动重试。':'')
+       }
        const p=state.pending,receipt=state.receipt
        const lookup=$('kdLookup')
        if(lookup){

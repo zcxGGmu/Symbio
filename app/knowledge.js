@@ -47,7 +47,7 @@ const Knowledge=(()=>{
    ${button('focus','专注')}${button('side','依据','board')}${button('feeds','订阅','rss')}
    ${button('add','收集','plus','','kn-primary')}</div>
    <div class="kn-grid"><aside id="knShelf"><div class="kn-search">${Review.ico('search',16)}<input id="knQuery" type="search" placeholder="搜索标题、原文、标签" aria-label="搜索资料"></div>
-   <div id="knTabs"></div><div class="kd-folders"><b>知识目录</b>${button('trash','回收站')}${button('folder','新建目录','plus','','only')}</div><div id="knItems"></div><div id="knStatus"></div>
+   <div id="knTabs"></div><div class="kd-folders"><b>知识目录</b>${button('trash','回收站')}${button('folder','新建目录','plus','','only')}</div><div id="knItems"></div><div id="knArtwork" hidden></div><div id="knStatus"></div>
    <div class="kn-grip" title="拖动调整书架宽度"></div></aside>
    <div id="knPage" tabindex="0"></div><div id="kdPreview" hidden></div><aside id="knSources"></aside></div>
    <button id="kdNotice" data-kn="resume" hidden>DSH 正在等待确认 · 打开会话</button>
@@ -254,8 +254,10 @@ const Knowledge=(()=>{
    if(archive)x.repo.show()
    else x.reading.sync()
    if(v.origin?.pages)$('kdJump').onchange=e=>jump(e.target.value)
-   if(!archive&&!v.origin?.pages&&!v.sources)KnowledgeRegion.illustrations($('knBody'),v,
-     params=>call(x,'Artwork',{id:r.id,version:x.v,...params}))
+   if(!archive&&!v.origin?.pages&&!v.sources){
+     const version=x.v
+     KnowledgeRegion.illustrations($('knBody'),v,params=>call(x,'Artwork',{id:r.id,version,...params}))
+   }
    KnowledgeDesk.citations($('knBody'),v.sources,v.anchors,x)
    $('knSources').innerHTML=`<div class="kn-linehead"><b>依据与版本</b>${button('side','收起依据','close','','only')}</div>
      <small>资料范围</small><p>${html(v.coverage)}　·　${v.body.length} 字</p>

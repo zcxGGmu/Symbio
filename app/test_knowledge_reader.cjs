@@ -29,6 +29,19 @@ function click(kn,value=''){events.click({target:{closest:()=>({dataset:{kn,valu
 function count(key){return ($(key).innerHTML.match(/data-kn="read"/g)||[]).length}
 async function repository(){
  const repo=vm.runInContext('KnowledgeRepo',env)
+ const fakeImg=()=>({classList:{add(){},remove(){}},isConnected:true})
+ const a=fakeImg(),b=fakeImg(),c=fakeImg(),ops=[]
+ const url='https://example.org/image.png'
+ await repo.loadArt({isConnected:true},[{el:a,target:{external:url}},{el:b,target:{external:url}},{el:c,target:{node:{id:2}}}],async(op,params)=>{
+   ops.push(op)
+   if(op==='RepoImages')return {images:{2:'data:local'}}
+   assert.equal(params.url,url)
+   return {image:'data:remote',url}
+ })
+ assert.deepEqual(ops.sort(),['RepoExternal','RepoImages'])
+ assert.equal(a.src,b.src)
+ assert.equal(a.src,'data:remote')
+ assert.equal(c.src,'data:local')
  const paths=['README.md','课程/2 观测.md','课程/10 动作.md','a.png','课程/图/图表.svg','课程/<button>.md']
  const idx=repo.index({paths,dirs:['课程','课程/图','空目录']})
  const folder=idx.byPath.get('课程'),chapter=idx.nodes.get(2)

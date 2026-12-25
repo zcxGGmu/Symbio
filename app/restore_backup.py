@@ -4,7 +4,7 @@ from pathlib import Path
 from datetime import datetime
 if __name__=='__main__' and sys.flags.isolated:
     sys.path.insert(0,str(Path(__file__).resolve().parent))
-import boards,native_host,engine,daily,production,knowledge,knowledge_repository
+import boards,native_host,engine,daily,production,knowledge,knowledge_repository,knowledge_assets
 
 ENTRY=re.compile(r'(?:review/[a-f0-9]{16}\.json|(?:任务|经验|评价)/[a-f0-9]{16}/[0-9]{6}\.json|会话/(?:review|read|invest|video|career|film|radar|media)/[a-f0-9]{16}\.json|导出/[a-z]+/[a-f0-9]{16}-v[1-9][0-9]*\.md)')
 
@@ -22,8 +22,9 @@ def restore(file,output):
             native=native_host.archive_path(rel)
             layout=len(rel.parts)==2 and rel.parts[0]=='布局' and rel.stem in native_host.SCOPES and rel.suffix=='.json'
             repo=knowledge_repository.ARCHIVE.fullmatch(name)
-            limit=knowledge_repository.LIMIT if repo else 52428800 if knowledge.PAPER.fullmatch(name) else 512000000 if native else 14000000 if name.startswith('会话/') else 2000000
-            if str(rel)!=name or not (ENTRY.fullmatch(name) or production.DOC.fullmatch(name) or native or layout or daily.archive_path(rel) or knowledge.ARCHIVE.fullmatch(name) or knowledge.PAPER.fullmatch(name) or repo) or archive.getinfo(name).file_size>limit:
+            art=knowledge_assets.ARCHIVE.fullmatch(name)
+            limit=knowledge_assets.LIMIT if art and rel.suffix=='.img' else knowledge_repository.LIMIT if repo else 52428800 if knowledge.PAPER.fullmatch(name) else 512000000 if native else 14000000 if name.startswith('会话/') else 2000000
+            if str(rel)!=name or not (ENTRY.fullmatch(name) or production.DOC.fullmatch(name) or native or layout or daily.archive_path(rel) or knowledge.ARCHIVE.fullmatch(name) or knowledge.PAPER.fullmatch(name) or repo or art) or archive.getinfo(name).file_size>limit:
                 raise ValueError('发现不是共生 · Symbio 记录的文件，已停止恢复。')
         folder.mkdir(mode=0o700,exist_ok=False,parents=True)
         try:
@@ -31,6 +32,7 @@ def restore(file,output):
                 data=archive.read(name)
                 if hashlib.sha256(data).hexdigest()!=digest:
                     raise ValueError('文件内容与清单不匹配。')
+                if knowledge_assets.ARCHIVE.fullmatch(name) and name.endswith('.img'):knowledge_assets.verify(data,Path(name).stem)
                 if knowledge_repository.ARCHIVE.fullmatch(name):knowledge_repository.verify(data,Path(name).stem)
                 if knowledge.PAPER.fullmatch(name):
                     import knowledge_pdf
@@ -48,6 +50,8 @@ def restore(file,output):
                     elif name.startswith('review/daily/'):
                         parts=Path(name).parts
                         daily.validate(obj, '-'.join(parts[2:5]),parts[5] if len(parts)==7 else '')
+                    elif knowledge_assets.ARCHIVE.fullmatch(name):
+                        knowledge_assets.validate(obj,Path(name).stem)
                     elif name.startswith('review/knowledge/'):
                         knowledge.validate(obj,Path(name).stem)
                     elif name.startswith('review/'):

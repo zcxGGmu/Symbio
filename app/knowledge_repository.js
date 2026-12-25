@@ -142,6 +142,14 @@ const KnowledgeRepo=(()=>{
      if(src.nodeType===3){parent.append(document.createTextNode(src.data));return}
      if(src.nodeType!==1||depth>90)return
      const tag=src.localName
+     if(tag==='svg'&&src.namespaceURI==='http://www.w3.org/2000/svg'){
+       const el=document.createElement('img')
+       el.alt=src.getAttribute('aria-label')||'内嵌图示'
+       const inline='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(new XMLSerializer().serializeToString(src))
+       images.push({el,target:{inline}})
+       parent.append(el)
+       return
+     }
      if(src.namespaceURI!=='http://www.w3.org/1999/xhtml'||!allowed.has(tag))return
      const el=document.createElement(tag)
      if(tag==='input'){
@@ -149,7 +157,15 @@ const KnowledgeRepo=(()=>{
        el.type='checkbox';el.disabled=true;el.checked=src.checked
      }
      if(tag==='img'||tag==='a'){
-       const target=lookup(src.getAttribute(tag==='img'?'src':'href'))
+       let ref=src.getAttribute(tag==='img'?'src':'href')
+       if(tag==='img'){
+         const original=['data-original','data-lazy-src','data-src','data-original-src'].map(k=>src.getAttribute(k)).find(s=>s&&!s.startsWith('data:'))
+         const set=src.getAttribute('data-srcset')||src.getAttribute('srcset')||''
+         const candidates=set.split(',').map(s=>s.trim().split(/\s+/)).filter(p=>p.length===2&&/^[\d.]+[wx]$/.test(p[1]))
+         ref=original||candidates.sort((a,b)=>parseFloat(b[1])-parseFloat(a[1]))[0]?.[0]||ref||set.split(',')[0].trim()
+         if(ref?.startsWith('//'))ref='https:'+ref
+       }
+       const target=tag==='img'&&/^data:image\/(?:png|jpe?g|gif|webp|avif|svg\+xml);base64,[a-z0-9+/=\s]+$/i.test(ref)?{inline:ref}:lookup(ref)
        if(tag==='img'){
          el.alt=src.getAttribute('alt')||'配图'
          if(target?.node?.id>0)el.dataset.file=target.node.id
@@ -198,52 +214,53 @@ const KnowledgeRepo=(()=>{
  }
  function loadArt(body,images,fetch){
    const local=new Map(),remote=new Map()
-   function fail(img){
+   function fail(img,reason){
      const label=document.createElement('span')
-     label.className='kr-missing';label.textContent=img.alt+'（配图不可用）';img.replaceWith(label)
+     label.className='kr-missing'
+     label.textContent=(img.alt||'原图')+'（配图暂不可用）'
+     label.title=reason||'没有可用的图片地址'
+     img.replaceWith(label)
    }
    for(const {el,target} of images){
      const file=target?.node?.id,url=target?.external
+     el.title='拖动框选局部，直接向 DSH 提问'
+     el.onerror=()=>fail(el,'图片格式无法显示')
+     if(target?.inline){el.src=target.inline;continue}
      if(!(file>0)&&!url){fail(el);continue}
      const group=url?remote:local,id=url||file
-     if(!group.has(id))group.set(id,[])
-     group.get(id).push(el)
-     el.onerror=()=>fail(el)
+     if(!group.has(id))group.set(id,{params:target.params||{url},list:[]})
+     group.get(id).list.push(el)
+     el.classList.add('kr-loading')
+     el.onload=()=>el.classList.remove('kr-loading')
    }
-   async function load(files){
-     let result
-     try{result=(await fetch('RepoImages',{files})).images}catch{}
-     if(!body.isConnected)return
-     for(const file of files)for(const img of local.get(file)){
-       if(result?.[file])img.src=result[file]
-       else fail(img)
-     }
-   }
-   const ids=[...local.keys()]
-   async function next(){
-     while(ids.length&&body.isConnected)await load(ids.splice(0,4))
-   }
-   const loaded=next()
-   if(remote.size){
-     const btn=document.createElement('button')
-     btn.className='kr-remote';btn.textContent='加载外链图片 · '+remote.size
-     btn.title='将访问外部图片来源，不携带登录信息\n'+[...new Set([...remote.keys()].map(s=>new URL(s).host))].join('\n')
-     btn.onclick=async()=>{
-       btn.disabled=true
-       let i=0
-       for(const [url,list] of remote){
-         if(!body.isConnected)return
-         btn.textContent='正在读取外链图片 '+(++i)+' / '+remote.size
-         try{
-           const result=await fetch('RepoExternal',{url})
-           for(const img of list)img.src=result.image
-         }catch{for(const img of list)fail(img)}
+   async function embedded(){
+     const ids=[...local.keys()]
+     while(ids.length&&body.isConnected){
+       const files=ids.splice(0,4)
+       let result
+       try{result=(await fetch('RepoImages',{files})).images}catch{}
+       if(!body.isConnected)return
+       for(const file of files)for(const img of local.get(file).list){
+         if(result?.[file])img.src=result[file]
+         else fail(img,'请检查原仓库中的文件大小和格式')
        }
-       btn.remove()
      }
-     body.prepend(btn)
    }
-   return loaded
+   const tasks=[...remote.values()]
+   async function next(){
+     while(tasks.length&&body.isConnected){
+       const {params,list}=tasks.shift()
+       if(!list.some(img=>img.isConnected))continue
+       try{
+         const result=await fetch('RepoExternal',params)
+         for(const img of list)if(img.isConnected){
+           if(result.url)img.title+='\n已保存在本机 · '+new URL(result.url).hostname
+           img.src=result.image
+         }
+       }catch(err){for(const img of list)fail(img,err.message)}
+     }
+   }
+   return Promise.all([embedded(),next(),next(),next()])
  }
  function language(name){
    const ext=name.toLowerCase().split('.').pop()
@@ -456,5 +473,5 @@ const KnowledgeRepo=(()=>{
    return {row,filter,action,select,header,tools,show,discuss,back:()=>move(0,'',true),
      node:()=>selection.id,current:()=>currentFile,text:()=>currentFile?.text}
  }
- return {create,resolve,index,entries,markdown}
+ return {create,resolve,index,entries,markdown,loadArt}
 })()

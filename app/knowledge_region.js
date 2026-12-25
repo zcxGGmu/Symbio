@@ -37,68 +37,49 @@ const KnowledgeRegion=(()=>{
    }
    throw Error('原图过大，请换一张图重试。')
  }
- function illustrations(body,v,load){
-   const hint='拖动框选局部，直接向 DSH 提问'
-   function attach(img,params){
-     const open=document.createElement('button')
-     open.className='kd-art-load'
-     open.textContent='加载配图 · '+(img.alt||'原文图片')
-     img.replaceWith(open)
-     open.onclick=async e=>{
-       e.preventDefault();e.stopPropagation()
-       open.disabled=true;open.textContent='正在读取配图…'
-       try{
-         img.src=(await load(params)).image
-         await img.decode()
-         img.className='kd-inline-art';img.title=hint
-         if(open.isConnected)open.replaceWith(img)
-       }catch(err){open.textContent='重试加载 · '+(img.alt||'配图');open.disabled=false;toast(err.message)}
-     }
-   }
+ async function illustrations(body,v,load){
+   const fetch=(_,params)=>load(params)
    if(v.origin?.reader==='HTML'){
-     function place(pictures){
-       pictures.forEach(({unit,alt,url},index)=>{
-         const el=body.querySelector('#kdUnit'+unit)
-         if(!el)return
-         const img=new Image()
-         img.alt=alt||new URL(url).hostname
-         el.append(img);attach(img,{index})
-       })
+     let pictures=v.origin.illustrations
+     if(pictures&&!v.origin.artworkVersion&&[0,32].includes(pictures.length))pictures=null
+     if(!pictures){
+       const note=document.createElement('div')
+       note.className='kd-art-note';note.textContent='正在核对原文配图…'
+       body.prepend(note)
+       try{pictures=(await load({})).pictures}
+       catch(err){note.textContent=err.message;return}
+       if(!note.isConnected)return
+       note.remove()
      }
-     if(v.origin.illustrations)place(v.origin.illustrations)
-     else{
-       const b=document.createElement('button')
-       b.className='kd-art-load';b.textContent='核对原站配图'
-       b.onclick=async()=>{
-         b.disabled=true
-         try{
-           const {pictures}=await load({})
-           if(!body.isConnected)return
-           place(pictures);b.remove()
-           toast(pictures.length?'已定位 '+pictures.length+' 张配图。':'未找到可用配图。')
-         }catch(err){b.disabled=false;toast(err.message)}
-       }
-       body.prepend(b)
-     }
-   }else if(v.body&&/!\[.*?\](?:\(|\[)|<img\s/i.test(v.body)){
-     const lookup=src=>{
-       if(!src||/^(?:data|javascript|file|blob):/i.test(src))return null
-       try{
-         const url=new URL(src,v.url||undefined)
-         if(url.protocol==='https:'&&!url.username&&!url.password)return {external:url.href,src}
-       }catch{}
-       return null
-     }
-     const container=document.createElement('div')
-     container.className='kr-reading'
-     const {images}=KnowledgeRepo.markdown(container,v.body,lookup,()=>{})
-     if(!images.length)return
-     body.replaceChildren(container)
-     for(const {el,target} of images){
-       if(!target){el.replaceWith(document.createTextNode(el.alt+'（无可用图片地址）'));continue}
-       attach(el,{src:target.src})
-     }
+     const images=[]
+     pictures.forEach(({unit,alt,url,inline,after},index)=>{
+       const el=body.querySelector('#kdUnit'+unit)
+       if(!el)return
+       const img=new Image()
+       img.className='kd-inline-art'
+       img.alt=alt||(inline?'内嵌配图':new URL(url).hostname)
+       const paragraph=el.querySelector('p')
+       if(!after&&paragraph)paragraph.before(img)
+       else el.append(img)
+       images.push({el:img,target:{external:url||inline,params:{index}}})
+     })
+     return KnowledgeRepo.loadArt(body,images,fetch)
    }
+   if(!v.body||!/!\[|<img\s/i.test(v.body))return
+   const lookup=src=>{
+     if(!src||/^(?:data|javascript|file|blob):/i.test(src))return null
+     try{
+       const url=new URL(src,v.url||undefined)
+       if(url.protocol==='https:'&&!url.username&&!url.password)return {external:url.href,params:{src}}
+     }catch{}
+     return null
+   }
+   const container=document.createElement('div')
+   container.className='kr-reading'
+   const {images}=KnowledgeRepo.markdown(container,v.body,lookup,()=>{})
+   if(!images.length)return
+   body.replaceChildren(container)
+   return KnowledgeRepo.loadArt(body,images,fetch)
  }
  function create({choose,available}){
    let drag,mark,outline,observer,blocked

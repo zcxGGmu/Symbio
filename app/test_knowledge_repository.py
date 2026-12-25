@@ -199,7 +199,7 @@ class Repository(SessionBase):
         self.assertEqual(self.call('RepoIndex',**ref)['paths'],paths)
         self.assertEqual(self.call('RepoChapter',id=key,version=2,file=2)['text'],'新章节')
 
-    def test_only_explicitly_requested_public_chapter_images(self):
+    def test_only_referenced_public_chapter_images(self):
         link='https://example.org/diagram.png'
         self.payload=package({'guide.md':'![示意图]('+link+')'})
         ref=dict(id=self.decide(self.propose_zip())['id'],version=1,file=1)
@@ -209,7 +209,7 @@ class Repository(SessionBase):
                 with self.assertRaises(ValueError):self.call('RepoExternal',**ref,url=url)
             request.assert_not_called()
             self.assertTrue(self.call('RepoExternal',**ref,url=link)['image'].startswith('data:image/png'))
-            request.assert_called_once_with(link,limit=5*1024*1024)
+            request.assert_called_once_with(link,limit=16*1024*1024)
 
     def test_upgrading_readme_and_duplicate_version(self):
         with lib.writing():
