@@ -59,6 +59,8 @@ If two separate reviewed tasks flag the same version of a memory as incorrect, S
 
 Press `⌘0` for the [overview](docs/images/overview.jpg). Each workspace keeps its own conversations, layout, and memories.
 
+In the source build, drag a workspace up or down in the sidebar. Symbio remembers the order on this Mac and updates the number shortcuts. Choose 场景 → 恢复默认场景顺序 to restore the order below.
+
 | Default shortcut in source build | Workspace | Where you can pick up |
 | :--- | :--- | :--- |
 | `⌘1` | Personal review | Check whether last week’s small change actually helped |

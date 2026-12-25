@@ -10,10 +10,16 @@ async function api(op,body={},zone=practice){
  const r=await fetch(op==='knowledgeReading'&&body.frames?'/knowledge-region':'/api',{method:'POST',headers:{'Content-Type':'application/json','X-Local':document.querySelector('meta[name=local-key]').content},body:JSON.stringify({...body,op,practice:zone})})
  const v=await r.json(); if(!r.ok)throw Error(v.error||'本机操作失败');return v
 }
+let sceneOrder=[]
+function applySceneOrder(){
+ const keys=new Set([...sceneOrder,...Object.keys(S.scenes)])
+ S.scenes=Object.fromEntries([...keys].filter(k=>Object.hasOwn(S.scenes,k)).map(k=>[k,S.scenes[k]]))
+}
 async function sync(){
  const state=await api('state')
  if(state.practice!==practice)throw Error('资料区已切换，请重新操作。')
  S=state
+ applySceneOrder()
  $('zone').innerHTML=icon('lab',16)+(practice?'回正式库':'练习区')
  $('zone').classList.toggle('active',practice)
  $('banner').hidden=!practice
@@ -661,10 +667,19 @@ document.addEventListener('click',async e=>{
 function desktopState(){
  if(!document.documentElement.classList.contains('desktop'))return
  window.webkit?.messageHandlers?.symbio?.postMessage({
-   scene,view,practice,readingFocus:Knowledge.focus(),readingDark:document.body.classList.contains('kn-dark'),configured:S.available===true,running:!!(Chat.running()||S.busy)
+   scene,view,practice,sceneOrder:Object.keys(S.scenes),readingFocus:Knowledge.focus(),readingDark:document.body.classList.contains('kn-dark'),configured:S.available===true,running:!!(Chat.running()||S.busy)
  })
 }
 window.SymbioDesktop={
+ setSceneOrder(order){
+   sceneOrder=order
+   applySceneOrder()
+   // Move only navigation buttons. Rebuilding the page would discard draft fields.
+   for(const group of document.querySelectorAll('#sceneTiles, #sceneRail, .routeList, .scope')){
+     const buttons=new Map([...group.children].map(b=>[b.dataset.key,b]))
+     for(const key of Object.keys(S.scenes))if(buttons.has(key))group.append(buttons.get(key))
+   }
+ },
  async closeState(){
    if(busy||pending||Chat.running())return 'busy'
    if(!await KnowledgeEditor.flush()||!await KnowledgeOrganize.flush()||!await Review.prepareExit())return 'saving'

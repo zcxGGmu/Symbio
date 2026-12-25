@@ -1,0 +1,107 @@
+// Build with clang -fobjc-arc -framework Cocoa -framework WebKit app/test_sidebar.m -o /tmp/test_sidebar
+// Uses an offscreen sidebar, a private preference suite and no web service.
+#define main symbioMain
+#import "Symbio.m"
+#undef main
+
+@interface TestPointer : NSObject
+@property NSPoint locationInWindow;
+@end
+@implementation TestPointer
+@end
+
+@interface TestController : Symbio
+@property NSUInteger clicks;
+@end
+@implementation TestController
+- (void)choose:(id)sender { self.clicks++; }
+@end
+
+static NSPoint center(Row *row) {
+    return [row convertPoint:NSMakePoint(NSMidX(row.bounds),NSMidY(row.bounds)) toView:nil];
+}
+
+int main(void) {
+    @autoreleasepool {
+        [NSApplication sharedApplication];
+        NSString *suite=[@"local.symbio.test." stringByAppendingString:NSUUID.UUID.UUIDString];
+        NSUserDefaults *prefs=[[NSUserDefaults alloc] initWithSuiteName:suite];
+        TestController *controller=[TestController new];
+        Sidebar *bar=[[Sidebar alloc] initFor:controller preferences:prefs];
+        controller.sidebar=bar;
+        [controller menus];
+        NSWindow *window=[[NSWindow alloc] initWithContentRect:NSMakeRect(0,0,196,920)
+            styleMask:NSWindowStyleMaskBorderless backing:NSBackingStoreBuffered defer:NO];
+        [window.contentView addSubview:bar];
+        NSArray *original=bar.sceneOrder;
+        NSCAssert(original.count==9 && [original[1] isEqual:@"inspiration"],@"Unexpected default");
+        NSArray *repaired=sceneKeys(@[@"film",@"retired",@"film",@"review"]);
+        NSCAssert(repaired.count==9 && [repaired[0] isEqual:@"film"] && [repaired[1] isEqual:@"review"],@"Stale preferences");
+        TestPointer *drag=[TestPointer new];
+        for(NSNumber *height in @[@622,@920]){
+            bar.frame=NSMakeRect(0,0,196,height.doubleValue);
+            for(NSUInteger i=0;i<original.count;i++)for(NSUInteger j=0;j<original.count;j++){
+                [bar resetSceneOrder:nil];
+                [bar layoutSubtreeIfNeeded];
+                Row *source=bar.rows[original[i]];
+                drag.locationInWindow=center(source);
+                [source mouseDown:(id)drag];
+                NSPoint target=center(bar.rows[original[j]]);
+                drag.locationInWindow=NSMakePoint(target.x+9,target.y);
+                [source mouseDragged:(id)drag];
+                NSCAssert(bar.preview && bar.insertionLine.hidden==(i==j),@"Incorrect indicator");
+                [source mouseUp:(id)drag];
+                NSCAssert(!bar.preview && bar.insertionLine.hidden && !controller.clicks,@"Drag activated button");
+                [bar layoutSubtreeIfNeeded];
+                NSMutableArray *expected=[original mutableCopy];
+                [expected removeObjectAtIndex:i];
+                [expected insertObject:original[i] atIndex:j];
+                NSCAssert([bar.sceneOrder isEqual:expected],@"Order mismatch");
+                NSCAssert([sceneKeys([prefs stringArrayForKey:sceneOrderKey]) isEqual:expected],@"Order not saved");
+                CGFloat y=NSMaxY(bar.groupA.frame);
+                for(NSUInteger k=0;k<expected.count;k++){
+                    Row *row=bar.rows[expected[k]];
+                    NSMenuItem *item=[controller.sceneMenu itemAtIndex:k+1];
+                    NSCAssert(NSMinY(row.frame)>=y && row.tag==k+1,@"Bad row position");
+                    NSCAssert([item.identifier isEqual:row.identifier] && [item.title isEqual:row.title]
+                        && item.keyEquivalent.integerValue==row.tag,@"Shortcut mismatch");
+                    y=NSMaxY(row.frame);
+                }
+                NSCAssert(y<NSMinY(bar.groupB.frame),@"Overlapping tools");
+            }
+        }
+        Row *row=bar.rows[@"inspiration"];
+        drag.locationInWindow=center(row);
+        [row mouseDown:(id)drag];
+        drag.locationInWindow=center(bar.rows[@"media"]);
+        [row mouseDragged:(id)drag];
+        [bar cancelPress];
+        [row mouseUp:(id)drag];
+        NSCAssert(!bar.preview && bar.insertionLine.hidden && [bar.sceneOrder isEqual:original],@"Cancelled drag");
+        NSCAssert(![bar.rows[@"home"] isKindOfClass:SceneRow.class] &&
+                  ![bar.rows[@"rules"] isKindOfClass:SceneRow.class],@"Fixed buttons");
+        [bar pressRow:(SceneRow *)row at:row.frame.origin];
+        [bar dragTo:bar.rows[@"rules"].frame.origin];
+        [bar releaseAt:bar.rows[@"rules"].frame.origin];
+        NSCAssert([bar.sceneOrder isEqual:original] && !controller.clicks,@"Drop outside scenes");
+        NSPoint gap=bar.rows[@"invest"].frame.origin;
+        [bar pressRow:(SceneRow *)row at:row.frame.origin];
+        [bar dragTo:gap];
+        [bar releaseAt:gap];
+        NSCAssert([bar.sceneOrder[2] isEqual:@"inspiration"],@"Insertion between neighbors");
+        Sidebar *reopened=[[Sidebar alloc] initFor:controller preferences:prefs];
+        NSCAssert([reopened.sceneOrder isEqual:bar.sceneOrder],@"Reopen lost order");
+        [bar resetSceneOrder:nil];
+        NSCAssert([bar.sceneOrder isEqual:original] && ![prefs objectForKey:sceneOrderKey],@"Reset failed");
+        NSPoint p=center(row);
+        drag.locationInWindow=p;
+        [row mouseDown:(id)drag];
+        drag.locationInWindow=NSMakePoint(p.x,p.y+2);
+        [row mouseDragged:(id)drag];
+        [row mouseUp:(id)drag];
+        NSCAssert(!bar.preview && controller.clicks==1,@"Small movements should click");
+        [prefs removePersistentDomainForName:suite];
+        puts("OK: 162 sidebar positions, menu shortcuts, cancellation, click threshold, persistence and reset");
+    }
+    return 0;
+}

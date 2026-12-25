@@ -22,6 +22,17 @@ static NSArray *scenes(void) {
              @[@"radar",@"副业雷达",@"dot.radiowaves.left.and.right",@0x278789],
              @[@"media",@"自媒体工作台",@"rectangle.3.group",@0x007965]];
 }
+static NSString *const sceneOrderKey=@"sceneOrder";
+
+// Saved preferences can outlive a scene or predate a newly added one.
+static NSArray<NSString *> *sceneKeys(NSArray<NSString *> *saved) {
+    NSMutableArray *keys=[NSMutableArray array];
+    for(NSArray *scene in scenes())[keys addObject:scene[0]];
+    NSMutableOrderedSet *order=[NSMutableOrderedSet orderedSet];
+    for(NSString *key in saved)if([keys containsObject:key])[order addObject:key];
+    [order addObjectsFromArray:keys];
+    return order.array;
+}
 static NSArray *tools(void) {
     return @[@[@"rules",@"长期记忆",@"square.stack.3d.up"],
              @[@"mail",@"协作箱",@"tray.2"],
@@ -75,6 +86,11 @@ static NSTextField *label(NSString *s,CGFloat size,NSFontWeight weight,int color
         NSForegroundColorAttributeName:rgb(self.dark?(self.chosen?0x83d9bd:0xdfe9e8):(self.chosen?0x006755:0x263f3b))};
     [self.title drawAtPoint:NSMakePoint(42,round(NSMidY(r)-[self.title sizeWithAttributes:style].height/2)) withAttributes:style];
     if(self.tag>0){
+        if(self.hover){
+            [rgb(self.dark?0x9aadae:0x82968f) setFill];
+            for(int i=-1;i<=1;i++)for(int j=0;j<2;j++)
+                [[NSBezierPath bezierPathWithOvalInRect:NSMakeRect(3+4*j,NSMidY(r)-1+4*i,2,2)] fill];
+        }
         NSString *key=[NSString stringWithFormat:@"⌘%ld",(long)self.tag];
         NSDictionary *attr=@{NSFontAttributeName:[NSFont systemFontOfSize:11],
             NSForegroundColorAttributeName:rgb(self.dark?0x9aadae:(self.chosen?0x43826f:0x82968f))};
@@ -83,8 +99,22 @@ static NSTextField *label(NSString *s,CGFloat size,NSFontWeight weight,int color
 }
 @end
 
+@interface SceneRow : Row
+@end
+
+@protocol SceneNavigation <NSObject>
+- (void)sceneOrderChanged;
+@end
 @interface Sidebar : NSView
 @property(strong) NSMutableDictionary<NSString *,Row *> *rows;
+@property(copy) NSArray<NSString *> *sceneOrder;
+@property(weak) id<SceneNavigation> navigation;
+@property(strong) NSUserDefaults *preferences;
+@property(strong) NSView *insertionLine;
+@property(strong) SceneRow *pressedRow;
+@property NSPoint pressPoint;
+@property(strong) NSImageView *preview;
+@property(strong) id escapeMonitor;
 @property(strong) NSImageView *logo;
 @property(strong) NSTextField *brand,*groupA,*groupB;
 @property(strong) NSBox *line;
@@ -92,14 +122,18 @@ static NSTextField *label(NSString *s,CGFloat size,NSFontWeight weight,int color
 @implementation Sidebar
 - (BOOL)isFlipped { return YES; }
 - (void)addRow:(NSArray *)item target:(id)target {
-    Row *b=[Row new]; b.title=item[1]; b.identifier=item[0];
+    Row *b=[self.sceneOrder containsObject:item[0]]?[SceneRow new]:[Row new];
+    b.title=item[1]; b.identifier=item[0];
     b.bordered=NO; b.image=symbol(item[2],15); b.ink=rgb(item.count>3?[item[3] intValue]:0x54766d);
     b.target=target; b.action=@selector(choose:); b.focusRingType=NSFocusRingTypeExterior;
     b.accessibilityLabel=b.title;
     self.rows[item[0]]=b; [self addSubview:b];
 }
-- (instancetype)initFor:(id)controller {
+- (instancetype)initFor:(id<SceneNavigation>)controller preferences:(NSUserDefaults *)preferences {
     if((self=[super initWithFrame:NSZeroRect])){
+        self.navigation=controller;
+        self.preferences=preferences;
+        self.sceneOrder=sceneKeys([preferences stringArrayForKey:sceneOrderKey]);
         self.wantsLayer=YES; self.layer.backgroundColor=rgb(0xeff5f3).CGColor;
         self.rows=[NSMutableDictionary dictionary];
         self.logo=[NSImageView imageViewWithImage:NSApp.applicationIconImage];
@@ -109,24 +143,143 @@ static NSTextField *label(NSString *s,CGFloat size,NSFontWeight weight,int color
         self.line=[NSBox new]; self.line.boxType=NSBoxSeparator;
         for(NSView *v in @[self.logo,self.brand,self.groupA,self.groupB,self.line])[self addSubview:v];
         [self addRow:@[@"home",@"工作台",@"square.grid.2x2"] target:controller];
-        int index=0;
-        for(NSArray *s in scenes()){[self addRow:s target:controller]; self.rows[s[0]].tag=++index; }
+        for(NSArray *s in scenes()){
+            [self addRow:s target:controller];
+            self.rows[s[0]].toolTip=@"拖动调整场景顺序";
+        }
         for(NSArray *s in tools())[self addRow:s target:controller];
         [self addRow:@[@"zone",@"切换到练习区",@"flask"] target:controller];
         [self addRow:@[@"runtime",@"DSH 核心",@"bolt.horizontal.circle",@0x00836c] target:controller];
+        self.insertionLine=[NSView new];
+        self.insertionLine.wantsLayer=YES;
+        self.insertionLine.layer.cornerRadius=1.5;
+        self.insertionLine.hidden=YES;
+        [self addSubview:self.insertionLine];
+        [self orderSceneViews];
     }
     return self;
+}
+// Keep the accessibility tree in the same order as the visible buttons.
+- (void)orderSceneViews {
+    NSMutableArray *views=[self.subviews mutableCopy];
+    NSUInteger i=[views indexOfObject:self.rows[@"home"]]+1;
+    for(NSString *key in self.sceneOrder)views[i++]=self.rows[key];
+    self.subviews=views;
+}
+- (void)applySceneOrder:(NSArray<NSString *> *)order {
+    if([order isEqual:self.sceneOrder])return;
+    self.sceneOrder=order;
+    [self orderSceneViews];
+    if([order isEqual:sceneKeys(nil)])[self.preferences removeObjectForKey:sceneOrderKey];
+    else [self.preferences setObject:order forKey:sceneOrderKey];
+    self.needsLayout=YES;
+    [self.navigation sceneOrderChanged];
+}
+- (void)resetSceneOrder:(id)sender { [self applySceneOrder:sceneKeys(nil)]; }
+
+// The gap is indexed before removing the source row. Aim at a row's center
+// to take its position, or at an edge to place the row on that side.
+- (NSInteger)gapAtPoint:(NSPoint)p {
+    NSRect first=self.rows[self.sceneOrder.firstObject].frame;
+    NSRect last=self.rows[self.sceneOrder.lastObject].frame;
+    if(!NSPointInRect(p,NSInsetRect(NSUnionRect(first,last),-10,-4)))return NSNotFound;
+    NSInteger from=[self.sceneOrder indexOfObject:self.pressedRow.identifier],gap=0;
+    for(NSString *key in self.sceneOrder){
+        NSRect frame=self.rows[key].frame;
+        if(p.y<NSMidY(frame)+(gap<from?1:-1)*NSHeight(frame)/6)break;
+        gap++;
+    }
+    return gap==from||gap==from+1?NSNotFound:gap;
+}
+- (void)cancelPress {
+    [self.pressedRow highlight:NO];
+    self.pressedRow.alphaValue=1;
+    self.pressedRow=nil;
+    self.insertionLine.hidden=YES;
+    [self.preview removeFromSuperview];
+    self.preview=nil;
+    if(self.escapeMonitor)[NSEvent removeMonitor:self.escapeMonitor];
+    self.escapeMonitor=nil;
+    [NSNotificationCenter.defaultCenter removeObserver:self name:NSWindowDidResignKeyNotification object:self.window];
+}
+- (void)pressRow:(SceneRow *)row at:(NSPoint)point {
+    if(self.pressedRow)[self cancelPress];
+    self.pressPoint=point;
+    self.pressedRow=row;
+    [row highlight:YES];
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(cancelPressOnBlur:)
+        name:NSWindowDidResignKeyNotification object:self.window];
+}
+- (void)cancelPressOnBlur:(NSNotification *)note { [self cancelPress]; }
+- (void)beginPreview {
+    Row *row=self.pressedRow;
+    NSBitmapImageRep *snapshot=[row bitmapImageRepForCachingDisplayInRect:row.bounds];
+    [row cacheDisplayInRect:row.bounds toBitmapImageRep:snapshot];
+    NSImage *image=[[NSImage alloc] initWithSize:row.bounds.size];
+    [image addRepresentation:snapshot];
+    self.preview=[NSImageView imageViewWithImage:image];
+    self.preview.accessibilityElement=NO;
+    [self addSubview:self.preview positioned:NSWindowBelow relativeTo:self.insertionLine];
+    [row highlight:NO];
+    row.alphaValue=.32;
+    __weak Sidebar *owner=self;
+    self.escapeMonitor=[NSEvent addLocalMonitorForEventsMatchingMask:NSEventMaskKeyDown handler:^NSEvent *(NSEvent *event){
+        if(event.keyCode!=53)return event;
+        [owner cancelPress];
+        return nil;
+    }];
+}
+- (void)dragTo:(NSPoint)p {
+    if(!self.pressedRow)return;
+    CGFloat dy=p.y-self.pressPoint.y;
+    if(!self.preview){
+        if(hypot(p.x-self.pressPoint.x,dy)<5)return;
+        [self beginPreview];
+    }
+    NSInteger gap=[self gapAtPoint:p];
+    self.preview.frame=NSOffsetRect(self.pressedRow.frame,0,dy);
+    self.preview.alphaValue=gap==NSNotFound?.45:.9;
+    self.insertionLine.hidden=gap==NSNotFound;
+    if(gap==NSNotFound)return;
+    Row *first=self.rows[self.sceneOrder.firstObject];
+    CGFloat y=NSMinY(first.frame)+gap*NSHeight(first.frame);
+    self.insertionLine.frame=NSMakeRect(12,y-1.5,NSWidth(self.bounds)-24,3);
+    self.insertionLine.layer.backgroundColor=rgb(first.dark?0x83d9bd:0x00836c).CGColor;
+}
+- (void)releaseAt:(NSPoint)p {
+    SceneRow *row=self.pressedRow;
+    if(!row)return;
+    BOOL dragging=self.preview!=nil;
+    NSInteger gap=dragging?[self gapAtPoint:p]:NSNotFound;
+    [self cancelPress];
+    if(!dragging){
+        if(NSPointInRect(p,row.frame))[row sendAction:row.action to:row.target];
+        return;
+    }
+    if(gap==NSNotFound)return;
+    NSMutableArray *order=[self.sceneOrder mutableCopy];
+    NSInteger from=[order indexOfObject:row.identifier];
+    [order removeObjectAtIndex:from];
+    [order insertObject:row.identifier atIndex:gap-(from<gap)];
+    [self applySceneOrder:order];
 }
 - (void)layout {
     [super layout];
     CGFloat h=self.bounds.size.height,w=self.bounds.size.width;
-    CGFloat step=MIN(41,floor((h-225)/(1.0+scenes().count+tools().count)));
+    CGFloat step=MIN(41,floor((h-225)/(1.0+self.sceneOrder.count+tools().count)));
     self.logo.frame=NSMakeRect(17,15,32,32);
     self.brand.frame=NSMakeRect(56,20,w-62,24);
     CGFloat y=60;
     self.rows[@"home"].frame=NSMakeRect(10,y,w-20,step);
     y+=step+15; self.groupA.frame=NSMakeRect(22,y,110,19); y+=23;
-    for(NSArray *s in scenes()){self.rows[s[0]].frame=NSMakeRect(10,y,w-20,step);y+=step;}
+    NSInteger index=0;
+    for(NSString *key in self.sceneOrder){
+        Row *row=self.rows[key];
+        row.tag=++index;
+        row.frame=NSMakeRect(10,y,w-20,step);
+        row.needsDisplay=YES;
+        y+=step;
+    }
     y+=15; self.groupB.frame=NSMakeRect(22,y,110,19); y+=23;
     for(NSArray *s in tools()){self.rows[s[0]].frame=NSMakeRect(10,y,w-20,step);y+=step;}
     self.line.frame=NSMakeRect(18,h-89,w-36,1);
@@ -135,9 +288,26 @@ static NSTextField *label(NSString *s,CGFloat size,NSFontWeight weight,int color
 }
 @end
 
-@interface Symbio : NSObject<NSApplicationDelegate,NSWindowDelegate,NSToolbarDelegate,WKUIDelegate,WKNavigationDelegate,WKScriptMessageHandler>
+// Only scene rows use local tracking. The other buttons keep NSButton behavior.
+@implementation SceneRow
+- (void)mouseDown:(NSEvent *)event {
+    Sidebar *bar=(Sidebar *)self.superview;
+    [bar pressRow:self at:[bar convertPoint:event.locationInWindow fromView:nil]];
+}
+- (void)mouseDragged:(NSEvent *)event {
+    Sidebar *bar=(Sidebar *)self.superview;
+    [bar dragTo:[bar convertPoint:event.locationInWindow fromView:nil]];
+}
+- (void)mouseUp:(NSEvent *)event {
+    Sidebar *bar=(Sidebar *)self.superview;
+    [bar releaseAt:[bar convertPoint:event.locationInWindow fromView:nil]];
+}
+@end
+
+@interface Symbio : NSObject<NSApplicationDelegate,NSWindowDelegate,NSToolbarDelegate,WKUIDelegate,WKNavigationDelegate,WKScriptMessageHandler,SceneNavigation>
 @property(strong) NSWindow *window;
 @property(strong) Sidebar *sidebar;
+@property(strong) NSMenu *sceneMenu;
 @property BOOL readingFocus,readingDark;
 @property(strong) WKWebView *board;
 @property(strong) NSView *cover;
@@ -164,6 +334,20 @@ static NSTextField *label(NSString *s,CGFloat size,NSFontWeight weight,int color
     NSMenuItem *item=[menu addItemWithTitle:title action:@selector(choose:) keyEquivalent:key.lowercaseString];
     if(![key isEqual:key.lowercaseString])item.keyEquivalentModifierMask=NSEventModifierFlagCommand|NSEventModifierFlagShift;
     item.identifier=code;item.target=self;
+}
+- (void)sendSceneOrder {
+    [self.board callAsyncJavaScript:@"window.SymbioDesktop.setSceneOrder(order)"
+        arguments:@{@"order":self.sidebar.sceneOrder} inFrame:nil
+        inContentWorld:WKContentWorld.pageWorld completionHandler:nil];
+}
+- (void)sceneOrderChanged {
+    NSInteger index=0;
+    for(NSString *key in self.sidebar.sceneOrder){
+        NSMenuItem *item=[self.sceneMenu itemAtIndex:++index]; // ⌘0 stays on the overview.
+        item.title=self.sidebar.rows[key].title;
+        item.identifier=key;
+    }
+    if(self.loaded)[self sendSceneOrder];
 }
 - (void)menus {
     NSApp.mainMenu=[NSMenu new];
@@ -196,10 +380,13 @@ static NSTextField *label(NSString *s,CGFloat size,NSFontWeight weight,int color
     [self add:view title:@"放大" code:@"zoomin" key:@"="];
     [self add:view title:@"缩小" code:@"zoomout" key:@"-"];
     [self add:view title:@"实际大小" code:@"normal" key:@""];
-    NSMenu *nav=[self menu:@"场景"];
+    NSMenu *nav=self.sceneMenu=[self menu:@"场景"];
     [self add:nav title:@"工作台" code:@"home" key:@"0"];
     int n=0;
-    for(NSArray *s in scenes())[self add:nav title:s[1] code:s[0] key:[NSString stringWithFormat:@"%d",++n]];
+    for(NSString *key in self.sidebar.sceneOrder)
+        [self add:nav title:self.sidebar.rows[key].title code:key key:[NSString stringWithFormat:@"%d",++n]];
+    [nav addItem:NSMenuItem.separatorItem];
+    [nav addItemWithTitle:@"恢复默认场景顺序" action:@selector(resetSceneOrder:) keyEquivalent:@""].target=self.sidebar;
     [nav addItem:NSMenuItem.separatorItem];
     for(NSArray *s in tools())[self add:nav title:s[1] code:s[0] key:@""];
     [self add:nav title:@"切换资料区" code:@"zone" key:@""];
@@ -252,6 +439,7 @@ static NSTextField *label(NSString *s,CGFloat size,NSFontWeight weight,int color
     if(![origin.host isEqual:@"127.0.0.1"]||origin.port!=18761||![origin.protocol isEqual:@"http"])return;
     NSString *scene=m.body[@"scene"],*view=m.body[@"view"];
     if(![scene isKindOfClass:NSString.class]||![view isKindOfClass:NSString.class])return;
+    if(![self.sidebar.sceneOrder isEqual:m.body[@"sceneOrder"]])[self sendSceneOrder];
     self.loaded=YES;self.cover.hidden=YES;[self.spinner stopAnimation:nil];
     BOOL practice=[m.body[@"practice"] boolValue];
     NSString *active=[view isEqual:@"help"]?view:(scene.length?scene:([@[@"rules",@"mail",@"grow"] containsObject:view]?view:@"home"));
@@ -302,7 +490,6 @@ static NSTextField *label(NSString *s,CGFloat size,NSFontWeight weight,int color
     bar.delegate=self;bar.displayMode=NSToolbarDisplayModeIconOnly;
     w.toolbar=bar;w.toolbarStyle=NSWindowToolbarStyleUnifiedCompact;
     [w center];[w setFrameAutosaveName:@"SymbioMain"];
-    self.sidebar=[[Sidebar alloc] initFor:self];
     self.sidebar.hidden=[NSUserDefaults.standardUserDefaults boolForKey:@"hideSidebar"];
     [w.contentView addSubview:self.sidebar];
     WKWebViewConfiguration *cfg=[WKWebViewConfiguration new];
@@ -512,6 +699,7 @@ static NSTextField *label(NSString *s,CGFloat size,NSFontWeight weight,int color
     self.standalone=[[NSBundle.mainBundle objectForInfoDictionaryKey:@"SymbioStandalone"] boolValue];
     self.folder=self.standalone ? [NSHomeDirectory() stringByAppendingPathComponent:@"Library/Application Support/Symbio"]
                                 : NSBundle.mainBundle.bundlePath.stringByDeletingLastPathComponent;
+    self.sidebar=[[Sidebar alloc] initFor:self preferences:NSUserDefaults.standardUserDefaults];
     [self menus];[self buildWindow];[self start:nil];
 }
 @end
