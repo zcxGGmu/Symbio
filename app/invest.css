@@ -70,6 +70,14 @@ article button{padding:2px 0;margin-right:14px}.note{display:block;max-width:100
 .watch header,.book header{height:clamp(38px,5vh,54px);padding:0 16px;font-size:1.05em;font-weight:560}
 .watch>header{border:0;background:none;padding-right:9px}
 .watch .tabs{background:none}
+.quoteFeed:not(:empty){flex:none;padding:5px 11px 7px;background:var(--panel);border-bottom:1px solid var(--edge)}
+.quoteFeed>div{display:flex;align-items:center;gap:4px}
+.quoteFeed button{font-weight:540;padding:4px 6px}
+.quoteFeed small{white-space:nowrap;flex:none}
+.quoteFeed small:first-child{flex:0 1 auto;overflow:hidden;text-overflow:ellipsis}
+.quoteFeed>div:last-child{margin:3px 0 0 5px}
+.stockrow>span small{display:block;font-size:11px;font-weight:400}
+.stockrow>span small.accent{color:var(--a)}
 .stockrow{display:grid;grid-template-columns:1.56fr .83fr .98fr .86fr;gap:5px;align-items:center;text-align:right;padding:0 10px;width:100%;font-weight:510;font-size:clamp(13px,1.02vw,18px);height:clamp(44px,5.7vh,69px)}
 .stockrow>:first-child{display:flex;text-align:left;gap:10px;align-items:center;min-width:0}
 .stockrow>div>div{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}

@@ -58,6 +58,24 @@ class Markets(unittest.TestCase):
                 desk.action(args)
             self.assertEqual(fetch.call_count,2)
 
+    def test_single_batch_until_both_sources_finish(self):
+        args=dict(op='investQuotes',codes=['600519.SH'],practice=False,scene='invest')
+
+        def in_flight(*_):
+            s._last.clear()  # A slow request has already outlived its rate limit.
+            with self.assertRaisesRegex(ValueError,'正在刷新'):
+                desk.action(args)
+            s.reserve((True,'CN'),5)
+            s.reserve((False,'HK'),5)
+            raise TimeoutError()
+
+        with patch.object(s,'quote_batch',side_effect=in_flight) as batch:
+            self.assertEqual(desk.action(args)['missing'],args['codes'])
+            self.assertEqual(batch.call_count,2)
+        with patch.object(s,'quote_batch',return_value={}):
+            self.assertEqual(desk.action(args)['items'],[])
+        self.assertFalse(s._running)
+
     def test_partial_batch_and_late_response(self):
         raw='v_sh600519="'+'~'.join(quote())+'";\nv_sh601000="'+'~'.join(quote('601000'))+'";'
         with patch.object(s,'fetch',return_value=raw):
@@ -67,6 +85,7 @@ class Markets(unittest.TestCase):
         with patch.object(s,'fetch',side_effect=['v_sh600519="'+'~'.join(old)+'";',TimeoutError()]):
             result=s.quotes(dict(codes=['600519.SH'],practice=False))
             self.assertEqual(result['missing'],['600519.SH'])
+            self.assertEqual(result['reasons']['600519.SH'],'腾讯证券早于日线 · 新浪财经超时')
             self.assertEqual(result['items'],[])
 
     def test_equity_search_and_backup_source(self):

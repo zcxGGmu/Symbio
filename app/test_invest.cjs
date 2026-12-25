@@ -214,4 +214,164 @@ async function checkRefresh(){
   assert.equal(v.code,stock.code)
   console.log('OK: stale remote search is discarded and only the selected symbol synchronizes')
 }
-checkRefresh().catch(err=>{console.error(err);process.exitCode=1})
+async function checkQuotes(){
+  const hk=stale,cn={...hk,code:'600519.SH'},sz={...hk,code:'000001.SZ'}
+  const pool=[hk,cn,sz,{...hk,code:'09988.HK'},{...hk,code:'920001.BJ'}]
+  const watch=Object.fromEntries([hk,cn,sz,pool[3]].map(s=>[s.code,{groups:['跟踪']}]))
+  const v={live:true,ready:true,db:{watch},pool,code:hk.code,group:'跟踪',market:'全部',
+    page:'盯盘',hidden:['09988.HK'],offset:19}
+  let active=true,draws=0,now=1000000,calls=[]
+  const ctx={v,s:hk,zone:true,pop:{},active:()=>active,paintQuotes:()=>draws++,btn:(_,text)=>text}
+  const tick=action=>calendar.refreshQuotes(ctx,action)
+  const refresh=()=>tick('quoteRefresh')
+  const item=(s,at='10:15:05')=>({code:s.code,price:13.125,change:1.12,at:'2026-05-18T'+at+'+08:00'})
+  const batch=(...items)=>({items,session:{label:'交易时段'}})
+  const before=JSON.stringify(pool)
+  const clock=Date.now,timer=global.setTimeout,clear=global.clearTimeout
+  global.document={hidden:false}
+  Date.now=()=>now
+  try{
+    let sessions={CN:{active:true,label:'交易时段'},HK:{active:false,label:'休市'}}
+    let respond=codes=>codes[0]===cn.code?batch(item(cn)):batch(item(hk))
+    global.api=async(op,args,zone)=>{
+      calls.push([op,args,zone])
+      return op==='investSources'?{sessions}:respond(args.codes)
+    }
+    await tick()
+    assert.equal(calls.length,0)
+    await Promise.all([refresh(),refresh()])
+    await refresh()
+    assert.deepEqual(calls,[['investQuotes',{scene:'invest',codes:[cn.code,sz.code]},true],
+      ['investQuotes',{scene:'invest',codes:[hk.code]},true]])
+    const q=v.quotes
+    assert.equal(q.prices.size,2)
+    assert.deepEqual([...q.errors.keys()],[sz.code])
+    assert.match(calendar.quoteBar(ctx),/重试/)
+    now+=5100
+    await tick('quoteRetry')
+    assert.equal(calls.length,3)
+    assert.deepEqual(calls[2][1].codes,[sz.code])
+    assert.equal(q.due.CN,1000000+30000)
+    now+=5100
+    respond=()=>batch(item(cn,'09:45:00'),item(sz),item(hk))
+    await refresh()
+    assert.match(q.prices.get(cn.code).at,/10:15:05/)
+    assert.deepEqual([...q.errors.keys()],[cn.code])
+    assert.equal(JSON.stringify(pool),before)
+    assert.equal(v.offset,19)
+    console.log('OK: visible watch groups batch by market, suppress duplicates and reject older ticks without changing daily bars')
+
+    calls=[]
+    now+=61000
+    await tick('quoteAuto')
+    assert.deepEqual(calls.map(x=>x[0]),['investSources','investQuotes'])
+    assert.deepEqual(calls[1][1].codes,[cn.code,sz.code])
+    assert.equal(q.due.CN,now+30000) // Healthy symbols in a partial batch still refresh.
+    assert.equal(q.due.HK,now+60000)
+    v.code=cn.code
+    calendar.bindQuotes({...ctx,s:cn})
+    v.code=hk.code
+    calendar.bindQuotes(ctx)
+    now+=10000
+    await tick()
+    assert.equal(calls.length,2)
+    respond=()=>batch()
+    now+=20000
+    await tick()
+    assert.equal(calls.length,4)
+    assert.equal(q.due.CN,now+60000)
+    sessions.HK.active=true
+    now+=30000
+    await tick()
+    assert.deepEqual(calls.at(-1)[1].codes,[hk.code])
+    for(const change of [{cut:'2026-05-12'},{empty:true},{live:false},{full:true},{page:'研究'}]){
+      const key=Object.keys(change)[0],old=v[key]
+      Object.assign(v,change)
+      await refresh()
+      v[key]=old
+    }
+    document.hidden=true
+    await tick()
+    document.hidden=false
+    assert.equal(calls.length,6)
+    console.log('OK: quote clock honors opt-in, per-market sessions, backoff, replay and hidden views')
+
+    v.market='港股'
+    let release
+    respond=()=>new Promise(resolve=>release=()=>resolve(batch(item(hk,'13:12:00'))))
+    for(const change of ['cancel','stock','zone','db','timeout']){
+      now+=15000
+      let expire
+      global.setTimeout=(f,ms)=>{assert.equal(ms,14000);expire=f}
+      global.clearTimeout=()=>{}
+      const pending=refresh()
+      assert.ok(q.job)
+      if(change==='cancel')await tick('quoteCancel')
+      if(change==='stock'){
+        v.code=cn.code
+        calendar.bindQuotes({...ctx,s:cn})
+        v.code=hk.code
+        calendar.bindQuotes(ctx)
+      }
+      if(change==='zone'){active=false;release()}
+      if(change==='db'){v.db={watch};calendar.bindQuotes(ctx)}
+      if(change==='timeout')expire()
+      await pending
+      const count=draws
+      active=true
+      release()
+      await new Promise(resolve=>setImmediate(resolve))
+      assert.equal(draws,count)
+      assert.equal(q.job,null)
+      assert.doesNotMatch(q.prices.get(hk.code)?.at||'',/13:12/)
+    }
+    assert.match(q.errors.get(hk.code),/超时/)
+    assert.equal(q.auto,false)
+    assert.equal(q.prices.size,0)
+    now+=5100
+    respond=()=>batch(item(hk,'14:24:10'))
+    await refresh()
+    assert.equal(q.errors.size,0)
+    assert.match(q.prices.get(hk.code).at,/14:24/)
+    console.log('OK: quote cancellation, switch away and back, zone, DB replacement, deadline and retry')
+  }finally{
+    Date.now=clock;global.setTimeout=timer;global.clearTimeout=clear
+    delete global.document
+  }
+}
+async function checkWatchPage(){
+  const vm=require('node:vm'),{readFileSync}=require('node:fs')
+  const ui={},events={addEventListener(){}}
+  const root={...events,querySelector:key=>({'.terminal':ui,dialog:{}})[key]}
+  const host={attachShadow:()=>root,dataset:{}}
+  const stock={...M.demo()[0],events:[],research:{label:'测试',question:'核验'}}
+  const snapshot={...db,stocks:[stock],indices:[],watch:{}}
+  let page
+  const env=vm.createContext({
+    document:{...events,getElementById:()=>host,body:{classList:{toggle(){}}},querySelector:()=>null},
+    html:String,practice:true,scene:'invest',S:{tasks:[]},window:events,setInterval(){},setTimeout,clearTimeout,
+    InvestMarket:M,InvestBrief:{check(){}},InvestChart:{mount(){}},
+    api:async op=>op==='investStore'?snapshot:{items:[{code:stock.code,price:731.125,change:2,
+      source:'测试报价源',currency:'HKD',at:'2026-05-18T10:12:15+08:00'}],session:{label:'交易时段'}}
+  })
+  for(const file of ['invest_data.js','invest.js']){
+    vm.runInContext(readFileSync(require.resolve('./'+file),'utf8'),env)
+  }
+  const {Invest,InvestData}=vm.runInContext('({Invest,InvestData})',env)
+  Invest.register('AI 投研',{view:c=>{page=c;return ''}})
+  Invest.route('home')
+  Invest.open()
+  await new Promise(resolve=>setImmediate(resolve))
+  page.go('盯盘')
+  assert.match(ui.innerHTML,/刷新报价/)
+  await InvestData.refreshQuotes(page,'quoteRefresh')
+  page.render()
+  assert.match(ui.innerHTML,/测试报价源.*10:12:15.*延迟未知/)
+  assert.match(ui.innerHTML,/731\.125/)
+  assert.doesNotMatch(ui.innerHTML.split('<aside class="watch">')[0],/731\.125/)
+  page.v.cut=stock.bars.at(-1).date
+  page.render()
+  assert.doesNotMatch(ui.innerHTML,/测试报价源|731\.125|刷新报价/)
+  console.log('OK: terminal renders a time-stamped quote only in the watchlist and hides it in replay')
+}
+checkRefresh().then(checkQuotes).then(checkWatchPage).catch(err=>{console.error(err);process.exitCode=1})

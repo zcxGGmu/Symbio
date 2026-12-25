@@ -122,7 +122,7 @@ const InvestData=(()=>{
    dialog('行情库　·　'+(c.zone?'练习区':'正式库'),`<div class="db">
     <div class="dbinfo"><strong>${d.stocks.length} 只股票　${d.indices.length} 个指数</strong><i></i>${btn('marketSources','来源与时段','','accent')}${v.live?'':btn('useStore','使用本机行情','','accent')}</div>
     <div id="sourceInfo" role="status"></div>
-    <p>仅取已收盘的不复权日线，成交量按股。按 UTC+8 对当日数据做延时处理，沪深京 16 时后、港股 17 时后纳入。期间收益可能受分红、拆股影响。</p>
+    <p>入库日线采用不复权收盘数据，成交量按股。按 UTC+8 对当日数据做延时处理，沪深京 16 时后、港股 17 时后纳入。期间收益可能受分红、拆股影响。</p>
     <div class="dbadd"><input id="ticker" placeholder="00700.HK / 600519.SH" aria-label="添加证券代码">${btn('dataAdd','＋ 添加并同步')}${v.live||v.empty?btn('directory','搜索证券','','accent'):''}${btn('dataSync',first?'同步默认股票池':'更新全部','','primary')}</div>
     <div class="collect"><label><input id="includeDocs" type="checkbox" ${get(c,'docs')==='no'?'':'checked'}> 同步财报和公告</label>
     <label><input id="dailyCollect" type="checkbox" ${get(c,'auto')==='yes'?'checked':''}> 工作日 17:15 后自动更新一次（UTC+8）</label>
@@ -132,7 +132,8 @@ const InvestData=(()=>{
     ${d.inactive.length?'<p>归档标的，点击重新跟踪　'+d.inactive.map(k=>btn('dataFull',html(k),k,'accent')).join('')+'</p>':''}
     <div class="dbinfo">${btn('capacity','检查备份容量与原件','','accent')}<small id="dbcapacity" role="status">仅检查本机记录，不创建备份</small></div>
     <p>此处自动更新只同步数据。要自动研读并调用模型，请到「简报」设置。</p>
-    <p>腾讯证券优先，股票可回退到东方财富。首次和回补请求 510 条，后续滚动更新。归档保留数据库记录，会从当前股票池及回测中移出。</p>
+    <p>日线优先腾讯证券，股票可回退到东方财富。首次和回补请求 510 条，后续滚动更新。归档保留数据库记录，会从当前股票池及回测中移出。</p>
+    <p>盯盘 → 自选股可以单独刷新报价。报价只保留在当前窗口，鼠标停在股票行上可查看来源和时间。主图和研判仍用日线。</p>
     <div class="dbinfo">${btn('import','临时 CSV')}${btn('demo','模拟终端')}<i></i>${btn('close','完成','','accent')}</div></div>`)
    c.q('#ticker').onkeydown=e=>{if(e.key==='Enter')c.q('[data-i=dataAdd]').click()}
    c.q('#dailyCollect').onchange=e=>{if(!set(c,'auto',e.target.checked?'yes':'no'))e.target.checked=false}
@@ -221,6 +222,144 @@ const InvestData=(()=>{
      if(c.active()){c.render();if(box.isConnected&&c.pop.open)directory(c)}
    }catch(e){err.textContent=e.message}
    finally{delete box.dataset.busy}
+ }
+ function watchStocks(v){
+   return v.pool.filter(s=>!v.hidden.includes(s.code)&&
+     (!v.live||!v.group||v.db.watch?.[s.code]?.groups.includes(v.group))&&
+     (v.market==='全部'||(v.market==='港股')===s.code.endsWith('.HK')))
+ }
+ const marketOf=code=>code.endsWith('.HK')?'HK':'CN'
+ const quoteInterval={CN:30000,HK:60000}
+ function canQuote(c){
+   const {v}=c
+   return c.active()&&v.ready&&v.live&&!v.empty&&!v.full&&!v.cut&&v.page==='盯盘'&&!document.hidden
+ }
+ function pauseQuotes(v){
+   const state=v?.quotes
+   if(!state)return
+   state.job?.cancel()
+   state.job=null
+   state.scope=''
+ }
+ // Bind the sequence to this view, including a round trip away and back to the same code.
+ function bindQuotes(c){
+   const {v}=c
+   if(!canQuote(c)){pauseQuotes(v);return}
+   const state=v.quotes??={prices:new Map(),errors:new Map(),sessions:{},until:{},due:{},failures:{}}
+   const codes=watchStocks(v).map(s=>s.code)
+   const scope=JSON.stringify([c.zone,v.code,v.group,v.market,codes])
+   if(state.db!==v.db){
+     // A new daily snapshot supersedes any provisional prices.
+     state.prices.clear();state.errors.clear()
+     state.db=v.db;state.scope=''
+   }
+   if(state.scope!==scope){
+     pauseQuotes(v)
+     state.scope=scope
+     state.notice=''
+   }
+   return state
+ }
+ function quoteBar(c){
+   const {v,btn}=c,state=v.quotes
+   const codes=watchStocks(v).map(s=>s.code)
+   if(!codes.length)return ''
+   const markets=[...new Set(codes.map(marketOf))]
+   const errors=codes.filter(x=>state.errors.has(x))
+   const count=codes.filter(x=>state.prices.has(x)&&!state.errors.has(x)).length
+   const sessions=markets.map(k=>(k==='CN'?'A ':'港 ')+(state.sessions[k]||'待查')).join(' · ')
+   const status=state.notice||(errors.length?`${errors.length} 只未更新 · ${state.errors.get(errors[0])}`:
+     markets.some(k=>state.sessions[k])?sessions:'仅发送当前自选列表代码')
+   const retry=errors.length?btn('quoteRetry','重试','','accent','仅重试未更新的股票'):''
+   const action=state.job?btn('quoteCancel','取消','','accent'):
+     btn('quoteRefresh',retry?'刷新':'刷新报价','','accent','向腾讯证券和备用源新浪财经查询当前列表的股票代码')+retry
+   return `<div>${action}${btn('quoteAuto',state.auto?'自动 · 开':'自动 · 关','',state.auto?'active':'',
+     '本次窗口开启 · 仅在盯盘交易时段查询当前列表，A 股每 30 秒，港股每 60 秒，失败时延长间隔')}<i></i>
+     <small>${state.job?'查询中':count+'/'+codes.length}</small></div>
+     <div role="status"><small class="${errors.length?'accent':''}" title="${html(status)}">${html(status)}</small><i></i><small>延迟未知</small></div>`
+ }
+ function applyBatch(state,stocks,market,result,error,retry){
+   let received=0
+   for(const s of stocks){
+     const code=s.code,item=result?.items.find(x=>x.code===code)
+     const prior=state.prices.get(code)
+     if(!item||item.at.slice(0,10)<last(s.bars).date||prior&&item.at<prior.at){
+       state.errors.set(code,error||result?.reasons?.[code]||'缺失或时点过旧')
+     }else{
+       state.prices.set(code,item)
+       state.errors.delete(code)
+       received++
+     }
+   }
+   // A manual retry or a suspended stock must not slow down healthy quotes.
+   if(retry)return
+   const failures=state.failures[market]=received?0:Math.min(4,(state.failures[market]||0)+1)
+   state.due[market]=Date.now()+Math.min(300000,quoteInterval[market]*2**failures)
+ }
+ async function refreshQuotes(c,action='tick'){
+   const {v}=c,state=bindQuotes(c)
+   if(!state)return
+   if(action==='quoteCancel'||action==='quoteAuto'&&state.auto){
+     pauseQuotes(v);state.auto=false;state.notice='已停止'
+     c.paintQuotes()
+     return
+   }
+   if(action==='quoteAuto'){state.auto=true;c.paintQuotes()}
+   const retry=action==='quoteRetry',manual=retry||action==='quoteRefresh',now=Date.now()
+   if(state.job||!manual&&(!state.auto||c.pop.open||v.progress))return
+   const list=watchStocks(v).filter(s=>!retry||state.errors.has(s.code))
+   const markets=['CN','HK'].filter(k=>list.some(s=>marketOf(s.code)===k))
+   const ready=markets.filter(k=>now>=(state.until[k]||0)&&(manual||now>=(state.due[k]||0)))
+   if(!ready.length){
+     if(manual&&markets.length)toast('报价间隔至少 5 秒，请稍后重试。')
+     return
+   }
+   // The shared API has no abort signal. End the UI wait immediately and discard late replies.
+   const job=state.job={},scope=state.scope
+   const current=()=>state.job===job&&scope===state.scope&&state.db===v.db&&canQuote(c)&&v.code===c.s.code
+   const stop=new Promise(resolve=>job.cancel=resolve)
+   const request=async(op,body,ms)=>{
+     let timer
+     const timeout=new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('报价查询超时')),ms)})
+     try{return await Promise.race([api(op,{scene:'invest',...body},c.zone),timeout,stop])}
+     finally{clearTimeout(timer)}
+   }
+   state.notice=''
+   c.paintQuotes()
+   try{
+     if(!manual){
+       const info=await request('investSources',{},3000)
+       if(!current())return
+       for(const k of ready){
+         state.sessions[k]=info.sessions[k].label
+         if(!info.sessions[k].active)state.due[k]=now+quoteInterval[k]
+       }
+     }
+     await Promise.all(ready.map(async k=>{
+       if(!manual&&state.due[k]>now)return
+       const stocks=list.filter(s=>marketOf(s.code)===k)
+       state.until[k]=Date.now()+5000
+       if(!manual)state.due[k]=Date.now()+quoteInterval[k]
+       let result,error
+       try{result=await request('investQuotes',{codes:stocks.map(s=>s.code)},14000)}
+       catch(e){error=e.message}
+       if(!current())return
+       if(result)state.sessions[k]=result.session.label
+       applyBatch(state,stocks,k,result,error,retry)
+       c.paintQuotes(true)
+     }))
+   }catch(e){
+     if(current()){
+       state.notice=e.message
+       for(const k of ready)state.due[k]=now+quoteInterval[k]
+     }
+   }finally{
+     if(state.job===job){
+       const draw=current()
+       state.job=null
+       if(draw)c.paintQuotes()
+     }
+   }
  }
  async function sources(c){
    const field=c.q('#sourceInfo')
@@ -349,6 +488,7 @@ const InvestData=(()=>{
     ${side?`<h4>日线记录</h4>${a.slice(-9).reverse().map(x=>`<div class="obsrow"><small>${x.date.slice(5)}</small>${fmt(x.close)}<small>${compact(x.volume)}</small></div>`).join('')}<p>${html(freshness(c.v.db,s,c.v.cut).provider)} · ${s.currency}<br>不复权，成交量按股</p>`:''}</article></section>`
  }
  return {init,entry,panel,capacity,sources,sync,install,footer,observed,tick,tradingDay,freshness,stamp,
-   groups,watchOrder,localMatches,directory,lookup,editWatch,groupNames,saveWatch}
+   groups,watchOrder,localMatches,directory,lookup,editWatch,groupNames,saveWatch,
+   watchStocks,bindQuotes,pauseQuotes,refreshQuotes,quoteBar}
 })()
 if(typeof module!=='undefined')module.exports=InvestData

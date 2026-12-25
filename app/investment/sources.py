@@ -60,8 +60,13 @@ def fetch(url, encoding='utf-8', referer=False):
           '--max-time','4','--max-filesize','1000000']
     if referer:
         args.extend(['--referer','https://finance.sina.com.cn/'])
-    with store.gate:
+    desk.check(store.gate.acquire(timeout=1),'行情请求繁忙，请稍后重试。')
+    try:
         r=subprocess.run([*args,'--url',url],capture_output=True,timeout=5)
+    finally:
+        store.gate.release()
+    if r.returncode==28:
+        raise TimeoutError('行情源超时。')
     desk.check(not r.returncode and 0<len(r.stdout)<=1_000_000,'行情源未返回有效资料。')
     return r.stdout.decode(encoding)
 
@@ -208,13 +213,17 @@ def minutes(code,now):
 
 _lock=threading.Lock()
 _last={}
+_running=set()
 
 
-def reserve(key,interval):
+def reserve(key,interval,*,exclusive=False):
     with _lock:
         now=time.monotonic()
+        desk.check(key not in _running,'该市场报价正在刷新。')
         desk.check(now-_last.get(key,-float('inf'))>=interval,'请求过于频繁，请稍后重试。')
         _last[key]=now
+        if exclusive:
+            _running.add(key)
 
 
 def quotes(d):
@@ -228,19 +237,39 @@ def quotes(d):
     for code in codes:
         ticker(code)
         desk.check(code in tracked and code.endswith('.HK')==(market=='HK'),'仅可查询当前区同一市场的跟踪股票。')
-    reserve((d['practice'],market),5)
+    key=(d['practice'],market)
+    reserve(key,5,exclusive=True)
+    try:
+        return collect(codes,market,last)
+    finally:
+        with _lock:
+            _running.remove(key)
+
+
+def collect(codes,market,last):
     now=store.clock()
     results={}
+    issues={code:[] for code in codes}
     for source in QUOTES:
         pending=[c for c in codes if c not in results]
         if not pending:
             break
         try:
             batch=quote_batch(pending,source,now)
-        except ERRORS:
+        except ERRORS as exc:
+            reason='超时' if isinstance(exc,(TimeoutError,subprocess.TimeoutExpired)) else '不可用'
+            for code in pending:
+                issues[code].append(source+reason)
             continue
-        for code,q in batch.items():
-            if code in pending and q['at'][:10]>=last.get(code,''):
+        for code in pending:
+            q=batch.get(code)
+            if not q:
+                issues[code].append(source+'缺少有效报价')
+            elif q['at'][:10]<last.get(code,''):
+                issues[code].append(source+'早于日线')
+            else:
                 results[code]=q
-    return dict(items=list(results.values()),missing=[c for c in codes if c not in results],
+    missing=[c for c in codes if c not in results]
+    return dict(items=list(results.values()),missing=missing,
+                reasons={code:' · '.join(issues[code]) for code in missing},
                 now=now.isoformat(),session=session(market,now))

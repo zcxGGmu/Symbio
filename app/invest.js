@@ -48,6 +48,7 @@ const Invest=(()=>{
  function route(where){
    if(where!=='home'||scene!=='invest')custom=false
    shown=where==='home'&&scene==='invest'&&!custom
+   if(!shown||v!==sessions.get(practice))InvestData.pauseQuotes(v)
    host.hidden=!shown;document.body.classList.toggle('invest-mode',shown)
    if(pop.open)pop.close()
    dispose?.();dispose=null
@@ -60,6 +61,11 @@ const Invest=(()=>{
    else InvestData.tick(context())
  }
  setInterval(()=>{if(shown&&v?.ready)InvestData.tick(context())},60000)
+ setInterval(()=>{if(shown&&v?.quotes?.auto&&v.page==='盯盘')InvestData.refreshQuotes(context())},5000)
+ document.addEventListener('visibilitychange',()=>{
+   if(document.hidden)InvestData.pauseQuotes(v)
+   else if(shown&&v?.ready&&v.page==='盯盘'&&InvestData.bindQuotes(context()))paintQuotes()
+ })
  function components(){custom=true;home()}
  function back(){custom=false;home()}
  function go(page){v.page=page;v.full=false;render()}
@@ -127,7 +133,7 @@ const Invest=(()=>{
  }
  function quote(){
    const s=stock(),bars=history(s),b=last(bars),p=bars.at(-2)?.close,n=pct(b.close,p)
-   const metrics=[['今开',fmt(b.open)],['最高',fmt(b.high)],['最低',fmt(b.low)],['成交量',compact(b.volume)],['口径',s.adjust]]
+   const metrics=[[v.live?'日开盘':'今开',fmt(b.open)],['最高',fmt(b.high)],['最低',fmt(b.low)],['成交量',compact(b.volume)],['口径',s.adjust]]
    return `<header class="quote">${btn('search',badge(s)+`<div><strong>${html(s.name)}</strong><small>${s.code}　⌄</small></div>`,'','symbol')}${tool('star','star',v.hidden.includes(s.code)?'加入自选':'移出自选',s.code,v.hidden.includes(s.code)?'':'accent')}<em></em>
     <div class="price ${tone(n)}">${fmt(b.close)} <small>${currency(s.code)}</small></div><b class="change ${tone(n)}">${p?'<span>'+signed(b.close-p,'')+'</span><span>'+signed(n)+'</span>':'首条记录'}</b><em></em>
     ${v.live?InvestData.stamp(context()):''}<div class="metrics">${metrics.map(([k,x])=>`<div><small>${k}</small>${x}</div>`).join('')}</div></header>`
@@ -137,23 +143,60 @@ const Invest=(()=>{
    const low=Math.min(...a),span=Math.max(...a)-low||1
    return `<svg class="spark ${c}" viewBox="0 0 80 32" preserveAspectRatio="none"><polyline points="${a.map((n,i)=>i/(a.length-1)*80+','+(29-26*(n-low)/span)).join(' ')}" fill="none" stroke="currentColor" stroke-width="1.6" vector-effect="non-scaling-stroke"/></svg>`
  }
- function watchlist(){
-   const watch=v.live?v.db.watch||{}:{},groups=v.live?InvestData.groups(v.db):[]
-   const list=v.pool.filter(s=>!v.hidden.includes(s.code)&&(!v.live||!v.group||watch[s.code]?.groups.includes(v.group))&&(v.market==='全部'||(v.market==='港股')===s.code.endsWith('.HK'))).map(s=>{
-     const a=history(s),price=last(a)?.close
-     return {s,price,n:pct(price,a.at(-2)?.close),values:a.slice(-34).map(b=>b.close)}
+ function watchBody(){
+   const watch=v.live?v.db.watch||{}:{},feed=v.live&&!v.cut?v.quotes:null
+   const list=InvestData.watchStocks(v).map(s=>{
+     const a=history(s),bar=last(a),spot=feed?.prices.get(s.code),error=feed?.errors.get(s.code)
+     const price=spot?.price??bar?.close,n=spot?.change??pct(price,a.at(-2)?.close)
+     const at=spot?.at.slice(0,spot.precision==='minute'?16:19).replace('T',' ')
+     const source=spot?`${spot.source} · ${at} UTC+8 · ${spot.currency} · 延迟未知`:`日线收盘 · ${bar?.date||'暂无数据'}`
+     const value=fmt(price,price!=null&&price!==Number(price.toFixed(2))?3:2)
+     const title=feed?`${s.name} ${s.code} · ${value} ${signed(n)} · ${error?error+'，沿用':''}${source} · 迷你图为日线`:''
+     const stamp=feed?`<small class="${error?'accent':''}">${error?'旧 ':''}${spot?at.slice(11,16):'日线'}</small>`:''
+     const date=feed?`<small>${(spot?.at||bar?.date||'').slice(5,10)}</small>`:''
+     return {s,value,n,stamp,date,title,spot,error,values:a.slice(-34).map(b=>b.close)}
    })
    if(v.live||v.sort)list.sort((a,b)=>{
      const pinned=Number(!!watch[b.s.code]?.pin)-Number(!!watch[a.s.code]?.pin)
      return pinned||(v.sort?(b.n??-Infinity)-(a.n??-Infinity):0)||(v.live?InvestData.watchOrder(v.db,a.s.code,b.s.code):0)
    })
-   const counts=[1,0,-1].map(dir=>list.filter(x=>x.n!==null&&Math.sign(x.n)===dir).length)
+   const rows=list.map(({s,value,n,values,stamp,date,title})=>{
+     const pin=watch[s.code]?.pin?'<b class="accent">◆ </b>':''
+     const label=`<div>${badge(s)}<div>${pin}${html(s.name)}<small>${s.code}</small></div></div>`
+     return btn('select',label+spark(values,tone(n))+`<span>${value}${stamp}</span><span>${colored(n)}${date}</span>`,
+       s.code,'stockrow '+(s===stock()?'selected':''),title)
+   })
+   // Never combine daily changes and successfully refreshed quotes in the same breadth count.
+   const quotes=list.some(x=>x.spot||x.error)
+   const sample=quotes?list.filter(x=>x.spot&&!x.error):list
+   const counts=[1,0,-1].map(dir=>sample.filter(x=>x.n!==null&&Math.sign(x.n)===dir).length)
+   return `<div class="stocks">${rows.join('')||btn('search','＋ 添加自选','','accent')}</div>
+     <div class="breadth"><header>${quotes?'报价':'自选'}广度<i></i><small>${v.market} · ${sample.length} 只</small></header><div>${counts.map((n,i)=>`<b style="flex:${n};background:var(--${['up','dim','down'][i]})"></b>`).join('')}</div><section><span class="up">涨　${counts[0]}</span>平　${counts[1]}<span class="down">跌　${counts[2]}</span></section></div>`
+ }
+ function paintQuotes(rows=false){
+   const feed=q('.quoteFeed')
+   if(!feed)return
+   feed.innerHTML=InvestData.quoteBar(context())
+   if(!rows)return
+   const next=document.createElement('template')
+   next.innerHTML=watchBody()
+   const stocks=q('.stocks'),focused=root.activeElement?.closest('.stockrow')
+   const rowsNext=next.content.querySelector('.stocks')
+   if(stocks.childElementCount!==rowsNext.childElementCount)stocks.replaceWith(rowsNext)
+   else Array.from(rowsNext.children).forEach((row,i)=>{
+     if(!stocks.children[i].isEqualNode(row))stocks.children[i].replaceWith(row)
+   })
+   q('.breadth').replaceWith(next.content.querySelector('.breadth'))
+   if(focused&&!focused.isConnected)q(`.stockrow[data-v="${CSS.escape(focused.dataset.v)}"]`)?.focus({preventScroll:true})
+ }
+ function watchlist(){
+   const groups=v.live?InvestData.groups(v.db):[]
    return `<aside class="watch"><header><strong>自选股</strong><i></i>${tool('search','plus','管理自选')}${tool('sort','sort','按涨跌幅排序','',v.sort?'accent':'')}</header>
      <div class="tabs">${tabs('market',['全部','港股','A股'],v.market)}</div>
      ${groups.length?`<div class="watchGroups">${btn('watchGroup','全组','',!v.group?'active':'')}${groups.map(x=>btn('watchGroup',html(x),x,x===v.group?'active':'')).join('')}</div>`:''}
-     <div class="stockrow labels"><span>标的</span><span></span><span>最新价</span><span>涨跌幅${v.sort?' ↓':''}</span></div>
-     <div class="stocks">${list.map(({s,price,n,values})=>btn('select',`<div>${badge(s)}<div>${watch[s.code]?.pin?'<b class="accent">◆ </b>':''}${html(s.name)}<small>${s.code}</small></div></div>${spark(values,tone(n))}<span>${fmt(price)}</span>${colored(n)}`,s.code,'stockrow '+(s===stock()?'selected':''))).join('')||btn('search','＋ 添加自选','','accent')}</div>
-     <div class="breadth"><header>自选广度<i></i><small>${v.market} · ${list.length} 只</small></header><div>${counts.map((n,i)=>`<b style="flex:${n};background:var(--${['up','dim','down'][i]})"></b>`).join('')}</div><section><span class="up">涨　${counts[0]}</span>平　${counts[1]}<span class="down">跌　${counts[2]}</span></section></div></aside>`
+     ${v.live&&!v.cut?`<section class="quoteFeed">${v.quotes?InvestData.quoteBar(context()):''}</section>`:''}
+     <div class="stockrow labels"><span>标的</span><span></span><span>价格</span><span>涨跌幅${v.sort?' ↓':''}</span></div>
+     ${watchBody()}</aside>`
  }
  function orderbook(side){
    if(v.live)return InvestData.observed(context(),side)
@@ -236,12 +279,13 @@ const Invest=(()=>{
  }
  function context(){
    const instance=v,zone=practice
-   return {v,s:stock(),bars:history(stock()),zone,active:()=>shown&&v===instance&&practice===zone,q,btn,tabs,fmt,signed,compact,colored,tone,badge,quote,spark,dialog,pop,go,render,draft,source,facts,persist}
+   return {v,s:stock(),bars:history(stock()),zone,active:()=>shown&&v===instance&&practice===zone,q,btn,tabs,fmt,signed,compact,colored,tone,badge,quote,spark,dialog,pop,go,render,draft,source,facts,persist,paintQuotes}
  }
  function render(){
    if(!shown)return
    dispose?.();dispose=null
    const current=pages.get(v.page)
+   InvestData.bindQuotes(context())
    host.dataset.theme=v.theme
    if(!v.ready||v.empty){ui.innerHTML=InvestData.entry(context());return}
    ui.innerHTML=bar()+(current?current.view(context()):display())+footer()
@@ -293,6 +337,7 @@ const Invest=(()=>{
    case 'database':return InvestData.panel(context())
    case 'capacity':return InvestData.capacity(context())
    case 'marketSources':return InvestData.sources(context())
+   case 'quoteRefresh':case 'quoteRetry':case 'quoteAuto':case 'quoteCancel':return InvestData.refreshQuotes(context(),a)
    case 'stopSync':v.stopSync=true;return
    case 'dataRetry':case 'dataFull':case 'archive':case 'dataAdd':case 'dataSync':return InvestData.sync(context(),a,k)
    case 'useStore':
