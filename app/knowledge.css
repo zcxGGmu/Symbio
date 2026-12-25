@@ -208,3 +208,18 @@ body.kn-mode.kn-dark {--ink:#dfe9e8;--muted:#9aadae;--paper:#172023;--wash:#121a
 #kn .kd-repos div{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-top:8px}
 #kn .kd-repos button{background:var(--wash)}
 #kdDecision strong{overflow-wrap:anywhere}
+#kn .kd-pdf .kd-ask{align-items:center;gap:18px;font-size:13px}
+#kn .kd-pdf label{display:inline-flex;align-items:center;gap:6px;color:var(--muted)}
+#kn .kd-pdf select{font-size:13px;width:auto}
+#kn .kd-pdf details{padding:12px 0;font-size:13px;border-block:1px solid var(--line);max-height:38vh;overflow:auto}
+#kn .kd-pdf summary{cursor:pointer;font-weight:600}
+#kn .kd-pdf details button{display:grid;grid-template-columns:4em 1fr 3em;gap:10px;text-align:left;width:100%;font-size:13px;padding:7px 2px}
+#kn .kd-pdf details button span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#kn .kd-pdf section{margin:20px 0;scroll-margin:24px}
+#kn .kd-pdf section button{font-size:12px;color:var(--accent);letter-spacing:.05em}
+#kn .kd-transcript{font-size:.92em;white-space:pre-wrap;line-height:1.62;overflow-wrap:anywhere}
+#pop:has(.kd-sheet){width:min(1080px,94vw);max-width:94vw}
+.kd-sheet header{display:flex;gap:12px;align-items:center;justify-content:center;margin-bottom:10px;font-size:13px}
+#kdRaster{overflow:auto;max-height:71vh;text-align:center}
+#kdRaster img{display:block;margin:auto;max-width:100%}
+#kdRaster.zoom img{max-width:none}

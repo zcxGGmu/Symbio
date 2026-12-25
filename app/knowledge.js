@@ -136,6 +136,42 @@ const Knowledge=(()=>{
    $('knItems').innerHTML=(x.tab==='主题'?KnowledgeDesk.tree(x,rows,row):visible(x,rows).map(r=>row(x,r)).join('')+nextPage(x,rows))||
      (!x.rows.length&&!x.q?'<div class="kn-muted">点击 ＋ 或请 DSH 新建目录</div>':'<div class="kn-muted">当前筛选没有资料<br>'+button('clear','清除筛选')+'</div>')
  }
+ function paper(x,v){
+   const o=v.origin
+   const key=x.doc.id+':'+x.v+':'
+   const note=[o.ocr.length?'OCR 页　'+o.ocr.join('、'):'',o.empty.length?'无文本页　'+o.empty.join('、'):''].filter(Boolean)
+   const figs=o.figures.map(f=>'<button data-kn="sheet" data-value="'+html(key+f.page)+'"><b>'+html(f.label)+'</b><span>'+html(f.caption)+'</span><small>p. '+html(String(f.page))+'</small></button>').join('')
+   return '<div class="kd-pdf"><div class="kd-ask">'+button('sheet','查看原件','file',key+1)+
+     '<label>跳至第 <select id="kdJump">'+Array.from({length:o.pages},(_,i)=>'<option>'+(i+1)+'</option>').join('')+'</select> 页</label></div>'+
+     (note.length?'<p class="kn-callout">'+html(note.join('　'))+'，请核对原件。</p>':'')+
+     (figs?'<details><summary>图表索引　'+o.figures.length+'</summary>'+figs+'</details>':'')+
+     v.body.split('\f').map((text,i)=>'<section id="kdUnit'+(i+1)+'">'+button('sheet','第 '+(i+1)+' 页　↗','',key+(i+1))+'<div class="kd-transcript">'+html(text)+'</div></section>').join('')+'</div>'
+ }
+ async function sheet(x,key){
+   const [id,version,page]=key.split(':')
+   const v=Number(version),n=Number(page)
+   const doc=x.doc?.id===id?x.doc:await call(x,'Read',{id})
+   if(x!==current)return
+   const source=doc.versions[v-1],total=source.origin.pages
+   const to=i=>id+':'+v+':'+i
+   modal('<div class="kd-sheet"><header>'+(n>1?button('sheet','上一页','',to(n-1)):'')+
+     '<span>'+n+' / '+total+'　·　本地 v'+v+'</span>'+(n<total?button('sheet','下一页','',to(n+1)):'')+
+     button('magnify','切换原尺寸')+'</header><div id="kdRaster">正在渲染原件…</div></div>')
+   const el=$('kdRaster')
+   try{
+     const result=await call(x,'Page',{id,version:v,page:n})
+     const img=new Image()
+     img.alt=source.title+' · 第 '+n+' 页'
+     img.src=result.image
+     el.replaceChildren(img)
+   }catch(e){el.textContent=e.message}
+ }
+ function jump(n){
+   const unit=$('kdUnit'+n)
+   if(!unit)return
+   unit.scrollIntoView({block:'start'})
+   unit.animate([{background:'var(--tint)'},{background:'transparent'}],{duration:2300})
+ }
  function projectLinks(x,v){
    const o=v.origin
    if(!o)return ''
@@ -173,8 +209,9 @@ const Knowledge=(()=>{
      ${v.sources?.some(r=>r.current===false)?'<p class="kn-callout">原始依据已变化或撤回，旧结论需复核，相关记忆已暂停。</p>':''}
      ${projectLinks(x,v)}
      ${v.sources?'':'<h2>'+html(v.coverage)+'</h2>'}
-     <div class="kn-copy" id="knBody">${v.body?KnowledgeDesk.markdown(v.body,v.sources?v.title:''):'<p>当前只保存了链接。请打开原始链接，使用「整理」补充想要研读的原文。</p>'}</div>
+     <div class="kn-copy" id="knBody">${v.origin?.pages?paper(x,v):v.body?KnowledgeDesk.markdown(v.body,v.sources?v.title:''):'<p>当前只保存了链接。请打开原始链接，使用「整理」补充想要研读的原文。</p>'}</div>
      ${KnowledgeDesk.sources(v.sources,button)}<div id="knResearch">${live?Research.views(r,button):''}</div></div>`
+   if(v.origin?.pages)$('kdJump').onchange=e=>jump(e.target.value)
    KnowledgeDesk.citations($('knBody'),v.sources)
    $('knSources').innerHTML=`<div class="kn-linehead"><b>依据与版本</b>${button('side','收起依据','close','','only')}</div>
      <small>资料范围</small><p>${html(v.coverage)}　·　${v.body.length} 字</p>
@@ -311,6 +348,8 @@ const Knowledge=(()=>{
    if(!background)toast(res.status+' · '+res.folder)
  }
  async function action(x,a,k,folder){
+   if(a==='sheet')return sheet(x,k)
+   if(a==='magnify')return $('kdRaster')?.classList.toggle('zoom')
    if(a==='project'){
      if(!snap(x).origin?.projects?.includes(k))return
      x.actions.chat(true)

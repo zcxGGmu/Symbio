@@ -15,8 +15,9 @@ from desk import check, clean, ident
 
 STATES = ('收件箱', '研读中', '待验证', '已归档', '稍后', '已忽略', '已撤回')
 KINDS = ('论文', '文章', '项目', '日报与新闻', '实测', '个人笔记', '研究报告')
-IMPORTED = ('网页正文','项目说明')
+IMPORTED = ('网页正文','项目说明','PDF 全文','PDF 逐页提取')
 COVERAGE = ('仅标题', '摘要', '节选', '本人提供全文', '实测记录', '日报转述', '综合分析')
+PAPER = re.compile(r'review/knowledge/papers/[0-9a-f]{64}\.pdf')
 ARCHIVE = re.compile(r'review/knowledge/(?:[a-f0-9]{16}|subscriptions|folders)\.json')
 
 
@@ -210,7 +211,7 @@ def listing(d):
             row=read(p.stem)
             v=version(row)
             info={k:x for k,x in row.items() if k not in ('versions','events','notes','runs','method','comparisons')}
-            info.update({k:x for k,x in v.items() if k not in ('body','at')})
+            info.update({k:x for k,x in v.items() if k not in ('body','at','origin')})
             info['created']=row['versions'][0]['at']
             info['count']=len(row['versions'])
             if query:
@@ -255,6 +256,9 @@ def action(d):
     if op in ('knowledgeEnter','knowledgeConfigure','knowledgeRefresh','knowledgeStatus','knowledgeInbox','knowledgeAccept'):
         import knowledge_feeds
         return knowledge_feeds.action(d)
+    if op=='knowledgePage':
+        import knowledge_pdf
+        return knowledge_pdf.render(d)
     if op=='knowledgeList':
         import knowledge_library
         return dict(listing(d),folders=knowledge_library.folders())

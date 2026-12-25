@@ -11,6 +11,15 @@
 	</dict>
 	<key>files2</key>
 	<dict>
+		<key>Helpers/KnowledgePDF</key>
+		<dict>
+			<key>cdhash</key>
+			<data>
+			7ETQBRLfFb4dguR0mCmOcNdy67A=
+			</data>
+			<key>requirement</key>
+			<string>cdhash H"ec44d00512df15be1d82e47498298e70d772ebb0"</string>
+		</dict>
 		<key>Helpers/StudioArt</key>
 		<dict>
 			<key>cdhash</key>

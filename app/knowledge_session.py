@@ -11,6 +11,7 @@ import knowledge_feeds as feeds
 import knowledge_library as shelf
 import knowledge_study as study
 import knowledge_web as web
+import knowledge_pdf as pdf
 import native_host
 from desk import check, clean, ident
 
@@ -19,7 +20,7 @@ PROMPT="""你是共生「知识收集」的专属研究伙伴。整个工作台�
 执行前先向用户说明简短计划、范围和预期产物，工具 plan 必须重述计划。实际操作只通过该工具，按顺序调用。
 每次操作由工作台单独展示并等待用户确认。只在收到成功回执后说已完成。拒绝或超时即停，不重复请求，不让用户复制指令或手动新建。
 用户要新主题时先 folder，已有目录直接复用。优先 search 联网搜索，engine 可用 web、papers、code。只发公开关键词，不能外发个人资料。discover 和 collect 仅用于已有订阅的候选。
-搜索结果只作线索。选择一手来源，用 inspect 提交单个公开原始链接，工作台会依次请求批准访问和批准收录，成功后再 read。用户指定链接可直接 inspect。项目用 GitHub 仓库首页，核对提交、许可、复现条件与局限，不把相关项目当成官方实现。
+搜索结果只作线索。选择一手来源，用 inspect 提交单个公开原始链接，工作台会依次请求批准访问和批准收录，成功后再 read。用户指定链接可直接 inspect。arXiv 的 abs、pdf、html 地址都会提取 PDF 原件。项目用 GitHub 仓库首页，核对提交、许可、复现条件与局限，不把相关项目当成官方实现。
 “这里、这个目录”可省略 folder，工作台按当前选中目录解析。不要用用户未要求的主题代替。
 明确要求跟踪新动态时，用 watch 提交目录和中英文关键词，取消用 unwatch。跟踪只收集候选，用户选中后才可以对照旧判断。
 要总结先 read 当前目录，优先原始材料，检查范围与截断。有 nextSkip 时用 skip 续读目录；正文不完整用 offset 续读。用 report 在同目录提交完整中文 Markdown 草稿。
@@ -61,7 +62,7 @@ class Channel:
             primary=self.worker.focus
             ok=not primary or self.visible==primary
             return dict(primary=primary,mismatch=bool(self.visible and not ok),
-                        pending=self.pending if ok else None,receipt=self.receipt)
+                        pending={k:v for k,v in self.pending.items() if k!='raw'} if ok and self.pending else None,receipt=self.receipt)
 
     def match(self,sid):
         check(dialogue.ID.fullmatch(sid) and sid==self.worker.focus and not self.worker.exit.is_set(),
@@ -91,7 +92,7 @@ class Channel:
             check(engine in web.ENGINES and query and not re.search(r'[\x00-\x1f]',query),'请指定搜索范围与公开关键词。')
             p.update(engine=engine,provider=web.ENGINES[engine],query=query)
         elif op=='inspect':
-            url=web.public(args['url'])
+            url=pdf.target(web.public(args['url']))
             p.update(folder=shelf.destination(folder),url=url,project=web.project(url))
         elif op=='folder':
             name=shelf.path(args['folder'])
@@ -139,7 +140,7 @@ class Channel:
                     candidates.sort(key=lambda r:r['kind']=='研究报告')
                 check(candidates,'目录里还没有可读的材料。')
                 start=args.get('offset',0)
-                check(type(start) is int and 0<=start<100000,'读取起点无效。')
+                check(type(start) is int and 0<=start<350000,'读取起点无效。')
                 skip=args.get('skip',0)
                 check(type(skip) is int and 0<=skip<len(candidates),'目录中没有更多材料。')
                 batch=candidates[skip:skip+20]
@@ -196,15 +197,20 @@ class Channel:
             if op=='collect':
                 if p['rev']:lib.require(p)
                 else:check(not (lib.base()/(p['id']+'.json')).exists(),'此材料刚刚已被收录。')
-                row=lib.capture(dict(p['data'],subject=folder),'DSH · '+p['data']['author'],filed=True,original='origin' in p['data'])
+                with pdf.attach(p['data'],p.get('raw')):
+                    row=lib.capture(dict(p['data'],subject=folder),'DSH · '+p['data']['author'],filed=True,original='origin' in p['data'])
             elif op in ('link','move'):
                 row=shelf.relocate(p,folder,op=='link')
             elif op in ('report','revise'):
                 row=shelf.report(p,p['session'])
             else:raise ValueError('不支持的操作。')
+            origin=lib.version(row).get('origin',{})
+            overview={k:origin[k] for k in ('pages','projects','sha','license','ocr','empty') if k in origin}
+            if 'figures' in origin:
+                overview['figures']=[(f['label'],f['page']) for f in origin['figures']]
             return dict(status='已保存' if not row['pending'] else '已保存，另有版本待核对',
                         folder=folder,id=row['id'],title=lib.version(row)['title'],version=row['version'],
-                        coverage=lib.version(row)['coverage'],origin=lib.version(row).get('origin'))
+                        coverage=lib.version(row)['coverage'],origin=overview)
 
     def decide(self,d):
         with self.lock:
@@ -249,7 +255,7 @@ class Channel:
         uid=shelf.key_for(data['url'])
         previous=lib.read(uid) if (lib.base()/(uid+'.json')).exists() else None
         check(not previous or active(previous),'该材料已撤回或忽略。')
-        proposal=dict(p,action='collect',token=desk.uid(),data=data,id=uid,rev=previous['rev'] if previous else 0,
+        proposal=dict(p,action='collect',token=desk.uid(),raw=data.pop('raw',None),data=data,id=uid,rev=previous['rev'] if previous else 0,
                       original=lib.version(previous)['title'] if previous else '')
         return self.approve(proposal,signal)
 

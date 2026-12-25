@@ -25,6 +25,8 @@ PLIST
 mkdir -p "$dest/Helpers"
 /usr/bin/clang -O2 -fobjc-arc -framework Cocoa -fmodules-cache-path="$tmp/cache" app/StudioArt.m -o "$dest/Helpers/StudioArt"
 /usr/bin/codesign --force -s - "$dest/Helpers/StudioArt"
+/usr/bin/clang -O2 -fobjc-arc -framework Cocoa -framework PDFKit -framework Vision -fmodules-cache-path="$tmp/cache" app/KnowledgePDF.m -o "$dest/Helpers/KnowledgePDF"
+/usr/bin/codesign --force -s - "$dest/Helpers/KnowledgePDF"
 # Package the same vector mark used in the workbench as a native app icon.
 cat >"$tmp/icon.m" <<'ICON'
 #import <Cocoa/Cocoa.h>

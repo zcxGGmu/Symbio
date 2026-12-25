@@ -206,9 +206,14 @@ def repository(name):
 
 
 def original(url):
+    import knowledge_pdf as pdf
     name=project(url)
     if name:return repository(name)
-    data,mime,final=request(url)
+    is_pdf=urlsplit(url).path.lower().endswith('.pdf') or lib.canonical(url)[0].startswith('arxiv:')
+    data,mime,final=request(url,limit=pdf.LIMIT if is_pdf else WEB_LIMIT)
+    if data.startswith(b'%PDF-'):
+        return dict(pdf.extract(data,final),raw=data)
+    check(not is_pdf,'原始地址未返回 PDF，不能以摘要或登录页替代。')
     check(mime.split(';')[0] in ('text/html','application/xhtml+xml'),'此链接未返回 HTML 正文。')
     coding=re.search(r'charset=["\']?([\w-]+)',mime+' '+data[:1500].decode('ascii','ignore').lower())
     charset=coding[1] if coding else 'utf-8'

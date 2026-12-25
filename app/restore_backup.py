@@ -21,8 +21,8 @@ def restore(file,output):
             rel=Path(name)
             native=native_host.archive_path(rel)
             layout=len(rel.parts)==2 and rel.parts[0]=='布局' and rel.stem in native_host.SCOPES and rel.suffix=='.json'
-            limit=512000000 if native else 14000000 if name.startswith('会话/') else 2000000
-            if str(rel)!=name or not (ENTRY.fullmatch(name) or production.DOC.fullmatch(name) or native or layout or daily.archive_path(rel) or knowledge.ARCHIVE.fullmatch(name)) or archive.getinfo(name).file_size>limit:
+            limit=52428800 if knowledge.PAPER.fullmatch(name) else 512000000 if native else 14000000 if name.startswith('会话/') else 2000000
+            if str(rel)!=name or not (ENTRY.fullmatch(name) or production.DOC.fullmatch(name) or native or layout or daily.archive_path(rel) or knowledge.ARCHIVE.fullmatch(name) or knowledge.PAPER.fullmatch(name)) or archive.getinfo(name).file_size>limit:
                 raise ValueError('发现不是共生 · Symbio 记录的文件，已停止恢复。')
         folder.mkdir(mode=0o700,exist_ok=False,parents=True)
         try:
@@ -30,6 +30,9 @@ def restore(file,output):
                 data=archive.read(name)
                 if hashlib.sha256(data).hexdigest()!=digest:
                     raise ValueError('文件内容与清单不匹配。')
+                if knowledge.PAPER.fullmatch(name):
+                    import knowledge_pdf
+                    knowledge_pdf.verify(data,Path(name).stem)
                 if name.endswith('.json'):
                     obj=json.loads(data)
                     if name.startswith('创作/'):
