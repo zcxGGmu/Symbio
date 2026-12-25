@@ -15,7 +15,7 @@ const env=vm.createContext({
  Maker:{route(){$('studio').hidden=false},active:()=>false},
  Invest:{route(){},active:()=>env.scene==='invest',open(){investments++}},
  api(op,{scene}){assert.equal(op,'boardOpen');boards.push(scene);return new Promise(()=>{})},
- home:()=>follow('home')
+ home:()=>follow('home'),busy:false,leave:()=>true
 })
 const load=name=>vm.runInContext(readFileSync(require.resolve(name),'utf8'),env)
 load('./board.js')
@@ -36,6 +36,10 @@ assert(mounts[0].signal.aborted)
 assert.equal(mounts[1].practice,true)
 mounts[0].components()
 assert(reader.active())
+env.leave=()=>false
+mounts[1].components()
+assert(reader.active())
+env.leave=()=>true
 mounts[1].components()
 assert.deepEqual(boards,['read','read'])
 assert.equal($('studio').hidden,false)
@@ -49,6 +53,12 @@ assert(mounts[2].signal.aborted)
 assert.equal($('books').hidden,true)
 env.scene='read'
 follow('edit')
+env.leave=()=>false
+reader.back()
+assert(!reader.active())
+env.leave=()=>true
+env.busy=true
+reader.back()
 assert(!reader.active())
 assert.equal($('studio').hidden,false)
-console.log('OK: default board, optional reader, zone changes, cleanup, investment and editing')
+console.log('OK: default board, optional reader, zone changes, cleanup, investment and draft guards')

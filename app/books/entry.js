@@ -23,7 +23,7 @@ const BookDesk=(()=>{
    const {signal}=controller
    mount({host,practice,signal,components:()=>{if(!signal.aborted)components()}})
  }
- function components(){custom=true;home()}
- function back(){custom=false;home()}
+ function components(){if(shown&&!busy&&leave()){custom=true;home()}}
+ function back(){if(scene==='read'&&!busy&&leave()){custom=false;home()}}
  return {register,route,open,components,back,active:()=>shown,available:()=>!!mount}
 })()
