@@ -10,11 +10,12 @@ const Settings=(()=>{
    shortcuts:['快捷键','keyboard',shortcuts],
    notices:['通知','bell',notices],
    scenes:['场景与布局','grid',scenes],
-   chat:['对话与模型','messages',conversation]
+   chat:['对话与模型','messages',conversation],
+   storage:['数据与备份','database',storage]
  }
  const defaults={start:'last',layout:'cards',motion:false,hints:true,order:[],
-   replies:true,taskSaved:true,due:false,duration:'5',sendKey:'enter',preview:false}
- const choices={duration:['3','5','8'],sendKey:['enter','command'],layout:['cards','list']}
+   replies:true,taskSaved:true,due:false,duration:'5',sendKey:'enter',preview:false,backupDays:'0'}
+ const choices={duration:['3','5','8'],sendKey:['enter','command'],layout:['cards','list'],backupDays:['0','7','14','30']}
  let values={...defaults},page='general',panel,sidebar=true,original=[]
  try{
    const saved=JSON.parse(localStorage.getItem(key))
@@ -139,6 +140,69 @@ const Settings=(()=>{
    return e.key==='Enter'&&!e.shiftKey&&!e.altKey&&!e.isComposing&&e.keyCode!==229&&
      (values.sendKey==='enter'||e.metaKey||e.ctrlKey)
  }
+ async function remind(due){
+   const messages=[]
+   if(due&&values.due)messages.push('有 '+due+' 项任务今天到期或已逾期。')
+   if(values.backupDays!=='0'){
+     try{
+       const {recent}=await api('backupList',{},false)
+       if(!recent.length||Date.now()-recent[0].modified>=Number(values.backupDays)*86400000)
+         messages.push('建议在「设置 → 数据与备份」备份正式库。')
+     }catch{messages.push('无法读取正式库的备份记录。')}
+   }
+   if(messages.length)notify(null,messages.join(' '))
+ }
+ function storage(){
+   const zone=practice?'练习区':'正式库'
+   const summary=S.tasks.length+' 项任务 · '+S.memories.length+' 条记忆 · '+S.letters.length+' 次协作'
+   return group('当前资料区',row(zone,summary,desktop?
+     '<button class="pref-action" data-folder="'+(practice?'practice':'data')+'">在访达中打开</button>':''))+
+     '<section class="pref-section"><h2>本地备份</h2><div class="pref-group">'+
+     row('备份'+zone,'仅包含已经保存的记录，创建后自动校验。','<button id="createBackup" class="pref-action primary">立即备份</button>')+
+     row('备份提醒','启动时检查正式库最近一次备份的时间。',select('backupDays','备份提醒',choices.backupDays.map(n=>[n,n==='0'?'不提醒':n+' 天未备份'])))+
+     '</div><p id="backupResult" role="status"></p>'+
+     '<p>备份存放在同一磁盘，未加密。请另存至可信磁盘，并单独备份「视频工程」与「发布包」。</p></section>'+
+     '<section class="pref-section"><div class="ap-row"><h2>最近备份</h2>'+
+     '<button class="pref-link" id="refreshBackups">刷新</button></div><div id="backupList">正在读取…</div></section>'
+ }
+ function bytes(size){
+   const unit=size>=1048576?1048576:size>=1024?1024:1
+   return (size/unit).toFixed(unit===1?0:1)+(unit===1?' B':unit===1024?' KB':' MB')
+ }
+ function backupState(){
+   if(!$('createBackup'))return
+   $('createBackup').disabled=backingUp
+   $('createBackup').textContent=backingUp?'正在备份…':'立即备份'
+ }
+ async function listBackups(){
+   const target=$('backupList'),refresh=$('refreshBackups')
+   refresh.disabled=true
+   backupState()
+   try{
+     const result=await api('backupList')
+     if(!target.isConnected)return
+     const summary=result.count?'共 '+result.count+' 份 · '+bytes(result.size)+(result.count>5?' · 显示最近 5 份':''):'当前资料区还没有本地备份。'
+     target.innerHTML='<div class="pref-group">'+row(summary,result.directory,
+       desktop&&result.count?'<button class="pref-link" data-folder="backups">打开备份文件夹</button>':'')+
+       result.recent.map(file=>row(new Date(file.modified).toLocaleString('zh-CN',{hour12:false}),file.name,
+         '<span class="pref-bytes">'+bytes(file.size)+'</span>')).join('')+'</div>'
+   }catch(e){target.textContent=e.message}
+   finally{refresh.disabled=false}
+ }
+ async function backup(){
+   const task=createBackup()
+   backupState()
+   $('backupResult').textContent=''
+   let message
+   try{
+     const result=await task
+     message='备份已创建并通过校验，共 '+result.count+' 份文件。'
+   }catch(e){message='备份失败。'+e.message}
+   if(panel.open&&page==='storage'){
+     $('backupResult').textContent=message
+     await listBackups()
+   }else notify(null,message)
+ }
  function scenes(){
    const keys=Object.keys(S.scenes)
    const order=keys.map((k,i)=>{
@@ -199,6 +263,7 @@ const Settings=(()=>{
    $('preferencesPage').hidden=!content
    $('preferencesPage').innerHTML=content?'<h1>'+title+'</h1>'+content():''
    if(page==='chat')loadModels()
+   if(page==='storage')listBackups()
  }
  function show(name){
    page=name
@@ -236,6 +301,9 @@ const Settings=(()=>{
      if(button.id==='resetOrder')reorder(original)
      if(button.id==='testNotice')notify(null,'这是一条测试通知，将在 '+values.duration+' 秒后消失。')
      if(button.id==='checkModels')loadModels()
+     if(button.id==='createBackup')backup()
+     if(button.id==='refreshBackups')listBackups()
+     if(button.dataset.folder&&desktop)native('folder',button.dataset.folder)
      if(move){
        const keys=Object.keys(S.scenes),from=keys.indexOf(key),to=from+Number(move)
        if(from<0||!keys[to])return
@@ -262,7 +330,7 @@ const Settings=(()=>{
    },true)
  }
  document.addEventListener('DOMContentLoaded',mount)
- return {open,initial,startup,orderChanged,layout,notify,sendKey,get:name=>values[name],isOpen:()=>!!panel?.open,
+ return {open,initial,startup,orderChanged,layout,notify,sendKey,remind,get:name=>values[name],isOpen:()=>!!panel?.open,
    setSidebar(on){
      sidebar=!!on
      panel?.querySelector('[data-pref=sidebar]')?.setAttribute('aria-checked',sidebar)

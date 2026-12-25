@@ -354,6 +354,17 @@ static NSTextField *label(NSString *s,CGFloat size,NSFontWeight weight,int color
 }
 - (void)settingsAction:(NSString *)action value:(id)value {
     if(!self.settingsOpen)return;
+    if([action isEqual:@"folder"] && [value isKindOfClass:NSString.class]){
+        NSDictionary *paths=@{@"data":@"本地资料",@"practice":@"本地资料/练习区",@"backups":@"本地备份"};
+        NSString *relative=paths[value];
+        if(!relative)return;
+        NSString *path=[self.folder stringByAppendingPathComponent:relative];
+        BOOL directory=NO;
+        if(![NSFileManager.defaultManager fileExistsAtPath:path isDirectory:&directory] || !directory ||
+           ![NSWorkspace.sharedWorkspace openURL:[NSURL fileURLWithPath:path isDirectory:YES]])
+            [self notify:@"文件夹尚未创建或暂时无法打开。"];
+        return;
+    }
     if([action isEqual:@"order"] && [value isKindOfClass:NSArray.class] &&
        [value isEqual:sceneKeys(value)]) [self.sidebar applySceneOrder:value];
     if([action isEqual:@"sidebar"] && [value isKindOfClass:NSNumber.class])

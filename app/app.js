@@ -530,7 +530,22 @@ function help(){
  <h3>05　保护资料</h3><p>数据在本机明文保存。备份包含当前资料区的布局、便笺、清单、两种会话、任务、记忆、评价、导出文稿和创作记录。请单独备份「视频工程」和「发布包」文件夹，包含原始素材、口播和成片。请定期复制到其他可信本地磁盘。原生 DSH 会把你发送的消息、相关历史和主动附上的材料交给远程模型。请先核对内容。模型输出可能有误，需要人工核验。</p></section>
  <aside><section class="panel"><h2>当前资料区</h2><p class="info">${S.tasks.length} 项任务 · ${S.memories.length} 条记忆 · ${S.letters.length} 次协作</p><div class="tip">对话、起草与复盘通过 DSH 远程处理。侧栏可查看模型和服务商。断网时仍可手工整理、查阅和备份。</div><hr><div class="research"><a href="/study" target="_blank" rel="noreferrer">系统研究与搭建蓝图 ↗</a><a href="/projects" target="_blank" rel="noreferrer">GitHub 项目对照研究 ↗</a></div></section></aside></div>`,'help')
 }
+let backingUp=false
+async function flushWorkspace(){
+ if(!await KnowledgeEditor.flush()||!await KnowledgeOrganize.flush()||!await Review.prepareExit())return 'saving'
+ return Board.prepareExit()
+}
+async function createBackup(){
+ if(backingUp)throw Error('正在备份，请稍候。')
+ const zone=practice
+ backingUp=true
+ try{
+   if(await flushWorkspace()==='saving')throw Error('请等笔记和布局保存成功后再备份。')
+   return await api('backup',{},zone)
+ }finally{backingUp=false}
+}
 async function switchZone(next){
+ if(backingUp)throw Error('备份完成后再切换资料区。')
  const old=practice
  practice=next
  try{await sync()}catch(e){practice=old;throw e}
@@ -594,7 +609,7 @@ async function doAction(a,k){
    break
  }
  case 'backup':{
-  const r=await api('backup')
+  const r=await createBackup()
   modal('<h2>本地备份与校验完成</h2><p>共 '+r.count+' 份文件。此副本仍在同一磁盘，未加密。</p><pre>'+html(r.path)+'</pre>');break
  }
 
@@ -690,9 +705,8 @@ window.SymbioDesktop={
    }
  },
  async closeState(){
-   if(busy||pending||Chat.running())return 'busy'
-   if(!await KnowledgeEditor.flush()||!await KnowledgeOrganize.flush()||!await Review.prepareExit())return 'saving'
-   const board=await Board.prepareExit()
+   if(busy||pending||backingUp||Chat.running())return 'busy'
+   const board=await flushWorkspace()
    if(board==='saving')return board
    if(KnowledgeEditor.atRisk()||dirty||Chat.hasDraft()||board==='draft'||($('pop').open&&$('content').querySelector('input,textarea,select')))return 'draft'
    return 'ready'
@@ -727,5 +741,5 @@ sync().then(()=>{
  scene=Settings.startup()
  home()
  const due=S.tasks.filter(t=>t.due&&t.due<=S.today&&progress(t)).length
- if(due)Settings.notify('due','有 '+due+' 项任务今天到期或已逾期，请在总览中复查。')
+ Settings.remind(due)
 }).catch(e=>{$('main').textContent='读取失败，请检查本机控制台。'+e.message})

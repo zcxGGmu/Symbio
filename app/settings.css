@@ -57,8 +57,14 @@
 #appearance .pref-action,#appearance .modelPanel button{font-size:var(--fs-13);background:var(--base);border:1px solid var(--line);border-radius:8px;color:var(--body-text);padding:8px 13px;flex:none}
 #appearance :is(.pref-action,.modelPanel button):hover:enabled{color:var(--accent);border-color:var(--accent-line);background:var(--pale)}
 #appearance .modelPanel button.link{color:var(--accent);border:0;padding:5px 0}
-#appearance .modelPanel button.primary{color:var(--on-accent);border-color:var(--accent);background:var(--accent)}
-#appearance .modelPanel button.primary:hover:enabled{background:var(--deep)}
+#appearance #preferencesPage button.primary{color:var(--on-accent);border-color:var(--accent);background:var(--accent)}
+#appearance #preferencesPage button.primary:hover:enabled{background:var(--deep)}
+#backupResult:empty{display:none}
+#backupResult{padding:10px 14px;color:var(--body-text);background:var(--pale);border-radius:9px}
+#backupList{margin-top:10px}
+#backupList .pref-row{padding:12px 0}
+#backupList button,.pref-bytes{white-space:nowrap}
+.pref-bytes{color:var(--sub);font-size:var(--fs-13);font-variant-numeric:tabular-nums}
 .pref-note{margin:12px 0;color:var(--sub);font-size:var(--fs-13);line-height:1.6}
 #prefNotice:not(:empty){position:absolute;bottom:24px;left:50%;transform:translateX(-50%);max-width:90%;padding:12px 20px;
  color:var(--base);background:var(--ink);box-shadow:0 4px 24px #10241b20;border-radius:12px;pointer-events:none;z-index:1}

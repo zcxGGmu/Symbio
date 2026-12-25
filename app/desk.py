@@ -457,11 +457,31 @@ def snapshot():
                 practice=getattr(ZONE,'practice',False),available=routing['configured'],runtime=routing,
                 busy=engine.mutex.locked(),version='4.0.1' if engine.STORAGE != engine.ROOT else '4.0')
 
+def backup_folder():
+    return DATA.parent/'本地备份' if DATA==engine.STORAGE/'本地资料' else DATA/'本地备份'
+
+def backup_prefix():
+    return '练习' if getattr(ZONE,'practice',False) else '正式'
+
+def backup_list():
+    """Only list finished archives for this library. Never open user-supplied paths."""
+    out=backup_folder()
+    rows=[]
+    pattern=re.compile(backup_prefix()+r'-[0-9]{8}-[0-9]{6}-[a-f0-9]{6}\.zip')
+    if out.is_dir() and not out.is_symlink():
+        for path in out.iterdir():
+            if not pattern.fullmatch(path.name) or path.is_symlink() or not path.is_file():continue
+            try:info=path.stat()
+            except FileNotFoundError:continue
+            rows.append(dict(name=path.name,size=info.st_size,modified=int(info.st_mtime*1000)))
+    rows.sort(key=lambda row:row['modified'],reverse=True)
+    return dict(count=len(rows),recent=rows[:5],size=sum(row['size'] for row in rows),directory=str(out))
+
 def backup():
     base=root()
-    out=DATA.parent/'本地备份' if DATA==engine.STORAGE/'本地资料' else DATA/'本地备份'
+    out=backup_folder()
     out.mkdir(exist_ok=True,parents=True)
-    name=('练习' if getattr(ZONE,'practice',False) else '正式')+datetime.now().strftime('-%Y%m%d-%H%M%S-')+uid()[:6]+'.zip'
+    name=backup_prefix()+datetime.now().strftime('-%Y%m%d-%H%M%S-')+uid()[:6]+'.zip'
     dest=out/name
     entries={}
     tmp=dest.with_suffix('.part')
@@ -572,6 +592,7 @@ def action(d):
             if op=='deliver':return deliver(d,journal())
             if op=='transition':return transition(d,journal())
             if op=='vote':return vote(d,journal())
+            if op=='backupList':return backup_list()
             if op=='backup':return backup()
             if op=='version':return read('任务',d['id'],d['rev'])
             if op=='history':

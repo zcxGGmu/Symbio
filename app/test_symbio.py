@@ -3,6 +3,7 @@ import base64
 import hashlib
 import http.client
 import json
+import os
 import re
 import tempfile
 import threading
@@ -75,6 +76,34 @@ class SymbioInterface(unittest.TestCase):
         starters=self.get('/chat.js')[2]
         self.assertEqual(set(re.findall(r"^  (\w+):\['",starters,flags=re.M)),set(desk.SCENES))
         self.assertNotRegex(visuals,r'https?://')
+
+    def test_backup_list_keeps_libraries_separate(self):
+        def listing(practice=False):
+            return desk.action(dict(op='backupList',practice=practice))
+        out=desk.backup_folder()
+        self.assertEqual(listing()['recent'],[])
+        self.assertFalse(out.exists())
+        with patch('native_host.flush_all'):
+            personal=Path(desk.action(dict(op='backup'))['path'])
+            practice=Path(desk.action(dict(op='backup',practice=True))['path'])
+        self.assertEqual(listing()['recent'][0]['name'],personal.name)
+        self.assertEqual(listing(True)['recent'][0]['name'],practice.name)
+        self.assertEqual(listing()['size'],personal.stat().st_size)
+        self.assertEqual(listing(True)['count'],1)
+        for name in ('正式-20251225-120000-abc123.part','正式-手动保存.zip','._'+personal.name):
+            (out/name).touch()
+        (out/'正式-20251225-120000-abc124.zip').symlink_to(practice)
+        self.assertEqual(listing()['count'],1)
+        for i in range(6):
+            file=out/('正式-20240101-01010%d-000001.zip'%i)
+            file.touch()
+            os.utime(file,(1000000000+i,1000000000+i))
+        data=listing()
+        self.assertEqual(data['count'],7)
+        self.assertEqual(len(data['recent']),5)
+        self.assertEqual(data['recent'][0]['name'],personal.name)
+        self.assertEqual(data['recent'][1]['name'],file.name)
+        self.assertEqual(listing(True)['count'],1)
 
     def test_local_speaker_previews(self):
         for speaker in ('Serena','Vivian','Uncle_Fu'):
