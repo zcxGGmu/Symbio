@@ -25,6 +25,14 @@ const reader=vm.runInContext(fs.readFileSync(require.resolve('./knowledge.js'),'
 function click(kn,value=''){events.click({target:{closest:()=>({dataset:{kn,value}})}})}
 function count(key){return ($(key).innerHTML.match(/data-kn="read"/g)||[]).length}
 async function verify(){
+ const desk=vm.runInContext('KnowledgeDesk',env)
+ env.Review.markdown=s=>s
+ assert.equal(desk.markdown('# 世界模型\n\n## 证据','世界模型（约400字）'),'## 证据')
+ assert.equal(desk.markdown('# 分析\n原文','世界模型'),'# 分析\n原文')
+ assert.equal(desk.contains({subject:'A',also:['B / C']},'B'),true)
+ assert.equal(desk.contains({subject:'AB'},'A'),false)
+ assert.match(desk.tree({folders:[{path:'世界模型'}],tree:new Set()},[],()=>''),/世界模型.*<small>0/)
+
  reader.open('practice',{chat:()=>false})
  await new Promise(resolve=>setImmediate(resolve))
  assert.match($('knItems').innerHTML,/记忆/)

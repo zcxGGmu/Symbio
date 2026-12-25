@@ -36,7 +36,12 @@ const KnowledgeDesk=(()=>{
    return '<div class="kd-basis"><b>引用依据</b>'+refs.map((r,i)=>
      button('source','['+(i+1)+']　'+r.title+'　·　v'+r.version+'　'+r.coverage+(r.current===false?'　·　依据已变化':''),'',r.id+':'+r.version)).join('')+'</div>'
  }
- function markdown(body){
+ function markdown(body,title=''){
+   if(title){
+     const top=body.match(/^\s*#\s+([^\n]+)\n+/)
+     const clean=t=>t.trim().replaceAll('**','').replace(/[（(]约?\s*\d+\s*字[）)]$/,'').trim()
+     if(top&&clean(top[1])===clean(title))body=body.slice(top[0].length)
+   }
    // Keep tables legible without adding a remote renderer or allowing raw HTML.
    const lines=body.split('\n')
    let htmlText='',start=0,code=false
@@ -54,12 +59,37 @@ const KnowledgeDesk=(()=>{
    }
    return htmlText+Review.markdown(lines.slice(start).join('\n'))
  }
+ function citations(el,refs){
+   if(!refs?.length)return
+   const walker=document.createTreeWalker(el,NodeFilter.SHOW_TEXT)
+   const nodes=[]
+   while(walker.nextNode()){
+     const node=walker.currentNode
+     if(!node.parentElement.closest('a,pre,code,button')&&node.data.includes('['))nodes.push(node)
+   }
+   for(const node of nodes){
+     const fragment=document.createDocumentFragment()
+     let offset=0
+     for(const m of node.data.matchAll(/\[(\d+)\]/g)){
+       const ref=refs[Number(m[1])-1]
+       if(!ref)continue
+       const b=document.createElement('button')
+       b.type='button';b.className='kd-ref';b.dataset.kn='source';b.dataset.value=ref.id+':'+ref.version
+       b.title=ref.title+' · v'+ref.version
+       b.setAttribute('aria-label','来源 '+m[1]+' · '+b.title)
+       b.textContent=m[0]
+       fragment.append(node.data.slice(offset,m.index),b)
+       offset=m.index+m[0].length
+     }
+     if(offset){fragment.append(node.data.slice(offset));node.replaceWith(fragment)}
+   }
+ }
  function preview(p,button){
    const refs=p.sources||[]
    const old=p.before?.split('\n')||[],now=p.body?.split('\n')||[]
    const changed=(lines,other,tag)=>lines.filter(l=>l&&!other.has(l)).map(l=>'<'+tag+'>'+html(l)+'</'+tag+'>').join('')
    const diff=old.length?'<details class="kd-diff"><summary>与当前版本对照 · 按段落查看增删</summary>'+changed(old,new Set(now),'del')+changed(now,new Set(old),'ins')+'</details>':''
-   return '<div class="kn-paper"><div class="kn-caption">未保存草稿　/　'+html(p.folder)+'<span class="kn-spacer"></span>'+button('dismiss','返回阅读','back')+'</div><h1>'+html(p.title)+'</h1>'+diff+'<div class="kn-copy">'+markdown(p.body)+'</div>'+sources(refs,button)+'</div>'
+   return '<div class="kn-paper"><div class="kn-caption">未保存草稿　/　'+html(p.folder)+'<span class="kn-spacer"></span>'+button('dismiss','返回阅读','back')+'</div><h1>'+html(p.title)+'</h1>'+diff+'<div class="kn-copy">'+markdown(p.body,p.title)+'</div>'+sources(refs,button)+'</div>'
  }
  const labels={watch:'跟踪目录',unwatch:'停止跟踪',folder:'新建目录',list:'发送目录与标题',read:'发送所选正文',collect:'收录这一篇',report:'保存研究报告',revise:'保存为新版本',move:'移动这篇材料',link:'添加目录引用'}
  function approval(p,button){
@@ -120,6 +150,7 @@ const KnowledgeDesk=(()=>{
    x.preview=()=>{
      if(!x.proposal?.body)return
      $('kdPreview').innerHTML=preview(x.proposal,button)
+     citations($('kdPreview').querySelector('.kn-copy'),x.proposal.sources)
      $('kdPreview').hidden=false;$('kdPreview').scrollTop=0
    }
    x.decide=async(token,approve)=>{
@@ -163,5 +194,5 @@ const KnowledgeDesk=(()=>{
    }
    poll()
  }
- return {connect,tree,expand,paths,contains,sources,markdown}
+ return {connect,tree,expand,paths,contains,sources,markdown,citations}
 })()

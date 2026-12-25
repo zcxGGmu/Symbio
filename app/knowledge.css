@@ -201,3 +201,5 @@ body.kn-mode.kn-dark {--ink:#dfe9e8;--muted:#9aadae;--paper:#172023;--wash:#121a
 #kn .kn-summary:has(span){display:flex;flex-wrap:wrap;column-gap:12px}
 #kn .kn-summary span{display:inline-block;max-width:100%}
 #kn .kn-summary span+span::before{content:'·';margin-right:12px;opacity:.65}
+#kn .kn-copy button.kd-ref{vertical-align:super;display:inline;min-height:0;padding:1px 3px;font-size:.71em;font-variant-numeric:tabular-nums;font-weight:600;line-height:1;color:var(--accent);border-radius:4px}
+#kn .kn-copy button.kd-ref:hover{background:var(--tint);text-decoration:underline}
