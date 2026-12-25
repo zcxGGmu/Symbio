@@ -30,6 +30,12 @@ async function verify(){
  assert.equal(desk.positionLabel({text:'原文',locators:['s1','s2','s3','s5','s7','s8']}),'第 1–3、5、7–8 段 · 2 字（含定位）')
  assert.equal(desk.positionLabel({text:'章节',locators:['p2','f1','p14','t2']}),'第 2、14 页 · 2 字（含定位）')
  assert.equal(desk.markdown('# 世界模型\n\n## 证据','世界模型（约400字）'),'## 证据')
+ env.html=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
+ const result=desk.projectMarkup('<img src="https://example.org"><table><tr><th colspan="2">Grasp</th></tr><tr><td onclick="run()">60%</td><td><script>unsafe</script></td></tr></table>')
+ assert.match(result,/<th colspan="2">Grasp<\/th>/)
+ assert.doesNotMatch(result,/<script|<img|onclick|example.org/)
+ assert.match(result,/60%/)
+ env.html=String
  assert.equal(desk.markdown('# 分析\n原文','世界模型'),'# 分析\n原文')
  assert.equal(desk.contains({subject:'A',also:['B / C']},'B'),true)
  assert.equal(desk.contains({subject:'AB'},'A'),false)

@@ -59,6 +59,28 @@ const KnowledgeDesk=(()=>{
    }
    return htmlText+Review.markdown(lines.slice(start).join('\n'))
  }
+ // Rebuild only table structure and escaped text. Never parse a remote DOM or load remote assets.
+ function projectMarkup(part){
+   const strip=s=>s.replace(/<img\b[^>]*>/gi,'〔仓库配图，见原始链接〕').replace(/<\/?(?:p|div|center|br|sup|sub|strong|b|a|span)\b[^>]*>/gi,'').replace(/&nbsp;/gi,' ').replace(/&amp;/gi,'&')
+   const plain=s=>markdown(strip(s))
+   let result='',at=0
+   for(const table of part.matchAll(/<table\b[^>]*>([\s\S]*?)<\/table>/gi)){
+     let rows=''
+     for(const row of table[1].matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/gi)){
+       let cells=''
+       for(const cell of row[1].matchAll(/<t([hd])\b([^>]*)>([\s\S]*?)<\/t\1>/gi)){
+         const tag=cell[1].toLowerCase()==='h'?'th':'td'
+         const span=Math.max(1,Math.min(20,Number(cell[2].match(/\bcolspan\s*=\s*['"]?(\d{1,2})\b/i)?.[1]||1)))
+         cells+='<'+tag+' colspan="'+span+'">'+html(strip(cell[3]).trim())+'</'+tag+'>'
+       }
+       if(cells)rows+='<tr>'+cells+'</tr>'
+     }
+     if(!rows)continue
+     result+=plain(part.slice(at,table.index))+'<div class="kd-table"><table><tbody>'+rows+'</tbody></table></div>'
+     at=table.index+table[0].length
+   }
+   return result+plain(part.slice(at))
+ }
  function positionLabel(item){
    if(!item.locators)return item.start+'–'+(item.start+Array.from(item.text).length)+' / '+item.total+' 字'
    const loc=item.locators.filter(s=>/^[sp]/.test(s))
@@ -256,5 +278,5 @@ const KnowledgeDesk=(()=>{
    }
    poll()
  }
- return {connect,tree,expand,paths,contains,sources,markdown,citations,positionLabel}
+ return {connect,tree,expand,paths,contains,sources,markdown,citations,positionLabel,projectMarkup}
 })()

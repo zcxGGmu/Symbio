@@ -147,7 +147,7 @@ const Knowledge=(()=>{
  }
  function segments(v){
    return v.body.split('\n\n').map((part,i)=>'<section class="kd-segment" id="kdUnit'+(i+1)+'"><small>§ '+(i+1)+'</small>'+
-     (v.origin.sha?KnowledgeDesk.markdown(part):'<p>'+html(part)+'</p>')+'</section>').join('')
+     (v.origin.sha?KnowledgeDesk.projectMarkup(part):'<p>'+html(part)+'</p>')+'</section>').join('')
  }
  function paper(x,v){
    const o=v.origin
