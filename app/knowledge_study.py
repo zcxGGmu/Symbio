@@ -23,10 +23,16 @@ def pointer(item):
     return dict(id=item['id'],version=item['version'],epoch=item.get('epoch',1))
 
 
-def source(ref):
+def source(ref, chain=(), checked=None):
     item=library.read(ref['id'])
     check(item['state']!='已撤回' and all(ref.get(k)==v for k,v in pointer(item).items()),
           '材料已撤回或版本有变化，请重新选择原文。')
+    check(item['id'] not in chain and len(chain)<24,'报告依据存在循环或嵌套过深。')
+    if checked is None:checked=set()
+    if item['id'] not in checked:
+        for parent in library.version(item).get('sources',[]):
+            source(parent,chain+(item['id'],),checked)
+        checked.add(item['id'])
     return item
 
 
@@ -165,6 +171,13 @@ def experiment(d):
 
 
 def details(item):
+    for v in item['versions']:
+        for ref in v.get('sources',[]):
+            try:
+                source(ref)
+                ref['current']=True
+            except (KeyError,ValueError,TypeError,OSError):
+                ref['current']=False
     for run in item.get('runs',[]):
         try:
             run_for(item,run['id'])

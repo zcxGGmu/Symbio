@@ -14,9 +14,9 @@ import review
 from desk import check, clean, ident
 
 STATES = ('收件箱', '研读中', '待验证', '已归档', '稍后', '已忽略', '已撤回')
-KINDS = ('论文', '文章', '项目', '日报与新闻', '实测', '个人笔记')
-COVERAGE = ('仅标题', '摘要', '节选', '本人提供全文', '实测记录', '日报转述')
-ARCHIVE = re.compile(r'review/knowledge/(?:[a-f0-9]{16}|subscriptions)\.json')
+KINDS = ('论文', '文章', '项目', '日报与新闻', '实测', '个人笔记', '研究报告')
+COVERAGE = ('仅标题', '摘要', '节选', '本人提供全文', '实测记录', '日报转述', '综合分析')
+ARCHIVE = re.compile(r'review/knowledge/(?:[a-f0-9]{16}|subscriptions|folders)\.json')
 
 
 def now():
@@ -74,6 +74,9 @@ def write(path, obj):
 
 
 def validate(obj, name):
+    if name=='folders':
+        import knowledge_library
+        return knowledge_library.validate(obj)
     if name=='subscriptions':
         import knowledge_feeds
         return knowledge_feeds.normalize(obj)
@@ -108,7 +111,7 @@ def require(d):
     return item
 
 
-def capture(data, via='手动收集', automatic=False):
+def capture(data, via='手动收集', automatic=False, *, filed=False):
     url=address(clean(data.get('url',''),1500))
     body=clean(data.get('body',''),100000)
     check(url or body,'请粘贴链接或原文。')
@@ -124,6 +127,12 @@ def capture(data, via='手动收集', automatic=False):
         row=read(uid)
         check(row['key']==key,'来源编号冲突，请保留原文。')
         changed=False
+        if filed:
+            check(row['state'] not in ('已撤回','已忽略'),'材料已撤回或忽略，请先手动检查。')
+            path=clean(data['subject'],80)
+            if path!=row['subject'] and path not in row.get('also',[]):
+                row.setdefault('also',[]).append(path)
+                changed=True
         if via not in row['via']:
             row['via'].append(via)
             changed=True
@@ -238,7 +247,12 @@ def action(d):
     if op in ('knowledgeEnter','knowledgeConfigure','knowledgeRefresh','knowledgeStatus'):
         import knowledge_feeds
         return knowledge_feeds.action(d)
-    if op=='knowledgeList':return listing(d)
+    if op=='knowledgeList':
+        import knowledge_library
+        return dict(listing(d),folders=knowledge_library.folders())
+    if op=='knowledgeFolder':
+        import knowledge_library
+        with writing():return knowledge_library.create(d['path'])
     if op=='knowledgeCompare':
         import knowledge_study
         with writing():return knowledge_study.compare(d)
@@ -249,7 +263,7 @@ def action(d):
             with writing():return knowledge_study.experiment(d)
         return knowledge_study.study(d)
     with writing():
-        if op=='knowledgeAdd':return capture(d)
+        if op=='knowledgeAdd':return capture(d,filed=bool(d.get('subject','').strip()))
         if op=='knowledgeDaily':return from_daily(d)
         if op=='knowledgeUpdate':
             import knowledge_study
