@@ -72,6 +72,11 @@ async function verify(){
  assert.match($('kdLookup').title,/OpenVLA · v1 · 第 4–144 段 · 35877 字/)
  assert.equal($('kdDecision').hidden,true)
  assert.equal($('kdNotice').hidden,true)
+ channel={pending:{action:'delete',token:'batch',plan:'按目录删除',folder:'课程',changes:[
+   {title:'私有',kind:'文章',version:1,remaining:[]},{title:'共用',kind:'文章',version:2,remaining:['其他']}]}}
+ await poll()
+ assert.match($('kdDecision').innerHTML,/共 2 篇.*私有.*移入回收站.*共用.*仍保留在 其他.*确认从目录删除/)
+ assert.match($('kdDecision').innerHTML,/拒绝并停止/)
  channel={pending:{action:'collect',token:'check',plan:'公开课程',folder:'课程',data:{
    title:'Robot Learning',url:'https://example.org/course',body:'课程正文',author:'大学',locator:'首页',coverage:'网页正文'}}}
  await poll()

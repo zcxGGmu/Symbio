@@ -102,6 +102,9 @@ def version(item):
 
 
 def commit(item):
+    if item.get('removed') and not item.get('trashed'):
+        import knowledge_library
+        for folder in knowledge_library.paths(item):item['removed'].pop(folder,None)
     item.update(at=now(),rev=item['rev']+1)
     write(base()/(item['id']+'.json'),validate(item,item['id']))
     return item
@@ -109,6 +112,7 @@ def commit(item):
 
 def require(d):
     item=read(d['id'])
+    check(not item.get('trashed'),'此资料已在回收站，请先恢复。')
     check(item['rev']==d['rev'],'材料已更新。请先复制未保存内容，刷新后再核对。')
     return item
 
@@ -130,6 +134,7 @@ def capture(data, via='手动收集', automatic=False, *, filed=False, original=
     check(snap['coverage'] in COVERAGE+(IMPORTED if original else ()) and not (body and snap['coverage']=='仅标题'),'请选择原文范围。')
     if (base()/(uid+'.json')).exists():
         row=read(uid)
+        check(not row.get('trashed'),'此资料已在回收站，请先恢复。')
         check(row['key']==key,'来源编号冲突，请保留原文。')
         changed=False
         if filed:
@@ -213,7 +218,7 @@ def update(d):
     return commit(row)
 
 
-def listing(d,*,research=False):
+def listing(d,*,research=False,removed=False):
     query=fold(clean(d.get('q',''),300)).split()
     rows=[]
     bad=0
@@ -221,8 +226,14 @@ def listing(d,*,research=False):
         if not re.fullmatch('[a-f0-9]{16}',p.stem):continue
         try:
             row=read(p.stem)
+            if removed:
+                for folder,event in row.get('removed',{}).items():
+                    rows.append(dict(id=row['id'],rev=row['rev'],folder=folder,title=version(row)['title'],
+                                     at=event['at'],shared=not row.get('trashed',False)))
+                continue
+            if row.get('trashed'):continue
             v=version(row)
-            info={k:x for k,x in row.items() if k not in ('versions','events','notes','runs','method','comparisons')}
+            info={k:x for k,x in row.items() if k not in ('versions','events','notes','runs','method','comparisons','removed')}
             info.update({k:x for k,x in v.items() if k not in ('body','at','origin','anchors','observations','audits')})
             info['created']=row['versions'][0]['at']
             info['count']=len(row['versions'])
@@ -280,6 +291,12 @@ def action(d):
     if op=='knowledgeList':
         import knowledge_library
         return dict(listing(d),folders=knowledge_library.folders())
+    if op=='knowledgeTrash':return listing({},removed=True)['rows']
+    if op=='knowledgeRestore':
+        import knowledge_library as shelf
+        with writing():
+            return shelf.apply_change(dict(action='restore',folder=shelf.path(d['folder']),
+                                      changes=[dict(id=ident(d['id']),rev=d['rev'])]))
     if op=='knowledgeFolder':
         import knowledge_library
         with writing():return knowledge_library.create(d['path'])

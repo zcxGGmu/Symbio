@@ -137,6 +137,73 @@ class Session(SessionBase):
         self.signal.unlink()
         with self.assertRaises(ValueError):self.direct('read',folder='课程')
 
+    def test_delete_and_restore_are_folder_bound_and_reversible(self):
+        f='具身智能'
+        a=self.call('Add',subject=f,title='原文',body='长篇')
+        b=self.call('Add',subject=f,title='共享',body='共用')
+        self.call('Add',subject='其他',body='共用')
+        c=self.call('Add',subject=f+' / 子类',body='子类')
+        ids=[a['id'],b['id']]
+        for bad in ([],[ids[0],ids[0]],[c['id']],['../invalid']):
+            with self.assertRaises(ValueError):self.direct('delete',folder=f,ids=bad)
+        self.direct('read',folder=f,ids=ids)
+        token=self.propose('delete',folder=f,ids=ids)
+        self.assertEqual([r['remaining'] for r in self.c.pending['changes']],[[],['其他']])
+        self.assertEqual(len(self.call('List')['rows']),3)
+        self.assertFalse(self.call('Trash'))
+        self.decide(token)
+        with self.assertRaises(ValueError):self.decide(token)
+        self.assertNotIn(a['id'],self.c.read)
+        self.assertFalse(self.call('List',q='长篇')['rows'])
+        self.assertEqual(lib.read(b['id'])['subject'],'其他')
+        self.assertEqual(len(self.direct('trash',folder=f)['items']),2)
+        self.assertEqual(self.call('Trash',practice=True),[])
+        self.assertTrue(lib.read(a['id'])['trashed'])
+        self.assertEqual(lib.read(c['id']),c)
+        with self.assertRaises(ValueError):self.direct('read',folder=f,ids=ids)
+        with self.assertRaises(ValueError):self.update(lib.read(a['id']),state='研读中')
+        with self.assertRaises(ValueError):self.call('Add',subject=f,body='长篇')
+        with self.assertRaises(ValueError):self.direct('restore',folder='其他',ids=ids)
+        self.decide(self.propose('restore',folder=f,ids=ids))
+        self.assertFalse(self.call('Trash'))
+        self.assertEqual(lib.read(a['id'])['versions'],a['versions'])
+        self.assertEqual(lib.read(a['id'])['epoch'],3)
+        self.assertEqual(shelf.paths(lib.read(b['id'])),['其他',f])
+        self.assertEqual(len(self.call('List')['rows']),3)
+
+    def test_stale_rejected_or_interrupted_batch_does_not_remove_rows(self):
+        f='课程'
+        a,b=[self.call('Add',subject=f,body=s) for s in ('甲','乙')]
+        ids=[a['id'],b['id']]
+        token=self.propose('delete',folder=f,ids=ids)
+        self.update(b,notes='新批注')
+        with self.assertRaises(ValueError):self.decide(token)
+        self.assertFalse(self.call('Trash'))
+        token=self.propose('delete',folder=f,ids=ids)
+        commit=lib.commit
+        def fail(row):
+            if row['id']==b['id']:raise OSError('测试写入失败')
+            return commit(row)
+        with patch.object(lib,'commit',side_effect=fail),self.assertRaises(OSError):
+            self.decide(token)
+        self.assertEqual(lib.read(a['id']),a)
+        self.assertFalse(self.call('Trash'))
+        token=self.propose('delete',folder=f,ids=ids)
+        self.call('Decide',token=token,session=self.sid,approve=False)
+        self.assertEqual(len(self.call('List')['rows']),2)
+        self.assertFalse(self.call('Trash'))
+
+    def test_manual_recovery_preserves_empty_folder_and_invalidates_old_source(self):
+        import knowledge_study as study
+        a=self.call('Add',subject='课程',body='教材')
+        ref=shelf.citation(a)
+        self.decide(self.propose('delete',folder='课程',ids=[a['id']]))
+        self.assertEqual(self.call('List')['folders'][0]['path'],'课程')
+        with self.assertRaises(ValueError):study.source(ref)
+        self.call('Restore',**self.call('Trash')[0])
+        self.assertEqual(lib.read(a['id'])['state'],a['state'])
+        with self.assertRaises(ValueError):study.source(ref)
+
     def test_tracking_requires_consent_and_keeps_the_schedule(self):
         import knowledge_feeds as feeds
         from test_knowledge_feeds import PAPER

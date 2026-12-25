@@ -46,7 +46,7 @@ const Knowledge=(()=>{
    ${button('focus','专注')}${button('side','依据','board')}${button('feeds','订阅','rss')}
    ${button('add','收集','plus','','kn-primary')}</div>
    <div class="kn-grid"><aside id="knShelf"><div class="kn-search">${Review.ico('search',16)}<input id="knQuery" type="search" placeholder="搜索标题、原文、标签" aria-label="搜索资料"></div>
-   <div id="knTabs"></div><div class="kd-folders"><b>知识目录</b>${button('folder','新建目录','plus','','only')}</div><div id="knItems"></div><div id="knStatus"></div>
+   <div id="knTabs"></div><div class="kd-folders"><b>知识目录</b>${button('trash','回收站')}${button('folder','新建目录','plus','','only')}</div><div id="knItems"></div><div id="knStatus"></div>
    <div class="kn-grip" title="拖动调整书架宽度"></div></aside>
    <div id="knPage" tabindex="0"></div><div id="kdPreview" hidden></div><aside id="knSources"></aside></div>
    <button id="kdNotice" data-kn="resume" hidden>DSH 正在等待确认 · 打开会话</button>
@@ -213,7 +213,7 @@ const Knowledge=(()=>{
      <div class="kn-caption">${x.returnTo?button('returnReport','返回报告','back'):button('index',x.folder||r.subject,'back')}</div>
      <h1>${html(v.title)}</h1>
      <div class="kn-summary">${[v.author,r.kind,v.coverage,v.publication&&'arXiv '+v.publication,'本地 v'+x.v,v.locator||v.at.slice(0,10)].filter(Boolean).map(s=>'<span>'+html(s)+'</span>').join('')}</div>
-     <div class="kn-tools">${live?button('edit','整理','write')+button('star',r.star?'取消收藏':'收藏','star','',r.star?'on':'')+button('state',r.state)+
+     <div class="kn-tools">${r.trashed?button('trash','已删除 · 查看回收站'):live?button('edit','整理','write')+button('star',r.star?'取消收藏':'收藏','star','',r.star?'on':'')+button('state',r.state)+
      (r.state==='收件箱'?button('keep','开始研读','','','kn-primary')+button('later','稍后')+button('ignore','忽略'):''):button('use','将此版设为当前','','','kn-primary')}
      ${active&&v.sources&&!v.sources.some(s=>s.current===false)?button('audit','独立复核','search','','on'):''}
      ${active?Research.tools(r,button):''}
@@ -367,6 +367,17 @@ const Knowledge=(()=>{
  }
  async function refresh(x,res,background=false){
    if(x!==current)return
+   if(res.changed){
+     const affected=res.changed.includes(x.doc?.id)
+     if(affected){x.request++;x.doc=null;x.returnTo=null}
+     if(!background){clear(x);x.folder=res.folder;KnowledgeDesk.expand(x,res.folder)}
+     await list(x)
+     if(current!==x)return
+     if(x.doc&&snap(x).sources)await read(x,x.doc.id,{version:x.v,pos:$('knPage').scrollTop})
+     else if(!x.doc)render(x)
+     if(!background)toast(res.status)
+     return
+   }
    const follow=!background&&!x.q&&(!x.doc||x.doc.id===res.id||res.previewed)
    KnowledgeDesk.expand(x,res.folder)
    if(follow){clear(x);x.tab='主题';x.folder=res.folder}
@@ -378,6 +389,22 @@ const Knowledge=(()=>{
    if(!background)toast(res.status+' · '+res.folder)
  }
  async function action(x,a,k,folder){
+   if(a==='trash'){
+     const rows=await call(x,'Trash')
+     if(x!==current)return
+     x.bin=rows
+     modal('<div class="stack"><h2>回收站</h2><small>保留原文和版本，恢复后请重新核对失效的引用。</small>'+
+       (rows.map((r,i)=>button('restore',r.title+'　·　'+r.folder+'　·　'+r.at.slice(0,10)+(r.shared?'　·　仅移除引用':''),'',i,'kn-candidate')).join('')||'<p>暂无删除记录。</p>')+'</div>')
+     return
+   }
+   if(a==='restore'){
+     const item=x.bin?.[k]
+     if(!item)return
+     return modal('<div class="stack"><h2>恢复到原目录</h2><b>'+html(item.title)+'</b><p>'+html(item.folder)+'</p></div>','确认恢复',async()=>{
+       if(current!==x)return
+       await refresh(x,await call(x,'Restore',{...ptr(item),folder:item.folder}))
+     })
+   }
    if(a==='sheet')return sheet(x,k)
    if(a==='magnify')return $('kdRaster')?.classList.toggle('zoom')
    if(a==='vision'){

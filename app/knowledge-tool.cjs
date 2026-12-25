@@ -5,7 +5,7 @@ const fs=require('node:fs/promises')
 const path=require('node:path')
 const {randomUUID}=require('node:crypto')
 const string=description=>({type:'string',description})
-const titles={search:'搜索公开来源',inspect:'提取公开原文',watch:'跟踪目录',unwatch:'停止跟踪',folder:'新建目录',list:'查看目录与标题',discover:'检索公开论文和资讯',collect:'收录候选',
+const titles={delete:'从目录删除文章',trash:'查看回收站',restore:'恢复文章',search:'搜索公开来源',inspect:'提取公开原文',watch:'跟踪目录',unwatch:'停止跟踪',folder:'新建目录',list:'查看目录与标题',discover:'检索公开论文和资讯',collect:'收录候选',
   audit:'独立复核报告',vision:'多模态图表研读',read:'读取目录材料',report:'保存研究报告',revise:'修订研究报告',link:'关联到目录',move:'移动材料'}
 async function request(args,exec){
  const session=exec.agent?.session?.id
@@ -37,7 +37,7 @@ module.exports={
  apply(ctx){
    ctx.tools.register({
      name:'symbio_knowledge',host:'independent',timeoutMs:2250000,
-     description:'知识收集工作台。执行前说明计划。每次仅一个操作。检索、访问、列目录、读正文、续读、读图和复核直接执行，无需询问。写入由工作台逐次确认。folder 建目录，search 联网搜索公开候选，inspect 自动提取公开原文并提交收录确认，discover 检索公开候选，collect 逐篇收录，list 查看目录和标题，read 读取文字，vision 独立看图并读取指定页文字（单篇 PDF 的 ids、pages 必填，1–3 页），report 保存报告，audit 用 target 对已保存的报告独立复核，revise 修订，link 关联，move 移动，watch 设置目录跟踪，unwatch 取消跟踪。用户拒绝后停止。',
+     description:'知识收集工作台。执行前说明计划。每次仅一个操作。检索、访问、列目录、读正文、续读、读图和复核直接执行，无需询问。写入由工作台逐次确认。folder 建目录，delete 按 folder 与非空 ids 批量删除直属文章，trash 按 folder 查回收站，restore 按原 folder 和 ids 恢复。仅在用户明确要求时执行删除或恢复。search 联网搜索公开候选，inspect 自动提取公开原文并提交收录确认，discover 检索公开候选，collect 逐篇收录，list 查看目录和标题，read 读取文字，vision 独立看图并读取指定页文字（单篇 PDF 的 ids、pages 必填，1–3 页），report 保存报告，audit 用 target 对已保存的报告独立复核，revise 修订，link 关联，move 移动，watch 设置目录跟踪，unwatch 取消跟踪。用户拒绝后停止。',
      parameters:{type:'object',additionalProperties:false,required:['action','plan'],properties:{
        action:{type:'string',enum:Object.keys(titles)},plan:string('向用户说明整体计划和本步目的'),
        folder:string('目录名，可用 / 分层。读取时默认当前目录，在全部资料中指定单篇 ids 可省略。新建时必填'),
@@ -46,7 +46,7 @@ module.exports={
        query:string('search 必填公开关键词。discover 和 watch 必填，用逗号分隔中英文同义词，匹配任意一个。list 可按标题、正文、类型或目录检索，只返回目录与材料信息'),
        candidate:string('collect 必填，本次 discover 返回的一条 key'),
        target:string('audit、revise、link、move 的本地目标文章 id'),
-       ids:{type:'array',description:'read 可选文章 id 列表，默认当前目录前 20 份。report 和 revise 必填，按 [1] [2] 顺序列已读依据 id',items:{type:'string'}},
+       ids:{type:'array',description:'delete 和 restore 必填已核对的文章 id 列表，最多 80 篇。read 可选文章 id 列表，默认当前目录前 20 份。report 和 revise 必填，按 [1] [2] 顺序列已读依据 id',items:{type:'string'}},
        pages:{type:'array',items:{type:'integer'},description:'read 指定一篇 PDF 的页码，例如 [2,14]。超长时请分批。'},
        skip:{type:'integer',description:'read 按目录续读时跳过的篇数，默认 0，每页 20 份'},
        offset:{type:'integer',description:'read 正文起点，续读用该文 nextOffset 和单个 ids。已读定位符在同版本内累计'},

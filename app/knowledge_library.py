@@ -1,4 +1,5 @@
 """Named local folders and source-bound reports. Call mutations inside knowledge.writing()."""
+from copy import deepcopy
 import hashlib
 import json
 import re
@@ -79,6 +80,70 @@ def relocate(ref, target, link):
         row['subject']=target
         row['also']=[s for s in old[1:] if s!=target]
     return lib.commit(row)
+
+
+def change_plan(op,folder,ids):
+    check(op in ('delete','restore') and ids,'请明确选择要删除或恢复的文章。')
+    changes=[]
+    for key in ids:
+        row=lib.read(key)
+        paths_now=[] if row.get('trashed') else paths(row)
+        if op=='delete':
+            check(folder in paths_now and row['state'] not in ('已撤回','已忽略'),
+                  '有文章已移走、不可用或不直属于此目录。请重新列出目录。')
+        else:
+            check(folder in row.get('removed',{}) and folder not in paths_now,'此目录的回收站已变化。')
+        changes.append(dict(id=key,rev=row['rev'],title=lib.version(row)['title'],kind=row['kind'],
+                            version=row['version'],remaining=[f for f in paths_now if f!=folder]))
+    return changes
+
+
+def apply_change(p):
+    """Check the entire batch under the shelf write lock before committing any row."""
+    folder,op=p['folder'],p['action']
+    changes=p['changes']
+    ids=[c['id'] for c in changes]
+    check(len(ids)==len(set(ids)) and 1<=len(ids)<=80,'请逐项核对，单批最多 80 篇。')
+    fresh=change_plan(op,folder,ids)
+    check(all(a['rev']==b['rev'] for a,b in zip(changes,fresh)),'有文章已变化，本批未执行，请重新核对。')
+    originals=[lib.read(key) for key in ids]
+    rows=deepcopy(originals)
+    now=lib.now()
+    for row,change in zip(rows,fresh):
+        old=dict(subject=row['subject'],also=row.get('also',[]),state=row['state'])
+        removed=row.setdefault('removed',{})
+        if op=='delete':
+            removed[folder]=dict(at=now,state=row['state'])
+            if change['remaining']:
+                row['subject']=change['remaining'][0]
+                row['also']=change['remaining'][1:]
+            else:
+                row.update(trashed=True,state='已撤回',epoch=row.get('epoch',1)+1)
+        else:
+            event=removed.pop(folder)
+            if row.pop('trashed',False):
+                row.update(subject=folder,also=[],state=event['state'],epoch=row.get('epoch',1)+1)
+            else:
+                row.setdefault('also',[]).append(folder)
+        row['events'].append(dict(at=now,action=op,folder=folder,before=old))
+    # Keep a formerly implicit folder visible when its final item is removed.
+    index=folders()
+    persist=op=='delete' and not any(f['path']==folder for f in index)
+    if persist:index=validate(index+[dict(id=desk.uid(),at=now,path=folder)])
+    saved=[]
+    try:
+        for row,original in zip(rows,originals):
+            lib.commit(row)
+            saved.append(original)
+        if persist:
+            lib.write(lib.base()/'folders.json',index)
+    except Exception:
+        for original in saved:lib.write(lib.base()/(original['id']+'.json'),original)
+        raise
+    total=sum(bool(c['remaining']) for c in fresh)
+    status=(f'已从目录删除 {len(ids)} 篇，其中 {total} 篇仍在其他目录' if op=='delete'
+            else f'已恢复 {len(ids)} 篇')
+    return dict(status=status,changed=ids,folder=folder,operation=op)
 
 
 def key_for(url):

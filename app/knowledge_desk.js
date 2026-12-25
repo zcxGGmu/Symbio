@@ -212,10 +212,16 @@ const KnowledgeDesk=(()=>{
    const diff=old.length?'<details class="kd-diff"><summary>与当前版本对照 · 按段落查看增删</summary>'+changed(old,new Set(now),'del')+changed(now,new Set(old),'ins')+'</details>':''
    return '<div class="kn-paper"><div class="kn-caption">'+(p.action==='audit'?'复核预览 · v'+p.version:'未保存草稿')+'　/　'+html(p.folder)+'<span class="kn-spacer"></span>'+button('dismiss','返回阅读','back')+'</div><h1>'+html(p.title)+'</h1>'+reviews(p,button)+diff+observations(p,button)+'<div class="kn-copy">'+markdown(p.body,p.title)+'</div>'+sources(refs,button)+'</div>'
  }
- const labels={audit:'保存复核记录',watch:'跟踪目录',unwatch:'停止跟踪',folder:'新建目录',collect:'收录这一篇',report:'保存研究报告',revise:'保存为新版本',move:'移动这篇材料',link:'添加目录引用'}
+ const labels={delete:'从目录删除',restore:'恢复到原目录',audit:'保存复核记录',watch:'跟踪目录',unwatch:'停止跟踪',folder:'新建目录',collect:'收录这一篇',report:'保存研究报告',revise:'保存为新版本',move:'移动这篇材料',link:'添加目录引用'}
  function approval(p,button){
    let detail=''
-   if(p.settings){
+   if(p.changes){
+     const remove=p.action==='delete'
+     detail='<strong>共 '+p.changes.length+' 篇</strong>'+p.changes.map(c=>
+       '<div class="kd-change"><b>'+html(c.title)+'</b><small>'+html(c.kind+' · v'+c.version+' · '+
+       (!remove?'恢复到此目录':c.remaining.length?'仍保留在 '+c.remaining.join('、'):'移入回收站'))+'</small></div>').join('')+
+       (remove?'<small>不影响子目录。进入回收站的资料会暂停相关记忆，恢复后需重新核对引用。</small>':'')
+   }else if(p.settings){
      const s=p.settings
      detail='<strong>'+html(p.query||'停止收集该目录的新候选')+'</strong>'+
        (s.previous?'<small>原跟踪词　'+html(s.previous)+'</small>':'')+
@@ -234,7 +240,7 @@ const KnowledgeDesk=(()=>{
    return '<div class="kd-head"><b>'+labels[p.action]+'</b><small>等待确认</small></div><div class="kd-scroll"><p>'+html(p.plan)+'</p>'+
      (p.folder?'<div class="kd-target">'+Review.ico('folder')+html(p.folder)+'</div>':'')+detail+'</div>'+
      '<div class="kd-controls">'+button('reject','拒绝并停止', '',p.token)+
-     (['report','revise'].includes(p.action)&&!p.warning?(p.audit?button('returnDraft','退回修订','',p.token):button('reviewDraft','先独立复核','',p.token)):'')+button('approve','确认'+labels[p.action],'',p.token,'kn-primary')+'</div>'
+     (['report','revise'].includes(p.action)&&!p.warning?(p.audit?button('returnDraft','退回修订','',p.token):button('reviewDraft','先独立复核','',p.token)):'')+button('approve','确认'+labels[p.action],'',p.token,p.action==='delete'?'kd-remove':'kn-primary')+'</div>'
  }
  function connect(x,{call,button,active,refresh,remember}){
    const grip=$('kdResize')
@@ -282,7 +288,7 @@ const KnowledgeDesk=(()=>{
        const previewed=!$('kdPreview').hidden
        hide()
        if(approve&&res.tracking){await refresh(res,true);toast(res.status)}
-       else if(approve&&(res.id||res.status==='目录已创建')){
+       else if(approve&&(res.id||res.changed||res.status==='目录已创建')){
          x.received=token
          await refresh({...res,previewed})
        }else toast(res.status)

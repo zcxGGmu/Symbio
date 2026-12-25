@@ -186,6 +186,10 @@ body.kn-mode.kn-dark {--ink:#dfe9e8;--muted:#9aadae;--paper:#172023;--wash:#121a
 #kdDecision .kd-target,#kdDecision .kd-head small,#kdDecision a{color:var(--accent);font-weight:600;margin:0}
 #kdDecision pre{white-space:pre-wrap;font:13px/1.7 -apple-system,sans-serif;background:var(--paper);color:var(--ink);padding:10px;border-radius:8px}
 #kdDecision button{font-size:13px;border:1px solid var(--line);background:var(--paper);color:var(--ink);border-radius:8px;padding:7px 12px;box-shadow:none}
+#kdDecision .kd-change{border-top:1px solid var(--line);padding-top:7px}
+#kdDecision button.kd-remove{color:#fff;background:#b4403c;border-color:transparent}
+#kn .kd-folders b{margin-right:auto}
+#kn .kd-folders button[data-kn=trash]{font-size:12px;padding:4px 6px}
 #kdDecision button.kn-primary{background:#106654;color:white;border-color:transparent}
 #kdDecision button:hover{filter:brightness(.93)}
 @container(max-width:760px){
