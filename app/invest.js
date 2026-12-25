@@ -84,6 +84,8 @@ const Invest=(()=>{
    }
  }
  function load(pool,demo){
+   if(!v.demo&&v.work.materials&&[...v.work.materials.values()].some(rows=>rows.length)&&
+     !confirm('切换行情将清除当前窗口录入的财报和关联资讯。已保存的研究任务不受影响。继续切换？'))return
    if(v.demo)v.demoHidden=v.hidden
    Object.assign(v,{pool,demo,code:pool[0].code,page:'盯盘',period:'日K',market:'全部',full:false,
      offset:0,cut:'',work:{},hidden:demo?v.demoHidden:[],dock:'研判'})
@@ -101,7 +103,10 @@ const Invest=(()=>{
  }
  function choose(code){
    if(pop.open)pop.close()
-   v.code=code;v.offset=0;v.cut='';v.market='全部'
+   const next=v.pool.find(s=>s.code===code)
+   if(!next||!history(next).length){toast('该标的在回放截止日前没有行情，请先退出回放。');return}
+   v.code=code;v.offset=0
+   if(v.market!=='全部'&&(v.market==='港股')!==code.endsWith('.HK'))v.market='全部'
    if(!['盯盘','研究','资讯'].includes(v.page))v.page='盯盘'
    render()
  }
@@ -117,7 +122,7 @@ const Invest=(()=>{
    const s=stock(),bars=history(s),b=last(bars),p=bars.at(-2)?.close,n=pct(b.close,p)
    const metrics=[['今开',fmt(b.open)],['最高',fmt(b.high)],['最低',fmt(b.low)],['成交量',compact(b.volume)],['口径',s.adjust]]
    return `<header class="quote">${btn('search',badge(s)+`<div><strong>${html(s.name)}</strong><small>${s.code}　⌄</small></div>`,'','symbol')}${tool('star','star',v.hidden.includes(s.code)?'加入自选':'移出自选',s.code,v.hidden.includes(s.code)?'':'accent')}<em></em>
-    <div class="price ${tone(n)}">${fmt(b.close)} <small>${currency(s.code)}</small></div><b class="change ${tone(n)}">${p?signed(b.close-p,'')+'　'+signed(n):'首条记录'}</b><em></em>
+    <div class="price ${tone(n)}">${fmt(b.close)} <small>${currency(s.code)}</small></div><b class="change ${tone(n)}">${p?'<span>'+signed(b.close-p,'')+'</span><span>'+signed(n)+'</span>':'首条记录'}</b><em></em>
     <div class="metrics">${metrics.map(([k,x])=>`<div><small>${k}</small>${x}</div>`).join('')}</div></header>`
  }
  function spark(a,c){
@@ -193,14 +198,21 @@ const Invest=(()=>{
  }
  function display(){
    const triple=v.layout==='三栏盘口',macd=triple||v.macd
-   const controls=`<div class="controls">${tool('line',v.line?'chart':'bars','切换 K 线 / 收盘线','','accent')}${tabs('period',['日K','周K','月K'],v.period)}<em></em>${btn('ma','MA','',v.ma?'accent':'')}${btn('volume','VOL','',v.volume?'accent':'')}${triple?'':btn('macd','MACD','',macd?'accent':'')}<em></em>${btn('replay',ico('replay')+(v.cut?'回放中':'回放'),'',v.cut?'active':'')}${v.cut?btn('live','退出'):''}<i></i>${tool('reset','reset','回到最近')}${tool('full','expand',v.full?'收起':'展开主图')}</div>`
+   const controls=`<div class="controls">${tool('line',v.line?'chart':'bars','切换 K 线 / 收盘线','','accent')}${tabs('period',['日K','周K','月K'],v.period)}<em></em>${btn('ma','MA','',v.ma?'accent':'')}${btn('volume','VOL','',v.volume?'accent':'')}${triple?'':btn('macd','MACD','',macd?'accent':'')}<em></em>${btn('replay',ico('replay')+(v.cut?'回放中':'回放'),'',v.cut?'active':'')}${v.cut?btn('step','‹','-1','step','上一交易日 ←')+btn('step','›','1','step','下一交易日 →')+btn('live','退出'):''}<i></i>${tool('reset','reset','回到最近')}${tool('full','expand',v.full?'收起':'展开主图')}</div>`
    return `<main class="desk ${triple?'triple':''} ${v.full?'full':''}">
     <section class="center">${quote()}${controls}<div class="graph"><aside>${tool('zoom','plus','放大','-18')}${tool('zoom','minus','缩小','18')}${tool('line','chart','收盘折线','',v.line?'accent':'')}${tool('ma','bars','均线','',v.ma?'accent':'')}${tool('fit','fit','显示最近 380 根或全部')}</aside><canvas aria-label="${stock().code} ${v.period}，滚轮缩放，拖动回看"></canvas></div>
     ${v.full?'':`<div class="dock">${dock()}${triple?'':orderbook(false)}</div>`}</section>${v.full?'':watchlist()+(triple?orderbook(true):'')}</main>`
  }
  function replay(){
    const bars=stock().bars
-   dialog('按交易日回放',`<p>仅展示截止日及以前的盯盘和研究材料。量化与组合使用独立的完整样本，进入时退出回放。</p><input type="date" value="${v.cut||last(bars).date}" min="${bars[0].date}" max="${last(bars).date}"><p class="up" role="alert"></p>${btn('cut','定位到当日收盘','','primary')}`)
+   dialog('按交易日回放',`<p>用左右方向键逐日回放。切换标的保留截止日，盘后公告在下一交易日可见。量化与组合使用独立的完整样本，进入时退出回放。</p><input type="date" value="${v.cut||last(bars).date}" min="${bars[0].date}" max="${last(bars).date}"><p class="up" role="alert"></p>${btn('cut','定位到当日收盘','','primary')}`)
+ }
+ function advance(dir){
+   const bars=stock().bars
+   const i=history(stock()).length-1
+   const to=bars[i+dir]
+   if(!to){toast(dir>0?'已经是最后一个交易日。':'已经是首个交易日。');return}
+   v.cut=to.date;v.offset=0;render()
  }
  function zoom(step){
    const n=Math.min(380,Math.max(14,Math.min(v.count,Math.max(14,M.aggregate(history(stock()),v.period).length))+step))
@@ -253,6 +265,7 @@ const Invest=(()=>{
    case 'period':v.offset=0;v.period=k;break
    case 'market':case 'book':case 'dock':v[a]=k;break
    case 'replay':return replay()
+   case 'step':return advance(Number(k))
    case 'cut':{
      const date=q('input[type=date]').value
      const b=stock().bars.findLast(b=>b.date<=date)
@@ -285,6 +298,9 @@ const Invest=(()=>{
  window.addEventListener('keydown',e=>{
    if(!shown||pop.open||document.querySelector('dialog[open]'))return
    if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='k'){e.preventDefault();finder()}
+   if(v.page==='盯盘'&&v.cut&&['ArrowLeft','ArrowRight'].includes(e.key)&&!e.metaKey&&!e.ctrlKey&&!e.altKey){
+     e.preventDefault();advance(e.key==='ArrowRight'?1:-1)
+   }
    if(e.key==='Escape'&&!$('studio').hidden)Board.investChat(false)
    else if(e.key==='Escape'&&v.full){v.full=false;render()}
  })

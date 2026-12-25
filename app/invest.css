@@ -44,10 +44,10 @@ main,.center,.graph,.dock,.box,.watch,.book{min-width:0;min-height:0}
 .symbol .mark.sm{font-size:13px}.quote em{height:2.1em;margin:0 1cqw}
 .price{font-size:clamp(24px,3.56cqw,54px);font-weight:610;letter-spacing:-.025em}
 .price small{font-size:.38em;letter-spacing:0;color:var(--fg);font-weight:450}
-.change{font-size:clamp(13px,1.58cqw,23px)}
+.change{font-size:clamp(13px,1.58cqw,23px);display:flex;gap:1em}
 .metrics{display:flex;justify-content:space-between;gap:1cqw;flex:1;font-size:clamp(13px,1.46cqw,21px);font-weight:500}
 .metrics small,.stockrow small{display:block}
-@container (max-width:890px){.metrics>div:last-child{display:none}.symbol{gap:7px}.quote em{margin:0 3px}.change{white-space:normal;width:4.8em;text-align:right}}
+@container (max-width:890px){.metrics>div:last-child{display:none}.symbol{gap:7px}.quote em{margin:0 3px}.change{flex-direction:column;align-items:flex-end;min-width:4.8em;gap:0}}
 @container (max-width:700px){.metrics>div:nth-last-child(2),.price small,.symbol .mark,.quote>button:nth-child(2){display:none}}
 @container (max-width:510px){.metrics,.quote em{display:none}.price{margin-left:auto}}
 .controls{height:clamp(36px,4.5vh,48px);gap:clamp(1px,.55vw,13px);padding:0 10px;font-size:.97em}
@@ -223,3 +223,5 @@ form input,form select,form textarea{color:var(--fg)}
 .risk header:nth-of-type(2){border-top:1px solid var(--edge)}
 .duelist{padding:13px 7%}.duelist p{font-size:.9em;padding:6px 0 12px}.duelist button{justify-content:flex-start;overflow:hidden}
 @media(max-width:1080px){.account header,.risk header{padding:0 10px;gap:4px}.account header small{display:none}.account .stats strong{font-size:14px}.account .stats{padding-inline:8px}.account .stats small{font-size:.79em}}
+.controls .step{font:bold 20px/1 sans-serif;padding:3px 7px;color:var(--a)}
+@media(max-width:1150px){.controls:has(.step) [data-i="ma"],.controls:has(.step) [data-i="volume"],.controls:has(.step) [data-i="macd"]{display:none}}

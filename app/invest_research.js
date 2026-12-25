@@ -27,7 +27,7 @@ const InvestResearch=(()=>{
    return store.get(s.code)
  }
  function events(c){
-   const limit=c.v.cut?c.v.cut+' '+(currency(c.s.code)==='HKD'?'16:00':'15:00'):''
+   const limit=c.v.cut?c.v.cut+' '+closeTime(c.s):''
    const key=x=>x.date+' '+x.time
    return records(c).filter(x=>!limit||key(x)<=limit).sort((a,b)=>key(b).localeCompare(key(a)))
  }
@@ -50,6 +50,7 @@ const InvestResearch=(()=>{
  }
  const options=a=>a.map(x=>`<option>${x}</option>`).join('')
  function add(c,report){
+   if(c.v.cut){toast('请先退出回放，再添加材料。');return}
    const {dialog,btn,s,v}=c
    if(v.demo){
      dialog('当前为模拟行情',`<p>请先导入自己的日线，再为相应标的添加真实材料。这样可以把模拟样本和实际记录分开。</p>${btn('import','导入日线','','primary')}`)
@@ -117,8 +118,20 @@ const InvestResearch=(()=>{
    const list=events(c).filter(x=>!c.v.work.filter||c.v.work.filter==='全部'||x.kind===c.v.work.filter)
    return {list,e:list.includes(c.v.work.event)?c.v.work.event:list[0]}
  }
+ function closeTime(s){return currency(s.code)==='HKD'?'16:00':'15:00'}
+ function flags(c){
+   const out=[],seen=new Set(),cut=closeTime(c.s)
+   for(const e of events(c)){
+     const at=e.date+' '+e.time
+     const b=c.bars.find(x=>x.date+' '+cut>=at)
+     if(b&&!seen.has(b.date)&&e.date>=c.bars[0].date){
+       seen.add(b.date);out.push({date:b.date,label:e.label,item:e})
+     }
+   }
+   return out
+ }
  function windowData({bars,s,v},e){
-   const at=e.date+' '+e.time,cut=currency(s.code)==='HKD'?'16:00':'15:00'
+   const at=e.date+' '+e.time,cut=closeTime(s)
    const i=bars.findIndex(b=>b.date+' '+cut>=at)
    if(i<1||bars[i].date>e.date&&Date.parse(bars[i].date)-Date.parse(e.date)>7*86400000)return null
    const a=bars.slice(Math.max(0,i-22),i+23),base=bars[i-1].close
@@ -151,6 +164,7 @@ const InvestResearch=(()=>{
     ${btn('draft','建立跟踪任务','','primary')} ${e.data?btn('quarter','查看财报 ↗',e.term,'accent'):btn('page','个股研究 ↗','研究','accent')} ${v.demo?'':btn('removeEvent','移除材料')}</article>`:'<div class="empty">从订阅选择一条资讯，或手动录入公告。</div>'}</section></main>`
  }
  function rss(c){
+   if(c.v.cut){toast('请先退出回放，再获取最新资讯。');return}
    const {dialog,btn,q,v}=c
    dialog('读取公开 RSS / Atom',`<p>按需获取，仅读取公开订阅地址，不发送自选和持仓。请使用合法授权的数据源。时间按 UTC+8 展示。</p><input id="url" type="url" placeholder="https://…" value="${html(v.work.url||'')}"><p><input id="domain" placeholder="原文域名，不填则与订阅同域"></p>${btn('fetchFeed','读取最新条目','','primary')}<div class="preview"></div>`)
  }
@@ -198,10 +212,10 @@ const InvestResearch=(()=>{
    const {e}=active(c)
    return e?{title:'事件跟踪',question:'这条披露是否改变原判断？还需要核验哪些材料？',evidence:evidence(c,e),source:e.url||e.source}:{}
  }
- return {reportView,memo,news,eventMemo,feed,action,events,select,windowData,financials}
+ return {reportView,memo,news,eventMemo,feed,action,events,flags,select,windowData,financials}
 })()
 if(typeof module!=='undefined')module.exports=InvestResearch
 else{
  Invest.register('研究',{view:InvestResearch.reportView,memo:InvestResearch.memo,action:InvestResearch.action,feed:InvestResearch.feed})
- Invest.register('资讯',{view:InvestResearch.news,bind:c=>{c.q('.story.chosen')?.scrollIntoView({block:'nearest'})},memo:InvestResearch.eventMemo,events:InvestResearch.events,select:InvestResearch.select})
+ Invest.register('资讯',{view:InvestResearch.news,bind:c=>{c.q('.story.chosen')?.scrollIntoView({block:'nearest'})},memo:InvestResearch.eventMemo,events:InvestResearch.flags,select:(c,flag)=>InvestResearch.select(c,flag.item)})
 }
