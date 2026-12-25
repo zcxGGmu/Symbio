@@ -189,11 +189,15 @@ class Web:
                 raise ValueError('原生对话尚未同步，请检查本机磁盘并保持工作台开启。') from None
 
     def drain(self):
+        desk.ZONE.practice=self.practice
         for raw in self.proc.stdout:
             m=re.search(rb'127\.0\.0\.1:'+str(self.port).encode()+rb'/\?token=([A-Za-z0-9_-]{16,})\s',raw)
             if m:self.token=m[1].decode();self.startup.set()
             status=re.fullmatch(rb'SYMBIO_BUSY (\d+)\s*',raw)
             if status:self.busy=int(status[1])
+            if self.scene=='knowledge' and raw.startswith((b'SYMBIO_PIN ',b'SYMBIO_CONTEXT ')):
+                try:self.channel.reading_event(raw)
+                except Exception:continue  # Never stop draining DSH on a failed transient attachment.
             if self.scene=='knowledge' and raw.startswith(b'SYMBIO_SESSION '):
                 sid=raw[15:].strip().decode('ascii','ignore')
                 if dialogue.ID.fullmatch(sid) and (not self.focus or self.focus==sid):

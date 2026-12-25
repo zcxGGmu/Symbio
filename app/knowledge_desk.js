@@ -271,7 +271,7 @@ const KnowledgeDesk=(()=>{
    function hide(){
      x.proposal=null
      $('kdDecision').hidden=true;$('kdDecision').replaceChildren()
-     $('kdPreview').hidden=true;$('kdPreview').replaceChildren()
+     $('kdPreview').hidden=true;$('kdPreview').replaceChildren();x.reading.sync()
      $('kdNotice').hidden=true
    }
    function show(p){
@@ -284,7 +284,7 @@ const KnowledgeDesk=(()=>{
      if(!x.proposal?.body)return
      $('kdPreview').innerHTML=preview(x.proposal,button)
      citations($('kdPreview').querySelector('.kn-copy'),x.proposal.sources,x.proposal.anchors,x)
-     $('kdPreview').hidden=false;$('kdPreview').scrollTop=0
+     $('kdPreview').hidden=false;$('kdPreview').scrollTop=0;x.reading.sync()
    }
    x.decide=async(token,approve,extra={})=>{
      if(x.sending||x.proposal?.token!==token)return
@@ -304,6 +304,7 @@ const KnowledgeDesk=(()=>{
    async function poll(){
      if(!active())return
      try{
+       x.reading.sync()
        const session=Board.knowledgeSession()
        const state=await call(x,'Poll',{session,folder:x.folder||''})
        if(!active()||x.sending||session!==Board.knowledgeSession())return

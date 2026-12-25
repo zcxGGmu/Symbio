@@ -3,15 +3,15 @@
 const assert=require('node:assert/strict')
 const fs=require('node:fs'),vm=require('node:vm')
 const events={},elements={},requests=[]
-const document={querySelector:$,body:{classList:{add(){},remove(){},toggle(){}}},addEventListener(name,fn){events[name]=fn}}
+const document={querySelector:$,body:{classList:{add(){},remove(){},toggle(){}}},addEventListener(name,fn){events[name]=fn},removeEventListener(name){delete events[name]}}
 function $(id){
- return elements[id]??={id,clientWidth:1120,style:{setProperty(){}},classList:{},scrollTop:0,
+ return elements[id]??={id,clientWidth:1120,style:{setProperty(){}},classList:{toggle(){}},scrollTop:0,
   remove(){},insertAdjacentHTML(){},replaceChildren(){},querySelector(key){return $(id+key)},setAttribute(){},closest(){},focus(){document.activeElement=this}}
 }
 const rows=Array.from({length:94},(_,i)=>({id:String(i),title:'材料 '+i,kind:'论文',subject:'记忆',state:'收件箱',at:'2026-01-01'}))
 let debounce,poll,channel={}
 const env=vm.createContext({document,$,URL,busy:false,matchMedia:()=>({matches:false}),desktopState(){},
- Board:{knowledgeSession:()=>''},html:String,options:()=>'',Review:{stamp:()=>'',ico:()=>''},clearTimeout(){},
+ Board:{knowledgeSession:()=>'',knowledgeLive:()=>false},html:String,options:()=>'',Review:{stamp:()=>'',ico:()=>''},clearTimeout(){},
  setTimeout(fn,ms){if(ms===180)debounce=fn;if(ms===900)poll=fn},
  localStorage:{getItem:()=>null,setItem(){}},toast:assert.fail,
  async api(op,data){
@@ -22,6 +22,7 @@ const env=vm.createContext({document,$,URL,busy:false,matchMedia:()=>({matches:f
  }})
 vm.runInContext(fs.readFileSync(require.resolve('./knowledge_desk.js'),'utf8'),env)
 vm.runInContext(fs.readFileSync(require.resolve('./knowledge_repository.js'),'utf8'),env)
+vm.runInContext(fs.readFileSync(require.resolve('./knowledge_reading.js'),'utf8'),env)
 const reader=vm.runInContext(fs.readFileSync(require.resolve('./knowledge.js'),'utf8')+'\nKnowledge',env)
 function click(kn,value=''){events.click({target:{closest:()=>({dataset:{kn,value}})}})}
 function count(key){return ($(key).innerHTML.match(/data-kn="read"/g)||[]).length}
@@ -71,6 +72,75 @@ async function repository(){
  assert.match(result,/<table>[\s\S]*<strong>图像<\/strong>/)
  assert.match(result,/language-python[^>]*>def run\(x\):\n\n    return x/)
  assert.match(code.highlight('def run(x): pass',{language:'python'}).value,/hljs-keyword/)
+}
+async function follow(){
+ const reading=vm.runInContext('KnowledgeReading',env)
+ const sent=[],file={path:'mnist/main.py',file:6,text:'🐍\ncall(x)\ncall(x)'}
+ const doc={id:'k',rev:1,version:1,state:'研读中',versions:[{title:'仓库',origin:{archive:'zip'}}]}
+ const x={zone:true,folder:'测试',doc,v:1,repo:{current:()=>file}}
+ let sid='first'
+ env.Board={knowledgeSession:()=>sid,knowledgeLive:()=>true}
+ const body=$('knBody')
+ body.contains=node=>node===start
+ const code={textContent:file.text,contains:()=>true}
+ const start={nodeType:1,closest:q=>q==='pre code'?code:null}
+ const range={startContainer:start,endContainer:start,cloneContents:()=>({querySelectorAll:()=>[]}),toString:()=>'call(x)'}
+ const sel={rangeCount:1,isCollapsed:false,getRangeAt:()=>range,toString:()=>'call(x)'}
+ document.getSelection=()=>sel
+ document.createRange=()=>({selectNodeContents(){},setEnd(){},toString:()=>'🐍\ncall(x)\n'})
+ $('kdPreview').hidden=true
+ const link=reading.connect(x,{active:()=>true,call:async(_,op,d)=>{
+   assert.equal(op,'Reading')
+   sent.push(d)
+   return {linked:true}
+ }})
+ const latest=()=>sent.at(-1).reading
+ link.sync()
+ assert.equal(latest().file,6)
+ assert.equal(latest().quote,undefined)
+ events.pointerdown({target:start})
+ events.selectionchange()
+ assert.equal(sent.length,1)
+ events.pointerup()
+ assert.equal(latest().offset,10)
+ assert.equal($('kdScope').textContent,'已选 · 第 3 行')
+ sel.isCollapsed=true
+ events.selectionchange()
+ link.sync()
+ assert.equal(latest().quote,'call(x)')
+ $('kdClear').onclick()
+ assert.equal(latest().quote,undefined)
+ sel.isCollapsed=false
+ events.selectionchange()
+ file.file=7
+ link.sync()
+ assert.equal(latest().file,7)
+ assert.equal(latest().quote,undefined)
+ events.selectionchange()
+ sid='second';link.sync()
+ assert.equal(latest().quote,undefined)
+ $('kdFollow').onclick()
+ assert.equal(latest(),null)
+ events.selectionchange()
+ assert.equal(latest(),null)
+ $('kdFollow').onclick()
+ assert.equal(latest().quote,undefined)
+ $('kdPreview').hidden=false;link.sync()
+ assert.equal(latest(),null)
+ $('kdPreview').hidden=true
+ x.doc.version=2;link.sync()
+ assert.equal(latest(),null)
+ x.doc.version=1;link.sync()
+ assert.equal(latest().id,'k')
+ range.endContainer={}
+ assert.equal(reading.selected(body,file,sel),null)
+ range.endContainer=start
+ range.toString=()=>'🐍'.repeat(7000)
+ assert.equal(Array.from(reading.selected(body,file,sel).quote).length,6000)
+ link.close()
+ assert.equal(latest(),null)
+ assert.equal(events.selectionchange,undefined)
+ assert.ok(sent.every((s,i)=>!i||sent[i-1].stamp<s.stamp))
 }
 async function verify(){
  const desk=vm.runInContext('KnowledgeDesk',env)
@@ -175,6 +245,7 @@ async function verify(){
  events.keydown({target:input,key:'ArrowDown',preventDefault(){}})
  assert.equal(document.activeElement,first)
  reader.close()
- console.log('OK: repository folders, chapter links, Markdown, nonblocking research and reading, save consent, paging, scroll position, recent items, IME search and keyboard navigation')
+ await follow()
+ console.log('OK: selection, session binding, clear/pause, repository folders, chapter links, Markdown, nonblocking research and reading, save consent, paging, scroll position, recent items, IME search and keyboard navigation')
 }
 verify().catch(err=>{console.error(err);process.exitCode=1})

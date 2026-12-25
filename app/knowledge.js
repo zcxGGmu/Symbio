@@ -24,6 +24,7 @@ const Knowledge=(()=>{
  function close(){
    if(!current)return
    remember(current)
+   current.reading.close()
    clearTimeout(current.poll);$('kdDecision')?.remove()
    clearTimeout(current.timer);clearTimeout(current.debounce)
    current=null
@@ -56,6 +57,7 @@ const Knowledge=(()=>{
      if(e.isComposing)return
      clearTimeout(x.debounce);x.seq++
      $('kdPreview').hidden=true;x.request++;x.q=$('knQuery').value;x.folder='';x.doc=null;x.filter='全部';x.tab='全部';x.limit=40
+     x.reading.sync()
      x.debounce=setTimeout(()=>list(x).catch(e=>toast(e.message)),180)
    }
    $('knQuery').oncompositionend=$('knQuery').oninput
@@ -70,6 +72,7 @@ const Knowledge=(()=>{
    $('knItems').oninput=e=>{
      if(e.target.hasAttribute('data-kr-filter'))x.repo.filter(e.target)
    }
+   x.reading=KnowledgeReading.connect(x,{call,active:()=>x===current})
    KnowledgeDesk.connect(x,{call,button,active:()=>x===current,remember,
      refresh:(res,background)=>refresh(x,res,background)})
    layout(x)
@@ -208,6 +211,7 @@ const Knowledge=(()=>{
  function page(x){
    const rows=chosen(x).filter(r=>KnowledgeDesk.contains(r,x.folder)),r=x.doc
    if(!r){
+     x.reading.sync()
      $('knPage').innerHTML=`<div class="kn-paper"><div class="kn-caption">${x.folder?button('root','全部目录','back'):'知识收集　 /　'+today()}</div><h1>${html(x.folder||(x.q?'搜索结果':x.tab==='最近'?'最近更新':x.filter==='全部'?'全部资料':x.filter))}</h1>
        ${x.folder?'<div class="kd-ask">'+button('gather','找前沿资料','search')+(rows.length?button('report','总结这个目录','chat','','on'):'')+(x.status?.config?.tracks?.[x.folder]?button('tracked','跟踪候选 · '+(x.status.counts?.[x.folder]||0),'rss'):button('watch','持续跟踪','rss'))+'</div>':''}
        ${x.bad?'<p>有 '+x.bad+' 条记录无法读取，原件已保留。</p>':''}
@@ -237,6 +241,7 @@ const Knowledge=(()=>{
      <div class="kn-copy ${archive?'kr-reading':''}" id="knBody">${archive?'正在打开本地文件…':v.origin?.pages?paper(x,v):v.origin?segments(v):v.body?KnowledgeDesk.markdown(v.body,v.sources?v.title:''):'<p>当前只保存了链接。请打开原始链接，使用「整理」补充想要研读的原文。</p>'}</div>
      ${KnowledgeDesk.sources(v.sources,button)}<div id="knResearch">${live?Research.views(r,button):''}</div></div>`
    if(archive)x.repo.show()
+   else x.reading.sync()
    if(v.origin?.pages)$('kdJump').onchange=e=>jump(e.target.value)
    KnowledgeDesk.citations($('knBody'),v.sources,v.anchors,x)
    $('knSources').innerHTML=`<div class="kn-linehead"><b>依据与版本</b>${button('side','收起依据','close','','only')}</div>
@@ -602,5 +607,5 @@ const Knowledge=(()=>{
      else if(x.side){x.side=false;layout(x)}
    }
  })
- return {open,close,layout:()=>current&&layout(current),focus:()=>!!current?.focus}
+ return {open,close,syncReading:()=>current?.reading.sync(),layout:()=>current&&layout(current),focus:()=>!!current?.focus}
 })()

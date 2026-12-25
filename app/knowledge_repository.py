@@ -174,6 +174,35 @@ def piece(bundle,file,part=1,images=False,*,whole=False):
                 parts=count,nextPart=part+1 if part<count else None)
 
 
+def reading(bundle,origin,item):
+    """Resolve a rendered excerpt against the verified snapshot, never an arbitrary local path."""
+    files=bundle[1]
+    file=item['file']
+    key,_=member(files,file)
+    directory=key.rpartition('/')[0]
+    peers=[]
+    for i,(k,_) in enumerate(files,1):
+        if i!=file and k.rpartition('/')[0]==directory:
+            peers.append((i,k.rpartition('/')[2][:100]))
+            if len(peers)==12:break
+    data=dict(file=file,path=key,sha=origin['sha'],files=len(files),readme=origin['path'],siblings=peers)
+    quote=item.get('quote','')
+    if not quote:return data
+    text=piece(bundle,file,whole=True)['text']
+    at=item.get('offset',-1)
+    if at<0 or not text.startswith(quote,at):
+        at=text.find(quote)
+        if at<0 and '\r\n' in text:
+            quote=quote.replace('\r\n','\n').replace('\n','\r\n')
+            at=text.find(quote)
+        if at<0 or text.find(quote,at+1)>=0:
+            return dict(data,location='渲染选区，未能唯一匹配原文，请核对文件')
+    end=at+len(quote)
+    first=text.count('\n',0,at)+1
+    return dict(data,lines=[first,first+quote.count('\n')],part=at//BLOCK+1,
+                before=text[max(0,at-600):at],after='' if item.get('truncated') else text[end:end+600])
+
+
 def cited(bundle,loc):
     m=re.fullmatch(r'r([1-9]\d{0,4})\.([1-9]\d{0,3})',loc)
     check(m,'请核对仓库文件定位。')

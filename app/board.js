@@ -174,6 +174,7 @@ const Board=(()=>{
    if(visible){
      build('native');header('native');mount()
    }else for(const f of frames.values())f.el.hidden=true
+   if(research())Knowledge.syncReading()
    restore()
  }
  function position(rows){
@@ -265,7 +266,9 @@ const Board=(()=>{
      clearTimeout(f.timeout)
      f.el.querySelector('.startup')?.remove()
      if(!f.online&&f.modelNotice&&f.key===nativeKey()&&!f.el.hidden)toast(f.modelNotice)
-     f.online=true;f.id=v.id;lamp(f);return
+     f.online=true;f.id=v.id;lamp(f)
+     if(f.scene==='knowledge'&&f.key===nativeKey())Knowledge.syncReading()
+     return
    }
    if(f.key!==nativeKey()||!(Review.active()?Review.chatOpen():enabled('native')))return
    if(v.event==='error')toast(v.message)
@@ -571,5 +574,6 @@ const Board=(()=>{
    post(frames.get(nativeKey()),'insert',{text})
  }
  return {follow,jump,modelsChanged,reconnect,prepareExit,showReviewChat,insertReview,
+   knowledgeLive:()=>!!(research()&&Review.chatOpen()&&frames.get(nativeKey())?.online),
    knowledgeSession:()=>research()?frames.get(nativeKey())?.id||'':''}
 })()

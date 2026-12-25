@@ -367,7 +367,7 @@ const KnowledgeRepo=(()=>{
      const ask=(op,params)=>call(x,op,{id,version:n,...params})
      const discuss=$('knPage').querySelector('[data-kn="repoDiscuss"]')
      if(discuss)discuss.hidden=true
-     currentFile=null;st.expanded=true;st.error=false
+     currentFile=null;x.reading.sync();st.expanded=true;st.error=false
      try{
        const idx=st.idx=await listing(id,n)
        if(!valid())return
@@ -390,6 +390,7 @@ const KnowledgeRepo=(()=>{
          const data=await ask('RepoChapter',{file:doc.id})
          if(!valid())return
          currentFile={...data,file:doc.id}
+         x.reading.sync()
          if(discuss&&data.text)discuss.hidden=false
          body.replaceChildren()
          if(data.image){
@@ -448,7 +449,7 @@ const KnowledgeRepo=(()=>{
        '）。请核对当前版本，若版本已变化先停下。用 fileText 阅读文件 '+currentFile.file+'，路径 '+JSON.stringify(currentFile.path)+'，按需续读，解释这一章并标注文件片段。只答疑，不执行代码或保存报告。')
    }
    return {row,filter,action,select,header,tools,show,discuss,back:()=>move(0,'',true),
-     node:()=>selection.id,text:()=>currentFile?.text}
+     node:()=>selection.id,current:()=>currentFile,text:()=>currentFile?.text}
  }
  return {create,resolve,index,entries,markdown}
 })()

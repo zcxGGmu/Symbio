@@ -45,7 +45,7 @@ module.exports={
        url:string('inspect 必填，一篇原文的公开 HTTPS 地址，项目请提供 GitHub 仓库首页'),
        ref:string('GitHub 分支、标签或提交，缺省使用默认分支 HEAD'),
        readmeOnly:{type:'boolean',description:'仅用户明确只需 README 时为 true，默认 false'},
-       file:{type:'integer',description:'fileText 必填，使用 files 返回的文件编号'},
+       file:{type:'integer',description:'fileText 必填，使用当前阅读快照或 files 返回的文件编号'},
        part:{type:'integer',description:'fileText 默认从 1 开始，续读用 nextPart'},
        query:string('search 必填公开关键词。discover 和 watch 必填，用逗号分隔中英文同义词，匹配任意一个。files 可按路径过滤，list 可按标题、正文、类型或目录检索，只返回目录与材料信息'),
        candidate:string('collect 必填，本次 discover 返回的一条 key'),

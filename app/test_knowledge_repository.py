@@ -45,6 +45,70 @@ class Repository(SessionBase):
         self.assertNotIn('raw',self.call('Poll',session=self.sid)['pending'])
         return token
 
+    def test_reading_is_pinned_when_queued_and_verified_before_delivery(self):
+        key=self.decide(self.propose_zip())['id']
+        row=lib.read(key)
+        index=self.call('RepoIndex',id=key,version=1)['paths']
+        pos=dict(id=key,rev=row['rev'],version=1,folder=self.folder,file=index.index('code/start.py')+1,
+                 quote='仅作文本',offset=7)
+        self.assertTrue(self.call('Reading',session=self.sid,stamp=1,reading=pos)['linked'])
+        self.c.reading_event(f'SYMBIO_PIN {self.sid} question1\n'.encode())
+        next_file=dict(pos,file=index.index('docs/intro.md')+1,quote='文',offset=12500)
+        self.call('Reading',session=self.sid,stamp=2,reading=next_file)
+        self.c.pin(self.sid,'question2')
+        self.call('Reading',session=self.sid,stamp=3,reading=None)
+        self.assertFalse(self.call('Reading',session=self.sid,stamp=2,reading=pos)['linked'])
+        self.c.pin(self.sid,'question3')
+        self.c.reading_event(f'SYMBIO_CONTEXT {self.sid} question1 {"b"*32}\n'.encode())
+        data=json.loads((self.web.tmp/('reading-'+'b'*32+'.json')).read_text())
+        self.assertEqual((data['path'],data['sha'],data['lines']),('code/start.py',SHA,[1,1]))
+        self.assertEqual(data['selection'],pos['quote'])
+        self.assertIn('print',data['before'])
+        self.assertIsNone(self.c.context(self.sid,'question1'))
+        chapter=self.c.context(self.sid,'question2')
+        self.assertEqual((chapter['path'],chapter['part']),('docs/intro.md',2))
+        self.assertEqual(len(chapter['before']),600)
+        self.assertIsNone(self.c.context(self.sid,'question3'))
+        self.assertFalse(self.c.read)  # A selection does not grant citation or write rights.
+        self.assertIsNone(self.c.pending)
+        self.assertEqual(row,lib.read(key))
+        self.call('Reading',session=self.sid,stamp=4,reading=dict(next_file,offset=-1))
+        self.c.pin(self.sid,'ambiguous')
+        self.assertNotIn('lines',self.c.context(self.sid,'ambiguous'))
+        self.call('Reading',session=self.sid,stamp=5,reading=pos)
+        self.c.pin(self.sid,'old')
+        self.decide(self.propose('delete',folder=self.folder,ids=[key]))
+        self.assertIsNone(self.c.context(self.sid,'old'))
+
+    def test_reading_is_bound_to_primary_zone_revision_and_expiry(self):
+        row=self.call('Add',subject=self.folder,title='一篇文章',body='第一段\n\n不在选区')
+        pos=dict(id=row['id'],folder=self.folder,version=1,rev=row['rev'],quote='第一段')
+        other='session-00000000-0000-0000-0000-000000000000'
+        self.assertFalse(self.call('Reading',session=other,stamp=1,reading=pos)['linked'])
+        self.assertFalse(self.call('Reading',practice=True,session=self.sid,stamp=2,reading=pos)['linked'])
+        self.web.focus=''
+        self.call('Reading',session='',stamp=2,reading=pos)
+        self.c.pin(self.sid,'first')
+        self.web.focus=self.sid
+        data=self.c.context(self.sid,'first')
+        self.assertEqual(data['selection'],'第一段')
+        self.assertNotIn('不在选区',str(data))
+        self.c.pin(other,'different')
+        self.assertIsNone(self.c.context(other,'different'))
+        with patch('knowledge_session.time.monotonic',return_value=10**14):
+            self.c.pin(self.sid,'expired')
+        self.assertIsNone(self.c.context(self.sid,'expired'))
+        for stamp,wrong in enumerate([dict(version=2),dict(rev=32),dict(folder='其他')],3):
+            self.call('Reading',session=self.sid,stamp=stamp,reading=dict(pos,**wrong))
+            self.c.pin(self.sid,'stale')
+            self.assertIsNone(self.c.context(self.sid,'stale'))
+        with self.assertRaises(ValueError):
+            self.call('Reading',session=self.sid,stamp=6,reading=dict(pos,quote='大'*6001))
+        self.call('Reading',session=self.sid,stamp=7,reading=pos)
+        self.c.pin(self.sid,'removed')
+        self.update(row,state='已撤回')
+        self.assertIsNone(self.c.context(self.sid,'removed'))
+
     def test_no_write_before_consent_or_on_rejection(self):
         token=self.propose_zip()
         self.assertFalse((lib.base()/'repositories').exists())

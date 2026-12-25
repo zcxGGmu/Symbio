@@ -333,3 +333,13 @@ body.kn-mode.kn-dark {--ink:#dfe9e8;--muted:#9aadae;--paper:#172023;--wash:#121a
 #kn .kr-table th{font-size:inherit;font-weight:600;background:var(--hover);text-align:left;color:var(--ink)}
 #kn .kr-table tr:nth-child(even){background:var(--wash)}
 #kn .kr-reading button.kr-row{display:flex;width:100%;padding:9px 1px;justify-content:start;border-radius:0;border-bottom:1px solid var(--line);color:var(--ink);font-size:14px}
+
+#knBody{-webkit-user-select:text;user-select:text}
+#kdReading:not([hidden]){display:flex;align-items:center;gap:8px;padding:5px 12px 5px 15px;flex:none;min-width:0;font-size:12px;color:var(--muted);border-bottom:1px solid var(--line);background:var(--paper)}
+#kdReading #kdScope{flex:none;color:var(--muted)}
+#kdReading.has-selection #kdScope{font-weight:550;color:var(--accent)}
+#kdFilename{font-weight:500;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;color:var(--ink);min-width:0}
+#kdReading button{color:var(--muted);font-size:12px;box-shadow:none;border:0;background:transparent;border-radius:5px;flex:none;padding:4px 6px;line-height:16px}
+#kdReading #kdClear{font-size:16px;padding:2px 5px;color:var(--accent);margin-left:-5px}
+#kdReading #kdFollow{margin-left:auto}
+#kdReading button:hover{background:var(--wash);color:var(--accent)}
