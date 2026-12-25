@@ -246,3 +246,6 @@ dialog:has(.db){width:min(780px,95vw)}
 .side small{font-size:.82em}.side p{font-size:.9em;color:var(--dim)}
 @media(max-width:1300px){footer{font-size:12px;padding:0 9px;gap:3px}footer em{margin:0 2px}}
 @media(max-width:960px){footer>span:nth-of-type(4){display:none}}
+.news>section:first-child header{gap:4px;padding:0 12px}.news>section:first-child header button{padding:4px 6px}
+@media(max-width:1300px){.financial header .legend{font-size:12px}.news>section:first-child header{padding:0 7px;font-size:12px}.news>section:first-child header button{padding:3px 4px}.barplot button>small{font-size:10px}}
+@media(max-width:1050px){.news>section:first-child header strong{font-size:13px}.barplot button>small{writing-mode:vertical-rl;bottom:-37px;line-height:1}}

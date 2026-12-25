@@ -32,14 +32,16 @@ const InvestResearch=(()=>{
    return records(c).filter(x=>!limit||key(x)<=limit).sort((a,b)=>key(b).localeCompare(key(a)))
  }
  function financials(c){
-   const all=events(c).filter(x=>x.data).sort((a,b)=>a.term.localeCompare(b.term))
-   const e=all.find(x=>x===c.v.work.period)||last(all)
-   const prior=e&&all.find(x=>x.term===Number(e.term.slice(0,4))-1+e.term.slice(4)&&x.unit===e.unit)
+   const reports=events(c).filter(x=>x.data).sort((a,b)=>a.term.localeCompare(b.term))
+   const e=reports.find(x=>x===c.v.work.period)||last(reports.filter(x=>x.start))||last(reports)
+   const all=reports.filter(x=>!!x.start===!!e.start)
+   const previous=s=>Number(s.slice(0,4))-1+s.slice(4)
+   const prior=e&&all.find(x=>x.term===previous(e.term)&&x.unit===e.unit&&(!x.start||x.start===previous(e.start)))
    return {all,e,prior}
  }
  function evidence({fmt},e){
    return e.date+' '+e.time+' UTC+8 · '+e.source+' · '+e.title+'\n'+e.text+
-    (e.data?'\n单季 · 亿 '+e.unit+' · '+money.map((label,i)=>label+' '+fmt(e.data[i])).join('，'):'')
+    (e.data&&!e.start?'\n单季 · 亿 '+e.unit+' · '+money.map((label,i)=>label+' '+fmt(e.data[i])).join('，'):'')
  }
  function memo(c){
    const {e,prior}=financials(c)
@@ -88,9 +90,27 @@ const InvestResearch=(()=>{
    records(c).push(e);c.pop.close()
    if(term){c.v.work.period=e;c.go('研究')}else select(c,e)
  }
+ function syncButton(c){
+   if(!c.v.live||c.v.cut)return ''
+   return c.btn('discloseSync',c.v.reading?'同步中…':'同步披露 ↻','','accent')
+ }
+ async function syncDisclosure(c){
+   const {v,s}=c
+   if(v.reading||v.cut||!v.live)return
+   v.reading=true;c.render()
+   try{
+     const r=await api('investDisclose',{code:s.code},c.zone)
+     if(!v.live||!v.pool.includes(s))return
+     s.events=r.events
+     v.work.materials.set(s.code,s.events)
+     const label=(n,k)=>n==null?k+'读取失败，保留原记录':k+' '+n
+     if(c.active())toast(s.code+' · '+label(r.notices,'公告')+'　'+label(r.accounts,'财报'))
+   }catch(e){if(c.active())toast(e.message)}
+   finally{v.reading=false;if(c.active())c.render()}
+ }
  function reportView(c){
    const {v,quote,btn,fmt,colored,spark}=c,{e,all,prior}=financials(c)
-   const empty=`<div class="empty"><h3>暂无可用财报</h3><p>不会从股价或成交量推算财报。可录入单季数据，或带着现有行情新建研究任务。</p>${btn('report','＋ 录入财报','','primary')} ${btn('draft','新建研究任务')}</div>`
+   const empty=`<div class="empty"><h3>暂无可用财报</h3>${syncButton(c)}<p>不会从股价或成交量推算财报。可录入单季数据，或带着现有行情新建研究任务。</p>${btn('report','＋ 录入财报','','primary')} ${btn('draft','新建研究任务')}</div>`
    if(!e)return `<main class="study">${quote()}${empty}</main>`
    const series=all.filter(x=>x.unit===e.unit)
    const index=series.indexOf(e),start=Math.max(0,Math.min(index-3,series.length-7)),rows=series.slice(start,start+7)
@@ -102,16 +122,16 @@ const InvestResearch=(()=>{
    const ratio=(a,b)=>b>0?fmt(a/b*100)+'%':'—'
    const table=[...money,'净利率','经营现金流 / 利润'].map((label,i)=>`<tr><td>${label}</td>${rows.map(x=>`<td class="${x===e?'chosen':''}">${i<3?fmt(x.data[i]):i===3?ratio(x.data[1],x.data[0]):ratio(x.data[2],x.data[1])}</td>`).join('')}</tr>`).join('')
    return `<main class="study">${quote()}<div class="split">
-    <section class="financial"><header><strong>盈利与现金流</strong><i></i><span class="legend">归母净利润</span><span class="legend blue">经营现金流</span><i></i><small>单季 · 亿 ${e.unit}</small>${btn('report','＋ 录入')}</header>
+    <section class="financial"><header><strong>盈利与现金流</strong><i></i><span class="legend">归母净利润</span><span class="legend blue">经营现金流</span><i></i><small>${e.start?'累计':'单季'} · 亿 ${e.unit}</small>${syncButton(c)}</header>
      <div class="barplot" style="--zero:${zero}%">${graph}</div>
-     <header>财务摘要<i></i><small>选择报告期联动右侧核验</small></header>
+     <header>财务摘要<i></i><small>${e.start?'报告期累计 · 避免跨季直接比较':'单季口径'}</small>${btn('report','＋ 录入单季')}</header>
      <div class="scroll"><table><thead><tr><th>指标</th>${rows.map(x=>`<th>${btn('quarter',x.term,x.term,x===e?'accent':'')}</th>`).join('')}</tr></thead><tbody>${table}</tbody></table></div>
     </section>
     <aside class="insight"><header><strong class="accent">✦　研究助手</strong><i></i><small>本地计算</small></header><article>
-    <small>${e.term}　/　${e.date}　${e.time}</small><h2>利润增长有现金流支撑吗？</h2>
+    <small>${e.start?e.start+' 至 '+e.term+' · 累计':e.term+'　/　'+e.date+'　'+e.time}</small><h2>利润增长有现金流支撑吗？</h2>
     <p>归母净利润同比　${colored(growth(1))}<br>经营现金流同比　${colored(growth(2))}</p>
-    <h4>当季对照</h4><p>经营现金流 ${fmt(cash)} 亿，归母净利润 ${fmt(profit)} 亿，两者相差 ${fmt(cash-profit)} 亿 ${e.unit}。${profit>0?'现金流与利润比为 '+ratio(cash,profit)+'。':'利润非正，暂不计算比值。'}</p>
-    <h4>反证与待核项</h4><p>核对回款节奏、预收变化与一次性收益。单季差额不足以判断盈利质量。${prior?'':'缺少同币种上年同期数据。'}</p>
+    <h4>本期对照</h4><p>经营现金流 ${fmt(cash)} 亿，归母净利润 ${fmt(profit)} 亿，两者相差 ${fmt(cash-profit)} 亿 ${e.unit}。${profit>0?'现金流与利润比为 '+ratio(cash,profit)+'。':'利润非正，暂不计算比值。'}</p>
+    <h4>反证与待核项</h4><p>核对回款节奏、预收变化与一次性收益。本期差额不足以判断盈利质量。${prior?'':'缺少同币种上年同期数据。'}</p>
     <h4>数据来源</h4><p>${html(e.source)}　${btn('disclosure','查看材料 ↗',e.term,'accent')}</p>
     ${btn('draft','✦　用 DSH 复核','','primary')} ${btn('tasks','研究任务')}</article></aside>
     </div></main>`
@@ -130,6 +150,7 @@ const InvestResearch=(()=>{
  function flags(c){
    const out=[],seen=new Set(),cut=closeTime(c.s)
    for(const e of events(c)){
+     if(e.start)continue
      const at=e.date+' '+e.time
      const b=c.bars.find(x=>x.date+' '+cut>=at)
      if(b&&!seen.has(b.date)&&e.date>=c.bars[0].date){
@@ -150,6 +171,7 @@ const InvestResearch=(()=>{
    return {a,values,ref,peer,index:a.indexOf(bars[i])}
  }
  function eventPlot(c,e){
+   if(e.start)return '<div class="empty">累计报表按可见时间收录。请在公司公告中选择实际发布时间，查看事件窗口。</div>'
    const graph=windowData(c,e)
    if(!graph)return '<div class="empty">日线未覆盖该事件或缺少前收盘，无法比较。</div>'
    const {a,values,ref,peer,index}=graph,hi=Math.max(1,...values,...ref),lo=Math.min(-1,...values,...ref)
@@ -162,11 +184,11 @@ const InvestResearch=(()=>{
  }
  function news(c){
    const {btn,tabs,v,s}=c,{list,e}=active(c)
-   return `<main class="news"><section><header><strong>资讯与事件</strong><i></i>${btn('rss','订阅读取 ↗','','accent')}${btn('addEvent','＋ 录入')}</header>
+   return `<main class="news"><section><header><strong>资讯与事件</strong><i></i>${syncButton(c)}${btn('rss','订阅读取 ↗','','accent')}${btn('addEvent','＋ 录入')}</header>
    <div class="tabs">${tabs('filter',['全部','财报','公司','行业','订阅'],v.work.filter||'全部')}</div>
-   <div class="scroll">${list.map(x=>btn('event',`<small>${x.date}　${x.time}　·　${x.kind}</small><strong>${html(x.title)}</strong><small>${html(x.source)}</small>`,events(c).indexOf(x),'story '+(x===e?'chosen':''))).join('')||'<div class="empty">当前分类暂无材料</div>'}</div></section>
+   <div class="scroll">${list.map(x=>btn('event',`<small>${x.start?x.term+'　·　累计':x.date+'　'+x.time}　·　${x.kind}</small><strong>${html(x.title)}</strong><small>${html(x.source)}</small>`,events(c).indexOf(x),'story '+(x===e?'chosen':''))).join('')||'<div class="empty">当前分类暂无材料</div>'}</div></section>
    <section><header>${btn('search',c.badge(s)+html(s.name)+'　'+s.code+'　⌄')}<i></i><small>事件时间 · UTC+8</small></header>
-    ${e?`<article><small class="accent">${e.kind}　/　${e.date}　${e.time}　·　${html(e.source)}</small><h2>${html(e.title)}</h2><p>${html(e.text||'请查看来源原文')}</p>${e.url?`<a href="${html(e.url)}" target="_blank" rel="noopener noreferrer">阅读原文 ↗</a>`:''}</article>
+    ${e?`<article><small class="accent">${e.kind}${e.start?' · 收录时点':''}　/　${e.date}　${e.time}　·　${html(e.source)}</small><h2>${html(e.title)}</h2><p>${html(e.text||'请查看来源原文')}</p>${e.url?`<a href="${html(e.url)}" target="_blank" rel="noopener noreferrer">阅读原文 ↗</a>`:''}</article>
     ${eventPlot(c,e)}
     <article><h4>后续核验</h4><p>对照首次披露与后续修订，检查事件窗口内是否有其他公告、行业波动或除权影响。</p>
     ${btn('draft','建立跟踪任务','','primary')} ${e.data?btn('quarter','查看财报 ↗',e.term,'accent'):btn('page','个股研究 ↗','研究','accent')} ${v.demo||e.uid&&!e.uid.startsWith('manual-')?'':btn('removeEvent','移除材料')}</article>`:'<div class="empty">从订阅选择一条资讯，或手动录入公告。</div>'}</section></main>`
@@ -189,6 +211,7 @@ const InvestResearch=(()=>{
  }
  function action(c,a,k){
    switch(a){
+   case 'discloseSync':syncDisclosure(c);break
    case 'report':add(c,true);break
    case 'addEvent':add(c,false);break
    case 'record':record(c);break

@@ -269,6 +269,11 @@ def action(d):
         return snapshot()
     code = d.get('code')
     symbol(code)
+    if op == 'investDisclose':
+        import invest_disclosure
+        counts=invest_disclosure.sync(code)
+        with connect() as db:
+            return dict(counts,events=materials(db,code))
     if op == 'investMaterial':
         return save_event(code,d)
     if op == 'investSync':
@@ -298,6 +303,12 @@ def event_payload(event):
         doc['url'] = url
     if kind == '财报':
         nums = event['data']
+        if event.get('start'):
+            from invest_disclosure import UNITS
+            desk.check(date.fromisoformat(event['start'])<=date.fromisoformat(event['term'])<=date.fromisoformat(day)
+                       and event['unit'] in UNITS and isinstance(nums,list) and len(nums)==3 and
+                       all(type(n) in (int,float) and math.isfinite(n) for n in nums),'累计口径无效。')
+            return dict(doc,term=event['term'],start=event['start'],unit=event['unit'],data=nums)
         desk.check(re.fullmatch(r'(19|20)\d\d Q[1-4]',event['term']) and
                    event['unit'] in ('CNY','HKD','USD') and isinstance(nums,list) and len(nums)==3
                    and all(type(n) in (int,float) and abs(n)<=1e8 for n in nums), '财报格式无效。')
@@ -315,6 +326,7 @@ def save_event(code, data):
             desk.check(re.fullmatch('manual-[a-f0-9]{16}',uid), '仅可移除自己添加的材料。')
             db.execute('DELETE FROM events WHERE code=? AND ident=?',(code,uid))
             return dict(removed=uid)
+        desk.check(not data['event'].get('start'),'请录入单季数据。')
         doc = event_payload(data['event'])
         for other in materials(db, code):
             if doc.get('term') and other.get('term') == doc['term']:

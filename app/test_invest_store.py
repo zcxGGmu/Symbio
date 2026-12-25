@@ -80,3 +80,27 @@ class InvestmentStore(unittest.TestCase):
             m.save_event('600519.SH',dict(event=dict(event,url='file:///x')))
         m.save_event('600519.SH',dict(remove=saved['uid']))
         self.assertFalse(m.snapshot()['stocks'][0]['events'])
+
+    def test_hk_currency_and_publication(self):
+        import invest_disclosure as d
+        base = dict(START_DATE='2025-04-01 00:00:00', REPORT_DATE='2025-09-30 00:00:00')
+        row = dict(base, CURRENCY='HKD', OPERATE_INCOME=20e8, HOLDER_PROFIT=3e8, NETCASH_OPERATE=1e8)
+        with patch.object(d,'reports',side_effect=[[dict(base,CURRENCY_CODE='USD')],[row]]):
+            doc = d.accounts('00700.HK', NOW)['period-2025-09-30']
+        self.assertEqual(doc['unit'],'USD')
+        self.assertEqual(doc['start'],'2025-04-01')
+        self.assertEqual(doc['data'],[20,3,1])
+        self.assertEqual(doc['date'],str(NOW.date()))
+        with patch.object(d,'reports',side_effect=[[],[row]]):
+            self.assertEqual(d.accounts('00700.HK',NOW),{})
+
+    def test_release_links_and_atomic_ingest(self):
+        import invest_disclosure as d
+        hk = ('hk-351', NOW.replace(tzinfo=None), '发行人公告', 'https://www1.hkexnews.hk/doc.pdf', '披露易')
+        with patch.object(m,'fetch',return_value=tx('hk00700')):
+            m.refresh('00700.HK')
+        with patch.object(d,'notices',return_value=[hk,hk]), patch.object(d,'accounts',side_effect=ValueError):
+            self.assertEqual(d.sync('00700.HK'),dict(notices=1,accounts=None))
+        with patch.object(d,'notices',side_effect=KeyError),patch.object(d,'accounts',return_value={}):
+            self.assertIsNone(d.sync('00700.HK')['notices'])
+        self.assertEqual(m.snapshot()['stocks'][0]['events'][0]['url'],hk[3])
