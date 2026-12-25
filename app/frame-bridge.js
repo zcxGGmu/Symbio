@@ -42,6 +42,38 @@ function symbioFrame(config){
    themeObserver.observe(body,{attributes:true,attributeFilter:['data-ds-dark-theme','style']})
    themeObserver.observe(document.documentElement,{attributes:true,attributeFilter:['style']})
  }
+ // Only the embedded DSH composer owns this button. The parent renders the
+ // same drop-down for both clients, outside the native toolbar's clipping box.
+ let trigger,attached=null
+ function attachPicker(input){
+   if(scene==='knowledge')return
+   const card=input?.closest('[data-composer-card]')
+   // DSH scopes CSS module names with a build hash. Match only the local part.
+   const row=card?.querySelector('[class*="_standardControls"]')
+   if(row&&!trigger){
+     trigger=document.createElement('button')
+     trigger.type='button'
+     trigger.setAttribute('aria-label','切换后端，当前 DSH')
+     trigger.setAttribute('aria-expanded','false')
+     trigger.style.cssText='display:inline-flex;align-items:center;justify-content:center;flex:none;gap:2px;min-height:30px;margin:0;padding:5px 9px;border:0;border-radius:18px;cursor:pointer;font:550 13px/1.4 -apple-system,BlinkMacSystemFont,sans-serif;color:var(--dsw-alias-brand-text,#126455);background:color-mix(in srgb,currentColor 10%,transparent)'
+     trigger.innerHTML='DSH<svg width="12" height="12" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>'
+     trigger.addEventListener('click',e=>{
+       e.preventDefault();e.stopPropagation()
+       status() // Flush the draft before opening the menu, even just after typing.
+       if(!trigger.isConnected)return
+       const {left,top,bottom}=trigger.getBoundingClientRect()
+       if(bottom<=top)return
+       trigger.setAttribute('aria-expanded','true')
+       send('backendMenu',{anchor:{left,top,bottom}})
+     })
+   }
+   if(row&&trigger.parentNode!==row)row.prepend(trigger)
+   if(!row)trigger?.remove()
+   if(attached!==!!row){
+     attached=!!row
+     send('backendAttached',{attached})
+   }
+ }
  let last=null,draft=null
  function status(){
    const id=current()
@@ -49,12 +81,18 @@ function symbioFrame(config){
    const filled=!input||!!input.textContent.trim()
    if(filled!==draft){draft=filled;send('draft',{draft})}
    if(last!==id){last=id;send('ready',{id})}
+   attachPicker(input)
  }
  addEventListener('DOMContentLoaded',()=>{status();setInterval(status,800)})
  addEventListener('message',e=>{
    const d=e.data
    if(e.source!==parent||e.origin!==origin||d?.type!=='symbio-panel'||d.scene!==scene)return
    if(d.event==='appearance')return appearance(d)
+   if(d.event==='backendClosed'&&trigger){
+     trigger.setAttribute('aria-expanded','false')
+     if(d.restore===true)trigger.focus({preventScroll:true})
+     return
+   }
    if(d.event==='ping'){send('ready',{id:current()});return}
    if(d.event==='insert'&&typeof d.text==='string'&&d.text.length<=19000){
      const field=[...document.querySelectorAll('[data-composer-input][contenteditable="true"]')].find(n=>n.getClientRects().length)

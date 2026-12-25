@@ -30,7 +30,6 @@ const Board=(()=>{
  let mounted=null
  const isCodex=()=>!!(mounted?.codex&&mounted.key===nativeKey()&&!research())
  const backendName=()=>isCodex()?'Codex':'DSH'
- const switchButton=()=>control('toCodex','','切到 Codex')
  let rec=null,serial=0,full='',drag=null,editing=false
  function mark(r){
    if(r!==rec||!$('boardStatus'))return
@@ -144,7 +143,7 @@ const Board=(()=>{
    }
    const name=k==='native'?(isCodex()?'Codex':'DSH 原生会话'):keyTitle(k)
    const light=k==='native'&&!isCodex()?'<i id="nativeLamp" title="DSH Web"></i>':''
-   if(k==='native')extras=control('quote','','引用')+(isCodex()?'':control('extract','','摘取')+control('reload','','重新连接 DSH','reload','only')+switchButton())
+   if(k==='native')extras=control('quote','','引用')+(isCodex()?'':control('extract','','摘取')+control('reload','','重新连接 DSH','reload','only'))
    if(k==='native'&&Review.active()){
      el.firstElementChild.innerHTML='<div class="rv-dsh-head">'+glyph('native',17)+'<b>'+name+'</b>'+light+'</div><div class="panelTools">'+extras+control('expand',k,wide?'还原会话':'展开会话',wide?'fold':'expand','only')+'<button class="bc only" aria-label="关闭会话面板" title="关闭会话面板" data-rv="chat">'+glyph('cross')+'</button></div>'
      return
@@ -193,7 +192,7 @@ const Board=(()=>{
  }
  function investHeader(){
    const head=build('native').firstElementChild
-   const tools=isCodex()?'':control('reload','','重新连接 DSH','reload','only')+switchButton()
+   const tools=isCodex()?'':control('reload','','重新连接 DSH','reload','only')
    head.innerHTML='<b>✦　'+backendName()+(isCodex()?'':'　<i id="nativeLamp"></i>')+'</b><div class="panelTools"><button class="bc" id="investQuote">引用当前页</button>'+tools+'<button class="bc only" id="investClose" aria-label="关闭投资会话">'+glyph('cross')+'</button></div>'
    $('investQuote').onclick=()=>Invest.preview()
    $('investClose').onclick=()=>investChat(false)
@@ -281,11 +280,17 @@ const Board=(()=>{
    if(!f||f.el.hidden)throw Error('请先打开 DSH 原生会话。')
    post(f,'insert',{text})
  }
- async function toCodex(){
-   const s=mounted,f=frames.get(nativeKey())
-   if(!live(s)||s.codex||research()||!f||f.el.hidden)return
+ function backendMenu(f,anchor){
+   const s=mounted
+   if(!live(s)||s.codex||research()||busy||frames.get(s.key)!==f||f.el.hidden)return
+   AiPanel.backendMenu(f.el,anchor,'dsh',()=>toCodex(s,f).catch(e=>toast(e.message)),restore=>{
+     if(f.online&&f.hasPicker)post(f,'backendClosed',{restore:restore&&live(s)})
+   })
+ }
+ async function toCodex(s,f){
+   if(!live(s)||s.codex||research()||busy||frames.get(s.key)!==f||f.el.hidden)return
    const status=await api('nativeStatus',{scene:f.scene},f.practice)
-   if(!live(s)||frames.get(s.key)!==f||f.el.hidden)return
+   if(!live(s)||busy||frames.get(s.key)!==f||f.el.hidden)return
    if(status.busy||status.warning)throw Error('请等待 DSH 回复并同步完成后再切换。')
    if(f.draft&&!confirm('未发送的内容将留在当前 DSH 面板，不会转交给 Codex。确认切换？'))return
    if(AiPanel.select(scene,practice,'codex'))mount()
@@ -319,10 +324,18 @@ const Board=(()=>{
    const f={key,scene:research()?'knowledge':scene,practice,el,last:Date.now(),online:false}
    frames.set(key,f)
    el.innerHTML='<div class="startup"><span class="pulse"></span>正在打开 '+html(nativeTitle(f.scene))+' 的 DSH 原生会话…</div>'
+   // Preserve access to Codex during DSH startup, on failure or on older Web clients.
+   if(f.scene!=='knowledge'){
+     el.insertAdjacentHTML('beforeend','<div class="cx-fallback">'+AiPanel.switcher('dsh')+'</div>')
+     const fallback=el.querySelector('.cx-fallback button')
+     fallback.onclick=()=>{if(!f.hasPicker)backendMenu(f,fallback)}
+   }
    const fail=err=>{
      if(!el.isConnected)return
      f.online=false;lamp(f)
-     el.innerHTML='<div class="startup">'+html(err.message)+'<br>'+control('reload','','重新连接','reload')+'</div>'
+     f.frame?.remove()
+     f.frame=null
+     el.querySelector('.startup').innerHTML=html(err.message)+'<br>'+control('reload','','重新连接','reload')
    }
    api('nativeOpen',{scene:f.scene},practice).then(x=>{
      if(!el.isConnected||x.scene!==f.scene||x.practice!==f.practice)return
@@ -358,7 +371,19 @@ const Board=(()=>{
      if(f.scene==='knowledge'&&f.key===nativeKey())Knowledge.syncReading()
      return
    }
+   if(v.event==='backendAttached'&&f.online&&f.scene!=='knowledge'&&typeof v.attached==='boolean'){
+     f.hasPicker=v.attached
+     f.el.classList.toggle('has-picker',f.hasPicker)
+     return
+   }
    if(f.el.hidden||f.key!==nativeKey()||!nativeVisible())return
+   if(v.event==='backendMenu'&&f.online&&f.hasPicker&&f.scene!=='knowledge'){
+     const a=v.anchor
+     if(a&&[a.left,a.top,a.bottom].every(Number.isFinite)&&a.left>=0&&a.top>=0&&
+        a.left<f.el.clientWidth&&a.bottom>a.top&&a.bottom<=f.el.clientHeight+1)
+       backendMenu(f,{left:a.left,top:a.top,bottom:a.bottom})
+     return
+   }
    if(v.event==='error')toast(v.message)
    if(v.event==='inserted')toast('已放入 DSH 输入框，请核对后再发送。')
    if(v.event==='extract'&&f.extractUntil>Date.now()){
@@ -378,7 +403,8 @@ const Board=(()=>{
          }
        }else f.last=Date.now()
        if(!status.online){
-         f.online=false
+         f.online=false;f.hasPicker=false
+         f.el.classList.remove('has-picker')
          f.el.insertAdjacentHTML('beforeend','<div class="startup">DSH 服务已退出。'+control('reload','','重新连接')+'</div>')
        }
        if(status.warning)toast('原生会话同步失败，请检查本机磁盘。')
@@ -586,7 +612,6 @@ const Board=(()=>{
  document.addEventListener('click',e=>{
    const button=e.target.closest('[data-board]')
    if(!button||busy||button.dataset.cancelClick)return
-   if(button.dataset.board==='toCodex'){toCodex().catch(e=>toast(e.message));return}
    if(Invest.active()&&button.dataset.board==='reload'&&nativeVisible()){
      reconnect().catch(e=>toast(e.message));return
    }

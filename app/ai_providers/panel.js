@@ -2,7 +2,7 @@
 // Drafts stay in memory. Only backend, model and effort choices enter localStorage.
 const AiPanel=(()=>{
  const states=new Map(),levels={low:'低',medium:'中',high:'高'}
- let visible=null
+ let visible=null,menu=null
  function state(scene,practice){
    const key='symbio.ai.'+(practice?'practice.':'main.')+scene
    if(!states.has(key)){
@@ -33,6 +33,7 @@ const AiPanel=(()=>{
  const bound=s=>({id:s.view.id,rev:s.view.rev})
  const find=(s,q)=>s.el.querySelector(q)
  function hide(){
+   closeMenu()
    if(!visible)return
    const s=visible
    visible=null
@@ -52,11 +53,10 @@ const AiPanel=(()=>{
    s.el.onclick=e=>{
      const btn=e.target.closest('[data-cx]')
      if(btn&&!btn.disabled)action(s,btn.dataset.cx)
-     else if(!e.target.closest('.cx-pop'))closeMenu(s)
    }
    s.el.onkeydown=e=>{
      if(e.key==='Escape'){
-       if(s.confirmation||find(s,'.cx-pop')){e.stopPropagation();dismiss(s)}
+       if(s.confirmation||find(s,'.cx-sheet')){e.stopPropagation();dismiss(s)}
        return
      }
      if(e.target.tagName==='TEXTAREA'&&e.key==='Enter'&&!e.shiftKey&&!e.isComposing&&e.keyCode!==229){
@@ -99,7 +99,67 @@ const AiPanel=(()=>{
  const stamp='<span class="cx-mark"><svg class="ic" viewBox="0 0 24 24" width="19" height="19" aria-hidden="true"><path d="M7 18H6a4.5 4.5 0 0 1-.2-9 6.5 6.5 0 0 1 12.6-.6A5 5 0 0 1 18 18h-6M8 9l3 3-3 3m5-1h3"/></svg></span>'
  const button=(cmd,content,label='',cls='',disabled=false)=>'<button type="button" data-cx="'+cmd+'" class="'+cls+'"'+
    (label?' aria-label="'+label+'" title="'+label+'"':'')+(disabled?' disabled':'')+'>'+content+'</button>'
- const switcher=()=>button('back','切回 DSH 原生会话')
+ function switcher(backend,disabled=false){
+   const name=backend==='codex'?'Codex':'DSH'
+   return '<button type="button" data-cx="backend" class="cx-backend" aria-label="切换后端，当前 '+name+
+     '" aria-expanded="false"'+(disabled?' disabled':'')+'>'+name+icon('down',12)+'</button>'
+ }
+ function closeMenu(restore=false){
+   if(!menu)return
+   const previous=menu
+   menu=null
+   document.removeEventListener('pointerdown',outsideMenu,true)
+   window.removeEventListener('resize',outsideMenu)
+   previous.layer.remove()
+   previous.anchor?.setAttribute('aria-expanded','false')
+   previous.dismiss?.(restore)
+   if(restore)previous.anchor?.focus({preventScroll:true})
+ }
+ function outsideMenu(e){
+   if(e.type==='resize'||!menu?.layer.contains(e.target))closeMenu()
+ }
+ // The DSH frame reports coordinates in its viewport. Both clients use this same menu.
+ function backendMenu(host,anchor,backend,change,dismiss){
+   closeMenu()
+   const local=!!anchor?.getBoundingClientRect
+   const rect=local?anchor.getBoundingClientRect():anchor
+   if(!rect||![rect.left,rect.top,rect.bottom].every(Number.isFinite)||rect.bottom<rect.top)return
+   const layer=document.createElement('div')
+   layer.className='cx cx-picker'
+   const item=(key,mark,title,hint)=>'<button type="button" data-backend="'+key+'" aria-pressed="'+
+     (backend===key)+'">'+mark+'<span>'+title+'<small>'+hint+'</small></span>'+
+     (backend===key?icon('check',15):'')+'</button>'
+   layer.innerHTML='<div class="cx-pop" role="group" aria-label="会话后端"><small>会话后端</small>'+
+     item('dsh',icon('rules',18),'DeepSeek Harness','DSH 原生会话')+
+     item('codex',stamp,'Codex','共生统一会话')+'</div>'
+   host.append(layer)
+   const box=layer.getBoundingClientRect(),pop=layer.firstElementChild
+   const top=rect.top-(local?box.top:0),bottom=rect.bottom-(local?box.top:0)
+   const left=rect.left-(local?box.left:0)
+   pop.style.left=Math.max(6,Math.min(left,box.width-pop.offsetWidth-6))+'px'
+   pop.style.top=Math.max(6,Math.min(top>=pop.offsetHeight+8?top-pop.offsetHeight-6:bottom+6,
+     box.height-pop.offsetHeight-6))+'px'
+   menu={layer,anchor:local?anchor:null,dismiss}
+   document.addEventListener('pointerdown',outsideMenu,true)
+   window.addEventListener('resize',outsideMenu)
+   menu.anchor?.setAttribute('aria-expanded','true')
+   layer.onclick=e=>{
+     e.stopPropagation()
+     if(menu?.layer!==layer)return
+     const target=e.target.closest('[data-backend]')?.dataset.backend
+     if(!target&&e.target!==layer)return
+     closeMenu(true)
+     if(target&&target!==backend)change()
+   }
+   const choices=[...pop.querySelectorAll('button')]
+   layer.onkeydown=e=>{
+     if(!['Escape','ArrowDown','ArrowUp','Tab'].includes(e.key))return
+     e.preventDefault();e.stopPropagation()
+     if(e.key==='Escape'||e.key==='Tab')closeMenu(true)
+     else choices.find(el=>el!==document.activeElement).focus({preventScroll:true})
+   }
+   pop.querySelector('[aria-pressed="true"]').focus({preventScroll:true})
+ }
  function turn(t,i,pending=false){
    const tail=pending?'<small class="cx-status">正在生成…</small>':
      '<details><summary>已完成</summary><small>'+html(t.model)+' · 推理强度'+html(levels[t.effort])+' · '+html(t.at.slice(0,16).replace('T',' '))+'</small></details>'
@@ -115,10 +175,11 @@ const AiPanel=(()=>{
  }
  function render(s){
    if(s!==visible)return
+   closeMenu()
    const v=s.view,job=s.job
    if(s.loading||!v||v.busy){
      s.el.innerHTML='<div class="cx-empty">'+stamp+'<small role="status">'+html(s.loading?'正在打开会话…':s.error||'另一个窗口正在生成，请稍后刷新。')+
-       '</small>'+(s.loading?'':button('refresh','重新载入')+(v?.busy?'':switcher()))+'</div>'
+       '</small>'+(s.loading?'':button('refresh','重新载入')+(v?.busy?'':switcher('codex')))+'</div>'
      return
    }
    const log=v.turns.map((t,i)=>turn(t,i)).join('')+(job?turn(job,0,true):'')
@@ -127,7 +188,7 @@ const AiPanel=(()=>{
    const send=job?button('stop','<i></i>',job.stopping?'正在停止':'停止生成','cx-up',job.stopping):
      button('preview','<svg class="ic" width="19" height="19" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20V4m-7 7 7-7 7 7"/></svg>','预览发送内容','cx-up')
    const tools=button('attach',icon('plus'),'添加引用','cx-add',!!job)+'<span class="cx-space"></span>'+
-     button('backend','Codex'+icon('down',12),'切换后端，当前 Codex','cx-backend',!!job)+
+     switcher('codex',!!job)+
      selector('model',v.models,s.model,'选择模型')+selector('effort',v.efforts,s.effort,'推理强度')+send
    s.el.innerHTML='<div class="cx-top">'+icon('due',15)+'<b>'+html(v.title)+'</b>'+
      button('history','历史','会话历史','',!!job)+button('new',icon('plus',14)+'新会话','新建会话','',!!job||!v.turns.length)+'</div>'+
@@ -174,10 +235,9 @@ const AiPanel=(()=>{
    input.focus()
    return true
  }
- function closeMenu(s){find(s,'.cx-pop')?.remove()}
  function dismiss(s){
    s.confirmation=null
-   closeMenu(s)
+   closeMenu()
    const sheet=find(s,'.cx-sheet')
    if(sheet){
      sheet.remove()
@@ -186,6 +246,7 @@ const AiPanel=(()=>{
    find(s,'textarea')?.focus({preventScroll:true})
  }
  function sheet(s,title,content,footer=''){
+   closeMenu()
    for(const el of s.el.children)el.inert=true
    s.el.insertAdjacentHTML('beforeend','<div class="cx-sheet" role="dialog" aria-label="'+title+'"><div class="cx-top"><b>'+
      title+'</b>'+button('close','关闭')+'</div><div class="cx-paper">'+content+'</div>'+footer+'</div>')
@@ -276,24 +337,19 @@ const AiPanel=(()=>{
  async function action(s,cmd){
    if(s!==visible)return
    const [op,id]=cmd.split(':')
-   if(op!=='backend')closeMenu(s)
+   if(op!=='backend')closeMenu()
    if(op==='stop')return stop(s,s.job)
    if(s.job||s.loading)return
    switch(op){
-     case 'back':
-       if(draft(s).trim()&&!confirm('草稿会留在当前 Codex 会话，不会转交给 DSH。确认切换？'))return
-       return s.onSwitch()
      case 'refresh':return read(s)
      case 'preview':return preview(s)
      case 'send':return send(s)
      case 'close':return dismiss(s)
-     case 'backend':
-       if(find(s,'.cx-pop'))return closeMenu(s)
-       s.el.insertAdjacentHTML('beforeend','<div class="cx-pop"><small>会话后端</small>'+
-         button('close',stamp+'<span>Codex<small>共生统一会话</small></span>'+icon('check',15))+
-         button('back',icon('rules',18)+'<span>DeepSeek Harness<small>DSH 原生会话</small></span>')+'</div>')
-       find(s,'.cx-pop button').focus({preventScroll:true})
-       return
+     case 'backend':return backendMenu(s.el,find(s,'.cx-backend'),'codex',()=>{
+       if(visible!==s||s.job||s.confirmation)return
+       if(draft(s).trim()&&!confirm('草稿会留在当前 Codex 会话，不会转交给 DSH。确认切换？'))return
+       s.onSwitch()
+     })
      case 'history':
        sheet(s,'会话历史',s.view.history.map(t=>button('thread:'+t.id,
          '<span>'+html(t.title)+'<small>'+html(t.at.slice(0,10))+' · '+t.count+' 轮'+(s.drafts.get(t.id)?.trim()?' · 有草稿':'')+
@@ -324,5 +380,5 @@ const AiPanel=(()=>{
      catch{if(s===visible)toast('无法复制，请选中文字后手动复制。')}
    }
  }
- return {mount,select,active,hide,insert,hasDraft,running}
+ return {mount,select,active,hide,insert,hasDraft,running,backendMenu,switcher}
 })()
