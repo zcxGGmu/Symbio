@@ -589,6 +589,16 @@ def action(d):
         if op=='investFeed':
             import invest
             return invest.feed(d)
+        if op.startswith(('invest','book')):
+            if op.startswith('invest'):
+                from investment import ACTIONS
+                scene='invest'
+            else:
+                from books import ACTIONS
+                scene='read'
+            check(op in ACTIONS,'未知操作。')
+            check(d.get('scene')==scene and type(d.get('practice')) is bool,'请核对场景和资料区。')
+            return ACTIONS[op](d)
         if op=='draft':return draft(d)
         if op in ('reflect','previewReflect'):return reflect(d)
         if op in ('dailyState','dailyRead','dailySchedule','dailyGenerate','dailyKeywords','dailyPreview','dailySources'):

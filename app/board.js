@@ -63,6 +63,7 @@ const Board=(()=>{
    Review.route(where)
    Maker.route(where)
    Invest.route(where)
+   BookDesk.route(where)
    if(rec?.pending)flush(rec)
    if(drag)endDrag(null,true)
    if(full)expand('')
@@ -75,11 +76,11 @@ const Board=(()=>{
    if(!on){Chat.follow(where,false);return}
    $('sceneRail').innerHTML='<button data-act="home" aria-label="全部场景">'+icon('grid',17)+'<span>全部</span></button>'+
     Object.entries(S.scenes).map(([k,s])=>'<button data-act="scene" data-key="'+k+'" aria-pressed="'+(k===scene)+'" style="--shade:'+sceneArt[k][2]+';--tint:'+sceneArt[k][3]+'">'+illustration(k)+'<span>'+html(s.name)+'</span></button>').join('')
-   if(Maker.active()||Invest.active()){
+   const workbench=[Invest,Maker,BookDesk].find(module=>module.active())
+   if(workbench){
      rec=null;editing=false;Chat.follow(where,false)
      $('studio').hidden=true;$('boardbar').hidden=true
-     if(Invest.active())Invest.open()
-     else Maker.open()
+     workbench.open()
      return
    }
    function show(r){
@@ -109,6 +110,10 @@ const Board=(()=>{
     control('catalog','','添加组件','add','prominent')+
     (editing?control('done','','完成','','prominent'):control('layout','',rec.b.locked?'已锁定':'布局',rec.b.locked?'lock':'layout'))+'</div>'
    if($('investBack'))$('investBack').onclick=()=>Invest.back()
+   if(scene==='read'&&BookDesk.available()){
+     $('boardbar').querySelector('.boardName').insertAdjacentHTML('afterbegin','<button class="bc" id="booksBack">返回阅读工作台</button>')
+     $('booksBack').onclick=BookDesk.back
+   }
    if($('makerBack'))$('makerBack').onclick=()=>Maker.back()
    mark(rec)
  }

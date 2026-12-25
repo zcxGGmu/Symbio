@@ -730,6 +730,7 @@ window.SymbioDesktop={
        if(Review.active())Review.board()
        if(Maker.active())Maker.components()
        if(Invest.active())Invest.components()
+       if(BookDesk.active())BookDesk.components()
        const button=document.querySelector('#boardbar [data-board="'+name+'"]')
        if(!scene||view==='help'||!button)toast('请先进入一个场景。')
        else button.click()
