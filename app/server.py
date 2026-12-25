@@ -26,6 +26,7 @@ ASSETS={
     '/invest_quant.js':('invest_quant.js','application/javascript'),
     '/invest_portfolio.js':('invest_portfolio.js','application/javascript'),
     '/invest_data.js':('invest_data.js','application/javascript'),
+    '/invest_ai.js':('invest_ai.js','application/javascript'),
     '/maker.js':('maker.js','application/javascript'),
     '/maker.css':('maker.css','text/css'),
     '/':('index.html','text/html'),

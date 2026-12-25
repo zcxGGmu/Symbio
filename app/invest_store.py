@@ -241,7 +241,7 @@ def snapshot():
         db.execute('BEGIN')
         for row in db.execute('SELECT * FROM instruments WHERE active=1 ORDER BY rowid'):
             code = row['code']
-            size = 3 if code in INDEX else 1500
+            size = 65 if code in INDEX else 1500
             bars = [dict(x) for x in db.execute("""SELECT day AS date,open,high,low,close,volume,provider
                     FROM prices WHERE code=? ORDER BY day DESC LIMIT ?""", (code, size))][::-1]
             if not bars:
@@ -252,6 +252,8 @@ def snapshot():
             else:
                 item['events'] = materials(db, code)
                 stocks.append(item)
+        import invest_ai
+        invest_ai.scan(stocks, indices, db)
         runs = [dict(x) for x in db.execute('SELECT * FROM updates ORDER BY id DESC LIMIT 50')]
         inactive = [r[0] for r in db.execute('SELECT code FROM instruments WHERE active=0')]
     return dict(stocks=stocks, indices=indices, runs=runs, inactive=inactive,
@@ -272,8 +274,9 @@ def action(d):
     if op == 'investDisclose':
         import invest_disclosure
         counts=invest_disclosure.sync(code)
-        with connect() as db:
-            return dict(counts,events=materials(db,code))
+        stock=next((s for s in snapshot()['stocks'] if s['code']==code),None)
+        desk.check(stock,'该标的已归档。')
+        return dict(counts,events=stock['events'],research=stock['research'])
     if op == 'investMaterial':
         return save_event(code,d)
     if op == 'investSync':

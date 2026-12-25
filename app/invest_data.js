@@ -32,7 +32,10 @@ const InvestData=(()=>{
    try{
      const data=await api('investStore',{},c.zone)
      if(v.ready&&!v.empty&&!v.live)v.db=decorate(data)
-     else install(c,data)
+     else{
+       install(c,data)
+       if(data.stocks.length)v.page='AI 投研'
+     }
      v.dbError='';v.ready=true
    }catch(e){v.dbError=e.message;v.empty=true}
    finally{v.pending=false;if(c.active())c.render()}
@@ -69,7 +72,7 @@ const InvestData=(()=>{
  }
  async function sync(c,a,k){
    const {v,q}=c,d=v.db
-   if(v.progress)return
+   if(v.progress||v.reviewBusy){if(v.reviewBusy)toast('请等待当前分析完成。');return}
    const codes=a==='dataSync'?[...(d.stocks.length?d.stocks.map(s=>s.code):d.defaults),...d.benchmarks]:
      [a==='dataAdd'?q('#ticker').value.trim().toUpperCase():k]
    if(a==='archive'&&!confirm('归档 '+k+' 并重新计算当前股票池？历史记录保留。'))return

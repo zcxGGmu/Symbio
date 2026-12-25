@@ -1,0 +1,156 @@
+'use strict'
+const InvestAI=(()=>{
+ const labels={finding:'可以核对的变化',hypothesis:'待验证的解释',counter:'反方观点',test:'下一次如何验证'}
+ const tasks=['解释变化','寻找反证','跟踪假设']
+ const {last,pct}=InvestMarket
+ function current(c){
+   const {v,s}=c,r=s.research
+   const store=v.work.reviews??=new Map()
+   if(!store.has(s.code))store.set(s.code,{task:r.changed?'跟踪假设':'解释变化',question:'',selected:'',ref:''})
+   const form=store.get(s.code),previous=r.history.find(x=>x.id===form.selected)||r.history[0]
+   const question=form.question||(form.task==='跟踪假设'?'新材料支持还是削弱了上次的假设？请解释变化，并检查上次设定的失效条件。':r.question)
+   return {r,form,previous,question}
+ }
+ function queue(c){
+   const {v,s,btn,badge}=c
+   const stocks=[...v.pool].sort((a,b)=>b.research.priority-a.research.priority)
+   return `<section class="radar"><header><strong>研究队列</strong><i></i><small>${stocks.length} 只</small></header>
+    <div class="queueHint">本地扫描 · 按复查优先级排列</div>
+    <div class="scroll">${stocks.map(x=>{
+      const r=x.research
+      return btn('aiSelect',`${badge(x)}<div><b>${html(x.name)}</b><small>${x.code}</small><span>${r.changed?'新证据 · ':''}${html(r.label)}</span></div>${c.spark(x.bars.slice(-30).map(b=>b.close),'accent')}`,x.code,'candidate '+(x===s?'selected':''))
+    }).join('')}</div>
+    ${btn('database','管理行情库　↗','','accent')}</section>`
+ }
+ function trend(c){
+   const {s,bars,v,fmt,colored}=c
+   const key=s.code.endsWith('.HK')?'HSI.HK':'000300.SH',index=v.db.indices.find(x=>x.code===key)
+   const rows=bars.slice(-41)
+   if(rows.length<2)return ''
+   const match=new Map(index?.bars.map(x=>[x.date,x.close]))
+   const a=rows.map(x=>pct(x.close,rows[0].close)),b=rows.every(x=>match.has(x.date))?rows.map(x=>pct(match.get(x.date),match.get(rows[0].date))):[]
+   const hi=Math.max(...a,...b),lo=Math.min(...a,...b)
+   const y=n=>12+126*(hi-n)/(hi-lo||1)
+   const line=arr=>arr.map((n,i)=>700*i/(arr.length-1)+','+y(n)).join(' ')
+   return `<div class="aitrend"><div class="key"><span class="legend">${rows.length-1} 期　${colored(last(a))}</span>${b.length?`<span class="legend blue">${html(index.name)}　${colored(last(b))}</span>`:''}<i></i><small>不复权</small></div>
+   <svg viewBox="0 0 700 150" preserveAspectRatio="none" aria-label="近期相对起始收盘价变化">
+    <defs><linearGradient id="aifade" x1="0" y1="0" x2="0" y2="1"><stop stop-color="var(--a)" stop-opacity=".2"/><stop offset="1" stop-color="var(--a)" stop-opacity=".01"/></linearGradient></defs>
+    <path d="M0 ${y(0)}H700" stroke="#555966" stroke-dasharray="4 4"/>
+    <polygon points="0,150 ${line(a)} 700,150" fill="url(#aifade)"/>
+    <polyline points="${line(b)}" stroke="var(--ref)" stroke-width="1.35" fill="none" vector-effect="non-scaling-stroke"/>
+    <polyline points="${line(a)}" stroke="var(--a)" stroke-width="2" fill="none" vector-effect="non-scaling-stroke"/></svg>
+    <div class="obsrow"><small>${rows[0].date}</small><small>区间　${fmt(lo)}%　至　${fmt(hi)}%</small><small>${last(rows).date}</small></div></div>`
+ }
+ function evidence(c){
+   const {s,btn,bars}=c,{r}=current(c),price=last(bars)
+   return `<section class="proof scroll">
+    <header>${btn('page',c.badge(s)+'<strong>'+html(s.name)+'</strong><small>'+s.code+'</small>','盯盘')}<i></i><strong>${c.fmt(price.close)}</strong><small>${s.currency}</small>${c.colored(pct(price.close,bars.at(-2)?.close))}</header>
+    ${trend(c)}<div class="askline"><small>当前线索　/　${html(r.label)}</small><h3>${html(r.question)}</h3></div>
+    <header><b>本轮证据</b><small>${r.items.length} 条</small><i></i>${btn('discloseSync',c.v.reading?'同步中…':'同步披露 ↻','','accent')}</header>
+    ${r.items.map(x=>btn('aiSource',`<span>${html(x.id)}</span><div><b>${html(x.title)}</b>　<small>${html(x.date)}　·　${html(x.source)}</small><p>${html(x.text)}</p></div>↗`,x.id,'proofitem')).join('')}
+    </section>`
+ }
+ function response(c,h){
+   const {btn}=c
+   return `<div class="answer"><small>${html(h.created.slice(0,16).replace('T',' '))}　·　${html(h.model)}　·　待核验</small>
+     <p>${html(h.question)}</p>
+     ${Object.entries(labels).map(([key,label])=>{
+       const block=h.result[key]
+       return `<h4>${label}　${block.refs.map(id=>btn('aiRef',html(id),id,'ref')).join(' ')}</h4><p>${html(block.text)}</p>`
+     }).join('')}
+     ${btn('aiFollow','继续追问　↗','','accent')} ${btn('aiDraft','转为复查任务','','accent')}</div>`
+ }
+ function assistant(c){
+   const {r,form,previous,question}=current(c),{btn,v}=c
+   const stale=previous&&JSON.stringify(r.items)!==JSON.stringify(previous.items)
+   return `<aside class="assistant scroll"><header><strong class="accent">✦　AI 投研</strong><i></i><small>${S.available?'DSH 已配置':'DSH 未配置'}</small></header>
+    <div class="compose"><div class="tabs">${c.tabs('aiTask',previous?tasks:tasks.slice(0,2),form.task)}</div>
+    ${stale?'<p class="alert">本轮证据与所选历史版本不同。可用「跟踪假设」复核。</p>':''}
+    <textarea id="aiQuestion" rows="4" maxlength="500" aria-label="研究问题">${html(question)}</textarea>
+    <div class="dbinfo">${btn('aiPreview',v.reviewBusy?'分析中…':'预览并请求分析　↗','','primary')}<i></i>${btn('dsh','DSH 会话')}</div>
+    <small>仅在确认后发送所列证据与问题。跟踪时附加所选历史判断。</small>
+    <p class="alert" role="status">${html(form.error||'')}</p></div>
+    <header><b>研判记录</b><i></i>${previous?`<select id="aiVersion" aria-label="历史版本">${r.history.map((x,i)=>`<option value="${html(x.id)}" ${x===previous?'selected':''}>${i===0?'最新 · ':''}${html(x.created.slice(5,16).replace('T',' '))}</option>`).join('')}</select>`:'<small>本机保存</small>'}</header>
+    ${previous?response(c,previous):`<div class="guide"><h3>第一轮先查什么？</h3><p>从左侧选择标的，核对中间列的证据。可以修改问题，或切到「寻找反证」写下你的假设。</p><h4>收到分析后</h4><p>逐段打开证据编号，检查推断是否站得住。把值得继续验证的判断转为有复查日的任务。</p>${btn('tasks','查看投资任务 ↗','','accent')}</div>`}</aside>`
+ }
+ function view(c){
+   if(!c.v.live)return `<main class="empty"><h2>AI 投研使用本机行情库</h2><p>模拟和临时 CSV 会话中可以使用右上角 DSH。进入行情库后可持续跟踪判断。</p>${c.btn('database','切换到行情库','','primary')}</main>`
+   return `<main class="aiwork">${queue(c)}${evidence(c)}${assistant(c)}</main>`
+ }
+ function bind(c){
+   if(!c.v.live)return
+   const {form}=current(c)
+   c.q('#aiQuestion').oninput=e=>{form.question=e.target.value}
+   const select=c.q('#aiVersion')
+   if(select)select.onchange=()=>{form.selected=select.value;c.render()}
+   c.q('.candidate.selected')?.scrollIntoView({block:'nearest'})
+ }
+ function request(c){
+   const {form,r,question,previous}=current(c)
+   return {code:c.s.code,task:form.task,items:r.items,question:question.trim(),
+     previous:form.task==='跟踪假设'?previous?.id:null}
+ }
+ async function preview(c){
+   const {v,s,btn}=c
+   if(v.reviewBusy)return
+   const body=request(c)
+   const p=await api('investReviewPreview',body,c.zone)
+   if(!c.active()||v.code!==s.code||!v.live||v.page!=='AI 投研')return
+   c.dialog('核对发送材料　·　'+s.code,`<div class="aiPrompt"><small>${html(p.runtime?.model||'DSH')}　·　未发送</small><p>以下内容会发送到当前 DSH 模型。引用编号可检查，模型推断仍需本人核验。</p>
+    <pre>${html(p.prompt)}</pre>${p.ticket?btn('aiSend','确认发送并分析','','primary'):html(p.runtime?.error||'请先配置 DSH')} ${btn('close','返回修改')}</div>`)
+   v.confirm={body,ticket:p.ticket}
+ }
+ async function send(c){
+   const {v,s}=c,{form,r}=current(c),p=v.confirm
+   if(!p||v.reviewBusy)return
+   delete v.confirm;c.pop.close();v.reviewBusy=s.code;form.error='';c.render()
+   try{
+     const h=await api('investReviewGenerate',{...p.body,ticket:p.ticket},c.zone)
+     r.history.unshift(h);r.changed=false;form.selected=h.id
+     if(!v.pool.includes(s)&&v.live){
+       const data=await api('investStore',{},c.zone)
+       InvestData.install(c,data)
+     }
+     if(c.active())toast(s.name+' · 已保存本轮研判，请核对引用。')
+   }catch(e){form.error=e.message;if(c.active())toast(e.message)}
+   finally{v.reviewBusy='';if(c.active())c.render()}
+ }
+ function memo(c){
+   if(!c.v.live)return {}
+   const {previous:h,r,question}=current(c)
+   const items=h?.items||r.items
+   const block=k=>h?h.result[k].text+' ['+h.result[k].refs.join('、')+']':''
+   return {title:'AI 研判复查',snapshot:true,date:items[0].date,question:h?.question||question,
+     evidence:items.map(x=>x.id+' · '+x.date+' · '+x.source+'　'+x.text).join('\n'),
+     thesis:h?'AI 草稿 · '+h.model+' · '+h.created+'\n'+block('finding')+'\n假设　'+block('hypothesis')+'\n反证　'+block('counter'):'',
+     failure:block('test'),source:h?'本机研判记录 '+h.id:'本机行情库'}
+ }
+ function action(c,a,k){
+   if(!a.startsWith('ai')||!c.v.live)return false
+   const {form,previous,r}=current(c),{v}=c
+   switch(a){
+   case 'aiSelect':v.code=k;v.offset=0;c.render();break
+   case 'aiTask':form.task=k;form.question=k==='寻找反证'?'请挑战我的假设，找出最有力的反证和证据缺口。我的假设是 ':'';c.render();c.q('#aiQuestion')?.focus();break
+   case 'aiPreview':preview(c).catch(e=>toast(e.message));break
+   case 'aiSend':send(c).catch(e=>toast(e.message));break
+   case 'aiRef':{
+     const item=previous.items.find(x=>x.id===k)
+     c.dialog('当时的证据 · '+html(k),`<p>${html(item.date)}　${html(item.source)}</p><h3>${html(item.title)}</h3><p>${html(item.text)}</p>${c.btn('close','已核对','','primary')}`)
+     break
+   }
+   case 'aiFollow':form.task='跟踪假设';form.question=previous.result.ask;c.render();c.q('#aiQuestion').focus();break
+   case 'aiDraft':c.draft(memo(c));break
+   case 'aiSource':{
+     const item=r.items.find(x=>x.id===k)
+     const event=c.s.events.find(x=>x.uid===item.uid)
+     if(event&&item.target==='研究')v.work.period=event
+     if(event&&item.target==='资讯'){v.work.event=event;v.work.filter='全部'}
+     c.go(item.target);break
+   }
+   default:return false
+   }
+   return true
+ }
+ return {view,bind,action,memo}
+})()
+Invest.register('AI 投研',InvestAI)

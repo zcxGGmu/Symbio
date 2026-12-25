@@ -101,7 +101,7 @@ const InvestResearch=(()=>{
    try{
      const r=await api('investDisclose',{code:s.code},c.zone)
      if(!v.live||!v.pool.includes(s))return
-     s.events=r.events
+     s.events=r.events;s.research=r.research
      v.work.materials.set(s.code,s.events)
      const label=(n,k)=>n==null?k+'读取失败，保留原记录':k+' '+n
      if(c.active())toast(s.code+' · '+label(r.notices,'公告')+'　'+label(r.accounts,'财报'))
@@ -133,7 +133,7 @@ const InvestResearch=(()=>{
     <h4>本期对照</h4><p>经营现金流 ${fmt(cash)} 亿，归母净利润 ${fmt(profit)} 亿，两者相差 ${fmt(cash-profit)} 亿 ${e.unit}。${profit>0?'现金流与利润比为 '+ratio(cash,profit)+'。':'利润非正，暂不计算比值。'}</p>
     <h4>反证与待核项</h4><p>核对回款节奏、预收变化与一次性收益。本期差额不足以判断盈利质量。${prior?'':'缺少同币种上年同期数据。'}</p>
     <h4>数据来源</h4><p>${html(e.source)}　${btn('disclosure','查看材料 ↗',e.term,'accent')}</p>
-    ${btn('draft','✦　用 DSH 复核','','primary')} ${btn('tasks','研究任务')}</article></aside>
+    ${v.live&&!v.cut?btn('page','✦　AI 投研','AI 投研','primary'):btn('draft','✦　用 DSH 复核','','primary')} ${btn('tasks','研究任务')}</article></aside>
     </div></main>`
  }
  function select(c,e){
