@@ -168,8 +168,8 @@ const Invest=(()=>{
  }
  function draft(extra={}){
    const {question,summary}=facts(),s=stock(),date=last(history(s)).date
-   edit({scene:'invest',title:`${s.name} ${s.code} · ${date} · ${extra.title||'个股研究'}`,
-     fields:[extra.question||question,summary+(extra.evidence?'\n'+extra.evidence:''),extra.thesis||'',extra.failure||''],
+   edit({scene:'invest',title:extra.portfolio?'多因子轮动 · '+extra.date+' · 组合复盘':`${s.name} ${s.code} · ${date} · ${extra.title||'个股研究'}`,
+     fields:[extra.question||question,extra.portfolio?extra.evidence:summary+(extra.evidence?'\n'+extra.evidence:''),extra.thesis||'',extra.failure||''],
      source:extra.source||source()+' · '+s.adjust,next:'先核验数据时点和口径。区分事实、计算、假设与未知，指出反证和后续需要核对的原始资料。不要给交易指令。'})
    dirty=true
  }
@@ -252,7 +252,7 @@ const Invest=(()=>{
    case 'live':v.cut='';v.offset=0;break
    case 'fit':v.count=380;v.offset=0;break
    case 'note':return doAction('open',k)
-   case 'dsh':case 'draft':return draft(pages.get(v.page)?.memo?.(context()))
+   case 'dsh':case 'draft':return draft(pages.get(v.page==='量化'?'组合':v.page)?.memo?.(context()))
    default:
      for(const mod of pages.values())if(mod.action?.(context(),a,k))return
      return

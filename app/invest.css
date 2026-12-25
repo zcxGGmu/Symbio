@@ -207,3 +207,19 @@ form input,form select,form textarea{color:var(--fg)}
 .heatmap button{font-size:.89em;border-radius:3px;padding:clamp(8px,1.2vh,16px) 0;background:color-mix(in srgb,currentColor var(--strength),transparent)}
 .heatmap button:hover,.outline{outline:1px solid var(--a)}.heatmap small{padding:6px 0}
 @media(max-width:1100px){.heatmap{gap:3px}.backtest .stats strong{font-size:16px}.params form{padding:12px}.params label{font-size:12px}}
+
+/* The portfolio reflects the last completed backtest. */
+.portfolio{grid-template-columns:minmax(0,2.45fr) minmax(290px,1fr)}
+.account{display:grid;min-width:0;min-height:0;grid-template-rows:52px auto minmax(190px,1fr) 48px minmax(0,32%)}
+.account .stats strong{font-size:clamp(16px,1.43vw,28px)}.account header:nth-of-type(2){height:48px;border-top:1px solid var(--edge)}
+.account td{padding-block:8px}.position{padding:0;gap:11px;text-align:left}.position small{display:block}
+.risk{border-left:1px solid var(--edge);background:linear-gradient(150deg,#ffffff04,transparent)}
+.donut{display:grid;place-items:center;width:clamp(132px,21.7vh,250px);aspect-ratio:1;border-radius:50%;margin:clamp(12px,2.5vh,28px) auto}
+.donut>div{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;background:var(--panel);width:79%;height:79%;border-radius:50%}
+.donut strong{font-size:1.52em}
+.weightsList{padding:0 7%}.weightsList>*,.duelist button{display:flex;align-items:center;gap:12px;width:100%;padding:7px 0}
+.weightsList b{width:10px;height:10px;border-radius:2px}
+.limit{margin:20px 7%}.limit div{background:var(--line);border-radius:4px;overflow:hidden;margin:8px 0;height:5px}.limit b{display:block;height:100%;background:var(--a)}
+.risk header:nth-of-type(2){border-top:1px solid var(--edge)}
+.duelist{padding:13px 7%}.duelist p{font-size:.9em;padding:6px 0 12px}.duelist button{justify-content:flex-start;overflow:hidden}
+@media(max-width:1080px){.account header,.risk header{padding:0 10px;gap:4px}.account header small{display:none}.account .stats strong{font-size:14px}.account .stats{padding-inline:8px}.account .stats small{font-size:.79em}}
