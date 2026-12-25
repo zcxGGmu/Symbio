@@ -156,4 +156,5 @@ def action(d):
     desk.check(type(page) is int and 1<=page<=doc['pages'], '请选择有效的 PDF 页码。')
     if d['op']=='investFilingImage':
         return dict(image='data:image/jpeg;base64,'+base64.b64encode(pdf.process(raw, page)).decode('ascii'))
-    return dict(doc=doc, pages=extract(doc['digest'], desk.root()))
+    import invest_reading
+    return dict(doc=doc, pages=extract(doc['digest'], desk.root()), history=invest_reading.history(doc))

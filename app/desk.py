@@ -565,6 +565,9 @@ def action(d):
         if op.startswith('maker'):
             import production
             return production.action(d)
+        if op in ('investReadingPreview','investReadingGenerate'):
+            import invest_reading
+            return invest_reading.action(d)
         if op in ('investFilingCollect','investFilingOpen','investFilingImage'):
             import invest_filings
             return invest_filings.action(d)

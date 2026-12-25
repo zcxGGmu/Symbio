@@ -72,3 +72,46 @@ class Filings(unittest.TestCase):
             with self.assertRaises(ValueError):
                 f.collect(CODE, UID)
         self.assertEqual(m.snapshot()['stocks'][0]['filings'],[])
+
+    def test_citations_need_exact_span_and_ticket(self):
+        import engine
+        doc = f.collect(CODE, UID)
+        args = dict(id=doc['id'],op='investReadingPreview')
+        route = {'info':{'model':'test'}}
+        finding = dict(fact='有变化',why='影响不明',question='收入可持续吗',refs=['P2'])
+        with patch.object(engine, 'scoped_profile', return_value=(route, 'test')), patch.object(
+                engine, 'run', return_value=json.dumps(dict(findings=[finding]))) as run:
+            p = desk.action(args)
+            self.assertFalse(p['coverage']['partial'])
+            run.assert_not_called()
+            send = dict(args,op='investReadingGenerate',ticket=p['ticket'])
+            with self.assertRaisesRegex(ValueError, '预览'):
+                desk.action(dict(send,page=1))
+            send['ticket'] = desk.action(args)['ticket']
+            out = desk.action(send)
+            self.assertEqual(out['items'][0]['page'],2)
+            self.assertTrue(out['items'][0]['ocr'])
+            self.assertIn('公司营业收入',out['items'][0]['text'])
+            bad = dict(finding, fact='增长9%')
+            for invalid in (dict(finding,refs=[]),dict(finding,refs=['P3']),bad):
+                run.return_value = json.dumps(dict(findings=[invalid]))
+                with self.assertRaises(ValueError):
+                    desk.action(dict(send,ticket=desk.action(args)['ticket']))
+            run.return_value = json.dumps(dict(findings=[bad,finding]))
+            out = desk.action(dict(send,ticket=desk.action(args)['ticket']))
+            self.assertEqual(out['rejected'],1)
+            self.assertEqual(len(out['findings']),1)
+            self.assertEqual(len(desk.action(dict(args,op='investFilingOpen'))['history']),2)
+
+    def test_partial_pages_and_offsets(self):
+        import invest_reading as reader
+        doc = f.collect(CODE, UID)
+        text = ('变动原因。现金流下降。\n'*700).strip()
+        with patch.object(f,'extract',return_value=[dict(page=1,text=text,ocr=False)]):
+            chunks, scope = reader.excerpts(doc, 800)
+            self.assertTrue(scope['partial'])
+            self.assertLessEqual(scope['chars'],800)
+            self.assertTrue(chunks)
+            for x in chunks:
+                self.assertTrue(text.startswith(x['text'],x['offset']))
+        self.assertEqual(reader.numbers('同比-10.5％，1,000'),{'-10.5%','1000'})

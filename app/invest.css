@@ -314,3 +314,9 @@ dialog:has(.paper)>section{padding:0}
 .paper details{margin:16px 0;color:var(--dim);font-size:.86em}
 .paper summary{cursor:pointer}
 @media(max-width:990px){.proof header:not(:first-child) small{display:none}.paperbar{padding:8px;gap:3px}}
+.readPanel{border-top:1px solid var(--edge);padding:17px 0}
+.paperPoint{padding:16px 0;border-top:1px solid var(--line);line-height:1.7}
+.paperPoint>div:last-child{margin-top:9px;display:flex;align-items:center;gap:7px;flex-wrap:wrap;font-size:.9em}
+.paperPoint p{margin:7px 0;color:#c3cad3}
+.paper mark{background:color-mix(in srgb,var(--a) 23%,transparent);color:var(--a)}
+.paper select{font-size:.88em;max-width:52%}
