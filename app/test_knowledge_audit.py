@@ -51,6 +51,12 @@ class Audits(SessionBase):
         self.assertEqual(len(self.call('List')['rows']),1)
         return p
 
+    def test_progress_visible_only_in_bound_session(self):
+        with self.c.working('独立复核'):
+            self.assertEqual(self.call('Poll',session=self.sid)['progress']['label'],'独立复核')
+            self.assertIsNone(self.call('Poll',session='')['progress'])
+        self.assertIsNone(self.call('Poll',session=self.sid)['progress'])
+
     def test_draft_review_and_history(self):
         p=self.draft()
         report=self.decide(p['token'])

@@ -1,4 +1,5 @@
 """One in-memory, approval-gated tool channel per native knowledge profile."""
+from contextlib import contextmanager
 import json
 import re
 import threading
@@ -60,6 +61,7 @@ class Channel:
         self.read={}
         self.allowed={}
         self.observations={}
+        self.progress=None
         self.receipt=None
         self.refused=False
 
@@ -69,7 +71,11 @@ class Channel:
             self.selected=clean(d.get('folder',''),80)
             primary=self.worker.focus
             ok=not primary or self.visible==primary
-            return dict(primary=primary,mismatch=bool(self.visible and not ok),
+            progress=None
+            if ok and self.progress:
+                label,since=self.progress
+                progress=dict(label=label,seconds=int(time.monotonic()-since))
+            return dict(progress=progress,primary=primary,mismatch=bool(self.visible and not ok),
                         pending={k:v for k,v in self.pending.items() if k!='raw'} if ok and self.pending else None,receipt=self.receipt)
 
     def match(self,sid):
@@ -279,9 +285,17 @@ class Channel:
         return (not self.worker.exit.is_set() and time.monotonic()<self.expires
                 and self.signal.is_file() and not self.signal.is_symlink())
 
+    @contextmanager
+    def working(self,label):
+        with self.lock:self.progress=(label,time.monotonic())
+        try:yield
+        finally:
+            with self.lock:self.progress=None
+
     def review(self,p,signal):
         try:
-            packet=audit.prepare(p)
+            with self.working('正在本机整理复核依据'):
+                packet=audit.prepare(p)
             access=dict(packet,action='reviewAccess',title=p['title'],version=p.get('version'),
                         token=desk.uid(),folder=p['folder'],session=p['session'],sources=p['sources'],
                         plan='用独立 DSH 调用核对报告、数字和证据。确认范围后发送，完成后另行确认是否保存。')
@@ -290,7 +304,8 @@ class Channel:
             if not result.get('allowed'):return result
             self.match(p['session'])
             check(signal.is_file(),'已取消。')
-            p=dict(p,audit=audit.assess(p,packet))
+            with self.working(f"独立复核 · {packet['parts']} 处原文 · {len(packet['sheets'])} 页原图"):
+                p=dict(p,audit=audit.assess(p,packet))
         except (ValueError,OSError) as exc:
             if p['action']=='audit':raise
             p=dict(p,warning=str(exc) if isinstance(exc,ValueError) else '无法完成复核，请核对原件。')
@@ -308,8 +323,9 @@ class Channel:
         self.match(sid)
         check(signal.is_file(),'访问已取消。')
         if p['action']=='vision':
-            records=lens.observe(p)
             item=p['items'][0]
+            with self.working('DSH 读图 · 第 '+'、'.join(map(str,item['pages']))+' 页'):
+                records=lens.observe(p)
             ref=item['ref']
             self.match(sid)
             check(signal.is_file() and shelf.citation(study.source(ref))==ref

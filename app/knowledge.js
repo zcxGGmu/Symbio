@@ -38,7 +38,7 @@ const Knowledge=(()=>{
    let saved={}
    try{saved=JSON.parse(localStorage.getItem(key(x)))||{}}catch{}
    x.theme=saved.theme||'系统';x.size=saved.size||17;x.width=saved.width||217
-   x.folder=saved.folder||'';x.split=saved.split;x.tree=new Set(saved.tree||[])
+   x.split=saved.split;x.tree=new Set(saved.tree||[])
    document.body.classList.add('kn-mode')
    $('notebook').innerHTML=`<div id="kn"><div class="kn-bar">
    ${button('shelf','切换书架','hide','','only')}<b id="kdCurrent">知识书架</b><div class="kn-spacer"></div>
@@ -77,6 +77,8 @@ const Knowledge=(()=>{
    x.status=entered
    await list(x)
    if(current!==x)return
+   if(saved.folder&&!x.folder&&(x.folders.some(f=>KnowledgeDesk.contains({subject:f.path},saved.folder))||
+      x.rows.some(r=>KnowledgeDesk.contains(r,saved.folder))))x.folder=saved.folder
    if(x.actions.source){x.filter='全部';await read(x,x.actions.source);await status(x);return}
    const recent=x.rows.find(r=>r.id===saved.last&&!['已忽略','已撤回'].includes(r.state))
    if(recent){

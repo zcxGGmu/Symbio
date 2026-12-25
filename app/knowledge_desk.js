@@ -319,6 +319,19 @@ const KnowledgeDesk=(()=>{
          hide();$('kdDecision').innerHTML='<p>当前不是绑定的知识会话。请保留草稿后，点右上角重新连接以返回。</p>'
          $('kdDecision').hidden=false;return
        }
+       if(!p&&state.progress){
+         const pane=$('kdDecision')
+         if(x.proposal)hide()
+         if(!pane.querySelector('.kd-elapsed')){
+           pane.innerHTML='<div class="kd-head"><span></span><small class="kd-elapsed" aria-hidden="true"></small></div>'
+           pane.hidden=false
+         }
+         const t=state.progress.seconds
+         const title=pane.querySelector('span')
+         if(title.textContent!==state.progress.label)title.textContent=state.progress.label
+         pane.querySelector('.kd-elapsed').textContent=Math.floor(t/60)+':'+String(t%60).padStart(2,'0')
+         return
+       }
        if(!p&&(!$('kdDecision').hidden||x.proposal))hide()
        if(p&&p.token!==x.proposal?.token){hide();show(p)}
        $('kdNotice').hidden=!p||x.actions.chat()
