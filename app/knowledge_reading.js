@@ -89,13 +89,13 @@ const KnowledgeReading=(()=>{
      if(region&&crop.getAttribute('src')!==section.frames[1])crop.src=section.frames[1]
      if(!region&&crop.src)crop.removeAttribute('src')
      if(available){
-       title.textContent=file?.path.split('/').slice(-2).join('/')||(node.dataset?.page&&!region?'第 '+node.dataset.page+' 页 · ':'')+v.title
+       title.textContent=file?.path.split('/').slice(-2).join('/')||(node.dataset?.page&&!region?'第 '+node.dataset.page+' 页 · ':'')+(doc.displayTitle||v.title)
        clear.hidden=paused||!section||!live
        toggle.hidden=!live
        toggle.textContent=paused?'恢复跟随':'暂停跟随'
        toggle.title=paused?'提问时关联当前文件':'停止自动附带文件和选区，已发送的会话记录不变'
        bar.classList.toggle('has-selection',!clear.hidden)
-       bar.title=[v.title+' · v'+x.v,file?.path,!clear.hidden&&(region?.caption||section.quote.slice(0,300)),
+       bar.title=[doc.displayTitle,v.title+' · v'+x.v,file?.path,!clear.hidden&&(region?.caption||section.quote.slice(0,300)),
          region?'发送时将整图与局部交给默认的 DSH 视觉模型，观察结果随会话保留。':
          '发送问题时，文件信息、选区及匹配的邻近代码会交给远程模型，并保留在本次会话中。'].filter(Boolean).join('\n')
        scope.textContent=!live?'未关联此版本':paused?'已暂停':!online?'等待连接':section?(region?'已框选 · ':'已选 · ')+section.label:'跟随阅读'

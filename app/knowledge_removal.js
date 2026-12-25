@@ -64,15 +64,17 @@ const KnowledgeRemoval=(()=>{
    function closeMenu(){
      menu.hidden=true;context=null
    }
+   const organize=KnowledgeOrganize.connect(x,{active,call,shelf,refresh,from,closeMenu,end,
+     selection:t=>batch&&picks.has(key(t))?[...picks.values()]:[t]})
    function header(){
      closeMenu()
      $('knGroupHead').hidden=batch
      const bar=$('knBatch')
      bar.hidden=!batch
      if(!batch)return
-     bar.innerHTML='<div><b aria-live="polite">已选 '+picks.size+' 项</b><button data-kn="batchCancel">取消</button></div>'+
+     bar.innerHTML='<div><b aria-live="polite">已选 '+picks.size+' 项</b><button data-kn="batchClear"'+(picks.size?'':' disabled')+'>清空</button><button data-kn="batchCancel">取消</button></div>'+
        '<div><button data-kn="batchAll" title="选择已展开或当前页列出的资料，不勾选目录">全选可见</button>'+
-       '<button data-kn="batchClear"'+(picks.size?'':' disabled')+'>清空</button>'+
+       '<button data-kn="batchMove"'+(picks.size?'':' disabled')+'>移动到…</button>'+
        '<button data-kn="batchDelete" class="km-delete"'+(picks.size?'':' disabled')+'>删除</button></div>'
    }
    function end(){batch=false;picks.clear();closeMenu()}
@@ -109,7 +111,7 @@ const KnowledgeRemoval=(()=>{
      const t=from(b)
      if(!t){
        closeMenu()
-       if(b.dataset.kn?.startsWith('repo'))toast('仓库原件只读。如需移除整份仓库，请右键点击仓库名称。')
+       if(b.dataset.kn?.startsWith('repo'))toast('仓库内部文件只读。要整理整份仓库，请右键点击仓库名称。')
        return
      }
      context=t
@@ -117,7 +119,10 @@ const KnowledgeRemoval=(()=>{
      const name=row?row.title:t.folder.split(' / ').at(-1)
      const many=batch&&picks.has(key(t))&&picks.size>1
      menu.innerHTML='<small>'+html(name)+'</small>'+
+       (!many?'<button role="menuitem" data-kn="manualRename">重命名…</button>':'')+
+       '<button role="menuitem" data-kn="manualMove">'+(many?'移动所选 '+picks.size+' 项到…':'移动到…')+'</button>'+
        (!batch?'<button role="menuitem" data-kn="batchStart">加入批量选择</button>':'')+
+       '<div role="separator"></div>'+
        '<button role="menuitem" class="km-delete" data-kn="manualDelete">'+
        (many?'删除所选 '+picks.size+' 项…':!row?'删除文件夹…':row.repoVersion?'删除仓库…':'删除…')+'</button>'
      menu.hidden=false
@@ -131,15 +136,19 @@ const KnowledgeRemoval=(()=>{
    document.addEventListener('focusin',outside,true)
    document.addEventListener('visibilitychange',closeMenu)
    function close(){
+     organize.stop()
      document.removeEventListener('pointerdown',outside,true)
      document.removeEventListener('focusin',outside,true)
      document.removeEventListener('visibilitychange',closeMenu)
    }
    function handles(a){
-     return ['batchStart','batchCancel','batchClear','batchAll','batchDelete','manualDelete','pick'].includes(a)||
+     return ['manualMove','manualRename','batchMove','batchStart','batchCancel','batchClear','batchAll','batchDelete','manualDelete','pick'].includes(a)||
        batch&&['read','repoGo','repoToggle'].includes(a)
    }
    async function action(a,k,folder){
+     if(a==='batchMove')return organize.open('move',[...picks.values()])
+     if(a==='manualRename'&&context)return organize.open('rename',[context])
+     if(a==='manualMove'&&context)return organize.open('move',batch&&picks.has(key(context))?[...picks.values()]:[context])
      if(a==='manualDelete'){
        if(!context)return
        return preview(batch&&picks.has(key(context))?[...picks.values()]:[context])
@@ -160,6 +169,7 @@ const KnowledgeRemoval=(()=>{
      redraw()
    }
    function keyboard(e){
+     if(e.key==='Escape'&&organize.cancel())return true
      if(context){
        if(e.key==='Escape'){closeMenu();return true}
        if(['ArrowDown','ArrowUp'].includes(e.key)){

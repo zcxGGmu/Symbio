@@ -88,6 +88,7 @@ def validate(obj, name):
     check(obj['id']==ident(name) and type(obj['rev']) is int and obj['rev']>0 and
           obj['state'] in STATES and obj['kind'] in KINDS and obj['versions'] and
           1<=obj['version']<=len(obj['versions']), '知识记录格式错误。')
+    if 'displayTitle' in obj:check(clean(obj['displayTitle'],250),'书架名称无效。')
     for v in obj['versions']:
         check(v['coverage'] in COVERAGE+IMPORTED and clean(v['title'],250) and isinstance(v['body'],str)
               and address(v['url'])==v['url'],'知识版本损坏。')
@@ -231,13 +232,15 @@ def listing(d,*,research=False,removed=False):
             row=read(p.stem)
             if removed:
                 for folder,event in row.get('removed',{}).items():
-                    rows.append(dict(id=row['id'],rev=row['rev'],folder=folder,title=version(row)['title'],
+                    rows.append(dict(id=row['id'],rev=row['rev'],folder=folder,title=row.get('displayTitle') or version(row)['title'],
                                      at=event['at'],shared=not row.get('trashed',False),**({'group':event['group']} if event.get('group') else {})))
                 continue
             if row.get('trashed'):continue
             v=version(row)
             info={k:x for k,x in row.items() if k not in ('versions','events','notes','runs','method','comparisons','removed')}
             info.update({k:x for k,x in v.items() if k not in ('body','at','origin','anchors','observations','audits')})
+            if row.get('displayTitle'):
+                info.update(title=row['displayTitle'],originalTitle=v['title'])
             info['created']=row['versions'][0]['at']
             info['count']=len(row['versions'])
             if not research:
@@ -249,7 +252,7 @@ def listing(d,*,research=False,removed=False):
             if query:
                 if research:
                     # A lookup from DSH must not reveal matches in personal annotations.
-                    text=fold(' '.join([v['title'],v['body'],v['coverage'],row['kind'],
+                    text=fold(' '.join([info['title'],v['title'],v['body'],v['coverage'],row['kind'],
                                         row['subject'],*row.get('also',[])]))
                 else:
                     text=fold(' '.join(map(str,info.values()))+' '+v['body']+' '+row['notes']+' '+' '.join(row.get('method',[]))+' '+
@@ -315,6 +318,14 @@ def action(d):
     if op=='knowledgeList':
         import knowledge_library
         return dict(listing(d),folders=knowledge_library.folders())
+    if op in ('knowledgeOrganizePlan','knowledgeOrganize'):
+        import knowledge_organize as organize
+        with writing():
+            if op=='knowledgeOrganizePlan':return organize.prepare(d)[0]
+            result=organize.apply(d)
+        import knowledge_session
+        knowledge_session.forget(result['changed'])
+        return result
     if op in ('knowledgeTrash','knowledgeRestore','knowledgeDeletePlan','knowledgeDelete'):
         import knowledge_library as shelf
         import knowledge_removal as removal

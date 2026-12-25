@@ -93,7 +93,7 @@ def change_plan(op,folder,ids):
                   '有文章已移走、不可用或不直属于此目录。请重新列出目录。')
         else:
             check(folder in row.get('removed',{}) and folder not in paths_now,'此目录的回收站已变化。')
-        changes.append(dict(id=key,rev=row['rev'],title=lib.version(row)['title'],kind=row['kind'],
+        changes.append(dict(id=key,rev=row['rev'],title=row.get('displayTitle') or lib.version(row)['title'],kind=row['kind'],
                             version=row['version'],remaining=[f for f in paths_now if f!=folder]))
     return changes
 

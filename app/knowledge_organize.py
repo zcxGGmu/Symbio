@@ -1,0 +1,169 @@
+"""Move and rename shelf entries without rewriting any original document or citation."""
+from copy import deepcopy
+import re
+
+import knowledge as lib
+import knowledge_feeds as feeds
+import knowledge_library as shelf
+import knowledge_removal as removal
+from desk import check,clean
+
+
+def parent(folder):
+    return folder.rpartition(' / ')[0]
+
+
+def leaf(folder):
+    return folder.rpartition(' / ')[2]
+
+
+def prepare(d):
+    op=d['operation']
+    targets=d['targets']
+    check(op in ('move','rename') and isinstance(targets,list) and (op=='move' or len(targets)==1),
+          '请选择要移动的项目，或只选择一项重命名。')
+    listing=lib.listing({})
+    selection=removal.plan(targets,listing=listing)
+    index=shelf.folders()
+    destinations=sorted(shelf.catalog(listing['rows']).values(),key=lib.fold)
+    roots=[g['folder'] for g in selection['groups']]
+    inputs=[]
+    for group in selection['groups']:
+        root=group['folder']
+        suffixes=[path[len(root):] for path in group['paths']]
+        inputs.append(dict(folder=root,title=leaf(root),extraDepth=max(s.count(' / ') for s in suffixes),
+                           extraLength=max(map(len,suffixes))))
+    for c in selection['changes']:
+        for source in c['remove']:
+            if not any(removal.under(source,r) for r in roots):
+                inputs.append(dict(id=c['id'],folder=source,title=c['title'],shared=bool(c['remaining'])))
+    # Include empty folders and target identities. A stale confirmation cannot move new descendants.
+    token=removal.fingerprint([op,selection['token'],destinations,index,inputs])
+    result=dict(operation=op,token=token,entries=inputs,destinations=destinations,
+                count=len(selection['changes']),tracks=sum(len(g['tracks']) for g in selection['groups']))
+    if op=='rename' and inputs[0].get('id'):
+        result['original']=lib.version(lib.read(inputs[0]['id']))['title']
+    return result,selection,index
+
+
+def title_change(entry,value):
+    original=lib.read(entry['id'])
+    check(entry['title']!=value,'名称没有变化。')
+    row=deepcopy(original)
+    row['events'].append(dict(at=lib.now(),action='rename',before=dict(displayTitle=entry['title'])))
+    if lib.version(row)['title']==value:row.pop('displayTitle',None)
+    else:row['displayTitle']=value
+    lib.commit(row)
+    return dict(organized=True,status='已重命名',changed=[row['id']],moves=[],items=[],destination=entry['folder'])
+
+
+def rebase(folder,moves):
+    for old,new in moves.items():
+        if removal.under(folder,old):
+            return shelf.path(new+folder[len(old):])
+    return folder
+
+
+def remap(values,moves):
+    updated={rebase(p,moves):v for p,v in values.items()}
+    check(len(updated)==len(values),'目标位置已有同名记录，未覆盖。请更换名称或位置。')
+    return updated
+
+
+def sidecars(moves,files):
+    """Keep deleted entries restorable under their new parents, and subscriptions attached."""
+    groups=removal.recycle()
+    changed=False
+    for group in groups:
+        new=rebase(group['folder'],moves)
+        if new!=group['folder']:
+            group.update(folder=new,paths=[rebase(p,moves) for p in group['paths']],
+                         tracks=remap(group['tracks'],moves))
+            changed=True
+    if changed:files['recycle.json']=removal.validate(groups)
+    cfg=feeds.config()
+    tracks=remap(cfg['tracks'],moves)
+    if tracks!=cfg['tracks']:files['subscriptions.json']=feeds.normalize(dict(cfg,tracks=tracks))
+    candidates=feeds.inbox()
+    changed=False
+    for item in candidates:
+        watched=item.get('watched',[])
+        updated=[rebase(p,moves) for p in watched]
+        if updated!=watched:
+            item['watched']=updated
+            changed=True
+    if changed:files['candidates.json']=candidates
+
+
+def apply(d):
+    preview,selection,index=prepare(d)
+    check(d['token']==preview['token'],'资料或目录已变化，本次未执行。请重新选择。')
+    items=preview['entries']
+    rename=preview['operation']=='rename'
+    if rename:
+        name=clean(d['name'],250)
+        check(name and not re.search(r'[\x00-\x1f\x7f]',name),'请填写单行名称。')
+        if items[0].get('id'):return title_change(items[0],name)
+        check('/' not in name,'文件夹名称不能含有 /，调整层级请使用移动。')
+        dest=parent(items[0]['folder'])
+    else:
+        dest=d['destination']
+        check(dest in preview['destinations'] or (dest=='' and all('id' not in t for t in items)),
+              '请指定已有的目标文件夹，只有文件夹可以移到顶层。')
+    occupied={lib.fold(p) for p in preview['destinations']}
+    moves={}
+    direct={}
+    preserve=set()
+    for item in items:
+        source=item['folder']
+        if 'id' in item:
+            if source!=dest:
+                direct.setdefault(item['id'],set()).add(source)
+                preserve.add(source)
+            continue
+        check(not removal.under(dest,source),'不能把文件夹移入自身或其子目录。')
+        new=shelf.path(' / '.join(filter(None,[dest,name if rename else leaf(source)])))
+        if new==source:continue
+        check(lib.fold(new)==lib.fold(source) or lib.fold(new) not in occupied,
+              '目标位置已有同名文件夹「'+leaf(new)+'」，请先重命名。')
+        occupied.add(lib.fold(new))
+        moves[source]=new
+        preserve.add(parent(source))
+    check(moves or direct,'名称或位置没有变化。')
+    # Validate every path before touching disk, including descendants of implicit folders.
+    relocated=[rebase(p,moves) for p in preview['destinations']]
+    check(len(set(map(lib.fold,relocated)))==len(relocated),'目标位置存在同名目录。')
+    files={}
+    if moves:sidecars(moves,files)
+    for f in index:f['path']=rebase(f['path'],moves)
+    kept=removal.ensure_folders(index,preserve|set(moves.values()))
+    if kept!=shelf.folders():files['folders.json']=kept
+
+    touched={c['id'] for c in selection['changes']}
+    if moves:
+        deleted=lib.listing({},removed=True)
+        check(not deleted['bad'],'有已删除的资料无法读取，请先核对回收站。')
+        touched.update(r['id'] for r in deleted['rows'] if rebase(r['folder'],moves)!=r['folder'])
+    originals=[]
+    rows=[]
+    at=lib.now()
+    for uid in sorted(touched):
+        original=lib.read(uid)
+        row=deepcopy(original)
+        paths=shelf.paths(row)
+        mapped=[dest if p in direct.get(uid,()) else rebase(p,moves) for p in paths]
+        mapped=list(dict.fromkeys(mapped))
+        removed=row.get('removed',{})
+        updated=remap(removed,moves)
+        if mapped==paths and updated==removed:continue
+        if updated!=removed:row['removed']=updated
+        if mapped!=paths:row.update(subject=mapped[0],also=mapped[1:])
+        row['events'].append(dict(at=at,action=preview['operation'],before=dict(subject=paths[0],also=paths[1:]),
+                                  after=dict(subject=mapped[0],also=mapped[1:])))
+        originals.append(original)
+        rows.append(row)
+    shelf.save_changes(originals,rows,files)
+    label='已重命名文件夹' if rename else f'已移动 {len(moves)+sum(map(len,direct.values()))} 项到「{dest or "知识目录"}」'
+    return dict(organized=True,status=label,changed=[r['id'] for r in rows],destination=dest,
+                moves=list(moves.items()),items=[t for t in items if 'id' in t and t['folder']!=dest],
+                tracking='subscriptions.json' in files or 'candidates.json' in files)

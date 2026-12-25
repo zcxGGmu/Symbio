@@ -398,3 +398,36 @@ body.kn-mode.kn-dark {--ink:#dfe9e8;--muted:#9aadae;--paper:#172023;--wash:#121a
 #pop .km-review>div{padding:10px 0;line-height:1.6;font-size:14px}
 #pop .km-review>div+div{border-top:1px solid var(--line)}
 #pop .km-review .km-kept{color:var(--accent)}
+
+/* Shelf organization: drag locally inside the reader; never export a native file path. */
+#kn #knShelfMenu [role=separator]{height:1px;margin:2px 6px;background:var(--line)}
+#kn #knBatch b{margin-right:auto}
+#kn #knBatch [data-kn="batchMove"]:enabled{color:var(--accent);font-weight:600}
+#knItems :is(.kn-entry,.kn-branch,.kr-root button){-webkit-user-select:none;user-select:none;-webkit-user-drag:none}
+#knShelf.ko-dragging,#knShelf.ko-dragging *{cursor:grabbing;user-select:none;-webkit-user-select:none}
+#kn .ko-dragging .ko-source{opacity:.45}
+#kn .ko-dragging :is(.ko-over,.ko-over:hover){box-shadow:inset 0 0 0 1.5px var(--accent);background:var(--tint);border-radius:7px;color:var(--accent)}
+#kn .ko-dragging .ko-invalid{box-shadow:inset 0 0 0 1px #cb533d;background:#dc4b3b15;border-radius:7px}
+#koGhost{position:fixed;z-index:9999;pointer-events:none;max-width:min(380px,72vw);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:6px 11px;font:500 12.5px/1.5 -apple-system,'PingFang SC',sans-serif;background:var(--paper);color:var(--ink);border:1px solid var(--line);border-radius:8px;box-shadow:0 5px 16px #0002}
+#pop:has(.ko-dialog){width:min(520px,94vw)}
+#pop .ko-dialog{gap:12px}
+#pop .ko-dialog input{width:100%;color:var(--ink);background:var(--wash);border:1px solid var(--line);border-radius:9px;padding:10px 12px;font-size:14px}
+#pop .ko-dialog input:focus{border-color:var(--accent);outline:2px solid var(--tint)}
+#pop .ko-dialog input[aria-invalid=true]{border-color:#cb533d}
+#pop .ko-dialog:has([aria-invalid=true]) #koHint{color:#cb533d}
+#pop .ko-dialog input::placeholder{color:var(--muted)}
+#pop .ko-dialog summary{font-size:14px;color:var(--ink);cursor:pointer}
+#pop .ko-dialog .km-review{max-height:16vh}
+#pop .ko-dialog small{display:block;color:var(--muted)}
+#pop #koChoices{display:flex;flex-direction:column;overflow:auto;max-height:31vh;min-height:44px;gap:2px;padding:3px;border-radius:10px;background:var(--wash);border:1px solid var(--line)}
+#pop #koChoices button,#pop #koReset{background:transparent;border:0;color:var(--ink);justify-content:flex-start;text-align:left;overflow-wrap:anywhere;padding:9px 10px;border-radius:7px;box-shadow:none}
+#pop #koChoices button{flex:none;width:100%}
+#pop #koChoices button:disabled{opacity:.6;cursor:default}
+#pop #koChoices .ic,#pop #koReset,#pop #koChoices button[aria-pressed=true] small{color:var(--accent)}
+#pop #koChoices small{margin-left:auto;text-align:right;font-size:12px;flex-shrink:0}
+#pop #koChoices button:enabled:hover,#pop #koReset:hover{background:var(--hover)}
+#pop #koChoices button[aria-pressed=true]{background:var(--tint);color:var(--accent);font-weight:600}
+#pop #koChoices button:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+#koTarget,#koChoices p{color:var(--muted);font-size:13px;overflow-wrap:anywhere}
+#koChoices p{padding:8px}
+#pop:has(.ko-dialog) #ok:disabled{cursor:default;opacity:.48}

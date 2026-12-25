@@ -209,6 +209,11 @@ def run(root,practice,cfg,token):
                     try:
                         with library.writing():
                             if load('clock.json',{}).get('token')!=token:return
+                            current=config()['tracks']
+                            if current!=cfg['tracks']:
+                                for item in rows:
+                                    text=library.fold(item['title']+' '+item['body'])
+                                    item['watched']=[name for name,q in current.items() if any(w in text for w in terms(q))]
                             queue(rows)
                     except (KeyError,ValueError,OSError):
                         error='候选缓存更新失败，请检查链接或存储。'

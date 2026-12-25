@@ -138,6 +138,7 @@ class Channel:
         origin=v.get('origin',{})
         data=dict(ids=[row['id']],folder=item['folder'],title=v['title'],version=row['version'],
                   kind=row['kind'],selection=item.get('quote') or None)
+        if row.get('displayTitle'):data['shelfTitle']=row['displayTitle']
         if item.get('truncated') is True:data['selectionTruncated']=True
         area=item.get('region')
         if item.get('page') and type(item['page']) is int and 0<item['page']<=origin.get('pages',0):

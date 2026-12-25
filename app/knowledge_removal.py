@@ -39,7 +39,7 @@ def fingerprint(data):
     return hashlib.sha256(json.dumps(data,sort_keys=True,ensure_ascii=False).encode()).hexdigest()
 
 
-def plan(targets):
+def plan(targets,*,listing=None):
     check(isinstance(targets,list) and targets,'请选择资料或文件夹。')
     selected=set()
     requested={}
@@ -55,7 +55,7 @@ def plan(targets):
             check(set(target)=={'folder'},'请重新选择文件夹。')
             selected.add(folder)
     roots=sorted(f for f in selected if not any(f!=r and under(f,r) for r in selected))
-    listing=lib.listing({})
+    if listing is None:listing=lib.listing({})
     check(not roots or not listing['bad'],'有资料无法读取，暂不能确认整目录范围，请先检查书架。')
     index=shelf.folders()
     names={f['path'] for f in index}

@@ -240,7 +240,8 @@ const Knowledge=(()=>{
    $('knPage').innerHTML=`<div class="kn-paper">
      <div class="kn-caption">${x.returnTo?button('returnReport','返回报告','back'):button('index',x.folder||r.subject,'back')}</div>
      ${archive?x.repo.tools()+'<details class="kr-meta"><summary>仓库信息与管理　·　v'+x.v+'　·　'+v.origin.files+' 个文件'+(live&&r.pending?'　·　新版待核':!live?'　·　非当前版本':'')+'</summary>':''}
-     <h1>${html(v.title)}</h1>
+     <h1>${html(r.displayTitle||v.title)}</h1>
+     ${r.displayTitle&&r.displayTitle!==v.title?'<div class="kn-summary">原题　'+html(v.title)+'</div>':''}
      <div class="kn-summary">${[v.author,r.kind,v.coverage,v.publication&&'arXiv '+v.publication,'本地 v'+x.v,v.locator||v.at.slice(0,10)].filter(Boolean).map(s=>'<span>'+html(s)+'</span>').join('')}</div>
      <div class="kn-tools">${r.trashed?button('trash','已删除 · 查看回收站'):live?button('edit','整理','write')+button('star',r.star?'取消收藏':'收藏','star','',r.star?'on':'')+button('state',r.state)+
      (r.state==='收件箱'?button('keep','开始研读','','','kn-primary')+button('later','稍后')+button('ignore','忽略'):''):button('use','将此版设为当前','','','kn-primary')}
@@ -408,6 +409,26 @@ const Knowledge=(()=>{
  }
  async function refresh(x,res,background=false){
    if(x!==current)return
+   if(res.organized){
+     const rebase=(folder,id)=>KnowledgeOrganize.location(folder,res,id)
+     const doc=x.doc,version=x.v,pos=$('knPage').scrollTop,repoNode=x.repo.node()
+     x.request++
+     x.tree=new Set([...x.tree].map(folder=>rebase(folder)))
+     x.folder=rebase(x.folder,doc?.id)
+     if(x.returnTo?.folder)x.returnTo.folder=rebase(x.returnTo.folder,x.returnTo.id)
+     for(const [,to] of res.moves)KnowledgeDesk.expand(x,to)
+     if(res.destination)KnowledgeDesk.expand(x,res.destination)
+     const reopen=doc&&res.changed.includes(doc.id)
+     if(reopen){x.doc=null;x.reading.sync()}
+     await list(x)
+     if(x!==current)return
+     if(reopen&&!x.doc)await read(x,doc.id,{repoVersion:version,version,pos,repoNode,back:x.returnTo})
+     else if(!x.doc)render(x)
+     else remember(x)
+     if(res.tracking)await status(x)
+     if(x===current)toast(res.status)
+     return
+   }
    if(res.changed){
      const manual=Array.isArray(res.folders)
      const gone=path=>manual&&res.folders.some(root=>KnowledgeRemoval.within(path,root))
@@ -554,7 +575,7 @@ const Knowledge=(()=>{
      }
      if(a==='discuss'){
        if(!x.doc||x.v!==x.doc.version)return
-       Board.insertReview('请深读'+topic+'目录里的《'+snap(x).title+'》，说明核心主张、证据局限、反例和可验证的问题。\n材料编号　'+x.doc.id)
+       Board.insertReview('请深读'+topic+'目录里的《'+(x.doc.displayTitle||snap(x).title)+'》，说明核心主张、证据局限、反例和可验证的问题。\n材料编号　'+x.doc.id)
        return
      }
      const text=a==='example'?'帮我新建「世界模型」目录，收集最近值得关注的论文和行业资讯。':a==='gather'?'请为'+topic+'目录做全网搜索，收集论文原文、官方发布并保存相关开源项目的完整仓库 ZIP。只保存原件，不生成总结。':'请读取'+topic+'目录里的资料，在原目录总结成一篇图文并茂的中文研究报告。精确标注页码和段落，嵌入原论文关键图表，分析机制、证据、边界、反例和复现实验。'

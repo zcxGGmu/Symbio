@@ -286,8 +286,8 @@ const KnowledgeRepo=(()=>{
      const st=state(r.id,n,folderName),open=st.expanded&&!x.removal?.batch,chosen=here&&x.v===n
      const attrs=' data-value="'+key+'" data-folder="'+html(folderName)+'"'
      const pick=chosen?st.pick??selection.id:null
-     const title=chosen?version().title:r.title
-     const host=title.split('/').at(-1)||title
+     const title=r.displayTitle||(chosen?version().title:r.title)
+     const host=r.displayTitle||title.split('/').at(-1)||title
      let result='<div class="kr-root '+(chosen?'kr-current':'')+'"><button data-kn="repoToggle"'+attrs+
        ' aria-label="'+(open?'收起':'展开')+html(title)+'" aria-expanded="'+open+'">'+(open?'⌄':'›')+'</button>'+
        '<button data-kn="repoGo"'+attrs+' title="'+html(title)+' · v'+n+'" class="'+(chosen&&(!open||pick===0)?'chosen':'')+'">'+Review.ico('folder',16)+
@@ -403,7 +403,7 @@ const KnowledgeRepo=(()=>{
        const go=(target,anchor='')=>{if(valid())move(target.id,anchor)}
        for(const b of branch(doc)){
          const link=document.createElement('button')
-         link.textContent=b.name||v.title.split('/').at(-1);link.title=b.path||v.title
+         link.textContent=b.name||x.doc.displayTitle||v.title.split('/').at(-1);link.title=b.path||v.title
          link.onclick=()=>go(b);crumb.append(link)
        }
        if(doc.children){
