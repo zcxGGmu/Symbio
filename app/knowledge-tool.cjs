@@ -1,0 +1,52 @@
+// Loaded only by the standard preset of the isolated knowledge profile.
+// The private channel transports proposals and receipts. It cannot grant approval.
+'use strict'
+const fs=require('node:fs/promises')
+const path=require('node:path')
+const {randomUUID}=require('node:crypto')
+const string=description=>({type:'string',description})
+const titles={folder:'新建目录',list:'查看目录与标题',discover:'检索公开论文和资讯',collect:'收录候选',
+  read:'读取目录材料',report:'保存研究报告',revise:'修订研究报告',link:'关联到目录',move:'移动材料'}
+async function request(args,exec){
+ const session=exec.agent?.session?.id
+ if(!session||!process.env.SYMBIO_CHANNEL)throw Error('知识会话未绑定')
+ const key=randomUUID().replaceAll('-','')+'.json'
+ const file=prefix=>path.join(process.env.SYMBIO_CHANNEL,prefix+key)
+ const signal=file('request-'),answer=file('answer-'),tmp=file('send-')
+ try{
+   await fs.writeFile(tmp,JSON.stringify({session,args}),{flag:'wx',mode:0o600})
+   await fs.rename(tmp,signal)
+   for(let i=0;i<3800;i++){
+     if(exec.signal?.aborted)throw Error('知识操作已取消')
+     try{return await fs.readFile(answer,'utf8')}catch(e){if(e.code!=='ENOENT')throw e}
+     await new Promise(resolve=>setTimeout(resolve,200))
+   }
+   throw Error('等待知识工作台超时')
+ }finally{
+   await fs.unlink(signal).catch(()=>{})
+   await fs.unlink(answer).catch(()=>{})
+   await fs.unlink(tmp).catch(()=>{})
+ }
+}
+module.exports={
+ name:'symbio-knowledge',inject:['tools'],
+ apply(ctx){
+   ctx.tools.register({
+     name:'symbio_knowledge',host:'independent',timeoutMs:800000,
+     description:'知识收集工作台。执行前说明计划。每次仅一个操作，等待确认回执。folder 建目录，discover 检索公开候选，collect 逐篇收录，list 查看目录和标题，read 读取目录，report 保存报告，revise 修订，link 关联，move 移动。用户拒绝后停止。',
+     parameters:{type:'object',additionalProperties:false,required:['action','plan'],properties:{
+       action:{type:'string',enum:Object.keys(titles)},plan:string('向用户说明整体计划和本步目的'),
+       folder:string('目录名，可用 / 分层，省略则取当前目录。新建时必填'),
+       query:string('discover 必填，用逗号分隔中英文同义词，匹配任意一个。list 可选搜索词'),
+       candidate:string('collect 必填，本次 discover 返回的一条 key'),
+       target:string('revise、link、move 的本地目标文章 id'),
+       ids:{type:'array',description:'read 可选文章 id 列表，默认当前目录前 20 份。report 和 revise 必填，按 [1] [2] 顺序列已读依据 id',items:{type:'string'}},
+       offset:{type:'integer',description:'read 正文起点，默认 0，续读时用'},
+       title:string('报告标题'),body:string('完整 Markdown 正文，每份依据必须在文中以 [1] 等标出')
+     }},
+     output:{schema:{type:'string'},render:(_,value)=>[{type:'text',text:value}]},
+     execute:request,
+     presentCall:args=>({card:'generic',title:titles[args.action]||'知识收集',kind:'other',rawInput:args.plan})
+   })
+ }
+}

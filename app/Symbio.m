@@ -355,7 +355,7 @@ static NSTextField *label(NSString *s,CGFloat size,NSFontWeight weight,int color
     }else if(a.targetFrame&&web==self.board){
         NSInteger port=url.port.integerValue;
         allow=(local&&[url.path hasPrefix:@"/frame/"])||
-            ([url.scheme isEqual:@"http"]&&[url.host isEqual:@"127.0.0.1"]&&port>=28770&&port<=28785)||
+            ([url.scheme isEqual:@"http"]&&[url.host isEqual:@"127.0.0.1"]&&port>=28770&&port<=28787)||
             [url.absoluteString isEqual:@"about:blank"];
     }
     answer(allow?WKNavigationActionPolicyAllow:WKNavigationActionPolicyCancel);

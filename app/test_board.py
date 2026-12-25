@@ -118,7 +118,12 @@ class Boards(unittest.TestCase):
                 scopes.add(w.port)
                 w.close()
         self.assertEqual(len(scopes),16)
-        self.assertEqual(len(host.origins().split()),16)
+        for practice in (False,True):
+            w=host.Web('knowledge',practice,'http://127.0.0.1:18762')
+            scopes.add(w.port)
+            w.close()
+        self.assertEqual(len(scopes),18)
+        self.assertEqual(len(host.origins().split()),18)
 
     def test_legacy_copy_respects_refs_and_route_and_never_changes_original(self):
         w=self.worker()

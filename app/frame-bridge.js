@@ -9,7 +9,7 @@ function symbioFrame(config){
  // Only restore an ID verified against this profile's local session files.
  try{
    const previous=current()
-   if(!existing.includes(previous)){
+   if(scene==='knowledge'||!existing.includes(previous)){
      if(focus&&existing.includes(focus))localStorage.setItem(selection,JSON.stringify({sessionId:focus}))
      else if(previous)localStorage.removeItem(selection)
    }

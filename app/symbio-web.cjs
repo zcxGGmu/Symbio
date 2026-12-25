@@ -7,7 +7,10 @@ module.exports={
  apply(ctx,config){
    const active=new Set()
    ctx.on('agent/status',({agent,status})=>{
-     if(status==='running')active.add(agent.id)
+     if(status==='running'){
+       if(config.scene==='knowledge')process.stdout.write('SYMBIO_SESSION '+agent.id+'\n')
+       active.add(agent.id)
+     }
      else active.delete(agent.id)
      process.stdout.write('SYMBIO_BUSY '+active.size+'\n')
    })
