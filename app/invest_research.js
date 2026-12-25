@@ -102,7 +102,7 @@ const InvestResearch=(()=>{
    try{
      const r=await api('investDisclose',{code:s.code},c.zone)
      if(!v.live||!v.pool.includes(s))return
-     s.events=r.events;s.research=r.research;v.db.agenda=null
+     s.events=r.events;s.research=r.research;s.library=r.library;v.db.agenda=null
      v.work.materials.set(s.code,s.events)
      const label=(n,k)=>n==null?k+'读取失败，保留原记录':k+' '+n
      if(c.active())toast(s.code+' · '+label(r.notices,'公告')+'　'+label(r.accounts,'财报'))
@@ -133,7 +133,7 @@ const InvestResearch=(()=>{
     <p>归母净利润同比　${colored(growth(1))}<br>经营现金流同比　${colored(growth(2))}</p>
     <h4>本期对照</h4><p>经营现金流 ${fmt(cash)} 亿，归母净利润 ${fmt(profit)} 亿，两者相差 ${fmt(cash-profit)} 亿 ${e.unit}。${profit>0?'现金流与利润比为 '+ratio(cash,profit)+'。':'利润非正，暂不计算比值。'}</p>
     <h4>反证与待核项</h4><p>核对回款节奏、预收变化与一次性收益。本期差额不足以判断盈利质量。${prior?'':'缺少同币种上年同期数据。'}</p>
-    <h4>数据来源</h4><p>${html(e.source)}　${btn('disclosure','查看材料 ↗',e.term,'accent')}</p>
+    <h4>数据来源</h4><p>${html(e.source)}　${btn('disclosure','查看材料 ↗',e.term,'accent')} ${v.live&&!v.cut?btn('pdfList','财报原文 ↗','reports','accent'):''}</p>
     ${v.live&&!v.cut?btn('page','✦　AI 投研','AI 投研','primary'):btn('draft','✦　用 DSH 复核','','primary')} ${btn('tasks','研究任务')}</article></aside>
     </div></main>`
  }
@@ -189,7 +189,7 @@ const InvestResearch=(()=>{
    <div class="tabs">${tabs('filter',['全部','财报','公司','行业','订阅'],v.work.filter||'全部')}</div>
    <div class="scroll">${list.map(x=>btn('event',`<small>${x.start?x.term+'　·　累计':x.date+'　'+x.time}　·　${x.kind}</small><strong>${html(x.title)}</strong><small>${html(x.source)}</small>`,events(c).indexOf(x),'story '+(x===e?'chosen':''))).join('')||'<div class="empty">当前分类暂无材料</div>'}</div></section>
    <section><header>${btn('search',c.badge(s)+html(s.name)+'　'+s.code+'　⌄')}<i></i><small>事件时间 · UTC+8</small></header>
-    ${e?`<article><small class="accent">${e.kind}${e.start?' · 收录时点':''}　/　${e.date}　${e.time}　·　${html(e.source)}</small><h2>${html(e.title)}</h2><p>${html(e.text||'请查看来源原文')}</p>${e.url?`<a href="${html(e.url)}" target="_blank" rel="noopener noreferrer">阅读原文 ↗</a>`:''}</article>
+    ${e?`<article><small class="accent">${e.kind}${e.start?' · 收录时点':''}　/　${e.date}　${e.time}　·　${html(e.source)}</small><h2>${html(e.title)}</h2><p>${html(e.text||'请查看来源原文')}</p>${e.url?`<a href="${html(e.url)}" target="_blank" rel="noopener noreferrer">阅读原文 ↗</a>`:''} ${v.live&&!v.cut&&s.library.some(x=>x.uid===e.uid)?btn('pdfCollect','读取 PDF',e.uid,'active'):''}</article>
     ${eventPlot(c,e)}
     <article><h4>后续核验</h4><p>对照首次披露与后续修订，检查事件窗口内是否有其他公告、行业波动或除权影响。</p>
     ${btn('draft','建立跟踪任务','','primary')} ${e.data?btn('quarter','查看财报 ↗',e.term,'accent'):btn('page','个股研究 ↗','研究','accent')} ${v.demo||e.uid&&!e.uid.startsWith('manual-')?'':btn('removeEvent','移除材料')}</article>`:'<div class="empty">从订阅选择一条资讯，或手动录入公告。</div>'}</section></main>`

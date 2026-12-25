@@ -53,7 +53,7 @@ const InvestAI=(()=>{
    return `<section class="proof scroll">
     <header>${btn('page',c.badge(s)+'<strong>'+html(s.name)+'</strong><small>'+s.code+'</small>','盯盘')}<i></i><strong>${c.fmt(price.close)}</strong><small>${s.currency}</small>${c.colored(pct(price.close,bars.at(-2)?.close))}</header>
     ${trend(c)}<div class="askline">${suggestion}</div>
-    <header><b>本轮证据</b><small>${r.items.length} 条</small><i></i>${btn('discloseSync',c.v.reading?'同步中…':'同步披露 ↻','','accent')}</header>
+    <header><b>本轮证据</b><small>${r.items.length} 条</small><i></i>${btn('pdfList','原文库','','active')}${btn('discloseSync',c.v.reading?'同步中…':'同步披露 ↻','','accent')}</header>
     ${r.items.map(x=>btn('aiSource',`<span>${html(x.id)}</span><div><b>${html(x.title)}</b>　<small>${html(x.date)}　·　${html(x.source)}</small><p>${html(x.text)}</p></div>↗`,x.id,'proofitem')).join('')}
     </section>`
  }
@@ -159,6 +159,7 @@ const InvestAI=(()=>{
      failure:block('test'),source:h?'本机研判记录 '+h.id:'本机行情库'}
  }
  function action(c,a,k){
+   if(a.startsWith('pdf'))return InvestFilings.action(c,a,k)
    if(!a.startsWith('ai')||!c.v.live)return false
    if((c.v.progress||c.v.reading)&&['aiAgenda','aiPreview','aiPlan','aiSend'].includes(a)){
      toast('正在更新研究证据，请稍后再分析。');return true

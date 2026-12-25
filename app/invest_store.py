@@ -250,7 +250,10 @@ def snapshot():
             if code in INDEX:
                 indices.append(item)
             else:
+                import invest_filings
                 item['events'] = materials(db, code)
+                item['filings'] = invest_filings.catalogue(db, code)
+                item['library'] = list(invest_filings.listings(item))
                 stocks.append(item)
         import invest_ai
         invest_ai.scan(stocks, indices, db)
@@ -279,7 +282,7 @@ def action(d):
             return counts
         stock=next((s for s in snapshot()['stocks'] if s['code']==code),None)
         desk.check(stock,'该标的已归档。')
-        return dict(counts,events=stock['events'],research=stock['research'])
+        return dict(counts,events=stock['events'],research=stock['research'],library=stock['library'])
     if op == 'investMaterial':
         return save_event(code,d)
     if op == 'investSync':

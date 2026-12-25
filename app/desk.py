@@ -514,6 +514,10 @@ def backup():
         if data is not None:
             entries[invest_store.ARCHIVE]=hashlib.sha256(data).hexdigest()
             z.writestr(invest_store.ARCHIVE,data)
+            import invest_filings
+            for rel,content in invest_filings.attachments(base,data):
+                entries[rel]=hashlib.sha256(content).hexdigest()
+                z.writestr(rel,content)
         z.writestr('清单.json',json.dumps(entries,ensure_ascii=False,indent=2))
     with zipfile.ZipFile(tmp) as z:
         check(z.testzip() is None and all(hashlib.sha256(z.read(n)).hexdigest()==h for n,h in entries.items()),'备份校验失败。')
@@ -561,6 +565,9 @@ def action(d):
         if op.startswith('maker'):
             import production
             return production.action(d)
+        if op in ('investFilingCollect','investFilingOpen','investFilingImage'):
+            import invest_filings
+            return invest_filings.action(d)
         if op in ('investAgendaPreview','investAgendaGenerate'):
             import invest_ai
             return invest_ai.agenda_action(d)
