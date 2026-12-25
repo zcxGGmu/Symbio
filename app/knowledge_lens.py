@@ -74,7 +74,7 @@ def observe(p):
 def cited(rows,anchors,observations):
     results=[]
     for i,row in enumerate(rows,1):
-        pages={a['unit'] for k,a in anchors.items() if k.startswith(str(i)+':')}
+        pages={a['unit'] for k,a in anchors.items() if k.startswith(str(i)+':') and isinstance(a['unit'],int)}
         for n in sorted(pages):
             record=observations.get((row['id'],row['version'],row.get('epoch',1),n))
             if record:results.append(dict(record,source=i))

@@ -32,11 +32,21 @@ class Providers(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,'跳转'):web.request(URL)
             run.assert_called_once()
 
+    def test_github_archive_requires_root_but_raw_pdf_still_works(self):
+        with patch.object(web,'request') as fetch,self.assertRaisesRegex(ValueError,'根地址'):
+            web.original('https://github.com/a/b/tree/main')
+        fetch.assert_not_called()
+        url='https://raw.githubusercontent.com/a/b/main/guide.pdf'
+        with patch.object(web,'request',return_value=(b'%PDF-content','application/pdf',url)),patch(
+                'knowledge_pdf.extract',return_value=dict(title='guide')) as extract:
+            self.assertEqual(web.original(url)['title'],'guide')
+            extract.assert_called_once_with(b'%PDF-content',url)
+
     def test_pinned_readme(self):
         data=[dict(private=False,full_name='a/b',owner=dict(login='a')),dict(sha='d'*40),
               dict(path='README.md',encoding='base64',content='cHJvamVjdA==')]
         with patch.object(web,'request',side_effect=[(json.dumps(x).encode(),) for x in data]) as req:
-            r=web.original('https://github.com/a/b')
+            r=web.original('https://github.com/a/b',readme_only=True)
             self.assertEqual(r['body'],'project')
             self.assertTrue(req.call_args.args[0].endswith('ref='+'d'*40))
 

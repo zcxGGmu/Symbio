@@ -123,6 +123,14 @@ def prepare(p):
         if not o:
             parts.append(dict(marks=[f'[{i}]'],title=v['title'],coverage=v['coverage'],text=v['body']))
             continue
+        repo_locs=[unit for unit in by_unit if isinstance(unit,str)]
+        if repo_locs:
+            import knowledge_repository as repo
+            with repo.open_archive(o) as bundle:
+                for loc in repo_locs:
+                    piece=repo.cited(bundle,loc)
+                    parts.append(dict(marks=by_unit[loc],title=piece['path'],unit=loc,
+                                      coverage='仓库文件片段',text=piece['text']))
         grids=pdf.tables(o,list(by_unit)) if o.get('pages') else {}
         for n,loc,_,text in evidence.units(v):
             if n not in by_unit:continue

@@ -469,7 +469,7 @@ def backup():
         for group in ('任务','经验','评价','导出','会话','布局','原生会话','review','创作'):
             for f in sorted((base/group).rglob('*')):
                 if not f.is_file() or f.name.startswith('.') or f.is_symlink():continue
-                if f.suffix not in ('.json','.md','.zstd') and not (group=='review' and f.suffix=='.pdf'):continue
+                if f.suffix not in ('.json','.md','.zstd') and not (group=='review' and f.suffix in ('.pdf','.zip')):continue
                 if group=='创作':
                     import production
                     if not production.DOC.fullmatch(str(f.relative_to(base))) or f.parent.is_symlink():continue
@@ -478,10 +478,10 @@ def backup():
                     if f.parent==base/'review':
                         if not re.fullmatch(r'[a-f0-9]{16}\.json',f.name) or f.parent.is_symlink():continue
                     else:
-                        import knowledge
+                        import knowledge,knowledge_repository
                         rel=f.relative_to(base)
                         if f.resolve()!=base.resolve()/rel:continue
-                        if not (daily.archive_path(rel) or knowledge.ARCHIVE.fullmatch(str(rel)) or knowledge.PAPER.fullmatch(str(rel))):continue
+                        if not (daily.archive_path(rel) or knowledge.ARCHIVE.fullmatch(str(rel)) or knowledge.PAPER.fullmatch(str(rel)) or knowledge_repository.ARCHIVE.fullmatch(str(rel))):continue
                 if group=='原生会话':
                     import native_host
                     if not native_host.archive_path(f.relative_to(base)):continue

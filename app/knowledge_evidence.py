@@ -5,7 +5,7 @@ import knowledge as lib
 import knowledge_pdf as pdf
 from desk import check
 
-MARKER=re.compile(r'\[([1-9]\d?)(?::([psft][A-Za-z0-9.]{1,12}))?\]')
+MARKER=re.compile(r'\[([1-9]\d?)(?::([psftr][A-Za-z0-9.]{1,12}))?\]')
 
 
 def artwork(f):
@@ -92,6 +92,16 @@ def resolve(body,rows,allowed=None):
             approved=allowed.get(row['id'],set())
             check('' not in wanted and wanted<=approved,
                   f'来源 {i} 仅可使用已读位置的定位符，如 [{i}:'+next(iter(sorted(approved)),'?')+']。可选 '+', '.join(sorted(approved))[:125])
+        repo_locs={loc for loc in wanted if loc.startswith('r')}
+        if repo_locs:
+            import knowledge_repository as repo
+            check(len(repo_locs)<=64,'单份仓库请精选 64 个以内的文件片段。')
+            with repo.open_archive(origin) as bundle:
+                for loc in repo_locs:
+                    piece=repo.cited(bundle,loc)
+                    anchors[f'{i}:{loc}']=dict(unit=loc,label=piece['path']+' · '+str(piece['part']),
+                                                excerpt=piece['text'][:130])
+                    wanted.remove(loc)
         for n,loc,_,text in units(v):
             if loc in wanted and text.strip():
                 anchors[f'{i}:{loc}']=dict(unit=n,label=f'第 {n} '+('页' if loc.startswith('p') else '段'),excerpt=text[:130])

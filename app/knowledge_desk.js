@@ -143,7 +143,7 @@ const KnowledgeDesk=(()=>{
    for(const node of nodes){
      const fragment=document.createDocumentFragment()
      let offset=0
-     for(const m of node.data.matchAll(/\[(\d+)(?::([psft][A-Za-z0-9.]{1,12}))?\]/g)){
+     for(const m of node.data.matchAll(/\[(\d+)(?::([psftr][A-Za-z0-9.]{1,12}))?\]/g)){
        const ref=refs[Number(m[1])-1]
        if(!ref)continue
        const b=document.createElement('button')
@@ -229,7 +229,14 @@ const KnowledgeDesk=(()=>{
        '<details><summary>检查范围</summary>'+html(s.feeds.join('、')+'，自定义来源 '+s.customCount+' 个')+'</details>'
    }else if(p.data){
      const d=p.data
-     detail=(d.origin?'<small>'+html(d.url)+' · '+d.body.length+' 字'+(d.origin.pages?' · 原件 '+(d.origin.bytes/1048576).toFixed(1)+' MB · '+d.origin.ocr.length+' 页 OCR · '+d.origin.empty.length+' 页无文字':'')+'</small>':'')+'<strong>'+html(d.title)+'</strong><small>'+html(d.author+' · '+d.locator+' · '+d.coverage)+'</small><details><summary>核对原文与出处</summary><pre>'+html(d.body)+'</pre><a href="'+html(d.url)+'" rel="noreferrer noopener">'+html(d.url)+' ↗</a></details>'+(p.rev?'<small>同源材料已在书架。沿用《'+html(p.original)+'》，有差异的内容作为待核版本。</small>':'')
+     if(d.origin?.archive){
+       const o=d.origin
+       detail='<strong>'+html(d.title)+'</strong><small>仓库 ZIP　·　'+o.files+' 个文件　·　'+(o.bytes/1048576).toFixed(2)+' MiB</small>'+
+         '<small>提交 '+html(o.sha.slice(0,12))+'　·　'+html(o.license)+'</small>'+
+         '<small>包括这次提交导出的代码、文档与资源。保留原始 ZIP，不执行代码。子模块与 LFS 文件可能仅含引用。</small>'+
+         (p.rev?'<small>保留已有版本，内容有变化时作为待核版本保存。</small>':'')+
+         '<details><summary>核对来源和首页</summary><a href="'+html(d.url+'/tree/'+o.sha)+'" rel="noreferrer noopener">'+html(d.url)+' ↗</a><pre>'+html(d.body)+'</pre></details>'
+     }else detail=(d.origin?'<small>'+html(d.url)+' · '+d.body.length+' 字'+(d.origin.pages?' · 原件 '+(d.origin.bytes/1048576).toFixed(1)+' MB · '+d.origin.ocr.length+' 页 OCR · '+d.origin.empty.length+' 页无文字':'')+'</small>':'')+'<strong>'+html(d.title)+'</strong><small>'+html(d.author+' · '+d.locator+' · '+d.coverage)+'</small><details><summary>核对原文与出处</summary><pre>'+html(d.body)+'</pre><a href="'+html(d.url)+'" rel="noreferrer noopener">'+html(d.url)+' ↗</a></details>'+(p.rev?'<small>同源材料已在书架。沿用《'+html(p.original)+'》，有差异的内容作为待核版本。</small>':'')
    }else if(p.body){
      detail='<strong>'+html(p.title)+'</strong><small>'+p.body.length+' 字 · '+p.sources.length+' 份依据 · '+Object.keys(p.anchors||{}).length+' 处定位 · '+Object.values(p.anchors||{}).filter(a=>a.figure).length+' 张图表</small>'+button('preview','在左侧预览全文','file')
      if(p.audit)detail+='<strong>独立复核 · '+(p.audit.issues.length?p.audit.issues.length+' 项待核':'未列出疑点')+'</strong><small>'+
@@ -240,7 +247,7 @@ const KnowledgeDesk=(()=>{
    return '<div class="kd-head"><b>'+labels[p.action]+'</b><small>等待确认</small></div><div class="kd-scroll"><p>'+html(p.plan)+'</p>'+
      (p.folder?'<div class="kd-target">'+Review.ico('folder')+html(p.folder)+'</div>':'')+detail+'</div>'+
      '<div class="kd-controls">'+button('reject','拒绝并停止', '',p.token)+
-     (['report','revise'].includes(p.action)&&!p.warning?(p.audit?button('returnDraft','退回修订','',p.token):button('reviewDraft','先独立复核','',p.token)):'')+button('approve','确认'+labels[p.action],'',p.token,p.action==='delete'?'kd-remove':'kn-primary')+'</div>'
+     (['report','revise'].includes(p.action)&&!p.warning?(p.audit?button('returnDraft','退回修订','',p.token):button('reviewDraft','先独立复核','',p.token)):'')+button('approve',p.data?.origin?.archive?'确认保存仓库':'确认'+labels[p.action],'',p.token,p.action==='delete'?'kd-remove':'kn-primary')+'</div>'
  }
  function connect(x,{call,button,active,refresh,remember}){
    const grip=$('kdResize')

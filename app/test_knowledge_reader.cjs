@@ -72,6 +72,14 @@ async function verify(){
  assert.match($('kdLookup').title,/OpenVLA · v1 · 第 4–144 段 · 35877 字/)
  assert.equal($('kdDecision').hidden,true)
  assert.equal($('kdNotice').hidden,true)
+ channel={pending:{action:'collect',token:'repo',plan:'只保存',folder:'具身智能',data:{
+   url:'https://github.com/a/b',title:'a/b',author:'a',locator:'ZIP',coverage:'仓库快照',body:'<script>unsafe</script>',
+   origin:{archive:'d'.repeat(64),sha:'f'.repeat(40),bytes:2100000,files:74,license:'MIT'}}}}
+ env.html=s=>String(s).replaceAll('<','&lt;').replaceAll('>','&gt;')
+ await poll()
+ assert.match($('kdDecision').innerHTML,/74 个文件.*确认保存仓库/)
+ assert.doesNotMatch($('kdDecision').innerHTML,/<script>|生成报告/)
+ env.html=String
  channel={pending:{action:'delete',token:'batch',plan:'按目录删除',folder:'课程',changes:[
    {title:'私有',kind:'文章',version:1,remaining:[]},{title:'共用',kind:'文章',version:2,remaining:['其他']}]}}
  await poll()

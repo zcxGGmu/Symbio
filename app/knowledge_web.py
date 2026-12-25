@@ -5,7 +5,7 @@ from html.parser import HTMLParser
 import json
 import re
 import subprocess
-from urllib.parse import unquote, urlencode, urlsplit
+from urllib.parse import quote, unquote, urlencode, urlsplit
 import xml.etree.ElementTree as ET
 
 import knowledge as lib
@@ -204,12 +204,19 @@ def project(url):
     return ''
 
 
-def repository(name):
+def repository(name,readme_only=False,ref='HEAD'):
+    import knowledge_repository as repo
+    check(re.fullmatch(r'[a-zA-Z0-9-]{1,39}/[a-zA-Z0-9_.-]{1,100}',name) and
+          re.fullmatch(r'[a-zA-Z0-9_][a-zA-Z0-9_./-]{0,149}',ref) and '..' not in ref,
+          '请核对 GitHub 仓库或提交标识。')
     api='https://api.github.com/repos/'+name
     meta=json.loads(request(api)[0])
     check(meta.get('private') is False and meta['full_name'].lower()==name.lower(),'无法确认公开项目身份。')
-    sha=json.loads(request(api+'/commits/HEAD')[0])['sha']
+    sha=json.loads(request(api+'/commits/'+quote(ref,safe=''))[0])['sha']
     check(re.fullmatch('[0-9a-f]{40}',sha),'无法核对提交版本。')
+    if not readme_only:
+        raw=request('https://codeload.github.com/'+name+'/zip/'+sha,limit=repo.LIMIT)[0]
+        return repo.describe(name,sha,meta,raw)
     readme=json.loads(request(api+'/readme?ref='+sha)[0])
     check(readme['encoding']=='base64','无法取得此版本 README。')
     text=base64.b64decode(readme['content']).decode('utf8').strip()
@@ -222,10 +229,14 @@ def repository(name):
                             path=readme['path'],digest=hashlib.sha256(text.encode()).hexdigest()))
 
 
-def original(url):
+def original(url,*,readme_only=False,ref='HEAD'):
     import knowledge_pdf as pdf
     name=project(url)
-    if name:return repository(name)
+    if name:
+        if readme_only or ref!='HEAD':return repository(name,readme_only,ref)
+        return repository(name)
+    check(urlsplit(url).hostname not in ('github.com','www.github.com'),
+          '保存 GitHub 仓库请用 https://github.com/作者/仓库 根地址，指定版本用 ref。')
     is_pdf=urlsplit(url).path.lower().endswith('.pdf') or lib.canonical(url)[0].startswith('arxiv:')
     data,mime,final=request(url,limit=pdf.LIMIT if is_pdf else WEB_LIMIT)
     if data.startswith(b'%PDF-'):

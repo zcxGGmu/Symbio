@@ -190,6 +190,12 @@ const Knowledge=(()=>{
  function projectLinks(x,v){
    const o=v.origin
    if(!o)return ''
+   if(o.archive)return '<section class="kr-head"><div><b>本地仓库</b><span>'+o.files+' 个文件　·　'+(o.bytes/1048576).toFixed(2)+' MiB　·　'+html(o.license)+'</span>'+
+     '<a href="'+html(v.url+'/tree/'+o.sha)+'" rel="noreferrer">'+html(o.sha.slice(0,10))+' ↗</a></div>'+
+     '<div class="kr-actions">'+button('repoList','浏览文件','folder','','on')+button('repoShow','在访达中显示 ZIP')+
+     (x.v===x.doc.version&&!x.doc.trashed?button('repoAsk','请 DSH 总结','chat'):'')+'</div>'+
+     '<small>'+html(o.path?(o.truncated?'下方只展示首页前 35 万字，完整文件在 ZIP 内。':'下方为 '+o.path+' 原文。'):'本仓库未找到可预览的 README，下方为文件索引。')+
+     (o.submodules?' 此仓库含子模块，归档未展开其内容。':'')+'</small></section>'
    if(o.sha)return '<div class="kn-callout">仓库快照　'+html(o.language+' · '+o.license)+'　<a href="'+html(v.url+'/tree/'+o.sha)+'" rel="noreferrer">'+html(o.sha.slice(0,10))+' ↗</a></div>'
    if(!o.projects?.length)return ''
    return '<details class="kd-repos"><summary>原文提到的 GitHub 项目 · '+o.projects.length+'</summary>'+o.projects.map(url=>{
@@ -384,11 +390,61 @@ const Knowledge=(()=>{
    if(res.tracking)await status(x)
    await list(x)
    if(x!==current)return
-   if(follow&&res.id)await read(x,res.id)
+   if(follow&&res.id){
+     await read(x,res.id)
+     if(current===x&&res.archiveVersion&&x.doc?.id===res.id&&x.v!==res.archiveVersion){
+       x.v=res.archiveVersion;render(x)
+     }
+   }
    else if(follow)render(x)
    if(!background)toast(res.status+' · '+res.folder)
  }
+ function repoRef(x){
+   return {id:x.doc.id,version:x.v}
+ }
+ const fileSize=n=>n>=1048576?(n/1048576).toFixed(1)+' MiB':n>=1024?Math.ceil(n/1024)+' KiB':n+' B'
+ async function browseRepo(x,skip=0){
+   const ticket=x.repoTicket=(x.repoTicket||0)+1
+   const ref=repoRef(x),query=x.repoQuery||''
+   const r=await call(x,'RepoFiles',{...ref,query,skip})
+   if(x!==current||x.doc?.id!==ref.id||x.v!==ref.version||ticket!==x.repoTicket)return
+   x.repoSkip=skip
+   modal('<div class="stack kr-browser"><h2>'+html(snap(x).title)+'</h2>'+
+     '<small>本地文件　·　v'+x.v+'　·　'+r.total+' 项　·　仅预览，不运行代码</small>'+
+     '<form id="krSearch"><input aria-label="查找仓库文件" type="search" maxlength="300" placeholder="按路径或文件名查找" value="'+html(query)+'"><button>查找</button></form>'+
+     '<div class="kr-list">'+(r.items.map(f=>'<button type="button" data-kn="repoFile" data-value="'+f.file+'"><span>'+html(f.path)+'</span><small>'+html(f.link?'链接':fileSize(f.bytes))+'</small></button>').join('')||'<p>没有匹配的文件。</p>')+'</div>'+
+     '<div class="row">'+(skip?button('repoPage','上一页','',Math.max(skip-80,0)):'')+ (r.nextSkip?button('repoPage','下一页','',r.nextSkip):'')+button('repoShow','在访达中显示 ZIP')+'</div></div>')
+   $('krSearch').onsubmit=e=>{
+     e.preventDefault()
+     x.repoQuery=e.target.querySelector('input').value
+     browseRepo(x).catch(err=>toast(err.message))
+   }
+ }
+ async function showFile(x,file,part=1){
+   const ref=repoRef(x)
+   let content=''
+   try{
+     const r=await call(x,'RepoFile',{...ref,file,part})
+     content='<b>'+html(r.path)+'</b>'+(r.image?'<img class="kr-image" alt="'+html(r.path)+'" src="'+html(r.image)+'">':
+       '<div class="row">'+(part>1?button('repoFile','上一段','',file+':'+(part-1)):'')+'<small>第 '+part+' / '+r.parts+' 段　·　v'+ref.version+'</small>'+
+       (r.nextPart?button('repoFile','下一段','',file+':'+r.nextPart):'')+'</div><pre>'+html(r.text||'空文件')+'</pre>')
+   }catch(e){content='<p>'+html(e.message)+'</p>'}
+   if(x!==current||x.doc?.id!==ref.id||x.v!==ref.version)return
+   modal('<div class="stack kr-browser"><div class="row">'+button('repoPage','文件列表','back',x.repoSkip||0)+button('repoShow','在访达中显示 ZIP')+'</div>'+content+'</div>')
+ }
  async function action(x,a,k,folder){
+   if(a==='repoList'){x.repoQuery='';return browseRepo(x)}
+   if(a==='repoPage')return browseRepo(x,Number(k))
+   if(a==='repoFile')return showFile(x,...k.split(':').map(Number))
+   if(a==='repoShow'){
+     const result=await call(x,'RepoReveal',repoRef(x))
+     toast(result.status);return
+   }
+   if(a==='repoAsk'){
+     x.focus=false;x.actions.chat(true);layout(x)
+     Board.insertReview('请总结「'+(x.folder||x.doc.subject)+'」中的本地仓库 '+snap(x).title+'（材料 '+x.doc.id+'）。先读 README，再用 files 和 fileText 核对关键章节、代码与资源，注明已读范围和文件依据，不执行代码。')
+     return
+   }
    if(a==='trash'){
      const rows=await call(x,'Trash')
      if(x!==current)return
@@ -419,7 +475,7 @@ const Knowledge=(()=>{
    if(a==='project'){
      if(!snap(x).origin?.projects?.includes(k))return
      x.actions.chat(true)
-     Board.insertReview('请核对原文提到的公开仓库 '+k+'，将指定提交的 README 和许可信息收录至「'+(x.folder||x.doc.subject)+'」。核实它与论文的关系，不执行代码。')
+     Board.insertReview('请完整保存原文提到的公开仓库 '+k+'，将指定提交的源码 ZIP 和许可信息收录至「'+(x.folder||x.doc.subject)+'」。只保存，不总结，不执行代码。')
      return
    }
    if(a==='back')return x.actions.back()
@@ -450,7 +506,9 @@ const Knowledge=(()=>{
      const back={id:x.doc?.id,v:x.v,folder:x.folder,preview:draft?x.proposal?.token:'',
        pos:$(draft?'kdPreview':'knPage').scrollTop}
      const [id,v,unit]=k.split(':');await read(x,id,{back})
-     if(x===current&&x.doc?.id===id){x.v=Number(v);render(x);if(unit)jump(unit)}
+     if(x===current&&x.doc?.id===id){x.v=Number(v);render(x);if(unit?.startsWith('r')){
+         x.repoQuery='';x.repoSkip=0;return showFile(x,...unit.slice(1).split('.').map(Number))
+       }else if(unit)jump(unit)}
      return
    }
    if(a==='folder')return modal('<div class="stack"><h2>新建目录</h2>'+field('kdPath','名称',x.folder?x.folder+' / ':'',0,'例如　世界模型','text',80)+'<small>用 / 添加子目录。空目录也会保留。</small></div>','确认新建',async()=>{
@@ -471,7 +529,7 @@ const Knowledge=(()=>{
        Board.insertReview('请深读'+topic+'目录里的《'+snap(x).title+'》，说明核心主张、证据局限、反例和可验证的问题。\n材料编号　'+x.doc.id)
        return
      }
-     const text=a==='example'?'帮我新建「世界模型」目录，收集最近值得关注的论文和行业资讯。':a==='gather'?'请为'+topic+'目录做全网搜索，收集论文原文、官方发布并检查相关开源项目。':'请读取'+topic+'目录里的资料，在原目录总结成一篇图文并茂的中文研究报告。精确标注页码和段落，嵌入原论文关键图表，分析机制、证据、边界、反例和复现实验。'
+     const text=a==='example'?'帮我新建「世界模型」目录，收集最近值得关注的论文和行业资讯。':a==='gather'?'请为'+topic+'目录做全网搜索，收集论文原文、官方发布并保存相关开源项目的完整仓库 ZIP。只保存原件，不生成总结。':'请读取'+topic+'目录里的资料，在原目录总结成一篇图文并茂的中文研究报告。精确标注页码和段落，嵌入原论文关键图表，分析机制、证据、边界、反例和复现实验。'
      Board.insertReview(text);return
    }
    if(a==='reload')return init(x,{})
