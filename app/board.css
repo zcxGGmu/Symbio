@@ -157,3 +157,9 @@ body.enlarged #studio:before{content:'';position:fixed;inset:0;z-index:30;backgr
 body.invest-mode>header,body.invest-mode>footer,body.invest-mode>#sceneRail,body.invest-mode>#banner{display:none!important}
 body.arranged.invest-mode{background:#0d0f12}
 body.invest-mode #investment{height:100dvh;min-height:630px;min-width:840px}
+body.invest-mode #studio.canvas:not([hidden]){position:fixed;inset:clamp(48px,5.8vh,60px) 0 clamp(31px,4.3vh,45px) auto;width:clamp(400px,32vw,620px);margin:0;padding:0;display:flex;z-index:15;box-shadow:-18px 0 44px #0005}
+body.invest-mode #studio #p-native{width:100%;border-radius:0;border:0;border-left:1px solid #343740}
+body.invest-mode #p-native .widgetHead{background:#15171c;color:#eef0f6;border-color:#343740;padding:0 14px}
+body.invest-mode #p-native .widgetHead button{color:#eef0f6;background:#22252d;border:0}
+body.invest-mode #p-native .widgetHead #investQuote{color:#edc77f}
+body.invest-mode #p-native .sizer{display:none}

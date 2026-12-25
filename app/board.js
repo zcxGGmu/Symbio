@@ -168,6 +168,28 @@ const Board=(()=>{
    position(rec.b[size()])
    if(refresh)document.querySelectorAll('#main,.widgetBody').forEach(x=>x.scrollTop=0)
  }
+ function nativeVisible(){
+   if(Invest.active())return !$('studio').hidden
+   return Review.active()?Review.chatOpen():enabled('native')
+ }
+ function investChat(show){
+   if(!Invest.active())return
+   $('studio').hidden=!show
+   panel('native').hidden=!show
+   if(!show){
+     for(const f of frames.values())f.el.hidden=true
+     return
+   }
+   const head=build('native').firstElementChild
+   head.innerHTML='<b>✦　DSH　<i id="nativeLamp"></i></b><div class="panelTools"><button class="bc" id="investQuote">引用当前页</button>'+control('reload','','重新连接 DSH','reload','only')+'<button class="bc only" id="investClose" aria-label="关闭投资会话">'+glyph('cross')+'</button></div>'
+   $('investQuote').onclick=()=>Invest.preview()
+   $('investClose').onclick=()=>investChat(false)
+   mount()
+ }
+ function insertInvest(text){
+   if(!Invest.active()||!nativeVisible())throw Error('请先打开投资会话。')
+   post(frames.get(nativeKey()),'insert',{text})
+ }
  function showReviewChat(){
    const restore=Daily.bookmark()
    const visible=Review.chatOpen()
@@ -277,7 +299,7 @@ const Board=(()=>{
      if(f.scene==='knowledge'&&f.key===nativeKey())Knowledge.syncReading()
      return
    }
-   if(f.key!==nativeKey()||!(Review.active()?Review.chatOpen():enabled('native')))return
+   if(f.key!==nativeKey()||!nativeVisible())return
    if(v.event==='error')toast(v.message)
    if(v.event==='inserted')toast('已放入 DSH 输入框，请核对后再发送。')
    if(v.event==='extract'&&f.extractUntil>Date.now()){
@@ -290,7 +312,7 @@ const Board=(()=>{
      if(!f.online)continue
      try{
        const status=await api('nativeStatus',{scene:f.scene},f.practice)
-       if(f.el.hidden||f.key!==nativeKey()||!(Review.active()?Review.chatOpen():enabled('native'))){
+       if(f.el.hidden||f.key!==nativeKey()||!nativeVisible()){
          if(!status.busy&&!status.warning&&f.draft===false&&Date.now()-f.last>240000){
            f.el.remove();frames.delete(f.key);continue
          }
@@ -499,7 +521,11 @@ const Board=(()=>{
  }
  document.addEventListener('click',e=>{
    const button=e.target.closest('[data-board]')
-   if(!button||!rec||busy||button.dataset.cancelClick)return
+   if(!button||busy||button.dataset.cancelClick)return
+   if(Invest.active()&&button.dataset.board==='reload'&&nativeVisible()){
+     reconnect().catch(e=>toast(e.message));return
+   }
+   if(!rec)return
    action(button.dataset.board,button.dataset.k).catch(e=>{if($('pop').open)alert(e.message);else toast(e.message)})
  })
  document.addEventListener('change',e=>{
@@ -580,7 +606,7 @@ const Board=(()=>{
    if(!Review.active()||!Review.chatOpen()||rec?.key!==scope())throw Error('请先打开复盘会话。')
    post(frames.get(nativeKey()),'insert',{text})
  }
- return {follow,jump,modelsChanged,reconnect,prepareExit,showReviewChat,insertReview,
+ return {follow,jump,investChat,insertInvest,modelsChanged,reconnect,prepareExit,showReviewChat,insertReview,
    knowledgeLive:()=>!!(research()&&Review.chatOpen()&&frames.get(nativeKey())?.online),
    knowledgeSession:()=>research()?frames.get(nativeKey())?.id||'':''}
 })()
