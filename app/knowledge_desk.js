@@ -91,10 +91,14 @@ const KnowledgeDesk=(()=>{
    const diff=old.length?'<details class="kd-diff"><summary>与当前版本对照 · 按段落查看增删</summary>'+changed(old,new Set(now),'del')+changed(now,new Set(old),'ins')+'</details>':''
    return '<div class="kn-paper"><div class="kn-caption">未保存草稿　/　'+html(p.folder)+'<span class="kn-spacer"></span>'+button('dismiss','返回阅读','back')+'</div><h1>'+html(p.title)+'</h1>'+diff+'<div class="kn-copy">'+markdown(p.body,p.title)+'</div>'+sources(refs,button)+'</div>'
  }
- const labels={watch:'跟踪目录',unwatch:'停止跟踪',folder:'新建目录',list:'发送目录与标题',read:'发送所选正文',collect:'收录这一篇',report:'保存研究报告',revise:'保存为新版本',move:'移动这篇材料',link:'添加目录引用'}
+ const labels={search:'联网搜索',inspect:'访问原始来源',watch:'跟踪目录',unwatch:'停止跟踪',folder:'新建目录',list:'发送目录与标题',read:'发送所选正文',collect:'收录这一篇',report:'保存研究报告',revise:'保存为新版本',move:'移动这篇材料',link:'添加目录引用'}
  function approval(p,button){
    let detail=''
-   if(p.settings){
+   if(p.action==='search'){
+     detail='<strong>'+html(p.query)+'</strong><small>将以上关键词发送给 '+html(p.provider)+'。只返回检索线索，不写入书架。</small>'
+   }else if(p.action==='inspect'){
+     detail='<strong>'+html(p.url)+'</strong><small>'+ (p.project?'向 api.github.com 核对公开项目、许可和当前提交，读取该版本 README。':'只访问此站点，不带登录信息。')+' 提取后另行确认收录，暂不发送正文给模型。</small>'
+   }else if(p.settings){
      const s=p.settings
      detail='<strong>'+html(p.query||'停止收集该目录的新候选')+'</strong>'+
        (s.previous?'<small>原跟踪词　'+html(s.previous)+'</small>':'')+
@@ -107,11 +111,11 @@ const KnowledgeDesk=(()=>{
      detail='<details><summary>将发给远程模型的目录与标题</summary><pre>'+html(p.folders.join('\n')+'\n'+p.items.map(r=>r.folders.join('、')+' · '+r.title+' · '+r.kind+' · v'+r.version+' · '+r.coverage+' · '+r.id).join('\n'))+'</pre></details>'
    }else if(p.data){
      const d=p.data
-     detail='<strong>'+html(d.title)+'</strong><small>'+html(d.author+' · '+d.locator+' · '+d.coverage)+'</small><details><summary>核对原文与出处</summary><pre>'+html(d.body)+'</pre><a href="'+html(d.url)+'" rel="noreferrer noopener">'+html(d.url)+' ↗</a></details>'+(p.rev?'<small>同源材料已在书架。沿用《'+html(p.original)+'》，有差异的内容作为待核版本。</small>':'')
+     detail=(d.origin?'<small>'+html(d.url)+' · '+d.body.length+' 字</small>':'')+'<strong>'+html(d.title)+'</strong><small>'+html(d.author+' · '+d.locator+' · '+d.coverage)+'</small><details><summary>核对原文与出处</summary><pre>'+html(d.body)+'</pre><a href="'+html(d.url)+'" rel="noreferrer noopener">'+html(d.url)+' ↗</a></details>'+(p.rev?'<small>同源材料已在书架。沿用《'+html(p.original)+'》，有差异的内容作为待核版本。</small>':'')
    }else if(p.body){
      detail='<strong>'+html(p.title)+'</strong><small>'+p.body.length+' 字 · '+p.sources.length+' 份依据</small>'+button('preview','在左侧预览全文','file')
    }else if(p.previous)detail='<strong>'+html(p.previous)+'</strong><small>原目录　'+html(p.origin)+'</small>'
-   const remote=['list','read'].includes(p.action)
+   const remote=['list','read','inspect','search'].includes(p.action)
    return '<div class="kd-head"><b>'+labels[p.action]+'</b><small>等待确认</small></div><div class="kd-scroll"><p>'+html(p.plan)+'</p>'+
      (p.folder?'<div class="kd-target">'+Review.ico('folder')+html(p.folder)+'</div>':'')+detail+'</div>'+
      '<div class="kd-controls">'+button('reject','拒绝并停止', '',p.token)+button('approve',(remote?'允许':'确认')+labels[p.action],'',p.token,'kn-primary')+'</div>'

@@ -136,6 +136,16 @@ const Knowledge=(()=>{
    $('knItems').innerHTML=(x.tab==='主题'?KnowledgeDesk.tree(x,rows,row):visible(x,rows).map(r=>row(x,r)).join('')+nextPage(x,rows))||
      (!x.rows.length&&!x.q?'<div class="kn-muted">点击 ＋ 或请 DSH 新建目录</div>':'<div class="kn-muted">当前筛选没有资料<br>'+button('clear','清除筛选')+'</div>')
  }
+ function projectLinks(x,v){
+   const o=v.origin
+   if(!o)return ''
+   if(o.sha)return '<div class="kn-callout">仓库快照　'+html(o.language+' · '+o.license)+'　<a href="'+html(v.url+'/tree/'+o.sha)+'" rel="noreferrer">'+html(o.sha.slice(0,10))+' ↗</a></div>'
+   if(!o.projects?.length)return ''
+   return '<details class="kd-repos"><summary>原文提到的 GitHub 项目 · '+o.projects.length+'</summary>'+o.projects.map(url=>{
+     const row=x.rows.find(r=>r.url===url&&r.state!=='已撤回'&&r.state!=='已忽略')
+     return '<div><a href="'+html(url)+'" rel="noreferrer">'+html(url.slice(19))+' ↗</a>'+ (row?button('read','在书架打开','',row.id):button('project','交给 DSH 核对','',url))+'</div>'
+   }).join('')+'</details>'
+ }
  function page(x){
    const rows=chosen(x).filter(r=>KnowledgeDesk.contains(r,x.folder)),r=x.doc
    if(!r){
@@ -161,6 +171,7 @@ const Knowledge=(()=>{
      ${live&&r.question?'<div class="kn-callout"><small>我在研究</small><h3>'+html(r.question)+'</h3></div>':''}
      ${live&&r.notes?'<h2>我的判断与反例</h2><div class="kn-copy">'+Review.markdown(r.notes)+'</div>':''}
      ${v.sources?.some(r=>r.current===false)?'<p class="kn-callout">原始依据已变化或撤回，旧结论需复核，相关记忆已暂停。</p>':''}
+     ${projectLinks(x,v)}
      ${v.sources?'':'<h2>'+html(v.coverage)+'</h2>'}
      <div class="kn-copy" id="knBody">${v.body?KnowledgeDesk.markdown(v.body,v.sources?v.title:''):'<p>当前只保存了链接。请打开原始链接，使用「整理」补充想要研读的原文。</p>'}</div>
      ${KnowledgeDesk.sources(v.sources,button)}<div id="knResearch">${live?Research.views(r,button):''}</div></div>`
@@ -208,6 +219,10 @@ const Knowledge=(()=>{
  function form(x,editing){
    const r=editing?x.doc:{},v=editing?snap(x):{}
    const values=[...new Set([...subjects,...x.folders.map(f=>f.path),...x.rows.map(t=>t.subject)])]
+   if(v.origin)return modal(`<div class="stack"><h2>整理原始材料</h2><small>保留原文和来源，判断单独记录。</small>${field('knSubject','主题',r.subject,0,'','text',80)}${field('knTags','标签',r.tags,0,'','text',240)}${field('knQuestion','我在研究',r.question,0,'','text',300)}${field('knNotes','我的判断与反例',r.notes,5,'不会默认发送给 DSH','text',20000)}${field('knDue','下次复查',r.reviewAt,0,'','date')}`+'</div>','保存修改',async()=>{
+     if(x.doc!==r)throw Error('当前材料已改变。')
+     await update(x,{subject:val('knSubject'),tags:val('knTags'),question:val('knQuestion'),notes:val('knNotes'),reviewAt:val('knDue')})
+   })
    modal(`<div class="stack"><h2>${editing?'整理材料':'收集知识'}</h2>
    ${editing?'':field('knURL','原始链接（可选）','',0,'https://…','text',1500)}
    ${field('knTitle','标题',v.title,0,'留空可取首行或链接','text',250)}
@@ -296,6 +311,12 @@ const Knowledge=(()=>{
    if(!background)toast(res.status+' · '+res.folder)
  }
  async function action(x,a,k,folder){
+   if(a==='project'){
+     if(!snap(x).origin?.projects?.includes(k))return
+     x.actions.chat(true)
+     Board.insertReview('请核对原文提到的公开仓库 '+k+'，将指定提交的 README 和许可信息收录至「'+(x.folder||x.doc.subject)+'」。核实它与论文的关系，不执行代码。')
+     return
+   }
    if(a==='back')return x.actions.back()
    if(a==='approve'||a==='reject')return x.decide(k,a==='approve')
    if(a==='preview')return x.preview()
@@ -338,7 +359,7 @@ const Knowledge=(()=>{
        Board.insertReview('请深读'+topic+'目录里的《'+snap(x).title+'》，说明核心主张、证据局限、反例和可验证的问题。\n材料编号　'+x.doc.id)
        return
      }
-     const text=a==='example'?'帮我新建「世界模型」目录，收集最近值得关注的论文和行业资讯。':a==='gather'?'请为'+topic+'目录收集前沿论文和行业资讯，优先原始论文和官方发布。':'请读取'+topic+'目录里的资料，在原目录总结成一篇中文研究报告，突出发展方向、技术局限和可以亲自验证的事情。'
+     const text=a==='example'?'帮我新建「世界模型」目录，收集最近值得关注的论文和行业资讯。':a==='gather'?'请为'+topic+'目录做全网搜索，收集论文原文、官方发布并检查相关开源项目。':'请读取'+topic+'目录里的资料，在原目录总结成一篇中文研究报告，突出发展方向、技术局限和可以亲自验证的事情。'
      Board.insertReview(text);return
    }
    if(a==='reload')return init(x,{})

@@ -10,6 +10,7 @@ import knowledge as lib
 import knowledge_feeds as feeds
 import knowledge_library as shelf
 import knowledge_study as study
+import knowledge_web as web
 import native_host
 from desk import check, clean, ident
 
@@ -17,7 +18,8 @@ WAIT=600
 PROMPT="""你是共生「知识收集」的专属研究伙伴。整个工作台共用本会话。用中文交流。你有 symbio_knowledge 工具。
 执行前先向用户说明简短计划、范围和预期产物，工具 plan 必须重述计划。实际操作只通过该工具，按顺序调用。
 每次操作由工作台单独展示并等待用户确认。只在收到成功回执后说已完成。拒绝或超时即停，不重复请求，不让用户复制指令或手动新建。
-用户要新主题时先 folder，再 discover（中英文同义词逗号分隔），挑选优质论文和机构原始资讯，用 collect 每次一篇。已有目录直接复用。
+用户要新主题时先 folder，已有目录直接复用。优先 search 联网搜索，engine 可用 web、papers、code。只发公开关键词，不能外发个人资料。discover 和 collect 仅用于已有订阅的候选。
+搜索结果只作线索。选择一手来源，用 inspect 提交单个公开原始链接，工作台会依次请求批准访问和批准收录，成功后再 read。用户指定链接可直接 inspect。项目用 GitHub 仓库首页，核对提交、许可、复现条件与局限，不把相关项目当成官方实现。
 “这里、这个目录”可省略 folder，工作台按当前选中目录解析。不要用用户未要求的主题代替。
 明确要求跟踪新动态时，用 watch 提交目录和中英文关键词，取消用 unwatch。跟踪只收集候选，用户选中后才可以对照旧判断。
 要总结先 read 当前目录，优先原始材料，检查范围与截断。有 nextSkip 时用 skip 续读目录；正文不完整用 offset 续读。用 report 在同目录提交完整中文 Markdown 草稿。
@@ -83,7 +85,15 @@ class Channel:
             selected=self.selected
         p=dict(token=desk.uid(),session=sid,action=op,plan=plan)
         folder=args.get('folder') or selected
-        if op=='folder':
+        if op=='search':
+            engine=args.get('engine') or 'web'
+            query=clean(args['query'],180)
+            check(engine in web.ENGINES and query and not re.search(r'[\x00-\x1f]',query),'请指定搜索范围与公开关键词。')
+            p.update(engine=engine,provider=web.ENGINES[engine],query=query)
+        elif op=='inspect':
+            url=web.public(args['url'])
+            p.update(folder=shelf.destination(folder),url=url,project=web.project(url))
+        elif op=='folder':
             name=shelf.path(args['folder'])
             known=shelf.catalog(lib.listing({})['rows']).get(lib.fold(name))
             if known:return dict(status='目录已存在，未修改',folder=known)
@@ -161,6 +171,8 @@ class Channel:
 
     def execute(self,p,chosen):
         op=p['action']
+        if op in ('search','inspect'):
+            return dict(allowed=True,status='已获准检索，等待候选' if op=='search' else '正在提取原文，稍后请核对收录内容')
         if op=='list':
             return dict(status='已允许查看目录与标题',folders=p['folders'],items=p['items'])
         if op=='read':
@@ -184,14 +196,15 @@ class Channel:
             if op=='collect':
                 if p['rev']:lib.require(p)
                 else:check(not (lib.base()/(p['id']+'.json')).exists(),'此材料刚刚已被收录。')
-                row=lib.capture(dict(p['data'],subject=folder),'DSH · '+p['data']['author'],filed=True)
+                row=lib.capture(dict(p['data'],subject=folder),'DSH · '+p['data']['author'],filed=True,original='origin' in p['data'])
             elif op in ('link','move'):
                 row=shelf.relocate(p,folder,op=='link')
             elif op in ('report','revise'):
                 row=shelf.report(p,p['session'])
             else:raise ValueError('不支持的操作。')
             return dict(status='已保存' if not row['pending'] else '已保存，另有版本待核对',
-                        folder=folder,id=row['id'],title=lib.version(row)['title'],version=row['version'])
+                        folder=folder,id=row['id'],title=lib.version(row)['title'],version=row['version'],
+                        coverage=lib.version(row)['coverage'],origin=lib.version(row).get('origin'))
 
     def decide(self,d):
         with self.lock:
@@ -202,7 +215,7 @@ class Channel:
             try:
                 if d.get('approve') is True:
                     self.result=self.execute(p,d.get('chosen'))
-                    if p['action'] not in ('read','list'):
+                    if p['action'] not in ('read','list','search','inspect'):
                         self.receipt=dict(self.result,token=p['token'])
                 else:
                     self.refused=True
@@ -222,6 +235,25 @@ class Channel:
     def request(self,sid,args,signal):
         p=self.prepare(sid,args)
         if 'token' not in p:return p
+        result=self.approve(p,signal)
+        if p['action'] not in ('search','inspect') or result.get('stopTurn'):return result
+        check(result.get('allowed'),'访问未获批准。')
+        self.match(sid)
+        check(signal.is_file(),'访问已取消。')
+        if p['action']=='search':
+            return dict(status='仅供筛选的外部搜索结果，未收录，不可用作报告证据。请 inspect 原始链接。',
+                        provider=p['provider'],candidates=web.search(p['query'],p['engine']))
+        data=web.original(p['url'])
+        self.match(sid)
+        clean(data['body'],350000)
+        uid=shelf.key_for(data['url'])
+        previous=lib.read(uid) if (lib.base()/(uid+'.json')).exists() else None
+        check(not previous or active(previous),'该材料已撤回或忽略。')
+        proposal=dict(p,action='collect',token=desk.uid(),data=data,id=uid,rev=previous['rev'] if previous else 0,
+                      original=lib.version(previous)['title'] if previous else '')
+        return self.approve(proposal,signal)
+
+    def approve(self,p,signal):
         with self.lock:
             check(not self.pending,'请等待上一操作。')
             self.expires=time.monotonic()+WAIT

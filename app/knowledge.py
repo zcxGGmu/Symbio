@@ -15,6 +15,7 @@ from desk import check, clean, ident
 
 STATES = ('收件箱', '研读中', '待验证', '已归档', '稍后', '已忽略', '已撤回')
 KINDS = ('论文', '文章', '项目', '日报与新闻', '实测', '个人笔记', '研究报告')
+IMPORTED = ('网页正文','项目说明')
 COVERAGE = ('仅标题', '摘要', '节选', '本人提供全文', '实测记录', '日报转述', '综合分析')
 ARCHIVE = re.compile(r'review/knowledge/(?:[a-f0-9]{16}|subscriptions|folders)\.json')
 
@@ -84,7 +85,7 @@ def validate(obj, name):
           obj['state'] in STATES and obj['kind'] in KINDS and obj['versions'] and
           1<=obj['version']<=len(obj['versions']), '知识记录格式错误。')
     for v in obj['versions']:
-        check(v['coverage'] in COVERAGE and clean(v['title'],250) and isinstance(v['body'],str)
+        check(v['coverage'] in COVERAGE+IMPORTED and clean(v['title'],250) and isinstance(v['body'],str)
               and address(v['url'])==v['url'],'知识版本损坏。')
     return obj
 
@@ -111,9 +112,9 @@ def require(d):
     return item
 
 
-def capture(data, via='手动收集', automatic=False, *, filed=False):
+def capture(data, via='手动收集', automatic=False, *, filed=False, original=False):
     url=address(clean(data.get('url',''),1500))
-    body=clean(data.get('body',''),100000)
+    body=clean(data.get('body',''),350000 if original else 100000)
     check(url or body,'请粘贴链接或原文。')
     title=clean(data.get('title',''),250) or (body.splitlines()[0][:120] if body else url[:180])
     key,publication=canonical(url)
@@ -122,7 +123,10 @@ def capture(data, via='手动收集', automatic=False, *, filed=False):
     snap=dict(title=title,body=body,url=url,publication=publication,at=now(),
               author=clean(data.get('author',''),200),locator=clean(data.get('locator',''),200),
               coverage=data.get('coverage','节选') if body else '仅标题')
-    check(snap['coverage'] in COVERAGE and not (body and snap['coverage']=='仅标题'),'请选择原文范围。')
+    if original:
+        check(snap['coverage'] in IMPORTED,'无效的提取类型。')
+        snap['origin']=data['origin']
+    check(snap['coverage'] in COVERAGE+(IMPORTED if original else ()) and not (body and snap['coverage']=='仅标题'),'请选择原文范围。')
     if (base()/(uid+'.json')).exists():
         row=read(uid)
         check(row['key']==key,'来源编号冲突，请保留原文。')
@@ -137,7 +141,7 @@ def capture(data, via='手动收集', automatic=False, *, filed=False):
             row['via'].append(via)
             changed=True
         # An incoming abstract must never supersede a curated transcription.
-        duplicate=any(v['publication']==publication and (not body or v['body']==body)
+        duplicate=any(v['publication']==publication and (not body or v['body']==body and (not original or v.get('origin')==snap['origin']))
                       for v in row['versions'])
         if not duplicate and row['state'] not in ('已撤回','已忽略'):
             row['versions'].append(snap)
@@ -173,6 +177,7 @@ def update(d):
     if 'star' in patch:row['star']=patch['star'] is True
     if 'body' in patch:
         old=version(row)
+        check(not old.get('origin') and patch['coverage'] in COVERAGE,'请保留原始快照，补充内容可写在个人批注。')
         snap=dict(old,at=now(),body=clean(patch['body'],100000),title=clean(patch['title'],250),
                   author=clean(patch.get('author',''),200),locator=clean(patch.get('locator',''),200),
                   coverage=patch['coverage'])

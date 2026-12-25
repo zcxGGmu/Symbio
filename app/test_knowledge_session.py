@@ -12,7 +12,7 @@ from test_board import native
 from test_knowledge import Store
 
 
-class Session(Store):
+class SessionBase(Store):
     def setUp(self):
         super().setUp()
         self.web=native_host.Web('knowledge',False,'http://127.0.0.1:18761')
@@ -44,6 +44,8 @@ class Session(Store):
     def decide(self,token,**kw):
         return self.call('Decide',token=token,session=self.sid,approve=True,**kw)
 
+
+class Session(SessionBase):
     def test_separate_session_replay_and_cancel(self):
         token=self.propose('folder',folder='世界模型')
         self.assertEqual(shelf.folders(),[])
