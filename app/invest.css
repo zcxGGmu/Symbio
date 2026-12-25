@@ -320,3 +320,48 @@ dialog:has(.paper)>section{padding:0}
 .paperPoint p{margin:7px 0;color:#c3cad3}
 .paper mark{background:color-mix(in srgb,var(--a) 23%,transparent);color:var(--a)}
 .paper select{font-size:.88em;max-width:52%}
+
+/* Daily brief. Keep the active evidence visible while moving between findings. */
+.bulletin{display:grid;grid-template-columns:clamp(190px,17vw,315px) minmax(0,1fr) clamp(300px,29vw,530px);min-height:0}
+.bulletin>*{min-width:0;min-height:0}
+.bulletin header{height:50px;padding-inline:18px}
+.issues,.briefSide{background:linear-gradient(145deg,#ffffff03,transparent),var(--panel)}
+.issues{display:flex;flex-direction:column;border-right:1px solid var(--edge)}
+.issues .scroll{flex:1}
+.issues>button:last-child{padding:16px 6px;border-top:1px solid var(--edge)}
+.edition{display:grid;width:100%;justify-content:start;text-align:left;padding:19px 9%;gap:5px;border-radius:0;border-bottom:1px solid var(--line)}
+.edition.chosen,.finding.selected{box-shadow:inset 3px 0 var(--a);background:color-mix(in srgb,var(--a) 6%,var(--bg))}
+.edition.chosen b,.pick>span,.finding .dbinfo span,.probe b{color:var(--a)}
+.briefTop{padding:24px 5% 21px;background:linear-gradient(120deg,color-mix(in srgb,var(--a) 10%,var(--bg)),var(--bg) 82%);border-bottom:1px solid var(--edge)}
+.briefTop small{color:var(--a);letter-spacing:.06em}
+.briefTop h2{font-size:clamp(23px,2.03vw,38px);font-weight:570;letter-spacing:.03em;margin:10px 0 4px}
+.briefTop .dbinfo{color:var(--dim);font-size:.92em;flex-wrap:wrap;gap:7px}
+.briefStat{margin-top:17px;display:flex;color:var(--dim);font-size:.9em}
+.briefStat span{display:flex;align-items:baseline;gap:9px;flex:1;border-left:1px solid var(--edge);padding-left:5%}
+.briefStat span:first-child{border:0;padding-left:0}
+.briefStat b{font-size:1.87em;font-weight:500;color:var(--fg)}
+.bulletin p{line-height:1.65;color:#bdc3cf}
+.briefTop p,.briefSide>p,.issues p,.briefBody>p,.briefBody>details{color:var(--dim);font-size:.91em;margin:15px 0 0}
+.briefTop p.accent{color:var(--a)}
+.briefSide>p,.issues p,.briefBody>p,.briefBody>details{margin:18px 6%}
+.pick{display:flex;align-items:center;gap:17px;padding:18px 5%;border-bottom:1px solid var(--line)}
+.pick>div{flex:1}.pick p{margin:5px 0}
+.pick>span,.finding .dbinfo span{font:1.1em ui-monospace,monospace}
+.briefSide{border-left:1px solid var(--edge)}
+.scanrow{display:grid;grid-template-columns:1.7fr 1fr 1fr;align-items:center;text-align:right;width:100%;padding:12px 5%;gap:0;border-radius:0;border-bottom:1px solid var(--line)}
+div.scanrow{color:var(--dim);font-size:.88em}
+.scanrow span:first-child{text-align:left}
+.scanrow small{display:block;margin-top:3px;font-size:.8em;white-space:normal}
+.finding{padding:22px 5%;border-bottom:1px solid var(--edge)}
+.finding .dbinfo{gap:10px;flex-wrap:wrap}
+.finding h3,.citation h3{margin:14px 0 7px;font-size:1.14em;line-height:1.6}
+.probe{line-height:1.7;margin:13px 0}
+.finding>button.accent{padding-left:0}
+.citation{padding:21px 6%;overflow-wrap:anywhere}
+.citation blockquote{white-space:pre-wrap;line-height:1.86;font-size:.96em;background:var(--bg);margin:18px 0;padding:15px 17px;border-left:2px solid var(--a)}
+.citation p{margin-top:12px}
+.citation table{font-size:.88em}
+.citation td,.citation th{padding:8px 3px}
+@media(max-width:1320px){nav .tabs button{padding-inline:10px}.briefSide header small{font-size:11px}}
+@media(max-width:1100px){nav .tabs{gap:4px;margin-left:1px}.bulletin{grid-template-columns:160px minmax(0,1fr) 274px}.briefStat span{gap:5px;padding-left:3%}.pick{gap:10px}.bulletin header{padding-inline:10px}.issues header small,.briefBody header small{display:none}}
+@media(max-width:970px){nav .tabs button{padding-inline:5px}.briefStat b{font-size:1.35em}.bulletin{grid-template-columns:147px minmax(0,1fr) 251px}.briefSide header small{display:none}.pick>span{display:none}.scanrow{font-size:12px}}

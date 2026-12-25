@@ -258,9 +258,11 @@ def snapshot():
         import invest_ai
         invest_ai.scan(stocks, indices, db)
         agenda=invest_ai.agenda_snapshot(db,stocks)
+        import invest_brief
+        daily=invest_brief.overview(db,stocks)
         runs = [dict(x) for x in db.execute('SELECT * FROM updates ORDER BY id DESC LIMIT 50')]
         inactive = [r[0] for r in db.execute('SELECT code FROM instruments WHERE active=0')]
-    return dict(stocks=stocks, indices=indices, agenda=agenda, runs=runs, inactive=inactive,
+    return dict(stocks=stocks, indices=indices, agenda=agenda, daily=daily, runs=runs, inactive=inactive,
                 defaults=DEFAULTS, benchmarks=INDEX, now=clock().isoformat())
 
 
@@ -280,9 +282,10 @@ def action(d):
         counts=invest_disclosure.sync(code)
         if d.get('countsOnly') is True:
             return counts
-        stock=next((s for s in snapshot()['stocks'] if s['code']==code),None)
+        data=snapshot()
+        stock=next((s for s in data['stocks'] if s['code']==code),None)
         desk.check(stock,'该标的已归档。')
-        return dict(counts,events=stock['events'],research=stock['research'],library=stock['library'])
+        return dict(counts,events=stock['events'],research=stock['research'],library=stock['library'],daily=data['daily'])
     if op == 'investMaterial':
         return save_event(code,d)
     if op == 'investSync':

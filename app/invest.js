@@ -116,7 +116,7 @@ const Invest=(()=>{
  }
  function bar(){
    return `<nav>${btn('desktop','<svg width="27" height="27" viewBox="0 0 32 32" fill="currentColor"><path d="M3 19 Q4 8 14 6 L30 2 Q28 11 20 13 L10 16 Z M2 30 Q4 21 12 19 L28 15 Q26 24 18 26Z"/></svg><strong>Symbio</strong>','home','brand','返回主工作台')}<em></em>${btn('menu','投资体系 '+ico('arrow',14),'','scene')}
-   <div class="tabs">${tabs('page',v.live?['AI 投研','盯盘','研究','资讯','量化','组合']:['盯盘','研究','资讯','量化','组合'],v.page)}</div><i></i>${btn('search',ico('search')+'<span>搜索　⌘K</span>','','search','搜索标的')}<em></em>${btn('layoutMenu',ico('layout')+'<span>'+v.layout+'</span>'+ico('arrow',13),'','layout','布局与数据')}${tool('tasks','bell','投资任务与复查')}${btn('dsh','<b class="accent">✦</b> DSH','','','打开投资体系 DSH 会话')}${tool('desktop','settings','设置','settings')}</nav>`
+   <div class="tabs">${tabs('page',v.live?['AI 投研','简报','盯盘','研究','资讯','量化','组合']:['盯盘','研究','资讯','量化','组合'],v.page)}</div><i></i>${btn('search',ico('search')+'<span>搜索　⌘K</span>','','search','搜索标的')}<em></em>${btn('layoutMenu',ico('layout')+'<span>'+v.layout+'</span>'+ico('arrow',13),'','layout','布局与数据')}${tool('tasks','bell','投资任务与复查')}${btn('dsh','<b class="accent">✦</b> DSH','','','打开投资体系 DSH 会话')}${tool('desktop','settings','设置','settings')}</nav>`
  }
  function footer(){
    if(v.live)return InvestData.footer(context())
@@ -252,7 +252,7 @@ const Invest=(()=>{
    case 'desktop':pop.close();return window.SymbioDesktop.perform(k)
    case 'tasks':pop.close();return components()
    case 'page':
-     if(['量化','组合','AI 投研'].includes(k))v.cut=''
+     if(['量化','组合','AI 投研','简报'].includes(k))v.cut=''
      return go(k)
    case 'layoutMenu':return layout()
    case 'layout':case 'theme':v[a]=k;persist();pop.close();break

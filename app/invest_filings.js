@@ -68,6 +68,7 @@ const InvestFilings=(()=>{
      const item=h.items.find(y=>y.id===k)
      return k+' · 第 '+item.page+' 页　'+item.text+'\n'+d.url+'#page='+item.page
    }).join('\n')
+   if(d.code!==c.s.code){toast('请先恢复跟踪该标的。');return}
    c.pop.close()
    c.draft({snapshot:true,title:'原文复查',date:d.date,question:x.question,evidence:d.title+'\n'+evidence,
      thesis:'AI 待核验　'+x.fact+'\n'+x.why,source:d.source+' · SHA-256 '+d.digest})
@@ -88,13 +89,13 @@ const InvestFilings=(()=>{
    if(version)version.onchange=e=>{f.version=Number(e.target.value);f.focus=null;reader(c)}
    const body=c.q('#paperBody')
    body.querySelector('mark')?.scrollIntoView({block:'center'})
-   if(f.focus||f.history.length)c.q('.paper aside').scrollTop=c.q('.readPanel').offsetTop-c.q('.paper aside').offsetTop-15
+   if(f.history.length)c.q('.paper aside').scrollTop=c.q('.readPanel').offsetTop-c.q('.paper aside').offsetTop-15
    if(f.image)api('investFilingImage',{id:d.id,page},c.zone).then(r=>{
      const img=document.createElement('img')
      img.src=r.image;img.alt='原件第 '+page+' 页';body.replaceChildren(img)
    }).catch(e=>{body.textContent=e.message})
  }
- async function open(c,a,k,page=1){
+ async function open(c,a,k,page=1,focus=null){
    const {v,s}=c
    c.dialog('公告原文','<div class="paperLoad"><p role="status">正在核对原件，逐页读取文字…</p></div>')
    const loading=c.q('.paperLoad')
@@ -103,11 +104,13 @@ const InvestFilings=(()=>{
      if(a!=='pdfOpen'){
        const doc=await api('investFilingCollect',{code:s.code,uid:k,refresh:a==='pdfRefresh'},c.zone)
        if(!s.filings.some(x=>x.id===doc.id))s.filings.unshift(doc)
+       const pick=v.db.daily.picks.find(x=>x.code===s.code&&x.uid===doc.uid)
+       if(pick){pick.file=doc.id;if(c.active()&&v.page==='简报')c.render()}
        id=doc.id
      }
      const data=await api('investFilingOpen',{id},c.zone)
      if(!c.active()||!c.pop.open||!loading.isConnected||s.code!==v.code)return
-     v.filing={...data,page,image:false}
+     v.filing={...data,page,image:false,focus}
      reader(c)
    }catch(e){loading.innerHTML=`<p>${html(e.message)}</p>${c.btn('pdfList','返回原文库',v.pdfFilter,'accent')}`}
  }

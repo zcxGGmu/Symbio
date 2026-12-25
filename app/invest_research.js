@@ -102,7 +102,7 @@ const InvestResearch=(()=>{
    try{
      const r=await api('investDisclose',{code:s.code},c.zone)
      if(!v.live||!v.pool.includes(s))return
-     s.events=r.events;s.research=r.research;s.library=r.library;v.db.agenda=null
+     s.events=r.events;s.research=r.research;s.library=r.library;v.db.daily=r.daily;v.db.agenda=null
      v.work.materials.set(s.code,s.events)
      const label=(n,k)=>n==null?k+'读取失败，保留原记录':k+' '+n
      if(c.active())toast(s.code+' · '+label(r.notices,'公告')+'　'+label(r.accounts,'财报'))
