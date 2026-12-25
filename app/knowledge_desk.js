@@ -177,17 +177,47 @@ const KnowledgeDesk=(()=>{
          '<p><b>'+label+'</b>'+html(s)+'</p>').join('')+'<small>'+html(o.model+' · '+o.at.slice(0,16).replace('T',' '))+'</small></section>'
      }).join('')+'</details>'
  }
+ function auditPages(v,run,button){
+   return run.sheets.map(s=>{
+     const ref=v.sources[s.source-1]
+     return button('sheet','['+s.source+'] 第 '+s.page+' 页 ↗','',ref.id+':'+ref.version+':'+s.page)
+   }).join('')
+ }
+ function reviews(v,button){
+   const evidence=issue=>{
+     if(!issue.mark)return ''
+     const key=issue.mark.slice(1,-1)
+     const ref=v.sources[Number(key.split(':')[0])-1],a=v.anchors?.[key]
+     if(!ref)return ''
+     return button('source','核对 '+issue.mark+(a?' · '+a.label:''),'',ref.id+':'+ref.version+(a?':'+a.unit:''))
+   }
+   const issueList=issues=>issues.map(i=>
+     '<article><header><b>'+html(i.kind)+'</b><small>'+ (i.line?'原稿第 '+i.line+' 行':'标题')+'</small>'+evidence(i)+'</header>'+
+     '<blockquote>'+html(i.quote)+'</blockquote><p>'+html(i.reason)+'</p><p><strong>建议</strong>'+html(i.fix)+'</p></article>').join('')
+   const checks=v.checks?.length&&!v.audit?'<div class="kd-audit"><b>请核对等式</b>'+issueList(v.checks)+'</div>':''
+   const records=v.audit?[v.audit]:[...(v.audits||[])].reverse()
+   return checks+records.map((r,i)=>'<details class="kd-audit" '+(v.audit?'open':'')+'><summary>独立复核　·　'+
+     (r.issues.length?r.issues.length+' 项待核':'未列出疑点')+'　'+html(r.at.slice(0,16).replace('T',' '))+'</summary>'+
+     '<small>'+html(r.model)+'　·　'+r.parts+' 处原文　·　'+r.sheets.length+' / '+r.totalPages+' 页附原图</small>'+
+     '<div class="kd-pages">'+auditPages(v,r,button)+'</div><p>'+html(r.summary)+'</p>'+issueList(r.issues)+
+     '<small>同一模型独立审读，仅供核查。请以原始材料为准。</small></details>').join('')
+ }
  function preview(p,button){
    const refs=p.sources||[]
    const old=p.before?.split('\n')||[],now=p.body?.split('\n')||[]
    const changed=(lines,other,tag)=>lines.filter(l=>l&&!other.has(l)).map(l=>'<'+tag+'>'+html(l)+'</'+tag+'>').join('')
    const diff=old.length?'<details class="kd-diff"><summary>与当前版本对照 · 按段落查看增删</summary>'+changed(old,new Set(now),'del')+changed(now,new Set(old),'ins')+'</details>':''
-   return '<div class="kn-paper"><div class="kn-caption">未保存草稿　/　'+html(p.folder)+'<span class="kn-spacer"></span>'+button('dismiss','返回阅读','back')+'</div><h1>'+html(p.title)+'</h1>'+diff+observations(p,button)+'<div class="kn-copy">'+markdown(p.body,p.title)+'</div>'+sources(refs,button)+'</div>'
+   return '<div class="kn-paper"><div class="kn-caption">'+(p.action==='audit'?'复核预览 · v'+p.version:'未保存草稿')+'　/　'+html(p.folder)+'<span class="kn-spacer"></span>'+button('dismiss','返回阅读','back')+'</div><h1>'+html(p.title)+'</h1>'+reviews(p,button)+diff+observations(p,button)+'<div class="kn-copy">'+markdown(p.body,p.title)+'</div>'+sources(refs,button)+'</div>'
  }
- const labels={vision:'发送原页研读',search:'联网搜索',inspect:'访问原始来源',watch:'跟踪目录',unwatch:'停止跟踪',folder:'新建目录',list:'发送目录与标题',read:'发送所选正文',collect:'收录这一篇',report:'保存研究报告',revise:'保存为新版本',move:'移动这篇材料',link:'添加目录引用'}
+ const labels={audit:'保存复核记录',reviewAccess:'发送独立复核',vision:'发送原页研读',search:'联网搜索',inspect:'访问原始来源',watch:'跟踪目录',unwatch:'停止跟踪',folder:'新建目录',list:'发送目录与标题',read:'发送所选正文',collect:'收录这一篇',report:'保存研究报告',revise:'保存为新版本',move:'移动这篇材料',link:'添加目录引用'}
  function approval(p,button){
    let detail=''
-   if(p.action==='search'){
+   if(p.action==='reviewAccess'){
+     detail='<strong>'+html(p.title)+(p.version?' · v'+p.version:' · 草稿')+'</strong>'+
+       '<small>新上下文 · 不带聊天记录。将发送报告与 '+p.parts+' 处原文，另附 '+p.sheets.length+' / '+p.totalPages+' 页图像。会产生额外模型用量。</small>'+
+       '<div class="kd-pages">'+auditPages(p,p,button)+'</div><small>'+html(p.runtime.model+' · '+p.runtime.host)+'</small>'+
+       '<details><summary>查看完整指令和发送范围</summary><pre>'+html(p.prompt)+'</pre></details>'
+   }else if(p.action==='search'){
      detail='<strong>'+html(p.query)+'</strong><small>将以上关键词发送给 '+html(p.provider)+'。只返回检索线索，不写入书架。</small>'
    }else if(p.action==='inspect'){
      detail='<strong>'+html(p.url)+'</strong><small>'+ (p.project?'向 api.github.com 核对公开项目、许可和当前提交，读取该版本 README。':'只访问此站点，不带登录信息。')+' 提取后另行确认收录，暂不发送正文给模型。</small>'
@@ -212,11 +242,16 @@ const KnowledgeDesk=(()=>{
      detail=(d.origin?'<small>'+html(d.url)+' · '+d.body.length+' 字'+(d.origin.pages?' · 原件 '+(d.origin.bytes/1048576).toFixed(1)+' MB · '+d.origin.ocr.length+' 页 OCR · '+d.origin.empty.length+' 页无文字':'')+'</small>':'')+'<strong>'+html(d.title)+'</strong><small>'+html(d.author+' · '+d.locator+' · '+d.coverage)+'</small><details><summary>核对原文与出处</summary><pre>'+html(d.body)+'</pre><a href="'+html(d.url)+'" rel="noreferrer noopener">'+html(d.url)+' ↗</a></details>'+(p.rev?'<small>同源材料已在书架。沿用《'+html(p.original)+'》，有差异的内容作为待核版本。</small>':'')
    }else if(p.body){
      detail='<strong>'+html(p.title)+'</strong><small>'+p.body.length+' 字 · '+p.sources.length+' 份依据 · '+Object.keys(p.anchors||{}).length+' 处定位 · '+Object.values(p.anchors||{}).filter(a=>a.figure).length+' 张图表</small>'+button('preview','在左侧预览全文','file')
+     if(p.audit)detail+='<strong>独立复核 · '+(p.audit.issues.length?p.audit.issues.length+' 项待核':'未列出疑点')+'</strong><small>'+
+       (p.action==='audit'?'只附加本版复核记录，正文不变。':'保存时将附上复核意见。退回修订会将意见交还 DSH，当前草稿不落盘。')+'复核意见会回到主会话。</small>'
+     else if(p.warning)detail+='<strong>尚未复核 · '+html(p.warning)+'</strong>'
+     else if(p.checks?.length)detail+='<strong>本机复算发现 '+p.checks.length+' 处可疑等式</strong>'
    }else if(p.previous)detail='<strong>'+html(p.previous)+'</strong><small>原目录　'+html(p.origin)+'</small>'
-   const remote=['vision','list','read','inspect','search'].includes(p.action)
+   const remote=['reviewAccess','vision','list','read','inspect','search'].includes(p.action)
    return '<div class="kd-head"><b>'+labels[p.action]+'</b><small>等待确认</small></div><div class="kd-scroll"><p>'+html(p.plan)+'</p>'+
      (p.folder?'<div class="kd-target">'+Review.ico('folder')+html(p.folder)+'</div>':'')+detail+'</div>'+
-     '<div class="kd-controls">'+button('reject','拒绝并停止', '',p.token)+button('approve',(remote?'允许':'确认')+labels[p.action],'',p.token,'kn-primary')+'</div>'
+     '<div class="kd-controls">'+button('reject','拒绝并停止', '',p.token)+
+     (['report','revise'].includes(p.action)&&!p.warning?(p.audit?button('returnDraft','退回修订','',p.token):button('reviewDraft','先独立复核','',p.token)):'')+button('approve',(remote?'允许':'确认')+labels[p.action],'',p.token,'kn-primary')+'</div>'
  }
  function connect(x,{call,button,active,refresh,remember}){
    const grip=$('kdResize')
@@ -247,7 +282,7 @@ const KnowledgeDesk=(()=>{
      x.proposal=p
      $('kdDecision').innerHTML=approval(p,button)
      $('kdDecision').hidden=false
-     if(p.body&&(!x.doc||x.doc?.id===p.id))x.preview()
+     if(p.body&&(p.audit||p.checks?.length||!x.doc||x.doc?.id===p.id))x.preview()
    }
    x.preview=()=>{
      if(!x.proposal?.body)return
@@ -255,14 +290,14 @@ const KnowledgeDesk=(()=>{
      citations($('kdPreview').querySelector('.kn-copy'),x.proposal.sources,x.proposal.anchors,x)
      $('kdPreview').hidden=false;$('kdPreview').scrollTop=0
    }
-   x.decide=async(token,approve)=>{
+   x.decide=async(token,approve,extra={})=>{
      if(x.sending||x.proposal?.token!==token)return
      const chosen=[...document.querySelectorAll('#kdDecision input:checked')].map(e=>e.value)
      if(approve&&x.proposal.action==='vision')chosen.push(x.proposal.items[0].ref.id)
      if(approve&&x.proposal.action==='read'&&!chosen.length)throw Error('请选择允许发送的材料，或拒绝本次读取。')
      x.sending=true
      try{
-       const res=await call(x,'Decide',{token,session:Board.knowledgeSession(),approve,chosen})
+       const res=await call(x,'Decide',{token,session:Board.knowledgeSession(),approve,chosen,...extra})
        if(!active())return
        const previewed=!$('kdPreview').hidden
        hide()
@@ -297,5 +332,5 @@ const KnowledgeDesk=(()=>{
    }
    poll()
  }
- return {observations,connect,tree,expand,paths,contains,sources,markdown,citations,positionLabel,projectMarkup}
+ return {reviews,observations,connect,tree,expand,paths,contains,sources,markdown,citations,positionLabel,projectMarkup}
 })()

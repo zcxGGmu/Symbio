@@ -35,6 +35,13 @@ async function verify(){
  assert.match(result,/<th colspan="2">Grasp<\/th>/)
  assert.doesNotMatch(result,/<script|<img|onclick|example.org/)
  assert.match(result,/60%/)
+ const review=desk.reviews({sources:[{id:'source',version:1}],anchors:{'1:t2':{unit:14,label:'表 2'}},
+   audit:{summary:'核实',model:'DSH',at:'2026-12-25T10:00',sheets:[{source:1,page:14}],parts:1,totalPages:1,
+   issues:[{kind:'数字错误',line:4,mark:'[1:t2]',quote:'<script>bad</script>',fix:'15/20',reason:'样本量'}]}},
+   (action,label,icon,key)=>action+key)
+ assert.match(review,/sheet.source:1:14|sheetsource:1:14/)
+ assert.match(review,/sourcesource:1:14/)
+ assert.doesNotMatch(review,/<script>/)
  env.html=String
  assert.equal(desk.markdown('# 分析\n原文','世界模型'),'# 分析\n原文')
  assert.equal(desk.contains({subject:'A',also:['B / C']},'B'),true)

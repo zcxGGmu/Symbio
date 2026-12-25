@@ -246,3 +246,15 @@ body.kn-mode.kn-dark {--ink:#dfe9e8;--muted:#9aadae;--paper:#172023;--wash:#121a
 #kn .kd-observe b{margin-right:10px;color:var(--accent)}
 #kn .kd-pages button{font-size:12px;background:var(--tint);color:var(--accent)}
 .kd-sheet header{flex-wrap:wrap}
+#kn .kd-audit{margin:16px 0;padding:12px 16px;background:var(--wash);border-radius:10px;line-height:1.7;font-size:13px;overflow-wrap:anywhere}
+#kn .kd-audit summary{color:var(--accent);font-weight:600;cursor:pointer}
+#kn .kd-audit[open] summary{padding-bottom:8px}
+#kn .kd-audit small{color:var(--muted);font-size:12px}
+#kn .kd-audit article{border-top:1px solid var(--line);margin:14px 0;padding-top:12px}
+#kn .kd-audit header{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+#kn .kd-audit header b{color:light-dark(#97521b,#edbb86)}
+#kn .kd-audit button{font-size:12px;color:var(--accent);background:var(--paper);margin-left:auto}
+#kn .kd-audit blockquote{border-left:2px solid var(--muted);margin:10px 0;padding-left:12px;color:var(--muted)}
+#kn .kd-audit p{margin:8px 0;white-space:pre-wrap}
+#kn .kd-audit strong{margin-right:10px;color:var(--accent)}
+#kdDecision .kd-controls{flex-wrap:wrap;gap:6px}

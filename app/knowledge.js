@@ -213,6 +213,7 @@ const Knowledge=(()=>{
      <div class="kn-summary">${[v.author,r.kind,v.coverage,v.publication&&'arXiv '+v.publication,'本地 v'+x.v,v.locator||v.at.slice(0,10)].filter(Boolean).map(s=>'<span>'+html(s)+'</span>').join('')}</div>
      <div class="kn-tools">${live?button('edit','整理','write')+button('star',r.star?'取消收藏':'收藏','star','',r.star?'on':'')+button('state',r.state)+
      (r.state==='收件箱'?button('keep','开始研读','','','kn-primary')+button('later','稍后')+button('ignore','忽略'):''):button('use','将此版设为当前','','','kn-primary')}
+     ${active&&v.sources&&!v.sources.some(s=>s.current===false)?button('audit','独立复核','search','','on'):''}
      ${active?Research.tools(r,button):''}
      ${v.url?'<a href="'+html(v.url)+'" rel="noopener noreferrer">原始链接 ↗</a>':''}</div>
      ${!live?'<p class="kn-callout">正在查看历史或待核版本。笔记和研读操作仅对当前版本开放。</p>':''}
@@ -220,7 +221,7 @@ const Knowledge=(()=>{
      ${live&&r.question?'<div class="kn-callout"><small>我在研究</small><h3>'+html(r.question)+'</h3></div>':''}
      ${live&&r.notes?'<h2>我的判断与反例</h2><div class="kn-copy">'+Review.markdown(r.notes)+'</div>':''}
      ${v.sources?.some(r=>r.current===false)?'<p class="kn-callout">原始依据已变化或撤回，旧结论需复核，相关记忆已暂停。</p>':''}
-     ${projectLinks(x,v)}${KnowledgeDesk.observations(v,button)}
+     ${KnowledgeDesk.reviews(v,button)}${projectLinks(x,v)}${KnowledgeDesk.observations(v,button)}
      ${v.sources?'':'<h2>'+html(v.coverage)+'</h2>'}
      <div class="kn-copy" id="knBody">${v.origin?.pages?paper(x,v):v.origin?segments(v):v.body?KnowledgeDesk.markdown(v.body,v.sources?v.title:''):'<p>当前只保存了链接。请打开原始链接，使用「整理」补充想要研读的原文。</p>'}</div>
      ${KnowledgeDesk.sources(v.sources,button)}<div id="knResearch">${live?Research.views(r,button):''}</div></div>`
@@ -393,6 +394,13 @@ const Knowledge=(()=>{
      return
    }
    if(a==='back')return x.actions.back()
+   if(a==='reviewDraft'||a==='returnDraft')return x.decide(k,false,{review:a==='reviewDraft',returnDraft:a==='returnDraft'})
+   if(a==='audit'){
+     if(!x.doc||x.v!==x.doc.version)return
+     x.focus=false;x.actions.chat(true);layout(x)
+     Board.insertReview('请调用 audit 独立复核「'+x.folder+'」的《'+snap(x).title+'》v'+x.v+'（target '+x.doc.id+'）。核对数字、原始依据和推断边界，只提交复核记录，不改正文。')
+     return
+   }
    if(a==='approve'||a==='reject')return x.decide(k,a==='approve')
    if(a==='preview')return x.preview()
    if(a==='dismiss'){$('kdPreview').hidden=true;return}
