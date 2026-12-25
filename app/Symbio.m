@@ -50,6 +50,7 @@ static NSTextField *label(NSString *s,CGFloat size,NSFontWeight weight,int color
 @property BOOL dark;
 @property BOOL chosen;
 @property BOOL hover;
+@property BOOL hideHints;
 @property CGFloat textSize;
 @property(strong) NSColor *accent;
 @property(strong) NSColor *ink;
@@ -97,6 +98,7 @@ static NSTextField *label(NSString *s,CGFloat size,NSFontWeight weight,int color
             for(int i=-1;i<=1;i++)for(int j=0;j<2;j++)
                 [[NSBezierPath bezierPathWithOvalInRect:NSMakeRect(3+4*j,NSMidY(r)-1+4*i,2,2)] fill];
         }
+        if(self.hideHints)return;
         NSString *key=settings?@"⌘,":[NSString stringWithFormat:@"⌘%ld",(long)self.tag];
         NSDictionary *attr=@{NSFontAttributeName:[NSFont systemFontOfSize:MAX(10,size-3)],
             NSForegroundColorAttributeName:self.chosen?accent:rgb(self.dark?0x9aadae:0x718880)};
@@ -350,6 +352,13 @@ static NSTextField *label(NSString *s,CGFloat size,NSFontWeight weight,int color
         arguments:@{@"order":self.sidebar.sceneOrder} inFrame:nil
         inContentWorld:WKContentWorld.pageWorld completionHandler:nil];
 }
+- (void)settingsAction:(NSString *)action value:(id)value {
+    if(!self.settingsOpen)return;
+    if([action isEqual:@"order"] && [value isKindOfClass:NSArray.class] &&
+       [value isEqual:sceneKeys(value)]) [self.sidebar applySceneOrder:value];
+    if([action isEqual:@"sidebar"] && [value isKindOfClass:NSNumber.class])
+        [self.sidebar.preferences setBool:![value boolValue] forKey:@"hideSidebar"];
+}
 - (void)sceneOrderChanged {
     NSInteger index=0;
     for(NSString *key in self.sidebar.sceneOrder){
@@ -430,7 +439,7 @@ static NSTextField *label(NSString *s,CGFloat size,NSFontWeight weight,int color
             return;
         }
         self.sidebar.hidden=!self.sidebar.hidden;
-        [NSUserDefaults.standardUserDefaults setBool:self.sidebar.hidden forKey:@"hideSidebar"];
+        [self.sidebar.preferences setBool:self.sidebar.hidden forKey:@"hideSidebar"];
         [self fit];return;
     }
     if([cmd isEqual:@"files"]){
@@ -486,6 +495,10 @@ static NSTextField *label(NSString *s,CGFloat size,NSFontWeight weight,int color
     if(m.webView!=self.board||!m.frameInfo.isMainFrame||![m.body isKindOfClass:NSDictionary.class])return;
     WKSecurityOrigin *origin=m.frameInfo.securityOrigin;
     if(![origin.host isEqual:@"127.0.0.1"]||origin.port!=18761||![origin.protocol isEqual:@"http"])return;
+    if([m.body[@"settingsAction"] isKindOfClass:NSString.class]){
+        [self settingsAction:m.body[@"settingsAction"] value:m.body[@"value"]];
+        return;
+    }
     NSString *scene=m.body[@"scene"],*view=m.body[@"view"];
     if(![scene isKindOfClass:NSString.class]||![view isKindOfClass:NSString.class])return;
     if(![self.sidebar.sceneOrder isEqual:m.body[@"sceneOrder"]])[self sendSceneOrder];
@@ -497,6 +510,9 @@ static NSTextField *label(NSString *s,CGFloat size,NSFontWeight weight,int color
     if(focus!=self.readingFocus||settings!=self.settingsOpen){
         self.readingFocus=focus;self.settingsOpen=settings;
         self.sidebar.hidden=settings||focus||[self.sidebar.preferences boolForKey:@"hideSidebar"];
+        if(settings)[self.board callAsyncJavaScript:@"window.SymbioDesktop.setSidebar(visible)"
+            arguments:@{@"visible":@(![self.sidebar.preferences boolForKey:@"hideSidebar"])}
+            inFrame:nil inContentWorld:WKContentWorld.pageWorld completionHandler:nil];
         self.window.toolbar.visible=!settings;
         [self fit];
     }
@@ -504,6 +520,7 @@ static NSTextField *label(NSString *s,CGFloat size,NSFontWeight weight,int color
     zone.title=practice?@"返回正式库":@"切换到练习区";
     runtime.title=[m.body[@"configured"] boolValue]?([m.body[@"running"] boolValue]?@"DSH 处理中":@"DSH 核心 · 远程"):@"DSH 未配置";
     for(Row *r in self.sidebar.rows.allValues){
+        r.hideHints=[m.body[@"hideHints"] boolValue];
         r.chosen=[r.identifier isEqual:active]||([r.identifier isEqual:view]&&![view isEqual:@"home"]);
         r.accessibilityLabel=r.title;r.needsDisplay=YES;
     }

@@ -66,21 +66,10 @@ const Appearance=(()=>{
    $('uiSize').textContent=size+' px'
    for(const b of panel.querySelectorAll('[data-step]'))b.disabled=size===(b.dataset.step==='1'?max:min)
  }
- function open(){
-   if(panel&&!panel.open&&!$('pop').open){
-     panel.showModal()
-     panel.querySelector('.ap-scroll').scrollTop=0
-     desktopState()
-   }
- }
  function mount(){
    panel=document.getElementById('appearance')
    if(!panel)return
-   $('openSettings').insertAdjacentHTML('afterbegin',icon('settings',17))
    panel.querySelector('.ap-preview').insertAdjacentHTML('afterbegin',appearanceArt)
-   $('openSettings').onclick=open
-   $('closeSettings').onclick=()=>panel.close()
-   panel.addEventListener('close',()=>desktopState())
    for(const item of panel.querySelectorAll('[data-ap-icon]'))item.innerHTML=icon(item.dataset.apIcon,16)
    for(const [value,name] of colors){
      const b=document.createElement('button')
@@ -102,13 +91,6 @@ const Appearance=(()=>{
      if(color)update({accent:color})
      if(step)update({size:Math.min(max,Math.max(min,settings.size+Number(step)))})
    })
-   window.addEventListener('keydown',e=>{
-     if((e.metaKey||e.ctrlKey)&&!e.altKey&&!e.shiftKey&&e.key===','){
-       e.preventDefault()
-       open()
-     }
-     if(panel.open)e.stopPropagation()
-   },true)
    render()
  }
  let saved
@@ -117,5 +99,5 @@ const Appearance=(()=>{
  window.addEventListener('storage',e=>{if(e.key===key||e.key===null)apply(parse(e.newValue))})
  system.addEventListener('change',()=>{if(settings.mode==='system')apply(settings)})
  document.addEventListener('DOMContentLoaded',mount)
- return {open,isOpen:()=>!!panel?.open,current:()=>active}
+ return {open:()=>Settings.open('appearance'),current:()=>active}
 })()

@@ -67,12 +67,12 @@ body:has(#appearance[open]){overflow:hidden}
 #appearance [data-ap-icon]{display:inline-flex;align-items:center;justify-content:center;flex-shrink:0}
 #appearance .ap-rail{display:flex;flex-direction:column;flex:none;width:calc(196px + var(--font-delta) * 8);
  background:var(--rail-bg);padding:18px 12px;color:var(--body-text);border-right:1px solid var(--line)}
-#appearance #closeSettings,#appearance .ap-rail div,#appearance .ap-rail b{display:flex;align-items:center;gap:10px;min-height:38px;
+#appearance #closeSettings,#appearance #settingsCategories button,#appearance .ap-rail b{display:flex;align-items:center;gap:10px;min-height:38px;
  border-radius:9px;padding:6px 11px;justify-content:flex-start;white-space:nowrap}
 #appearance #closeSettings{font-size:var(--fs-13);color:var(--sub)}
 #appearance #closeSettings:hover{background:var(--muted-bg);color:var(--ink)}
 .ap-rail strong{padding:21px 11px 11px;font-size:var(--fs-17);color:var(--ink)}
-.ap-rail div,.ap-mini-rail>span:first-of-type{color:var(--accent);background:var(--pale);font-weight:600}
+.ap-mini-rail>span:first-of-type{color:var(--accent);background:var(--pale);font-weight:600}
 .ap-rail b{margin-top:auto;color:var(--ink);font-size:var(--fs-14);letter-spacing:-.02em}
 .ap-scroll{overflow:auto;overscroll-behavior:contain;flex:1;min-width:0;container-type:inline-size}
 .ap-page{max-width:832px;padding:clamp(30px,6cqw,66px) clamp(26px,7.2cqw,58px);margin:auto}
@@ -125,7 +125,7 @@ body:has(#appearance[open]){overflow:hidden}
 @media(max-width:740px){
  #appearance[open]{flex-direction:column}
  #appearance .ap-rail{width:100%;padding:6px 12px;border-bottom:1px solid var(--line)}
- #appearance .ap-rail :is(div,strong,b){display:none}
+ #appearance .ap-rail :is(strong,b){display:none}
  #appearance #closeSettings{align-self:flex-start}
 }
 @container (max-width:555px){

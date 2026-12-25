@@ -53,6 +53,20 @@ int main(void) {
         NSCAssert(NSApp.appearance==nil && NSWidth(bar.frame)==196,@"System theme pinned");
         NSArray *original=bar.sceneOrder;
         NSCAssert(original.count==9 && [original[1] isEqual:@"inspiration"],@"Unexpected default");
+        NSArray *reversed=original.reverseObjectEnumerator.allObjects;
+        [controller settingsAction:@"order" value:reversed];
+        NSCAssert([bar.sceneOrder isEqual:original],@"Ignored when closed");
+        controller.settingsOpen=YES;
+        [controller settingsAction:@"order" value:@[@"read",@"read"]];
+        NSCAssert([bar.sceneOrder isEqual:original],@"Partial order should be ignored");
+        [controller settingsAction:@"order" value:reversed];
+        NSCAssert([bar.sceneOrder isEqual:reversed] &&
+            [[controller.sceneMenu itemAtIndex:1].identifier isEqual:reversed[0]],@"Settings did not reorder shortcuts");
+        [controller settingsAction:@"order" value:original];
+        [controller settingsAction:@"sidebar" value:@NO];
+        NSCAssert([prefs boolForKey:@"hideSidebar"],@"Sidebar preference");
+        [controller settingsAction:@"sidebar" value:@YES];
+        controller.settingsOpen=NO;
         NSArray *repaired=sceneKeys(@[@"film",@"retired",@"film",@"review"]);
         NSCAssert(repaired.count==9 && [repaired[0] isEqual:@"film"] && [repaired[1] isEqual:@"review"],@"Stale preferences");
         TestPointer *drag=[TestPointer new];

@@ -35,8 +35,10 @@
 <script src="/knowledge.js" defer></script>
 <script src="/review.js" defer></script>
 <script src="/maker.js" defer></script>
+<script src="/settings.js" defer></script>
 <script src="/app.js" defer></script>
 <link rel="stylesheet" href="/appearance.css">
+<link rel="stylesheet" href="/settings.css">
 </head>
 <body>
 <header>
@@ -67,11 +69,13 @@
  <aside class="ap-rail">
   <button id="closeSettings" title="返回原来的页面 (Esc)" autofocus><span data-ap-icon="back"></span>返回工作台</button>
   <strong>设置</strong>
-  <div aria-current="page"><span data-ap-icon="palette"></span>外观</div>
+  <section id="settingsCategories" aria-label="设置分类"></section>
   <b><img src="/symbio.svg" alt="" width="24" height="24">共生 · Symbio</b>
  </aside>
  <div class="ap-scroll">
-  <section class="ap-page">
+  <p id="prefWarning" role="status"></p>
+  <section class="ap-page" id="preferencesPage"></section>
+  <section class="ap-page" id="appearancePage" hidden>
    <h1>外观</h1>
    <div class="ap-row">
     <h2>主题</h2>

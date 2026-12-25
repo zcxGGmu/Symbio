@@ -13,6 +13,8 @@ TITLE='<title>'+BRAND+'</title>'
 # Pinned to the local, offline search script in the GitHub comparison report.
 PROJECT_FILTER='sha256-pden4FSyAd0piudGPPnC5bNrjGnJSz2GB2dmQMX0e8s='
 ASSETS={
+    '/settings.js':('settings.js','application/javascript'),
+    '/settings.css':('settings.css','text/css'),
     '/appearance.js':('appearance.js','application/javascript'),
     '/appearance.css':('appearance.css','text/css'),
     **{'/voice-'+s+'.mp3':('voice-'+s+'.mp3','audio/mpeg') for s in ('Serena','Vivian','Uncle_Fu')},

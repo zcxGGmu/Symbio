@@ -16,7 +16,7 @@ const document={
  getElementById:()=>inert,querySelector:()=>inert,addEventListener(){},
  querySelectorAll:q=>q.includes('#sceneTiles')?[group]:[]
 }
-const env=vm.createContext({document,window:{},addEventListener(){},icon(){},Chat:{running:()=>false},
+const env=vm.createContext({document,Settings:{get(){},initial:()=>[],orderChanged(){}},window:{},addEventListener(){},icon(){},Chat:{running:()=>false},
  fetch:()=>new Promise(()=>{}),fresh})
 vm.runInContext(fs.readFileSync(require.resolve('./app.js'),'utf8'),env)
 const run=code=>vm.runInContext(code,env)

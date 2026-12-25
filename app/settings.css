@@ -1,0 +1,56 @@
+/* Shared settings navigation and controls */
+.reduce-motion *,.reduce-motion *::before,.reduce-motion *::after{transition:none!important;animation:none!important;scroll-behavior:auto!important}
+#appearance .ap-rail{overflow:auto}
+#settingsCategories{display:grid;gap:3px;margin-bottom:16px}
+#settingsCategories small{padding:19px 11px 5px;font-size:var(--fs-12);color:var(--sub)}
+#appearance #settingsCategories button{color:var(--body-text);font-weight:400}
+#appearance #settingsCategories button:hover{background:var(--muted-bg)}
+#appearance #settingsCategories button[aria-current]{color:var(--accent);background:color-mix(in srgb,var(--accent) 12%,var(--rail-bg));font-weight:600}
+#prefWarning:empty{display:none}
+#prefWarning{padding:12px 24px;color:var(--rust);background:var(--rose)}
+.pref-section{margin-top:27px}
+.pref-section p,#shortcutEmpty{margin:8px 0;color:var(--sub);font-size:var(--fs-13)}
+.pref-group{margin-top:12px;background:var(--base);border-radius:13px;border:1px solid var(--line);padding:0 18px}
+.pref-row{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:16px 0;min-width:0}
+.pref-row+.pref-row{border-top:1px solid var(--line)}
+.pref-row>div:first-child{min-width:0}
+.pref-row b{font-weight:540}
+.pref-row small{display:block;color:var(--sub);font-size:var(--fs-13);line-height:1.55;margin-top:4px;overflow-wrap:anywhere}
+.pref-row select{appearance:none;width:auto;max-width:56%;font-size:var(--fs-13);padding:8px 31px 8px 12px;color:var(--ink);border-radius:8px;
+ background:var(--field) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'%3E%3Cpath d='m4 6 4 4 4-4' fill='none' stroke='%237b9491' stroke-width='1.5'/%3E%3C/svg%3E") no-repeat right 9px center}
+#appearance button.pref-toggle{background:color-mix(in srgb,var(--sub) 50%,var(--line));border-radius:16px;width:37px;height:22px;flex:none;padding:3px;justify-content:flex-start}
+#appearance button.pref-toggle:before{content:"";width:16px;height:16px;border-radius:50%;background:#fff;box-shadow:0 1px 3px #15272535}
+#appearance button.pref-toggle[aria-checked=true]{background:var(--accent);justify-content:flex-end}
+#appearance button.pref-toggle[aria-checked=true]:before{background:var(--on-accent)}
+.pref-brand>span{margin-left:auto;font-size:var(--fs-13);color:var(--sub)}
+.pref-search{position:relative;color:var(--sub)}
+.pref-search svg{position:absolute;left:13px;top:50%;transform:translateY(-50%)}
+.pref-search input{padding-left:38px;color:var(--ink)}
+#shortcutList .pref-row{padding:10px 0}
+#shortcutList .pref-row b{font-weight:400}
+#shortcutList .pref-row:not([hidden]):not(.pref-row:not([hidden]) ~ .pref-row){border-top:0}
+#preferencesPage kbd{background:var(--field);border:1px solid var(--line);border-bottom-width:2px;border-radius:6px;min-width:40px;
+ font:500 var(--fs-13)/1.45 -apple-system,sans-serif;color:var(--body-text);text-align:center;padding:2px 7px;white-space:nowrap}
+#appearance button.pref-link{color:var(--accent);font-size:var(--fs-13);font-weight:500;min-height:28px}
+#appearance button.pref-link:hover:enabled{text-decoration:underline}
+.pref-scene{gap:8px;padding:9px 0}
+.pref-scene .illustration{width:32px}
+.pref-scene>span{flex:1}
+.pref-scene kbd{margin-right:12px}
+#appearance .pref-scene button{width:30px;height:30px;border:1px solid var(--line);border-radius:8px;color:var(--body-text)}
+#appearance .pref-scene button:enabled:hover{color:var(--accent);background:var(--pale)}
+.pref-scene [data-move="-1"] svg{transform:rotate(180deg)}
+@media(max-width:740px){
+ #appearance .ap-rail{overflow:visible}
+ #settingsCategories{display:flex;overflow-x:auto;margin:0;scrollbar-width:none;padding:3px;flex-shrink:0}
+ #appearance #settingsCategories button{font-size:var(--fs-13);min-height:34px;gap:6px}
+ #settingsCategories small{display:none}
+}
+@container (max-width:470px){
+ .pref-group{padding:0 12px}
+ .pref-row{gap:10px}
+ .pref-row select{max-width:52%}
+ .pref-scene{gap:5px}
+ .pref-scene kbd{margin-right:0}
+ .pref-brand{flex-wrap:wrap}
+}

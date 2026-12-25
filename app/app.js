@@ -1,7 +1,7 @@
 'use strict'
 const $=id=>document.getElementById(id)
 const html=s=>String(s??'').replace(/[&<>"']/g,x=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[x]))
-let listMode=false
+let listMode=Settings.get('layout')==='list'
 document.querySelectorAll('nav button').forEach(b=>b.insertAdjacentHTML('afterbegin',icon(b.dataset.act,17)))
 $('engine').insertAdjacentHTML('afterbegin',icon('shield',15))
 let practice=false, S,scene='',current=null,dirty=false,busy=false,timer,view='home',filter='',keyword=''
@@ -10,7 +10,7 @@ async function api(op,body={},zone=practice){
  const r=await fetch(op==='knowledgeReading'&&body.frames?'/knowledge-region':'/api',{method:'POST',headers:{'Content-Type':'application/json','X-Local':document.querySelector('meta[name=local-key]').content},body:JSON.stringify({...body,op,practice:zone})})
  const v=await r.json(); if(!r.ok)throw Error(v.error||'本机操作失败');return v
 }
-let sceneOrder=[]
+let sceneOrder
 function applySceneOrder(){
  const keys=new Set([...sceneOrder,...Object.keys(S.scenes)])
  S.scenes=Object.fromEntries([...keys].filter(k=>Object.hasOwn(S.scenes,k)).map(k=>[k,S.scenes[k]]))
@@ -19,6 +19,7 @@ async function sync(){
  const state=await api('state')
  if(state.practice!==practice)throw Error('资料区已切换，请重新操作。')
  S=state
+ sceneOrder??=Settings.initial(Object.keys(S.scenes))
  applySceneOrder()
  $('zone').innerHTML=icon('lab',16)+(practice?'回正式库':'练习区')
  $('zone').classList.toggle('active',practice)
@@ -554,9 +555,7 @@ async function doAction(a,k){
    else home()
    break
  case 'layout':
-   listMode=k==='list'
-   $('sceneTiles').classList.toggle('listview',listMode)
-   document.querySelectorAll('[data-act="layout"]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.key===k)))
+   Settings.layout(k)
    break
  case 'clear':$('query').value='';$('filter').value='全部状态';$('query').oninput();break
  case 'due':showDue();break
@@ -668,14 +667,18 @@ function desktopState(){
  if(!S||!document.documentElement.classList.contains('desktop'))return
  window.webkit?.messageHandlers?.symbio?.postMessage({
    scene,view,practice,sceneOrder:Object.keys(S.scenes),readingFocus:Knowledge.focus(),
-   settings:Appearance.isOpen(),appearance:Appearance.current(),configured:S.available===true,running:!!(Chat.running()||S.busy)
+   settings:Settings.isOpen(),hideHints:!Settings.get('hints'),appearance:Appearance.current(),configured:S.available===true,running:!!(Chat.running()||S.busy)
  })
 }
 addEventListener('symbio-appearance',desktopState)
 window.SymbioDesktop={
+ setSidebar:Settings.setSidebar,
  setSceneOrder(order){
+   if(!S)return
+   const before=Object.keys(S.scenes).join()
    sceneOrder=order
    applySceneOrder()
+   if(Object.keys(S.scenes).join()!==before)Settings.orderChanged()
    // Move only navigation buttons. Rebuilding the page would discard draft fields.
    for(const group of document.querySelectorAll('#sceneTiles, #sceneRail, .routeList, .scope')){
      const buttons=new Map([...group.children].map(b=>[b.dataset.key,b]))
@@ -691,8 +694,8 @@ window.SymbioDesktop={
    return 'ready'
  },
  async perform(name){
-   if(name==='settings'){Appearance.open();return}
-   if(Appearance.isOpen())return
+   if(name==='settings'){Settings.open();return}
+   if(Settings.isOpen())return
    if(!S||busy||pending)return
    if($('pop').open){toast('请先关闭当前对话框。');return}
    pending=true
@@ -716,4 +719,4 @@ window.SymbioDesktop={
    finally{pending=false;desktopState()}
  }
 }
-sync().then(()=>{scene=Chat.initial();home()}).catch(e=>{$('main').textContent='读取失败，请检查本机控制台。'+e.message})
+sync().then(()=>{scene=Settings.startup();home()}).catch(e=>{$('main').textContent='读取失败，请检查本机控制台。'+e.message})
