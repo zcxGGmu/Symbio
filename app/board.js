@@ -19,6 +19,9 @@ const Board=(()=>{
  const paths={add:'M12 5v14M5 12h14',layout:'M3 4h18v16H3zM14 4v16M14 12h7',expand:'M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5',fold:'M4 9h5V4M15 4v5h5M20 15h-5v5M9 20v-5H4',cross:'M6 6l12 12M6 18 18 6',menu:'M5 12h.3M12 12h.3M19 12h.3',back:'M4 10h10a6 6 0 010 12h-3M9 5l-5 5 5 5',lock:'M5 10h14v11H5zM8 10V7a4 4 0 018 0v3',reload:'M20 6v5h-5M20 11a8 8 0 10-2 7',extract:'M5 4h10v5M5 4v14h4M10 9h10v12H10z'}
  const glyph=(k,size=16)=>'<svg width="'+size+'" height="'+size+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="'+(k==='menu'?3.3:1.7)+'" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+(catalog[k]?.[2]||paths[k])+'"/></svg>'
  const control=(a,k,label,symbol='',cls='')=>'<button type="button" data-board="'+a+'" data-k="'+k+'" title="'+html(label)+'" aria-label="'+html(label)+'" class="bc '+cls+'">'+(symbol?glyph(symbol):'')+(cls.includes('only')?'':'<span>'+html(label)+'</span>')+'</button>'
+ const research=()=>scene==='review'&&Review.active()&&Review.scope()==='knowledge'
+ const nativeKey=()=>research()?scope()+'/knowledge':scope()
+ const nativeTitle=k=>k==='knowledge'?'知识收集':sc(k)
  const scope=()=>scene?(practice?'test':'main')+'/'+scene:''
  const panel=k=>$('p-'+k)
  const size=()=>compact.matches?'small':'wide'
@@ -124,6 +127,10 @@ const Board=(()=>{
    const el=panel(k),wide=full===k
    let extras=''
    if(k==='native')extras=control('quote','','引用')+control('extract','','摘取')+control('reload','','重新连接 DSH','reload','only')
+   if(k==='native'&&research()){
+     el.firstElementChild.innerHTML='<div class="rv-dsh-head">'+glyph('native',17)+'<b>DSH · 知识收集</b><i id="nativeLamp"></i></div><div class="panelTools">'+control('reload','','重新连接 DSH','reload','only')+control('expand',k,wide?'还原会话':'展开会话',wide?'fold':'expand','only')+'<button class="bc only" title="收起会话" aria-label="收起会话" data-rv="chat">'+glyph('cross')+'</button></div>'
+     return
+   }
    if(k==='native'&&Review.active()){
      el.firstElementChild.innerHTML='<div class="rv-dsh-head">'+glyph('native',17)+'<b>DSH 原生会话</b><i id="nativeLamp"></i></div><div class="panelTools">'+extras+control('expand',k,wide?'还原会话':'展开会话',wide?'fold':'expand','only')+'<button class="bc only" aria-label="关闭会话面板" title="关闭会话面板" data-rv="chat">'+glyph('cross')+'</button></div>'
      return
@@ -166,7 +173,7 @@ const Board=(()=>{
    $('studio').classList.toggle('rv-split',visible)
    if(visible){
      build('native');header('native');mount()
-   }else if(frames.get(scope()))frames.get(scope()).el.hidden=true
+   }else for(const f of frames.values())f.el.hidden=true
    restore()
  }
  function position(rows){
@@ -209,12 +216,13 @@ const Board=(()=>{
  }
 
  function lamp(f){
-   if(f.key!==rec?.key||!$('nativeLamp'))return
+   if(f.key!==nativeKey()||!$('nativeLamp'))return
    $('nativeLamp').className=f.online?'online':''
    $('nativeLamp').title=f.online?(f.runtime?.model||'DSH')+' · '+(f.id?f.id.slice(-8):'新会话'):'未连接'
  }
  function mount(){
-   const key=scope()
+   const key=nativeKey()
+   for(const [id,f] of frames)if(id!==key)f.el.hidden=true
    if(frames.has(key)){
      const f=frames.get(key)
      f.el.hidden=false;f.last=Date.now();lamp(f)
@@ -223,20 +231,20 @@ const Board=(()=>{
    const el=document.createElement('div')
    el.className='frameSlot'
    $('nativeBox').append(el)
-   const f={key,scene,practice,el,last:Date.now(),online:false}
+   const f={key,scene:research()?'knowledge':scene,practice,el,last:Date.now(),online:false}
    frames.set(key,f)
-   el.innerHTML='<div class="startup"><span class="pulse"></span>正在打开 '+html(sc(scene))+' 的 DSH 原生会话…</div>'
+   el.innerHTML='<div class="startup"><span class="pulse"></span>正在打开 '+html(nativeTitle(f.scene))+' 的 DSH 原生会话…</div>'
    const fail=err=>{
      if(!el.isConnected)return
      f.online=false;lamp(f)
      el.innerHTML='<div class="startup">'+html(err.message)+'<br>'+control('reload','','重新连接','reload')+'</div>'
    }
-   api('nativeOpen',{scene},practice).then(x=>{
+   api('nativeOpen',{scene:f.scene},practice).then(x=>{
      if(!el.isConnected||x.scene!==f.scene||x.practice!==f.practice)return
      f.origin=x.origin;f.runtime=x.runtime
      const iframe=document.createElement('iframe')
      f.frame=iframe
-     iframe.title=sc(f.scene)+' · DeepSeek Harness 原生会话'
+     iframe.title=nativeTitle(f.scene)+' · DeepSeek Harness 原生会话'
      iframe.setAttribute('allow','clipboard-write')
      iframe.src=x.path
      el.prepend(iframe)
@@ -258,7 +266,7 @@ const Board=(()=>{
      f.el.querySelector('.startup')?.remove()
      f.online=true;f.id=v.id;lamp(f);return
    }
-   if(f.key!==scope()||!(Review.active()?Review.chatOpen():enabled('native')))return
+   if(f.key!==nativeKey()||!(Review.active()?Review.chatOpen():enabled('native')))return
    if(v.event==='error')toast(v.message)
    if(v.event==='inserted')toast('已放入 DSH 输入框，请核对后再发送。')
    if(v.event==='extract'&&f.extractUntil>Date.now()){
@@ -271,7 +279,7 @@ const Board=(()=>{
      if(!f.online)continue
      try{
        const status=await api('nativeStatus',{scene:f.scene},f.practice)
-       if(f.el.hidden||f.key!==rec?.key||!(Review.active()?Review.chatOpen():enabled('native'))){
+       if(f.el.hidden||f.key!==nativeKey()||!(Review.active()?Review.chatOpen():enabled('native'))){
          if(!status.busy&&!status.warning&&f.draft===false&&Date.now()-f.last>240000){
            f.el.remove();frames.delete(f.key);continue
          }
@@ -281,7 +289,7 @@ const Board=(()=>{
          f.el.insertAdjacentHTML('beforeend','<div class="startup">DSH 服务已退出。'+control('reload','','重新连接')+'</div>')
        }
        if(status.warning)toast('原生会话同步失败，请检查本机磁盘。')
-       else if(status.changed&&rec?.key===f.key)toast('DSH 桌面配置已变化，请重启工作台后继续。')
+       else if(status.changed&&nativeKey()===f.key)toast('DSH 桌面配置已变化，请重启工作台后继续。')
        lamp(f)
      }catch{}
    }
@@ -329,7 +337,7 @@ const Board=(()=>{
     (!tasks.length&&!mem.length?empty('当前还没有可引用的已存任务或生效记忆。'):'')+'</div>')
  }
  async function quote(t,kind){
-   const f=frames.get(scope())
+   const f=frames.get(nativeKey())
    if(!enabled('native')&&!Review.active()){
      if(enabled('classic')&&kind==='task'&&current?.id===t.id){jump('classic');return Chat.quote()}
      throw Error('请先从「添加组件」加入 DSH 原生会话。')
@@ -339,9 +347,9 @@ const Board=(()=>{
    const ref={...ptr(t),kind}
    const request=()=>api('nativeQuote',{scene,ref,scope:Review.scope()})
    const q=await request()
-   if(f?.key!==scope())return
+   if(f?.key!==nativeKey())return
    modal('<div class="stack"><h2>核对引用 · '+html(sc(scene))+'</h2><p>只填入原生输入框，由你在 DSH 中发送。发送的正文可能留在后续对话中，原始材料位置不自动附上。</p><pre>'+html(q.prompt)+'</pre>'+control('copyRef','','复制文字')+'</div>','填入 DSH',async()=>{
-     if(f.key!==scope()||(await request()).prompt!==q.prompt)throw Error('场景或内容变化，请重新选择。')
+     if(f.key!==nativeKey()||(await request()).prompt!==q.prompt)throw Error('场景或内容变化，请重新选择。')
      post(f,'insert',{text:q.prompt});jump('native')
    })
  }
@@ -426,13 +434,13 @@ const Board=(()=>{
    case 'citeTask':return quote(getTask(k),'task')
    case 'citeMemory':return quote(getMemory(k),'memory')
    case 'extract':{
-     const f=frames.get(scope());if(!f?.online)throw Error('DSH 还未就绪。')
+     const f=frames.get(nativeKey());if(!f?.online)throw Error('DSH 还未就绪。')
      f.extractUntil=Date.now()+3000;post(f,'extract');return
    }
    case 'reload':{
-     const f=frames.get(scope())
+     const f=frames.get(nativeKey())
      if(f?.online&&!confirm('将重新载入 DSH 界面，请先保留未发送的内容。'))return
-     f?.el.remove();frames.delete(scope());mount();return
+     f?.el.remove();frames.delete(nativeKey());mount();return
    }
    case 'step':stepForm(Number(k));return
    case 'addStep':stepForm(b.checks.length||S.scenes[scene].steps.length);return
@@ -545,7 +553,8 @@ const Board=(()=>{
  }
  function insertReview(text){
    if(!Review.active()||!Review.chatOpen()||rec?.key!==scope())throw Error('请先打开复盘会话。')
-   post(frames.get(scope()),'insert',{text})
+   post(frames.get(nativeKey()),'insert',{text})
  }
- return {follow,jump,prepareExit,showReviewChat,insertReview}
+ return {follow,jump,prepareExit,showReviewChat,insertReview,
+   knowledgeSession:()=>research()?frames.get(nativeKey())?.id||'':''}
 })()

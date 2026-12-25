@@ -23,6 +23,7 @@ const Review=(()=>{
   ['news','哪条新消息值得继续追踪？']
  ]
  const strokes={
+  folder:'M3 6a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2ZM3 10h18',
   chat:'M5 4h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-6 3V6a2 2 0 0 1 2-2ZM7 9h10M7 13h6',
   star:'m12 3 2.85 5.9 6.45 1-4.7 4.5 1.12 6.4L12 17.75 6.28 20.8l1.12-6.4-4.7-4.5 6.45-1Z',
   archive:'M3 4h18v5H3zM5 9v11h14V9m-10 4h6',
@@ -56,7 +57,10 @@ const Review=(()=>{
    if(scene==='review')space=getSpace(practice)
    root().hidden=!shown
    document.body.classList.toggle('rv-mode',shown)
-   if(!shown||!space?.knowledge)Knowledge.close()
+   if(!shown||!space?.knowledge){
+     if(space?.knowledge&&Knowledge.focus())space.kchat=true
+     Knowledge.close()
+   }
    if(!shown){Daily.close();root().replaceChildren()}
  }
  function scope(){
@@ -80,6 +84,10 @@ const Review=(()=>{
    Board.follow(view)
  }
  function toolbar(){
+   if(space.knowledge){
+     $('boardbar').innerHTML='<div class="rv-left">'+btn('overview','个人复盘','back')+'<span class="rv-divider"></span><h1>知识收集</h1></div><div class="rv-right">'+btn('chat','DSH 会话','chat','',space.kchat!==false?'rv-on':'')+'</div>'
+     return
+   }
    $('boardbar').innerHTML='<div class="rv-left"><h1>个人复盘</h1><span class="rv-divider"></span>'+
     '<div class="rv-switch">'+btn('overview','笔记库','help','','selected')+btn('board','组件工作台','board')+'</div></div>'+
     '<div class="rv-right">'+btn('chat','DSH 会话','chat','',space.chat?'rv-on':'')+btn('new','新建笔记','plus','','primary')+'</div>'
@@ -110,8 +118,8 @@ const Review=(()=>{
        x.notes=[doc,...x.notes.filter(t=>t.id!==doc.id)]
        go('agents',doc,false,true)
      },back:()=>go(''),chat:(set)=>{
-       if(set!==undefined&&x.chat!==set){x.chat=set;toolbar();Board.showReviewChat()}
-       return !!x.chat
+       if(set!==undefined&&x.kchat!==set){x.kchat=set;toolbar();Board.showReviewChat()}
+       return x.kchat!==false
      }})
      return
    }
@@ -364,8 +372,11 @@ const Review=(()=>{
    return {topic:k,title,body,date,rev:0,star:false,archived:false}
  }
  function go(k,doc=null,feed=false,preview=false){
+   const change=!!space.knowledge!==(feed==='knowledge')
+   if(feed==='knowledge')space.kchat=true
    Object.assign(space,{knowledge:feed==='knowledge',topic:k,doc,feed,preview,daily:feed==='daily',query:'',collapse:root().clientWidth<=570,showList:false})
    render()
+   if(change){toolbar();Board.showReviewChat()}
  }
  function openDraft(n){
    go(n.topic,n)
@@ -430,7 +441,7 @@ const Review=(()=>{
    }
    if(!shown)return
    if(a==='retry'){render();return}
-   if(a==='chat'){x.chat=!x.chat;toolbar();Board.showReviewChat();Knowledge.layout();return}
+   if(a==='chat'){if(x.knowledge)x.kchat=x.kchat===false;else x.chat=!x.chat;toolbar();Board.showReviewChat();Knowledge.layout();return}
    if(a==='board'){board();return}
    if(!x.loaded)throw Error('正在读取笔记，请稍候。')
    if(a==='fold'){x.collapse=root().clientWidth<=570?!!x.showList:!x.collapse;x.showList=!x.collapse;render();return}
@@ -557,5 +568,5 @@ const Review=(()=>{
  addEventListener('beforeunload',e=>{
    if([...spaces.values()].some(x=>x.pending||x.saving)){e.preventDefault();e.returnValue=''}
  })
- return {stamp,markdown,ico,scope,locate,scopeInput,scopeName,active:()=>shown,chatOpen:()=>!!space?.chat,route,toolbar,render,board,topicSelect,capture,prepareExit,saveNow}
+ return {stamp,markdown,ico,scope,locate,scopeInput,scopeName,active:()=>shown,chatOpen:()=>space?.knowledge?space.kchat!==false:!!space?.chat,route,toolbar,render,board,topicSelect,capture,prepareExit,saveNow}
 })()

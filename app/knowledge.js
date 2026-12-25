@@ -1,8 +1,8 @@
 'use strict'
 const Knowledge=(()=>{
- const kinds=['论文','文章','项目','日报与新闻','实测','个人笔记']
+ const kinds=['论文','文章','项目','日报与新闻','实测','个人笔记','研究报告']
  const states=['收件箱','研读中','待验证','稍后','已归档','已忽略','已撤回']
- const ranges=['仅标题','摘要','节选','本人提供全文','实测记录','日报转述']
+ const ranges=['仅标题','摘要','节选','本人提供全文','实测记录','日报转述','综合分析']
  const subjects=['AI 前沿','模型','产品','本地部署','商业与政策','硬件与算力',
  ...['总纲','记忆架构','记忆检索','更新与遗忘','记忆安全','治理与共享','记忆评测','生物与神经','记忆产品与工程'].map(s=>'记忆 / '+s),
  ...['总纲','基础与边界','检索方法','RAG 与上下文','检索工具与工程','检索评测','应用与前沿'].map(s=>'检索 / '+s),
@@ -19,11 +19,12 @@ const Knowledge=(()=>{
    if(!page)return
    if(x.doc)x.pos=page.scrollTop
    try{localStorage.setItem(key(x),JSON.stringify({theme:x.theme,size:x.size,width:x.width,
-     last:x.doc?.id||'',pos:x.pos,version:x.v}))}catch{}
+     last:x.doc?.id||'',pos:x.pos,version:x.v,folder:x.folder,split:x.split,tree:[...x.tree]}))}catch{}
  }
  function close(){
    if(!current)return
    remember(current)
+   clearTimeout(current.poll);$('kdDecision')?.remove()
    clearTimeout(current.timer);clearTimeout(current.debounce)
    current=null
    document.body.classList.remove('kn-focus','kn-dark','kn-mode')
@@ -32,27 +33,29 @@ const Knowledge=(()=>{
  function open(zone,actions){
    if(current?.zone===zone&&$('kn'))return
    close()
-   const x=current={actions,zone,rows:[],q:'',filter:'收件箱',kind:'全部类型',tree:new Set(),tab:'全部',
-     theme:'系统',size:17,width:249,pos:0,focus:false,side:true,drawer:false,seq:0,request:0}
+   const x=current={actions,zone,folders:[],folder:'',rows:[],q:'',filter:'全部',kind:'全部类型',tree:new Set(),tab:'主题',
+     theme:'系统',size:17,width:217,pos:0,focus:false,side:true,drawer:false,seq:0,request:0}
    let saved={}
    try{saved=JSON.parse(localStorage.getItem(key(x)))||{}}catch{}
-   x.theme=saved.theme||'系统';x.size=saved.size||17;x.width=saved.width||249
+   x.theme=saved.theme||'系统';x.size=saved.size||17;x.width=saved.width||217
+   x.folder=saved.folder||'';x.split=saved.split;x.tree=new Set(saved.tree||[])
    document.body.classList.add('kn-mode')
    $('notebook').innerHTML=`<div id="kn"><div class="kn-bar">
-   ${button('back','全部专题','back')}<i></i><b>知识收集</b>
-   ${button('shelf','切换书架','hide','','only')}<div class="kn-spacer"></div>
+   ${button('shelf','切换书架','hide','','only')}<b id="kdCurrent">知识书架</b><div class="kn-spacer"></div>
    ${button('theme','阅读外观','sun','','only')}${button('font','字号','','','kn-font')}
    ${button('focus','专注')}${button('side','依据','board')}${button('feeds','订阅','rss')}
    ${button('add','收集','plus','','kn-primary')}</div>
    <div class="kn-grid"><aside id="knShelf"><div class="kn-search">${Review.ico('search',16)}<input id="knQuery" type="search" placeholder="搜索标题、原文、标签" aria-label="搜索资料"></div>
-   <div id="knTabs"></div><div id="knItems"></div><div id="knStatus"></div>
+   <div id="knTabs"></div><div class="kd-folders"><b>知识目录</b>${button('folder','新建目录','plus','','only')}</div><div id="knItems"></div><div id="knStatus"></div>
    <div class="kn-grip" title="拖动调整书架宽度"></div></aside>
-   <div id="knPage" tabindex="0"></div><aside id="knSources"></aside></div></div>`
+   <div id="knPage" tabindex="0"></div><div id="kdPreview" hidden></div><aside id="knSources"></aside></div>
+   <button id="kdNotice" data-kn="resume" hidden>DSH 正在等待确认 · 打开会话</button>
+   <div id="kdResize" role="separator" aria-orientation="vertical" aria-label="调整会话宽度" tabindex="0"></div></div>`
    $('knPage').onscroll=()=>remember(x)
    $('knQuery').oninput=e=>{
      if(e.isComposing)return
      clearTimeout(x.debounce);x.seq++
-     x.q=$('knQuery').value;x.filter='全部';x.tab='全部';x.limit=40
+     $('kdPreview').hidden=true;x.request++;x.q=$('knQuery').value;x.folder='';x.doc=null;x.filter='全部';x.tab='全部';x.limit=40
      x.debounce=setTimeout(()=>list(x).catch(e=>toast(e.message)),180)
    }
    $('knQuery').oncompositionend=$('knQuery').oninput
@@ -62,7 +65,9 @@ const Knowledge=(()=>{
      grip.onpointermove=ev=>{x.width=Math.min(360,Math.max(210,ev.clientX-$('kn').getBoundingClientRect().left));layout(x)}
      grip.onlostpointercapture=()=>{grip.onpointermove=null;remember(x)}
    }
-   x.side=$('kn').clientWidth>=1080
+   x.side=false
+   KnowledgeDesk.connect(x,{call,button,active:()=>x===current,remember,
+     refresh:(res,background)=>refresh(x,res,background)})
    layout(x)
    init(x,saved).catch(e=>{if(current===x)$('knPage').innerHTML='<div class="kn-empty">'+html(e.message)+button('reload','重新读取')+'</div>'})
  }
@@ -73,7 +78,7 @@ const Knowledge=(()=>{
    await list(x)
    if(current!==x)return
    if(x.actions.source){x.filter='全部';await read(x,x.actions.source);await status(x);return}
-   const recent=x.rows.find(r=>r.id===saved.last&&['研读中','待验证'].includes(r.state))
+   const recent=x.rows.find(r=>r.id===saved.last&&!['已忽略','已撤回'].includes(r.state))
    if(recent){
      x.filter='全部'
      await read(x,recent.id,saved)
@@ -85,7 +90,7 @@ const Knowledge=(()=>{
    const dark=x.theme==='深色'||(x.theme==='系统'&&matchMedia('(prefers-color-scheme: dark)').matches)
    document.body.classList.toggle('kn-dark',dark)
    document.body.classList.toggle('kn-focus',x.focus)
-   $('kn').className=[x.hidden?'no-shelf':'',x.drawer?'drawer':'',x.side&&x.doc&&!x.actions.chat()?'show-side':''].join(' ')
+   $('kn').className=[x.hidden?'no-shelf':'',x.drawer?'drawer':'',x.side&&x.doc?'show-side':''].join(' ')
    $('kn').style.setProperty('--shelf',x.width+'px')
    $('kn').style.setProperty('--read',x.size+'px')
    const focus=$('kn').querySelector('[data-kn="focus"]')
@@ -98,7 +103,7 @@ const Knowledge=(()=>{
    const seq=++x.seq
    const result=await call(x,'List',{q:x.q})
    if(x!==current||x.seq!==seq)return
-   x.rows=result.rows;x.bad=result.bad
+   x.rows=result.rows;x.bad=result.bad;x.folders=result.folders||[]
    shelf(x)
    if(!x.doc)page(x)
  }
@@ -117,47 +122,36 @@ const Knowledge=(()=>{
    const left=rows.length-(x.limit||40)
    return x.tab!=='最近'&&left>0?button('more','显示更多 · 还有 '+left+' 份','','','kn-more'):''
  }
- function row(x,r){
-   return `<button data-kn="read" class="kn-entry ${x.doc?.id===r.id?'chosen':''}" data-value="${r.id}" title="${html(r.title)}"><span>${r.star?'★ ':''}${html(r.title)}</span><small>${html(r.snippet||[r.author||r.kind,r.at.slice(5,10),r.pending?'新版待核':''].filter(Boolean).join(' · '))}</small></button>`
- }
- function tree(x,rows,level=0,prefix=''){
-   const groups=new Map(),leaves=[]
-   for(const r of rows){
-     const k=r.subject.split('/').map(v=>v.trim())[level]
-     if(!k||level>=4){leaves.push(r);continue}
-     if(!groups.has(k))groups.set(k,[])
-     groups.get(k).push(r)
-   }
-   return leaves.map(r=>row(x,r)).join('')+[...groups].map(([name,items])=>{
-     const path=prefix+'/'+name,expanded=x.tree.has(path)
-     return `<button class="kn-branch" data-kn="branch" data-value="${html(path)}" aria-expanded="${expanded}">${expanded?'⌄':'›'} <span>${html(name)}</span><small>${items.length}</small></button>${expanded?'<div class="kn-group">'+tree(x,items,level+1,path)+'</div>':''}`
-   }).join('')
+ function row(x,r,folder=''){
+   return `<button data-kn="read" data-folder="${html(folder)}" class="kn-entry ${x.doc?.id===r.id&&(!folder||folder===x.folder)?'chosen':''}" data-value="${r.id}" title="${html(r.title)}"><span>${r.star?'★ ':''}${html(r.title)}</span><small>${html(r.snippet||[r.author||r.kind,r.at.slice(5,10),r.pending?'新版待核':''].filter(Boolean).join(' · '))}</small></button>`
  }
  function shelf(x){
    const rows=chosen(x)
+   $('kdCurrent').textContent=x.folder||'知识书架'
    $('knTabs').innerHTML=`<div class="kn-tabs">${['主题','全部','最近'].map(t=>button('tab',t,'',t,t===x.tab?'on':'')).join('')}</div>
      <div class="kn-pair"><select id="knFilter" aria-label="资料状态">${options(['全部',...states,'已收藏','待复查'],x.filter)}</select>
      <select id="knKind" aria-label="资料类型">${options(['全部类型',...kinds],x.kind)}</select></div>`
-   $('knFilter').onchange=()=>{x.filter=val('knFilter');x.limit=40;x.doc=null;render(x)}
-   $('knKind').onchange=()=>{x.kind=val('knKind');x.limit=40;x.doc=null;render(x)}
-   $('knItems').innerHTML=(x.tab==='主题'?tree(x,rows):visible(x,rows).map(r=>row(x,r)).join('')+nextPage(x,rows))||
-     '<div class="kn-muted">当前筛选没有资料<br>'+button('clear','清除筛选')+'</div>'
+   $('knFilter').onchange=()=>{$('kdPreview').hidden=true;x.filter=val('knFilter');x.limit=40;x.doc=null;render(x)}
+   $('knKind').onchange=()=>{$('kdPreview').hidden=true;x.kind=val('knKind');x.limit=40;x.doc=null;render(x)}
+   $('knItems').innerHTML=(x.tab==='主题'?KnowledgeDesk.tree(x,rows,row):visible(x,rows).map(r=>row(x,r)).join('')+nextPage(x,rows))||
+     (!x.rows.length&&!x.q?'<div class="kn-muted">点击 ＋ 或请 DSH 新建目录</div>':'<div class="kn-muted">当前筛选没有资料<br>'+button('clear','清除筛选')+'</div>')
  }
  function page(x){
-   const rows=chosen(x),r=x.doc
+   const rows=chosen(x).filter(r=>KnowledgeDesk.contains(r,x.folder)),r=x.doc
    if(!r){
-     $('knPage').innerHTML=`<div class="kn-paper"><div class="kn-caption">研究书架　 /　${today()}</div><h1>${x.q?'搜索结果':x.tab==='最近'?'最近更新':x.filter}</h1>
+     $('knPage').innerHTML=`<div class="kn-paper"><div class="kn-caption">${x.folder?button('root','全部目录','back'):'知识收集　 /　'+today()}</div><h1>${html(x.folder||(x.q?'搜索结果':x.tab==='最近'?'最近更新':x.filter==='全部'?'全部资料':x.filter))}</h1>
+       ${x.folder?'<div class="kd-ask">'+button('gather','找前沿资料','search')+(rows.length?button('report','总结这个目录','chat','','on'):'')+'</div>':''}
        ${x.bad?'<p>有 '+x.bad+' 条记录无法读取，原件已保留。</p>':''}
-       ${rows.length?`<div class="kn-summary">${x.tab==='最近'?Math.min(30,rows.length):rows.length} 份材料　·　${x.rows.filter(v=>v.state==='待验证').length} 项待验证</div>${visible(x,rows).map(v=>`<button class="kn-line" data-kn="read" data-value="${v.id}"><small>${html(v.kind)}　·　${html(v.author||v.subject)}　 ${v.at.slice(0,10)}</small><strong>${html(v.title)}</strong><span>${html(v.snippet||v.question||v.reason||v.coverage)}</span></button>`).join('')}${nextPage(x,rows)}`:
-       `<div class="kn-start">${ReviewArt.art('knowledge')}<h2>${x.rows.length||x.q?'这里暂时没有材料':'从一个想弄清的问题开始'}</h2>
-       <p>${x.rows.length||x.q?'调整左侧筛选，或添加一份新材料。':'订阅 AI 前沿、论文与项目更新，或粘贴一段原文。只有你确认后，才会交给 DSH 研读。'}</p><div>${x.rows.length||x.q?button('clear','查看全部'):button('feeds','选择公开订阅','rss')}${button('add','手动收集','plus','','kn-primary')}</div></div>`}</div>`
+       ${rows.length?`<div class="kn-summary">${x.tab==='最近'?Math.min(30,rows.length):rows.length} 份材料　·　${rows.filter(v=>v.state==='待验证').length} 项待验证</div>${visible(x,rows).map(v=>`<button class="kn-line" data-kn="read" data-value="${v.id}"><small>${html(v.kind)}　·　${html(v.author||v.subject)}　 ${v.at.slice(0,10)}</small><strong>${html(v.title)}</strong><span>${html(v.snippet||v.question||v.reason||v.coverage)}</span></button>`).join('')}${nextPage(x,rows)}`:
+       `<div class="kn-start">${ReviewArt.art('knowledge')}<h2>${x.folder?'目录已就绪':x.rows.length||x.q?'这里暂时没有材料':'想研究什么？'}</h2>
+       <p>${x.folder?'在右侧告诉 DSH 你想找什么。每篇文章经你确认，才会出现在这里。':x.rows.length||x.q?'调整左侧筛选，或添加一份新材料。':'在右侧说「帮我建一个世界模型目录，收集最近值得关注的论文和行业资讯」。DSH 会先列计划，逐篇等你确认。'}</p><div>${x.folder?'':x.rows.length||x.q?button('clear','查看全部'):button('example','填入示例','chat')}${button('add','手动收集','plus','','kn-primary')}</div></div>`}</div>`
      return
    }
    const v=snap(x),live=x.v===r.version,active=live&&r.state!=='已撤回'
    $('knPage').innerHTML=`<div class="kn-paper">
-     <div class="kn-caption">${button('index',x.filter,'back')}<span> /　${html(r.subject)}</span></div>
+     <div class="kn-caption">${button('index',x.folder||r.subject,'back')}</div>
      <h1>${html(v.title)}</h1>
-     <div class="kn-summary">${[v.author,r.kind,v.coverage,v.publication&&'arXiv '+v.publication,'本地 v'+x.v,v.locator||v.at.slice(0,10)].filter(Boolean).map(html).join('　·　')}</div>
+     <div class="kn-summary">${[v.author,r.kind,v.coverage,v.publication&&'arXiv '+v.publication,'本地 v'+x.v,v.locator||v.at.slice(0,10)].filter(Boolean).map(s=>'<span>'+html(s)+'</span>').join('')}</div>
      <div class="kn-tools">${live?button('edit','整理','write')+button('star',r.star?'取消收藏':'收藏','star','',r.star?'on':'')+button('state',r.state)+
      (r.state==='收件箱'?button('keep','开始研读','','','kn-primary')+button('later','稍后')+button('ignore','忽略'):''):button('use','将此版设为当前','','','kn-primary')}
      ${active?Research.tools(r,button):''}
@@ -166,9 +160,10 @@ const Knowledge=(()=>{
      ${live&&r.pending?'<div class="kn-callout">发现其他版本 '+button('version','核对 v'+r.pending,'',r.pending)+'</div>':''}
      ${live&&r.question?'<div class="kn-callout"><small>我在研究</small><h3>'+html(r.question)+'</h3></div>':''}
      ${live&&r.notes?'<h2>我的判断与反例</h2><div class="kn-copy">'+Review.markdown(r.notes)+'</div>':''}
+     ${v.sources?.some(r=>r.current===false)?'<p class="kn-callout">原始依据已变化或撤回，旧结论需复核，相关记忆已暂停。</p>':''}
      <h2>${html(v.coverage)}</h2>
-     <div class="kn-copy" id="knBody">${v.body?Review.markdown(v.body):'<p>当前只保存了链接。请打开原始链接，使用「整理」补充想要研读的原文。</p>'}</div>
-     <div id="knResearch">${live?Research.views(r,button):''}</div></div>`
+     <div class="kn-copy" id="knBody">${v.body?KnowledgeDesk.markdown(v.body):'<p>当前只保存了链接。请打开原始链接，使用「整理」补充想要研读的原文。</p>'}</div>
+     ${KnowledgeDesk.sources(v.sources,button)}<div id="knResearch">${live?Research.views(r,button):''}</div></div>`
    $('knSources').innerHTML=`<div class="kn-linehead"><b>依据与版本</b>${button('side','收起依据','close','','only')}</div>
      <small>资料范围</small><p>${html(v.coverage)}　·　${v.body.length} 字</p>
      <small>收集入口</small>${r.via.map(i=>'<p>'+html(i)+'</p>').join('')}
@@ -190,6 +185,9 @@ const Knowledge=(()=>{
    const doc=await call(x,'Read',{id})
    if(x!==current||request!==x.request)return
    x.doc=doc;x.v=doc.version;x.drawer=false
+   if(!x.folder||!KnowledgeDesk.contains(doc,x.folder))x.folder=KnowledgeDesk.paths(doc)[0]
+   KnowledgeDesk.expand(x,x.folder)
+   $('kdPreview').hidden=true
    const index=chosen(x).findIndex(r=>r.id===id)
    if(index>=(x.limit||40))x.limit=40*Math.ceil((index+1)/40)
    render(x,resume.version===x.v?resume.pos:0)
@@ -200,16 +198,18 @@ const Knowledge=(()=>{
    const saved=await call(x,'Update',{...ptr(r),patch})
    if(x!==current||x.doc!==r)return
    x.doc=saved;x.v=saved.version
+   if(!KnowledgeDesk.contains(saved,x.folder))x.folder=KnowledgeDesk.paths(saved)[0]
+   KnowledgeDesk.expand(x,x.folder)
    if(patch.state&&states.includes(x.filter)&&x.filter!==saved.state)x.filter='全部'
    await list(x);render(x,top)
  }
  function form(x,editing){
    const r=editing?x.doc:{},v=editing?snap(x):{}
-   const values=[...new Set([...subjects,...x.rows.map(t=>t.subject)])]
+   const values=[...new Set([...subjects,...x.folders.map(f=>f.path),...x.rows.map(t=>t.subject)])]
    modal(`<div class="stack"><h2>${editing?'整理材料':'收集知识'}</h2>
    ${editing?'':field('knURL','原始链接（可选）','',0,'https://…','text',1500)}
    ${field('knTitle','标题',v.title,0,'留空可取首行或链接','text',250)}
-   <div class="duo">${select('knType','类型',kinds,r.kind||'文章')}<label>主题<input id="knSubject" list="knSubjects" maxlength="80" value="${html(r.subject||'AI 前沿')}"><datalist id="knSubjects">${options(values)}</datalist></label></div>
+   <div class="duo">${select('knType','类型',kinds,r.kind||'文章')}<label>主题<input id="knSubject" list="knSubjects" maxlength="80" value="${html(r.subject||x.folder||'AI 前沿')}"><datalist id="knSubjects">${options(values)}</datalist></label></div>
    <small>主题可直接输入，用 / 分层。例如　记忆 / 记忆检索</small>
    ${field('knQuestion','研究问题',r.question,0,'什么证据会改变我的判断？','text',300)}
    <div class="duo">${field('knAuthor','作者或机构',v.author,0,'','text',200)}${field('knTags','标签',r.tags,0,'空格或逗号分隔','text',240)}</div>
@@ -230,7 +230,7 @@ const Knowledge=(()=>{
    if(!editing)$('knURL').oninput=()=>{if(/arxiv\.org|doi\.org/i.test(val('knURL')))$('knType').value='论文'}
  }
  function clear(x){
-   x.limit=40;x.q='';$('knQuery').value='';x.kind='全部类型';x.filter='全部';x.tab='全部';x.doc=null
+   x.folder='';x.limit=40;x.q='';$('knQuery').value='';x.kind='全部类型';x.filter='全部';x.tab='主题';x.doc=null
  }
  async function status(x){
    const s=await call(x,'Status')
@@ -279,8 +279,44 @@ const Knowledge=(()=>{
      await status(x);toast('订阅设置已保存。')
    })
  }
- async function action(x,a,k){
+ async function refresh(x,res,background=false){
+   if(x!==current)return
+   const follow=!background&&!x.q&&(!x.doc||x.doc.id===res.id||res.previewed)
+   KnowledgeDesk.expand(x,res.folder)
+   if(follow){clear(x);x.tab='主题';x.folder=res.folder}
+   await list(x)
+   if(x!==current)return
+   if(follow&&res.id)await read(x,res.id)
+   else if(follow)render(x)
+   if(!background)toast(res.status+' · '+res.folder)
+ }
+ async function action(x,a,k,folder){
    if(a==='back')return x.actions.back()
+   if(a==='approve'||a==='reject')return x.decide(k,a==='approve')
+   if(a==='preview')return x.preview()
+   if(a==='dismiss'){$('kdPreview').hidden=true;return}
+   if(a==='resume'){x.focus=false;x.actions.chat(true);layout(x);return}
+   if(a==='source'){
+     const [id,v]=k.split(':');await read(x,id)
+     if(x===current&&x.doc?.id===id){x.v=Number(v);render(x)}
+     return
+   }
+   if(a==='folder')return modal('<div class="stack"><h2>新建目录</h2>'+field('kdPath','名称',x.folder?x.folder+' / ':'',0,'例如　世界模型','text',80)+'<small>用 / 添加子目录。空目录也会保留。</small></div>','确认新建',async()=>{
+     const item=await call(x,'Folder',{path:val('kdPath')})
+     if(current!==x)return
+     clear(x);x.tab='主题';x.folder=item.path;KnowledgeDesk.expand(x,item.path);await list(x);render(x)
+   })
+   if(['gather','report','example','discuss'].includes(a)){
+     x.actions.chat(true)
+     const topic='「'+x.folder+'」'
+     if(a==='discuss'){
+       if(!x.doc||x.v!==x.doc.version)return
+       Board.insertReview('请用知识工具 read 读取'+topic+'目录中编号为 '+x.doc.id+' 的这篇材料，说明核心主张、证据局限、反例和可验证的问题。')
+       return
+     }
+     const text=a==='example'?'帮我新建「世界模型」目录，收集最近值得关注的论文和行业资讯。':a==='gather'?'请为'+topic+'目录收集前沿论文和行业资讯，优先原始论文和官方发布。':'请读取'+topic+'目录里的资料，在原目录总结成一篇中文研究报告，突出发展方向、技术局限和可以亲自验证的事情。'
+     Board.insertReview(text);return
+   }
    if(a==='reload')return init(x,{})
    if(a==='add')return form(x,false)
    if(a==='candidates'||a==='candidate')return candidates(x,k)
@@ -288,7 +324,7 @@ const Knowledge=(()=>{
    if(a==='refresh'){await call(x,'Refresh');await status(x);return}
    if(a==='clear'){clear(x);return list(x).then(()=>render(x))}
    if(a==='shelf'){
-     if($('kn').clientWidth<790){x.hidden=false;x.drawer=!x.drawer}else x.hidden=!x.hidden
+     if($('kn').clientWidth<630){x.hidden=false;x.drawer=!x.drawer}else x.hidden=!x.hidden
    }
    if(a==='more'){
      const top=$('knItems').scrollTop,scroll=$('knPage').scrollTop
@@ -296,10 +332,15 @@ const Knowledge=(()=>{
      if(!x.doc){page(x);$('knPage').scrollTop=scroll}
      return
    }
-   if(a==='tab'){x.tab=k;x.limit=40;x.filter='全部';x.kind='全部类型';x.doc=null;render(x);return}
-   if(a==='branch'){x.tree.has(k)?x.tree.delete(k):x.tree.add(k);shelf(x);return}
+   if(a==='tab'){$('kdPreview').hidden=true;x.request++;x.folder='';x.tab=k;x.limit=40;x.filter='全部';x.kind='全部类型';x.doc=null;render(x);return}
+   if(a==='root'){x.request++;x.folder='';x.doc=null;render(x);return}
+   if(a==='branch'){
+     x.request++;x.doc=null;x.drawer=false;$('kdPreview').hidden=true
+     if(x.folder===k&&x.tree.has(k))x.tree.delete(k);else KnowledgeDesk.expand(x,k)
+     x.folder=k;x.limit=40;render(x);return
+   }
    if(a==='index'){x.doc=null;render(x);return}
-   if(a==='read')return read(x,k)
+   if(a==='read'){if(folder)x.folder=folder;return read(x,k)}
    if(a==='theme'){x.theme=x.theme==='系统'?(matchMedia('(prefers-color-scheme: dark)').matches?'浅色':'深色'):x.theme==='深色'?'浅色':'系统';toast('阅读外观 · '+x.theme)}
    if(a==='font')x.size=x.size===19?16:x.size+1
    if(a==='focus'){
@@ -309,7 +350,7 @@ const Knowledge=(()=>{
    }
    if(a==='side'){
      if(!x.doc){toast('先选择一份材料查看依据。');return}
-     if(x.actions.chat()){x.actions.chat(false);x.side=true}else x.side=!x.side
+     x.side=!x.side
    }
    layout(x);remember(x)
    const r=x.doc
@@ -347,7 +388,7 @@ const Knowledge=(()=>{
  document.addEventListener('click',e=>{
    const b=e.target.closest('[data-kn]')
    if(!b||!current||busy)return
-   action(current,b.dataset.kn,b.dataset.value).catch(err=>toast(err.message))
+   action(current,b.dataset.kn,b.dataset.value,b.dataset.folder).catch(err=>toast(err.message))
  })
  document.addEventListener('keydown',e=>{
    const x=current

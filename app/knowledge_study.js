@@ -9,7 +9,7 @@ const Research=(()=>{
  const safe=r=>!['已撤回','已忽略'].includes(r.state)&&!!version(r).body
  function tools(r,b){
    if(!safe(r))return ''
-   return b('study','DSH 深读','chat','','kn-primary')+b('compare','对照')+b('lab','实测')+b('remember','提炼记忆')
+   return b('discuss','问 DSH','chat','','kn-primary')+b('study','选段研读')+b('compare','对照')+b('lab','实测')+b('remember','提炼记忆')
  }
  function runView(r,run,b){
    const valid=run.current

@@ -6,25 +6,31 @@ const events={},elements={},requests=[]
 const document={querySelector:$,body:{classList:{add(){},remove(){},toggle(){}}},addEventListener(name,fn){events[name]=fn}}
 function $(id){
  return elements[id]??={id,clientWidth:1120,style:{setProperty(){}},classList:{},scrollTop:0,
-  querySelector(key){return $(id+key)},setAttribute(){},closest(){},focus(){document.activeElement=this}}
+  remove(){},insertAdjacentHTML(){},replaceChildren(){},querySelector(key){return $(id+key)},setAttribute(){},closest(){},focus(){document.activeElement=this}}
 }
 const rows=Array.from({length:94},(_,i)=>({id:String(i),title:'材料 '+i,kind:'论文',subject:'记忆',state:'收件箱',at:'2026-01-01'}))
 let debounce
 const env=vm.createContext({document,$,busy:false,matchMedia:()=>({matches:false}),desktopState(){},
- html:String,options:()=>'',Review:{stamp:()=>'',ico:()=>''},clearTimeout(){},
+ Board:{knowledgeSession:()=>''},html:String,options:()=>'',Review:{stamp:()=>'',ico:()=>''},clearTimeout(){},
  setTimeout(fn,ms){if(ms===180)debounce=fn},
  localStorage:{getItem:()=>null,setItem(){}},toast:assert.fail,
  async api(op,data){
+  if(op==='knowledgePoll')return {}
   if(op==='knowledgeList'){requests.push(data.q);return {rows}}
   if(op==='knowledgeStatus'||op==='knowledgeEnter')return {results:[]}
   assert.fail(op)
  }})
+vm.runInContext(fs.readFileSync(require.resolve('./knowledge_desk.js'),'utf8'),env)
 const reader=vm.runInContext(fs.readFileSync(require.resolve('./knowledge.js'),'utf8')+'\nKnowledge',env)
 function click(kn,value=''){events.click({target:{closest:()=>({dataset:{kn,value}})}})}
 function count(key){return ($(key).innerHTML.match(/data-kn="read"/g)||[]).length}
 async function verify(){
  reader.open('practice',{chat:()=>false})
  await new Promise(resolve=>setImmediate(resolve))
+ assert.match($('knItems').innerHTML,/记忆/)
+ click('branch','记忆')
+ assert.equal(count('knItems'),94)
+ click('tab','全部')
  assert.equal(count('knItems'),40)
  $('knPage').scrollTop=237
  click('more')
