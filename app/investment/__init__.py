@@ -56,4 +56,10 @@ def market(d):
     return sources.capabilities(d)
 
 
-ACTIONS = {'investCapacity':capacity,'investSources':market,'investDirectory':market,'investQuotes':market}
+def watch(d):
+    from invest_store import save_watch
+    return save_watch(d)
+
+
+ACTIONS = {'investCapacity':capacity,'investSources':market,'investDirectory':market,'investQuotes':market,
+           'investWatch':watch}

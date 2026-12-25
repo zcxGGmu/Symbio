@@ -215,6 +215,38 @@ class InvestmentStore(unittest.TestCase):
         m.save_event('600519.SH',dict(remove=saved['uid']))
         self.assertFalse(m.snapshot()['stocks'][0]['events'])
 
+    def test_private_watch_preferences_and_dormancy(self):
+        code='600519.SH'
+        with patch.object(m,'fetch',return_value=tx()):
+            m.refresh(code)
+        original=m.snapshot()['stocks']
+        args=dict(op='investWatch',scene='invest',practice=False,code=code,pin=True,rank=12,
+                  rev=0,groups=['长线','观察','长线'],alias='私人标签')
+        item=desk.action(args)
+        self.assertEqual(item['groups'],['长线','观察'])
+        self.assertEqual(item['rev'],1)
+        self.assertEqual(m.snapshot()['stocks'],original)
+        self.assertNotIn('私人标签',json.dumps(m.snapshot()['daily'],ensure_ascii=False))
+        with self.assertRaisesRegex(ValueError,'已变化'):
+            desk.action(args)
+        for bad in [dict(rev=1,pin='true'),dict(rank=-1),dict(groups=['  ']),dict(groups=['太长'*20]),
+                    dict(code='000300.SH'),dict(practice=True),dict(scene='read')]:
+            with self.assertRaises(ValueError):
+                desk.action(dict(args,**bad))
+        archived=desk.action(dict(op='investArchive',code=code))
+        self.assertEqual(archived['dormant'],[dict(code=code,name='标的')])
+        self.assertEqual(archived['stocks'],[])
+        with self.assertRaisesRegex(ValueError,'休眠'):
+            desk.action(dict(args,rev=1))
+        restored=desk.DATA/'copy'
+        m.restore(restored,m.archive(desk.DATA))
+        with patch.object(desk,'DATA',restored),patch.object(m,'fetch',return_value=tx()) as fetch:
+            m.refresh(code,True)
+            self.assertEqual(fetch.call_count,1)
+            self.assertEqual(m.snapshot()['watch'][code],item)
+            self.assertEqual(m.snapshot()['dormant'],[])
+            self.assertEqual(desk.action(dict(args,rev=1,pin=False))['rev'],2)
+
     def test_hk_currency_and_publication(self):
         import invest_disclosure as d
         base = dict(START_DATE='2025-04-01 00:00:00', REPORT_DATE='2025-09-30 00:00:00')

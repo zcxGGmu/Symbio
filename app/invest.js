@@ -96,6 +96,7 @@ const Invest=(()=>{
    pop.close();render()
  }
  function finder(){
+   if((v.live||v.empty)&&!v.cut)return InvestData.directory(context())
    dialog('搜索标的',`<input type="search" placeholder="名称或代码" autofocus aria-label="搜索标的"><div class="results"></div>${btn('database','＋ 从行情库添加','','accent')}${btn('import','＋ 导入日线 CSV','','accent')}`)
    const input=q('input[type=search]')
    function update(){
@@ -110,6 +111,7 @@ const Invest=(()=>{
    const next=v.pool.find(s=>s.code===code)
    if(!next||!history(next).length){toast('该标的在回放截止日前没有行情，请先退出回放。');return}
    v.code=code;v.offset=0
+   if(v.live&&v.group&&!v.db.watch?.[code]?.groups.includes(v.group))v.group=''
    if(v.market!=='全部'&&(v.market==='港股')!==code.endsWith('.HK'))v.market='全部'
    if(!['盯盘','研究','资讯','AI 投研'].includes(v.page))v.page='盯盘'
    render()
@@ -136,16 +138,21 @@ const Invest=(()=>{
    return `<svg class="spark ${c}" viewBox="0 0 80 32" preserveAspectRatio="none"><polyline points="${a.map((n,i)=>i/(a.length-1)*80+','+(29-26*(n-low)/span)).join(' ')}" fill="none" stroke="currentColor" stroke-width="1.6" vector-effect="non-scaling-stroke"/></svg>`
  }
  function watchlist(){
-   const list=v.pool.filter(s=>!v.hidden.includes(s.code)&&(v.market==='全部'||(v.market==='港股')===s.code.endsWith('.HK'))).map(s=>{
+   const watch=v.live?v.db.watch||{}:{},groups=v.live?InvestData.groups(v.db):[]
+   const list=v.pool.filter(s=>!v.hidden.includes(s.code)&&(!v.live||!v.group||watch[s.code]?.groups.includes(v.group))&&(v.market==='全部'||(v.market==='港股')===s.code.endsWith('.HK'))).map(s=>{
      const a=history(s),price=last(a)?.close
      return {s,price,n:pct(price,a.at(-2)?.close),values:a.slice(-34).map(b=>b.close)}
    })
-   if(v.sort)list.sort((a,b)=>(b.n??-Infinity)-(a.n??-Infinity))
+   if(v.live||v.sort)list.sort((a,b)=>{
+     const pinned=Number(!!watch[b.s.code]?.pin)-Number(!!watch[a.s.code]?.pin)
+     return pinned||(v.sort?(b.n??-Infinity)-(a.n??-Infinity):0)||(v.live?InvestData.watchOrder(v.db,a.s.code,b.s.code):0)
+   })
    const counts=[1,0,-1].map(dir=>list.filter(x=>x.n!==null&&Math.sign(x.n)===dir).length)
    return `<aside class="watch"><header><strong>自选股</strong><i></i>${tool('search','plus','管理自选')}${tool('sort','sort','按涨跌幅排序','',v.sort?'accent':'')}</header>
      <div class="tabs">${tabs('market',['全部','港股','A股'],v.market)}</div>
+     ${groups.length?`<div class="watchGroups">${btn('watchGroup','全组','',!v.group?'active':'')}${groups.map(x=>btn('watchGroup',html(x),x,x===v.group?'active':'')).join('')}</div>`:''}
      <div class="stockrow labels"><span>标的</span><span></span><span>最新价</span><span>涨跌幅${v.sort?' ↓':''}</span></div>
-     <div class="stocks">${list.map(({s,price,n,values})=>btn('select',`<div>${badge(s)}<div>${html(s.name)}<small>${s.code}</small></div></div>${spark(values,tone(n))}<span>${fmt(price)}</span>${colored(n)}`,s.code,'stockrow '+(s===stock()?'selected':''))).join('')||btn('search','＋ 添加自选','','accent')}</div>
+     <div class="stocks">${list.map(({s,price,n,values})=>btn('select',`<div>${badge(s)}<div>${watch[s.code]?.pin?'<b class="accent">◆ </b>':''}${html(s.name)}<small>${s.code}</small></div></div>${spark(values,tone(n))}<span>${fmt(price)}</span>${colored(n)}`,s.code,'stockrow '+(s===stock()?'selected':''))).join('')||btn('search','＋ 添加自选','','accent')}</div>
      <div class="breadth"><header>自选广度<i></i><small>${v.market} · ${list.length} 只</small></header><div>${counts.map((n,i)=>`<b style="flex:${n};background:var(--${['up','dim','down'][i]})"></b>`).join('')}</div><section><span class="up">涨　${counts[0]}</span>平　${counts[1]}<span class="down">跌　${counts[2]}</span></section></div></aside>`
  }
  function orderbook(side){
@@ -229,7 +236,7 @@ const Invest=(()=>{
  }
  function context(){
    const instance=v,zone=practice
-   return {v,s:stock(),bars:history(stock()),zone,active:()=>shown&&v===instance&&practice===zone,q,btn,tabs,fmt,signed,compact,colored,tone,badge,quote,spark,dialog,pop,go,render,draft,source,facts}
+   return {v,s:stock(),bars:history(stock()),zone,active:()=>shown&&v===instance&&practice===zone,q,btn,tabs,fmt,signed,compact,colored,tone,badge,quote,spark,dialog,pop,go,render,draft,source,facts,persist}
  }
  function render(){
    if(!shown)return
@@ -259,11 +266,28 @@ const Invest=(()=>{
    case 'layoutMenu':return layout()
    case 'layout':case 'theme':v[a]=k;persist();pop.close();break
    case 'search':return finder()
+   case 'directory':return InvestData.directory(context())
+   case 'remoteSearch':return InvestData.lookup(context(),true)
+   case 'directoryAdd':
+     if(v.progress)return
+     q('#directoryNote').textContent='正在同步 '+k+' 的日线及已勾选资料…'
+     return InvestData.sync(context(),a,k)
+   case 'watchGroup':v.group=k;break
+   case 'watchEdit':return InvestData.editWatch(context(),k)
+   case 'watchSave':return InvestData.saveWatch(context(),k)
+   case 'groupTag':{
+     const field=q('#watchGroups'),groups=InvestData.groupNames(field.value)
+     field.value=(groups.includes(k)?groups.filter(x=>x!==k):groups.concat(k)).join('，')
+     return
+   }
    case 'select':return choose(k)
    case 'star':
      v.hidden=v.hidden.includes(k)?v.hidden.filter(x=>x!==k):[...v.hidden,k]
      persist()
-     if(pop.open)finder()
+     if(pop.open){
+       if(q('#marketQuery'))InvestData.lookup(context(),false)
+       else finder()
+     }
      break
    case 'retryStore':v.dbError='';v.empty=false;render();return InvestData.init(context())
    case 'database':return InvestData.panel(context())

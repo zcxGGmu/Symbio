@@ -84,6 +84,19 @@ assert.equal(mark.item.date,'2025-08-15')
 assert.ok(!R.flags({...c,v:{...c.v,cut:'2025-08-15'}}).some(flag=>flag.item===e))
 console.log('OK: chart markers align with post-release observations')
 const calendar=require('./invest_data.js')
+{
+  const db={stocks:[{code:'600519.SH',name:'同名'},{code:'00700.HK',name:'同名'},{code:'000001.SZ',name:'其他'}],
+    dormant:[{code:'920001.BJ',name:'休眠证券'}],
+    watch:{'00700.HK':{pin:true,rank:300,groups:['长期','科技'],alias:'txkg'},
+      '600519.SH':{pin:false,rank:2,groups:['长期']},'000001.SZ':{pin:false,rank:1,groups:[]}}}
+  assert.deepEqual(calendar.localMatches(db,'同名').map(x=>x.code),['00700.HK','600519.SH'])
+  assert.equal(calendar.localMatches(db,'TXKG')[0].code,'00700.HK')
+  assert.equal(calendar.localMatches(db,'休眠')[0].code,'920001.BJ')
+  assert.equal(calendar.localMatches(db,'')[1].code,'000001.SZ')
+  assert.deepEqual(calendar.groups(db),['长期','科技'])
+  assert.deepEqual(calendar.groupNames('长期, 科技、长期，'),['长期','科技'])
+  console.log('OK: exchange-aware local search, alias, group, pin, rank and dormant entries')
+}
 assert.equal(calendar.tradingDay(Date.parse('2026-05-18T09:14:59Z')),'')
 assert.equal(calendar.tradingDay(Date.parse('2026-05-18T09:15:00Z')),'2026-05-18')
 assert.equal(calendar.tradingDay(Date.parse('2026-05-16T10:30:00Z')),'')
@@ -176,5 +189,29 @@ async function checkRefresh(){
     assert.equal(rendered,1)
   }
   console.log('OK: panel, quote, footer, retry and stale responses across replay, stock and zone switches')
+  const search={value:'旧查询'},box={isConnected:true},note={}
+  active=true;v.cut=''
+  ctx.q=k=>({'#marketQuery':search,'.directory .results':box,'#directoryNote':note})[k]
+  let resolve
+  global.api=()=>new Promise(r=>resolve=r)
+  const first=calendar.lookup(ctx,true)
+  search.value='私人别名'
+  await calendar.lookup(ctx,false)
+  resolve({items:[{name:'过期结果',code:stock.code}],warnings:[]})
+  await first
+  assert.doesNotMatch(box.innerHTML,/过期结果/)
+  const old=v.db
+  calls=[]
+  global.api=async(op,args)=>{
+    calls.push([op,args.code])
+    return op==='investSync'?{ok:true}:snapshot
+  }
+  ctx.q=()=>null
+  v.db={...old,stocks:[],defaults:[other.code],benchmarks:[stock.code]}
+  v.live=false;v.empty=true;v.hidden=[]
+  await calendar.sync(ctx,'directoryAdd',stock.code)
+  assert.deepEqual(calls,[['investSync',stock.code],['investStore',undefined]])
+  assert.equal(v.code,stock.code)
+  console.log('OK: stale remote search is discarded and only the selected symbol synchronizes')
 }
 checkRefresh().catch(err=>{console.error(err);process.exitCode=1})

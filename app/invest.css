@@ -102,6 +102,20 @@ input,textarea,select{padding:8px 10px;background:var(--bg);border:1px solid var
 dialog input,textarea{width:100%}textarea{resize:vertical}
 .results{max-height:48vh;margin:8px 0}
 .results button:first-child{justify-content:flex-start;flex:1}
+dialog:has(.directory){width:min(660px,94vw)}
+.directory .results>div{min-height:55px;padding:4px 8px;border-top:1px solid var(--line);gap:6px}
+.directory .results button:first-child{min-width:0;text-align:left;padding-left:0}
+.directory .results span{white-space:normal;overflow-wrap:anywhere}
+.directory .results small{display:block;margin-top:3px}
+.directory .results>div:hover{background:var(--high)}
+.directory .dbinfo,.watchEditor .dbinfo{padding-top:12px}
+.watchEditor>label{display:block;color:var(--dim);margin-bottom:13px}
+.watchEditor>label input{display:block;color:var(--fg);margin-top:5px}
+.watchEditor #watchPin{width:auto}.watchEditor #watchRank{width:6em}
+.watchGroups,.watchEditor .tags{display:flex;gap:5px;align-items:center}
+.watchGroups{overflow:auto;flex:none;border-bottom:1px solid var(--line);padding:5px 10px;font-size:.92em}
+.watchEditor .tags{flex-wrap:wrap}
+.watchGroups button{padding:3px 8px;color:var(--dim)}.watchGroups .active{color:var(--a)}
 @media(max-width:1340px){
  nav .tabs{margin-left:3px;gap:5px}nav .tabs button{padding:0 11px}
  .stockrow{padding:0 7px}.stockrow>:first-child{gap:6px}.stockrow .mark{width:26px;height:26px;font-size:13px}.stockrow .sm{font-size:8px}

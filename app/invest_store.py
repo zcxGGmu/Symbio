@@ -216,6 +216,7 @@ def restore(base, raw):
             event_versions(row['code'], row['ident'], json.loads(row['payload']))
         for row in db.execute("SELECT * FROM notes WHERE kind='price-revision'"):
             price_revision(row)
+        watch_settings(db)
         for row in db.execute("SELECT code,payload FROM notes WHERE kind='filing'"):
             doc = json.loads(row['payload'])
             desk.check(doc.get('code')==row['code'] and re.fullmatch('[a-f0-9]{64}',doc.get('digest','')),
@@ -378,6 +379,48 @@ def refresh(code, full=False, tracked=False):
                     warning='，'.join(warnings))
 
 
+def clean_watch(data):
+    desk.check(isinstance(data,dict) and type(data.get('rev')) is int and data['rev']>=0
+               and type(data.get('pin')) is bool and type(data.get('rank')) is int
+               and 0<=data['rank']<=9999 and isinstance(data.get('groups'),list)
+               and len(data['groups'])<=12,'自选参数无效。')
+    groups=list(dict.fromkeys(desk.clean(x,16) for x in data['groups']))
+    alias=desk.clean(data.get('alias',''),32)
+    desk.check(all(x and not re.search(r'[,，、\x00-\x1f]',x) for x in groups)
+               and not re.search(r'[\x00-\x1f]',alias),'请核对分组与别名。')
+    return dict(rev=data['rev'],pin=data['pin'],rank=data['rank'],groups=groups,alias=alias)
+
+
+def watch_settings(db):
+    settings={}
+    for row in db.execute("SELECT id,code,payload FROM notes WHERE kind='watch'"):
+        code=row['code']
+        symbol(code)
+        desk.check(row['id']=='watch:'+code and code not in INDEX,'自选证券身份不匹配。')
+        settings[code]=clean_watch(json.loads(row['payload']))
+    return settings
+
+
+def save_watch(d):
+    code=d.get('code')
+    symbol(code)
+    item=clean_watch(d)
+    with connect() as db:
+        db.execute('BEGIN IMMEDIATE')
+        desk.check(db.execute("SELECT 1 FROM instruments WHERE code=? AND kind='stock' AND active=1",
+                              (code,)).fetchone(),'该标的未跟踪或已休眠。')
+        old=watch_settings(db).get(code)
+        desk.check(item['rev']==(old['rev'] if old else 0),'自选设置已变化，请重新读取行情库。')
+        item['rev']+=1
+        now=clock().isoformat()
+        db.execute("""INSERT INTO notes VALUES(?,?,?,?,?,?)
+                      ON CONFLICT(id) DO UPDATE SET payload=excluded.payload,created=excluded.created,
+                      asof=excluded.asof WHERE notes.kind='watch' AND notes.code=excluded.code""",
+                   ('watch:'+code,code,now[:10],now,'watch',json.dumps(item,ensure_ascii=False)))
+        desk.check(db.execute('SELECT changes()').fetchone()[0]==1,'自选记录冲突。')
+    return item
+
+
 def snapshot():
     stocks, indices = [], []
     with connect() as db:
@@ -409,9 +452,11 @@ def snapshot():
         import invest_brief
         daily=invest_brief.overview(db,stocks)
         runs = [dict(x) for x in db.execute('SELECT * FROM updates ORDER BY id DESC LIMIT 50')]
-        inactive = [r[0] for r in db.execute('SELECT code FROM instruments WHERE active=0')]
+        dormant = [dict(r) for r in db.execute("SELECT code,name FROM instruments WHERE active=0 AND kind='stock'")]
+        inactive = [r['code'] for r in dormant]
+        watch = watch_settings(db)
     return dict(stocks=stocks, indices=indices, agenda=agenda, daily=daily, runs=runs, inactive=inactive,
-                defaults=DEFAULTS, benchmarks=INDEX, now=clock().isoformat())
+                defaults=DEFAULTS, benchmarks=INDEX, now=clock().isoformat(),watch=watch,dormant=dormant)
 
 
 def event_versions(code, uid, payload):

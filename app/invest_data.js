@@ -37,7 +37,8 @@ const InvestData=(()=>{
    const {v}=c
    v.db=decorate(data)
    const stocks=data.stocks
-   if(!stocks.length){v.empty=true;return}
+   if(!stocks.length){v.empty=true;v.group='';return}
+   if(v.group&&!groups(data).includes(v.group))v.group=''
    const code=stocks.find(s=>s.code===(focus||v.code))?.code||stocks[0].code
    const reset=!v.live||v.code!==code
    if(v.demo)v.demoHidden=v.hidden
@@ -76,7 +77,7 @@ const InvestData=(()=>{
    if(!v.empty)return loading
    return `<main class="empty onboard"><small>SYMBIO　 /　 MARKETS</small><h2>${c.zone?'练习区 · ':''}建立你的投资数据库</h2>
     <p>${html(v.dbError||'将 A 股、港股日线和市场指数保存到本机。可从默认股票池开始，也可以按代码添加。')}</p>
-    <div>${v.ready?btn('database','打开行情库','','primary'):btn('retryStore','重新读取','','primary')} ${btn('demo','浏览模拟终端')} ${btn('import','导入临时 CSV')} ${btn('desktop','返回主工作台','home')}</div></main>`
+    <div>${v.ready?btn('directory','搜索证券','','primary')+btn('database','打开行情库'):btn('retryStore','重新读取','','primary')} ${btn('demo','浏览模拟终端')} ${btn('import','导入临时 CSV')} ${btn('desktop','返回主工作台','home')}</div></main>`
  }
  // The newest-first log covers all symbols. A missing row proves nothing.
  function freshness(db,s,cut=''){
@@ -122,7 +123,7 @@ const InvestData=(()=>{
     <div class="dbinfo"><strong>${d.stocks.length} 只股票　${d.indices.length} 个指数</strong><i></i>${btn('marketSources','来源与时段','','accent')}${v.live?'':btn('useStore','使用本机行情','','accent')}</div>
     <div id="sourceInfo" role="status"></div>
     <p>仅取已收盘的不复权日线，成交量按股。按 UTC+8 对当日数据做延时处理，沪深京 16 时后、港股 17 时后纳入。期间收益可能受分红、拆股影响。</p>
-    <div class="dbadd"><input id="ticker" placeholder="00700.HK / 600519.SH" aria-label="添加证券代码">${btn('dataAdd','＋ 添加并同步')}${btn('dataSync',first?'同步默认股票池':'更新全部','','primary')}</div>
+    <div class="dbadd"><input id="ticker" placeholder="00700.HK / 600519.SH" aria-label="添加证券代码">${btn('dataAdd','＋ 添加并同步')}${v.live||v.empty?btn('directory','搜索证券','','accent'):''}${btn('dataSync',first?'同步默认股票池':'更新全部','','primary')}</div>
     <div class="collect"><label><input id="includeDocs" type="checkbox" ${get(c,'docs')==='no'?'':'checked'}> 同步财报和公告</label>
     <label><input id="dailyCollect" type="checkbox" ${get(c,'auto')==='yes'?'checked':''}> 工作日 17:15 后自动更新一次（UTC+8）</label>
     ${v.progress?btn('stopSync','停止后续同步','','accent'):''}</div>
@@ -136,6 +137,90 @@ const InvestData=(()=>{
    c.q('#ticker').onkeydown=e=>{if(e.key==='Enter')c.q('[data-i=dataAdd]').click()}
    c.q('#dailyCollect').onchange=e=>{if(!set(c,'auto',e.target.checked?'yes':'no'))e.target.checked=false}
    c.q('#includeDocs').onchange=e=>set(c,'docs',e.target.checked?'yes':'no')
+ }
+ function groups(db){
+   return [...new Set(db.stocks.flatMap(s=>db.watch?.[s.code]?.groups||[]))]
+ }
+ function watchOrder(db,a,b){
+   const x=db.watch?.[a]||{},y=db.watch?.[b]||{}
+   return Number(!!y.pin)-Number(!!x.pin)||(x.rank??500)-(y.rank??500)
+ }
+ function localMatches(db,query){
+   const key=query.trim().toUpperCase()
+   return [...db.stocks,...(db.dormant||[])].filter(x=>{
+     const w=db.watch?.[x.code]||{}
+     return [x.code,x.name,w.alias,...(w.groups||[])].some(s=>s&&s.toUpperCase().includes(key))
+   }).sort((x,y)=>watchOrder(db,x.code,y.code))
+ }
+ function directory(c){
+   const {v,q,btn,dialog}=c,db=v.db
+   if(!db||v.cut)return
+   dialog('证券目录　/　管理自选',`<div class="directory">
+     <div class="dbadd"><input type="search" maxlength="32" id="marketQuery" placeholder="代码、名称、本地别名或分组" aria-label="查找证券" autofocus>${btn('remoteSearch','查市场','','primary')}</div>
+     <p id="directoryNote" role="status"></p><div class="results"></div>
+     <small>本机输入即时筛选。点击“查市场”才向公开目录发送关键词，支持拼音缩写。添加仅同步所选标的。</small>
+     <div class="dbinfo">${btn('database','管理行情库','','accent')}<i></i>${btn('import','导入 CSV')}${btn('close','完成')}</div></div>`)
+   const input=q('#marketQuery')
+   input.oninput=()=>lookup(c,false)
+   input.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing)q('.results button')?.click()}
+   input.focus()
+   lookup(c,false)
+ }
+ async function lookup(c,remote){
+   const {v,q,btn}=c,db=v.db,input=q('#marketQuery'),box=q('.directory .results'),note=q('#directoryNote')
+   if(!input||!box)return
+   const query=input.value.trim(),seq=v.directorySeq=(v.directorySeq||0)+1
+   const valid=()=>c.active()&&box.isConnected&&db===v.db&&v.directorySeq===seq
+   let rows=localMatches(db,query),warning=''
+   if(remote){
+     if(query.length<2){note.textContent='请输入至少两个字、字母或数字。';return}
+     box.innerHTML='';note.textContent='正在查找沪、深、北及港股…'
+     try{
+       const result=await api('investDirectory',{scene:'invest',query},c.zone)
+       if(!valid())return
+       rows=result.items;warning=result.warnings.join(' · ')
+     }catch(e){if(valid())note.textContent=e.message;return}
+   }
+   note.textContent=(remote?'市场目录':'本机')+'　'+rows.length+' 项　'+warning
+   box.innerHTML=rows.map(x=>{
+     const idle=db.inactive.includes(x.code),active=db.stocks.some(s=>s.code===x.code),w=db.watch?.[x.code]||{}
+     const label=[x.code,w.alias||x.alias,...(w.groups||[]),idle?'休眠':x.source].filter(Boolean).map(html).join(' · ')
+     const name=`<span>${w.pin?'◆ ':''}${html(x.name)}<small>${label}</small></span>`
+     return `<div>${active?btn('select',name,x.code):name+'<i></i>'}
+       ${active?btn('watchEdit','分组与排序',x.code,'accent')+btn('star',v.hidden.includes(x.code)?'显示':'隐藏',x.code):
+         btn('directoryAdd',idle?'恢复跟踪':'＋ 自选',x.code,'active')}</div>`
+   }).join('')||`<p>${remote?'未找到匹配的股票，可从行情库按完整代码添加。':'本机没有匹配项，试试“查市场”。'}</p>`
+ }
+ function editWatch(c,code){
+   const {v,btn,q}=c,w=v.db.watch?.[code]||{},stock=v.db.stocks.find(x=>x.code===code)
+   if(!stock||v.cut)return
+   c.dialog(html(stock.name)+'　·　'+html(code),`<div class="watchEditor">
+     <label>本地别名<input id="watchAlias" maxlength="32" value="${html(w.alias||'')}" placeholder="仅供本地查找"></label>
+     <label>自选分组<input id="watchGroups" value="${html((w.groups||[]).join('，'))}" placeholder="多个分组用逗号分隔"></label>
+     <div class="tags">${groups(v.db).map(g=>btn('groupTag',html(g),g,'active')).join('')}</div>
+     <div class="dbinfo"><label>顺序　<input id="watchRank" type="number" min="0" max="9999" value="${Number(w.rank??500)}"></label>
+     <small>越小越靠前</small><i></i><label><input id="watchPin" type="checkbox" ${w.pin?'checked':''}> 置顶</label></div>
+     <p>隐藏只影响自选列表。休眠会停止跟踪并移出研判与回测，历史资料和分组保留。</p>
+     <div role="alert" class="up"></div><div class="dbinfo">${btn('archive','休眠',code)}<i></i>${btn('directory','返回')}${btn('watchSave','保存自选',code,'primary')}</div></div>`)
+   q('#watchAlias').focus()
+ }
+ const groupNames=s=>[...new Set(s.split(/[，,、]/).map(x=>x.trim()).filter(Boolean))]
+ async function saveWatch(c,code){
+   const {v,q}=c,db=v.db,box=q('.watchEditor'),err=q('.watchEditor [role=alert]')
+   if(!box||box.dataset.busy||v.cut)return
+   const rank=q('#watchRank')
+   if(!rank.value||!rank.reportValidity()){err.textContent='请输入 0 至 9999 的整数';return}
+   const body={scene:'invest',code,rev:db.watch?.[code]?.rev||0,groups:groupNames(q('#watchGroups').value),
+     pin:q('#watchPin').checked,rank:Number(rank.value),alias:q('#watchAlias').value.trim()}
+   box.dataset.busy='yes'
+   try{
+     const saved=await api('investWatch',body,c.zone)
+     if(v.db!==db)return
+     db.watch[code]=saved
+     if(v.group&&!groups(db).includes(v.group))v.group=''
+     if(c.active()){c.render();if(box.isConnected&&c.pop.open)directory(c)}
+   }catch(e){err.textContent=e.message}
+   finally{delete box.dataset.busy}
  }
  async function sources(c){
    const field=c.q('#sourceInfo')
@@ -214,12 +299,20 @@ const InvestData=(()=>{
      if(a==='dataSync'&&!v.stopSync&&tradingDay(Date.now()))set(c,'last',tradingDay(Date.now()))
      v.progress='';v.syncCode=''
      const first=v.empty
-     if(v.live||v.empty)install(c,data,a==='dataAdd'?codes[0]:null)
+     const adding=a==='dataAdd'||a==='directoryAdd'
+     if(v.live||v.empty)install(c,data,adding?codes[0]:null)
      else v.db=decorate(data)
+     if(adding&&v.live&&data.stocks.some(x=>x.code===codes[0])){
+       v.hidden=v.hidden.filter(x=>x!==codes[0]);v.group='';v.market='全部';c.persist?.()
+     }
      if(first&&data.stocks.length)v.page='AI 投研'
      if(!c.active())return
      c.render()
-     if(q('#dbstatus')&&c.pop.open)panel(c,message)
+     if(a==='directoryAdd'&&q('#directoryNote')&&c.pop.open){
+       if(data.stocks.some(x=>x.code===k))editWatch(c,k)
+       else q('#directoryNote').textContent=message
+     }else if(a==='archive'&&q('.watchEditor')&&c.pop.open)directory(c)
+     else if(q('#dbstatus')&&c.pop.open)panel(c,message)
      else toast(message)
    }catch(err){
      if(current()){status(err.message);v.lastSync=err.message;toast(err.message)}
@@ -255,6 +348,7 @@ const InvestData=(()=>{
     <div class="obsrow"><small>${fmt(low)}</small><small>近 ${a.length} 期价格区间</small><small>${fmt(high)}</small></div>
     ${side?`<h4>日线记录</h4>${a.slice(-9).reverse().map(x=>`<div class="obsrow"><small>${x.date.slice(5)}</small>${fmt(x.close)}<small>${compact(x.volume)}</small></div>`).join('')}<p>${html(freshness(c.v.db,s,c.v.cut).provider)} · ${s.currency}<br>不复权，成交量按股</p>`:''}</article></section>`
  }
- return {init,entry,panel,capacity,sources,sync,install,footer,observed,tick,tradingDay,freshness,stamp}
+ return {init,entry,panel,capacity,sources,sync,install,footer,observed,tick,tradingDay,freshness,stamp,
+   groups,watchOrder,localMatches,directory,lookup,editWatch,groupNames,saveWatch}
 })()
 if(typeof module!=='undefined')module.exports=InvestData
