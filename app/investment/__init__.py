@@ -46,4 +46,14 @@ def capacity(d):
     return inspect(d)
 
 
-ACTIONS = {'investCapacity':capacity}
+def market(d):
+    from . import sources
+    if d['op']=='investDirectory':
+        sources.reserve((d['practice'],'directory'),0.5)
+        return sources.search(d)
+    if d['op']=='investQuotes':
+        return sources.quotes(d)
+    return sources.capabilities(d)
+
+
+ACTIONS = {'investCapacity':capacity,'investSources':market,'investDirectory':market,'investQuotes':market}

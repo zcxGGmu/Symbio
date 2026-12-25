@@ -119,7 +119,8 @@ const InvestData=(()=>{
        <td>${btn(x.failed?'dataRetry':'dataFull',x.failed?'重试':'回补',s.code,'accent')}${s.kind==='stock'?btn('archive','归档',s.code):''}</td></tr>`
    }).join('')
    dialog('行情库　·　'+(c.zone?'练习区':'正式库'),`<div class="db">
-    <div class="dbinfo"><strong>${d.stocks.length} 只股票　${d.indices.length} 个指数</strong><i></i>${v.live?'':btn('useStore','使用本机行情','','accent')}</div>
+    <div class="dbinfo"><strong>${d.stocks.length} 只股票　${d.indices.length} 个指数</strong><i></i>${btn('marketSources','来源与时段','','accent')}${v.live?'':btn('useStore','使用本机行情','','accent')}</div>
+    <div id="sourceInfo" role="status"></div>
     <p>仅取已收盘的不复权日线，成交量按股。按 UTC+8 对当日数据做延时处理，沪深京 16 时后、港股 17 时后纳入。期间收益可能受分红、拆股影响。</p>
     <div class="dbadd"><input id="ticker" placeholder="00700.HK / 600519.SH" aria-label="添加证券代码">${btn('dataAdd','＋ 添加并同步')}${btn('dataSync',first?'同步默认股票池':'更新全部','','primary')}</div>
     <div class="collect"><label><input id="includeDocs" type="checkbox" ${get(c,'docs')==='no'?'':'checked'}> 同步财报和公告</label>
@@ -135,6 +136,20 @@ const InvestData=(()=>{
    c.q('#ticker').onkeydown=e=>{if(e.key==='Enter')c.q('[data-i=dataAdd]').click()}
    c.q('#dailyCollect').onchange=e=>{if(!set(c,'auto',e.target.checked?'yes':'no'))e.target.checked=false}
    c.q('#includeDocs').onchange=e=>set(c,'docs',e.target.checked?'yes':'no')
+ }
+ async function sources(c){
+   const field=c.q('#sourceInfo')
+   if(!field)return
+   if(field.textContent){field.textContent='';return}
+   field.textContent='正在读取来源配置…'
+   try{
+     const x=await api('investSources',{scene:'invest'},c.zone)
+     if(!c.active()||!field.isConnected)return
+     field.innerHTML=`<p>${html(x.now.slice(0,16).replace('T',' '))} UTC+8　·　A 股 ${html(x.sessions.CN.label)}　·　港股 ${html(x.sessions.HK.label)}
+       <br>报价　${html(x.quotes.join(' → '))} · ${html(x.delay)}　　目录　${html(x.directory.join(' → '))}
+       <br>分时样本　${html(x.minutes.join('、'))}　·　交易日历 ${x.calendar.map(Number).join(' / ')}，按计划时段，不含临时调整或个股停牌。
+       <br>未接入　${html(x.disabled.join('、'))}。报价来源按单只证券回退，具体时间以来源记录为准。</p>`
+   }catch(e){if(field.isConnected)field.textContent=e.message}
  }
  async function capacity(c){
    const field=c.q('#dbcapacity')
@@ -240,6 +255,6 @@ const InvestData=(()=>{
     <div class="obsrow"><small>${fmt(low)}</small><small>近 ${a.length} 期价格区间</small><small>${fmt(high)}</small></div>
     ${side?`<h4>日线记录</h4>${a.slice(-9).reverse().map(x=>`<div class="obsrow"><small>${x.date.slice(5)}</small>${fmt(x.close)}<small>${compact(x.volume)}</small></div>`).join('')}<p>${html(freshness(c.v.db,s,c.v.cut).provider)} · ${s.currency}<br>不复权，成交量按股</p>`:''}</article></section>`
  }
- return {init,entry,panel,capacity,sync,install,footer,observed,tick,tradingDay,freshness,stamp}
+ return {init,entry,panel,capacity,sources,sync,install,footer,observed,tick,tradingDay,freshness,stamp}
 })()
 if(typeof module!=='undefined')module.exports=InvestData

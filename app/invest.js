@@ -268,6 +268,7 @@ const Invest=(()=>{
    case 'retryStore':v.dbError='';v.empty=false;render();return InvestData.init(context())
    case 'database':return InvestData.panel(context())
    case 'capacity':return InvestData.capacity(context())
+   case 'marketSources':return InvestData.sources(context())
    case 'stopSync':v.stopSync=true;return
    case 'dataRetry':case 'dataFull':case 'archive':case 'dataAdd':case 'dataSync':return InvestData.sync(context(),a,k)
    case 'useStore':
