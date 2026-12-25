@@ -234,3 +234,6 @@ body.kn-mode.kn-dark {--ink:#dfe9e8;--muted:#9aadae;--paper:#172023;--wash:#121a
 @container (max-width:750px){#kn .kd-segment>small{position:static;display:block;width:auto;text-align:left;margin-bottom:6px}}
 #pop:has(.kd-correct){width:min(820px,90vw);max-width:90vw}
 #pop .kd-correct #knText{min-height:40vh;line-height:1.8;font-size:15px}
+/* Keep the route back visible even at the end of a long source. */
+#kn .kn-caption:has([data-kn="returnReport"]){position:sticky;top:0;z-index:2;background:var(--paper);padding-block:8px;border-bottom:1px solid var(--line)}
+#kn .kd-pdf section[id],#kn .kd-segment[id]{scroll-margin-top:56px}
