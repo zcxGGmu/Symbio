@@ -27,6 +27,12 @@ class SessionBase(Store):
         self.signal=self.web.tmp/'request'
         self.signal.touch()
 
+    def direct(self,action,**kw):
+        with patch.object(self.c,'approve',side_effect=AssertionError('研读不应请求确认')):
+            result=self.c.request(self.sid,dict(action=action,plan='测试研读',**kw),self.signal)
+        self.assertIsNone(self.c.pending)
+        return result
+
     def propose(self,action,**kw):
         self.result=[]
         def request():
@@ -82,11 +88,11 @@ class Session(SessionBase):
         self.call('Poll',session=self.sid,folder='世界模型')
         args=dict(folder='世界模型',ids=[uid],body='测试 [1]',title='报告')
         with self.assertRaises(ValueError):self.c.prepare(self.sid,dict(action='report',plan='计划',**args))
-        token=self.propose('read')
-        self.assertNotIn('notes',json.dumps(self.c.pending))
-        self.assertEqual(self.decide(token,chosen=[uid])['items'][0]['text'],'摘要内容')
+        result=self.direct('read')
+        self.assertNotIn('notes',json.dumps(result))
+        self.assertEqual(result['items'][0]['text'],'摘要内容')
         report=self.decide(self.propose('report',**args))['id']
-        self.decide(self.propose('read',folder='世界模型'),chosen=[report])
+        self.direct('read',folder='世界模型',ids=[report])
         token=self.propose('revise',target=report,**dict(args,body='更新 [1]'))
         self.assertEqual(self.c.pending['before'],'测试 [1]')
         self.decide(token)
@@ -95,6 +101,41 @@ class Session(SessionBase):
         self.update(lib.read(uid),state='已撤回')
         with self.assertRaises(ValueError):self.decide(token)
         self.assertEqual(len(self.call('List')['rows']),2)
+
+    def test_single_id_from_all_materials_preserves_selected_folder_boundary(self):
+        self.call('Folder',path='其他')
+        uid=self.call('Add',subject='具身智能',title='OpenVLA',body='项目介绍')['id']
+        self.call('Poll',session=self.sid,folder='')
+        self.assertEqual(self.direct('read',ids=[uid])['folder'],'具身智能')
+        self.assertEqual(self.c.selected,'')
+        with self.assertRaises(ValueError):self.direct('read')
+        self.call('Poll',session=self.sid,folder='其他')
+        with self.assertRaises(ValueError):self.direct('read',ids=[uid])
+
+    def test_auto_read_batches_exclude_notes_unavailable_and_foreign_material(self):
+        current=self.call('Add',subject='课程',title='讲义',body='长文'*20000)
+        self.update(current,notes='私人批注')
+        other=self.call('Add',subject='其他',body='另一篇')
+        for state in ('已撤回','已忽略'):
+            row=self.call('Add',subject='课程',body=state)
+            self.update(row,state=state)
+            with self.assertRaises(ValueError):self.direct('read',folder='课程',ids=[row['id']])
+        with self.assertRaises(ValueError):self.direct('read',folder='课程',ids=[other['id']])
+        self.call('Poll',session=self.sid,folder='课程')
+        first=self.direct('read')
+        self.assertEqual(first['total'],1)
+        self.assertNotIn('私人批注',json.dumps(first,ensure_ascii=False))
+        recent=self.call('Poll',session=self.sid)['recent']
+        self.assertEqual(recent[0]['length'],36000)
+        self.assertNotIn('text',recent[0])
+        self.assertIsNone(self.call('Poll',session=native()['id'])['recent'])
+        self.assertEqual(first['items'][0]['nextOffset'],36000)
+        more=self.direct('read',ids=[current['id']],offset=36000)
+        self.assertEqual(more['items'][0]['text'],'长文'*2000)
+        self.assertIsNone(more['items'][0]['nextOffset'])
+        self.assertIsNone(self.c.receipt)
+        self.signal.unlink()
+        with self.assertRaises(ValueError):self.direct('read',folder='课程')
 
     def test_tracking_requires_consent_and_keeps_the_schedule(self):
         import knowledge_feeds as feeds

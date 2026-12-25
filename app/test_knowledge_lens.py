@@ -1,5 +1,4 @@
 import json
-import time
 from unittest.mock import patch
 
 import engine
@@ -30,28 +29,26 @@ class Lens(SessionBase):
             mock.start()
             self.addCleanup(mock.stop)
 
-    def test_reject_and_scope(self):
+    def test_cancel_and_scope(self):
         for pages in [[],[1,1],[1,2,3,4],[0]]:
             with self.assertRaises(ValueError):
                 self.c.prepare(self.sid,dict(self.args,action='vision',plan='读',pages=pages))
+        self.signal.unlink()
         with patch.object(engine,'generate') as run:
-            token=self.propose('vision',**self.args)
-            view=self.call('Poll',session=self.sid)['pending']
-            self.assertNotIn('ticket',json.dumps(view))
-            self.assertNotIn('raw',view)
-            self.call('Decide',token=token,session=self.sid,approve=False)
+            with self.assertRaises(ValueError):self.direct('vision',**self.args)
+            self.signal.touch()
+            self.c.refused=True
+            with self.assertRaises(ValueError):self.direct('vision',**self.args)
             run.assert_not_called()
             self.assertFalse(self.c.read)
 
-    def test_authorized_images_report_and_correction(self):
+    def test_automatic_images_report_and_correction(self):
         with patch.object(engine,'run',return_value=self.response) as run:
-            token=self.propose('vision',**self.args)
-            self.decide(token,chosen=[self.uid])
-            for _ in range(100):
-                if self.result:break
-                time.sleep(.01)
+            result=self.direct('vision',**self.args)
+            self.assertNotIn('ticket',json.dumps(result))
+            self.assertNotIn('raw',result)
             self.assertEqual(run.call_args.kwargs['images'],[b'\xff\xd8raster'])
-            self.assertEqual(self.result[0]['observations'][0]['visible'],'标签')
+            self.assertEqual(result['observations'][0]['visible'],'标签')
         data=dict(folder='世界模型',ids=[self.uid],title='研究')
         report=self.decide(self.propose('report',body='解读 [1:f3]',**data))
         row=lib.read(report['id'])
@@ -69,6 +66,10 @@ class Lens(SessionBase):
         with self.assertRaisesRegex(ValueError,'不一致'):lens.run(p)
         with patch.object(lens,'run',return_value=dict(pages=[dict(page=1)])):
             with self.assertRaises(ValueError):lens.observe(p)
-        token=self.propose('vision',**self.args)
-        self.update(lib.read(self.uid),state='已撤回')
-        with self.assertRaises(ValueError):self.decide(token,chosen=[self.uid])
+        def revoke(*args,**kwargs):
+            self.update(lib.read(self.uid),state='已撤回')
+            return self.response
+        with patch.object(engine,'run',side_effect=revoke),self.assertRaises(ValueError):
+            self.direct('vision',**self.args)
+        self.assertFalse(self.c.read)
+        self.assertFalse(self.c.observations)

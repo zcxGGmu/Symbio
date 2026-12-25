@@ -213,7 +213,7 @@ def update(d):
     return commit(row)
 
 
-def listing(d):
+def listing(d,*,research=False):
     query=fold(clean(d.get('q',''),300)).split()
     rows=[]
     bad=0
@@ -227,10 +227,16 @@ def listing(d):
             info['created']=row['versions'][0]['at']
             info['count']=len(row['versions'])
             if query:
-                text=fold(' '.join(map(str,info.values()))+' '+v['body']+' '+row['notes']+' '+' '.join(row.get('method',[]))+' '+
-                          ' '.join(run['question'] for run in row.get('runs',[]))+' '+
-                          ' '.join(v['question']+' '+v['note'] for v in row.get('comparisons',[])))
+                if research:
+                    # A lookup from DSH must not reveal matches in personal annotations.
+                    text=fold(' '.join([v['title'],v['body'],v['coverage'],row['kind'],
+                                        row['subject'],*row.get('also',[])]))
+                else:
+                    text=fold(' '.join(map(str,info.values()))+' '+v['body']+' '+row['notes']+' '+' '.join(row.get('method',[]))+' '+
+                              ' '.join(run['question'] for run in row.get('runs',[]))+' '+
+                              ' '.join(v['question']+' '+v['note'] for v in row.get('comparisons',[])))
                 if not all(q in text for q in query):continue
+            if query and not research:
                 body=fold(v['body'])
                 pos=next((body.find(q) for q in query if q in body),-1)
                 if pos>=0:

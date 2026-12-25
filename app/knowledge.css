@@ -185,9 +185,6 @@ body.kn-mode.kn-dark {--ink:#dfe9e8;--muted:#9aadae;--paper:#172023;--wash:#121a
 #kdDecision summary{display:list-item;cursor:pointer;color:var(--accent)}
 #kdDecision .kd-target,#kdDecision .kd-head small,#kdDecision a{color:var(--accent);font-weight:600;margin:0}
 #kdDecision pre{white-space:pre-wrap;font:13px/1.7 -apple-system,sans-serif;background:var(--paper);color:var(--ink);padding:10px;border-radius:8px}
-#kdDecision .kd-excerpt{border-top:1px solid var(--line);padding-top:8px}
-#kdDecision label{display:flex;align-items:flex-start;font-size:13px;color:var(--ink);gap:8px;line-height:1.5;margin:3px 0}
-#kdDecision input{width:15px;height:15px;flex:none;margin-top:2px;accent-color:var(--accent)}
 #kdDecision button{font-size:13px;border:1px solid var(--line);background:var(--paper);color:var(--ink);border-radius:8px;padding:7px 12px;box-shadow:none}
 #kdDecision button.kn-primary{background:#106654;color:white;border-color:transparent}
 #kdDecision button:hover{filter:brightness(.93)}

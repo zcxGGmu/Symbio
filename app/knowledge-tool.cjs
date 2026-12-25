@@ -37,19 +37,19 @@ module.exports={
  apply(ctx){
    ctx.tools.register({
      name:'symbio_knowledge',host:'independent',timeoutMs:2250000,
-     description:'知识收集工作台。执行前说明计划。每次仅一个操作。公开检索和访问无需询问，直接调用。写入及发送本机资料需等待工作台确认。folder 建目录，search 联网搜索公开候选，inspect 自动提取公开原文并提交收录确认，discover 检索公开候选，collect 逐篇收录，list 查看目录和标题，read 读取文字，vision 独立看图并读取指定页文字（单篇 PDF 的 ids、pages 必填，1–3 页），report 保存报告，audit 用 target 对已保存的报告独立复核，revise 修订，link 关联，move 移动，watch 设置目录跟踪，unwatch 取消跟踪。用户拒绝后停止。',
+     description:'知识收集工作台。执行前说明计划。每次仅一个操作。检索、访问、列目录、读正文、续读、读图和复核直接执行，无需询问。写入由工作台逐次确认。folder 建目录，search 联网搜索公开候选，inspect 自动提取公开原文并提交收录确认，discover 检索公开候选，collect 逐篇收录，list 查看目录和标题，read 读取文字，vision 独立看图并读取指定页文字（单篇 PDF 的 ids、pages 必填，1–3 页），report 保存报告，audit 用 target 对已保存的报告独立复核，revise 修订，link 关联，move 移动，watch 设置目录跟踪，unwatch 取消跟踪。用户拒绝后停止。',
      parameters:{type:'object',additionalProperties:false,required:['action','plan'],properties:{
        action:{type:'string',enum:Object.keys(titles)},plan:string('向用户说明整体计划和本步目的'),
-       folder:string('目录名，可用 / 分层，省略则取当前目录。新建时必填'),
+       folder:string('目录名，可用 / 分层。读取时默认当前目录，在全部资料中指定单篇 ids 可省略。新建时必填'),
        engine:{type:'string',enum:['web','papers','code'],description:'search 可选，分别为全网、arXiv、GitHub。默认全网'},
        url:string('inspect 必填，一篇原文的公开 HTTPS 地址，项目请提供 GitHub 仓库首页'),
-       query:string('search 必填公开关键词。discover 和 watch 必填，用逗号分隔中英文同义词，匹配任意一个。list 可选搜索词'),
+       query:string('search 必填公开关键词。discover 和 watch 必填，用逗号分隔中英文同义词，匹配任意一个。list 可按标题、正文、类型或目录检索，只返回目录与材料信息'),
        candidate:string('collect 必填，本次 discover 返回的一条 key'),
        target:string('audit、revise、link、move 的本地目标文章 id'),
        ids:{type:'array',description:'read 可选文章 id 列表，默认当前目录前 20 份。report 和 revise 必填，按 [1] [2] 顺序列已读依据 id',items:{type:'string'}},
        pages:{type:'array',items:{type:'integer'},description:'read 指定一篇 PDF 的页码，例如 [2,14]。超长时请分批。'},
        skip:{type:'integer',description:'read 按目录续读时跳过的篇数，默认 0，每页 20 份'},
-       offset:{type:'integer',description:'read 正文起点，默认 0，续读时用'},
+       offset:{type:'integer',description:'read 正文起点，续读用该文 nextOffset 和单个 ids。已读定位符在同版本内累计'},
        title:string('报告标题'),body:string('中文 Markdown。按 ids 引用已读页 [1:p2]、网页/项目段落 [2:s5]，图表单独一行 [1:f1] 或 [1:t2]，无定位符旧材料用 [3]')
      }},
      output:{schema:{type:'string'},render:(_,value)=>[{type:'text',text:value}]},

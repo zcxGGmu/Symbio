@@ -125,9 +125,17 @@ class Gate(sessions.SessionBase):
             self.assertEqual(web.keywords('robot learning token efficiency'),'robot learning token efficiency')
             fetch.assert_not_called()
 
-    def test_private_inventory_still_needs_authorization(self):
-        self.call('Folder',path='私人目录')
-        token=self.propose('list')
-        self.assertEqual(self.c.pending['action'],'list')
-        self.assertIn('私人目录',self.c.pending['folders'])
-        self.assertNotIn('folders',self.call('Decide',session=self.sid,token=token,approve=False))
+    def test_inventory_in_bound_session_only(self):
+        row=self.call('Add',subject='具身智能',title='OpenVLA',body='项目说明')
+        self.update(row,notes='私人批注')
+        self.call('Add',subject='其他',title='其他标题',body='其他文章')
+        items=self.direct('list',folder='具身智能')
+        self.assertEqual(items['folders'],['具身智能'])
+        self.assertEqual([r['title'] for r in items['items']],['OpenVLA'])
+        for text in ('私人批注','其他文章','其他标题','项目说明'):
+            self.assertNotIn(text,json.dumps(items,ensure_ascii=False))
+        self.assertEqual(self.direct('list',query='私人批注')['items'],[])
+        self.assertEqual(self.direct('list',query='项目说明')['items'],items['items'])
+        with self.assertRaises(ValueError):
+            self.c.request('a'*16,dict(action='list',plan='错会话'),self.signal)
+        self.assertIsNone(self.c.receipt)

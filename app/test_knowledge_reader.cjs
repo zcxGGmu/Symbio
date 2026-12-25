@@ -27,8 +27,8 @@ function count(key){return ($(key).innerHTML.match(/data-kn="read"/g)||[]).lengt
 async function verify(){
  const desk=vm.runInContext('KnowledgeDesk',env)
  env.Review.markdown=s=>s
- assert.equal(desk.positionLabel({text:'原文',locators:['s1','s2','s3','s5','s7','s8']}),'第 1–3、5、7–8 段 · 2 字（含定位）')
- assert.equal(desk.positionLabel({text:'章节',locators:['p2','f1','p14','t2']}),'第 2、14 页 · 2 字（含定位）')
+ assert.equal(desk.positionLabel({length:2,locators:['s1','s2','s3','s5','s7','s8']}),'第 1–3、5、7–8 段 · 2 字（含定位）')
+ assert.equal(desk.positionLabel({length:2,locators:['p2','f1','p14','t2']}),'第 2、14 页 · 2 字（含定位）')
  assert.equal(desk.markdown('# 世界模型\n\n## 证据','世界模型（约400字）'),'## 证据')
  env.html=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
  const result=desk.projectMarkup('<img src="https://example.org"><table><tr><th colspan="2">Grasp</th></tr><tr><td onclick="run()">60%</td><td><script>unsafe</script></td></tr></table>')
@@ -59,6 +59,19 @@ async function verify(){
    assert.equal($('kdDecision').hidden,true)
    assert.equal($('kdNotice').hidden,true)
  }
+ for(const label of ['读图 · 第 2 页','独立复核']){
+   channel={progress:{label,public:false,seconds:64}}
+   await poll()
+   assert.equal($('kdLookup').textContent,label+' · 1:04')
+   assert.equal($('kdDecision').hidden,true)
+   assert.equal($('kdNotice').hidden,true)
+ }
+ channel={recent:[{title:'OpenVLA',version:1,length:35877,locators:Array.from({length:141},(_,i)=>'s'+(i+4))}]}
+ await poll()
+ assert.equal($('kdLookup').textContent,'已读 · 第 4–144 段')
+ assert.match($('kdLookup').title,/OpenVLA · v1 · 第 4–144 段 · 35877 字/)
+ assert.equal($('kdDecision').hidden,true)
+ assert.equal($('kdNotice').hidden,true)
  channel={pending:{action:'collect',token:'check',plan:'公开课程',folder:'课程',data:{
    title:'Robot Learning',url:'https://example.org/course',body:'课程正文',author:'大学',locator:'首页',coverage:'网页正文'}}}
  await poll()
@@ -100,6 +113,6 @@ async function verify(){
  events.keydown({target:input,key:'ArrowDown',preventDefault(){}})
  assert.equal(document.activeElement,first)
  reader.close()
- console.log('OK: public lookup status, save consent, paging, scroll position, recent items, IME search and keyboard navigation')
+ console.log('OK: nonblocking research and reading, save consent, paging, scroll position, recent items, IME search and keyboard navigation')
 }
 verify().catch(err=>{console.error(err);process.exitCode=1})

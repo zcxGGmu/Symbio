@@ -82,7 +82,7 @@ const KnowledgeDesk=(()=>{
    return result+plain(part.slice(at))
  }
  function positionLabel(item){
-   if(!item.locators)return item.start+'–'+(item.start+Array.from(item.text).length)+' / '+item.total+' 字'
+   if(!item.locators)return item.start+'–'+(item.start+item.length)+' / '+item.total+' 字'
    const loc=item.locators.filter(s=>/^[sp]/.test(s))
    const numbers=loc.map(s=>Number(s.slice(1)))
    const runs=[]
@@ -92,7 +92,7 @@ const KnowledgeDesk=(()=>{
      else runs.push([n,n])
    }
    const range=runs.map(([a,b])=>a===b?String(a):a+'–'+b).join('、')
-   return '第 '+range+(loc[0]?.startsWith('p')?' 页':' 段')+' · '+Array.from(item.text).length+' 字（含定位）'
+   return '第 '+range+(loc[0]?.startsWith('p')?' 页':' 段')+' · '+item.length+' 字（含定位）'
  }
  function illustration(x,ref,mark,number){
    const f=mark.figure
@@ -212,30 +212,15 @@ const KnowledgeDesk=(()=>{
    const diff=old.length?'<details class="kd-diff"><summary>与当前版本对照 · 按段落查看增删</summary>'+changed(old,new Set(now),'del')+changed(now,new Set(old),'ins')+'</details>':''
    return '<div class="kn-paper"><div class="kn-caption">'+(p.action==='audit'?'复核预览 · v'+p.version:'未保存草稿')+'　/　'+html(p.folder)+'<span class="kn-spacer"></span>'+button('dismiss','返回阅读','back')+'</div><h1>'+html(p.title)+'</h1>'+reviews(p,button)+diff+observations(p,button)+'<div class="kn-copy">'+markdown(p.body,p.title)+'</div>'+sources(refs,button)+'</div>'
  }
- const labels={audit:'保存复核记录',reviewAccess:'发送独立复核',vision:'发送原页研读',watch:'跟踪目录',unwatch:'停止跟踪',folder:'新建目录',list:'发送目录与标题',read:'发送所选正文',collect:'收录这一篇',report:'保存研究报告',revise:'保存为新版本',move:'移动这篇材料',link:'添加目录引用'}
+ const labels={audit:'保存复核记录',watch:'跟踪目录',unwatch:'停止跟踪',folder:'新建目录',collect:'收录这一篇',report:'保存研究报告',revise:'保存为新版本',move:'移动这篇材料',link:'添加目录引用'}
  function approval(p,button){
    let detail=''
-   if(p.action==='reviewAccess'){
-     detail='<strong>'+html(p.title)+(p.version?' · v'+p.version:' · 草稿')+'</strong>'+
-       '<small>新上下文 · 不带聊天记录。将发送报告与 '+p.parts+' 处原文，另附 '+p.sheets.length+' / '+p.totalPages+' 页图像。会产生额外模型用量。</small>'+
-       '<div class="kd-pages">'+auditPages(p,p,button)+'</div><small>'+html(p.runtime.model+' · '+p.runtime.host)+'</small>'+
-       '<details><summary>查看完整指令和发送范围</summary><pre>'+html(p.prompt)+'</pre></details>'
-   }else if(p.settings){
+   if(p.settings){
      const s=p.settings
      detail='<strong>'+html(p.query||'停止收集该目录的新候选')+'</strong>'+
        (s.previous?'<small>原跟踪词　'+html(s.previous)+'</small>':'')+
        '<small>'+html(s.enabled?'每 '+s.hours+' 小时检查':'目前暂停，可在订阅中开启')+' · 仅缓存候选，不调用模型。保留现有订阅和排除词。</small>'+
        '<details><summary>检查范围</summary>'+html(s.feeds.join('、')+'，自定义来源 '+s.customCount+' 个')+'</details>'
-   }else if(p.action==='vision'){
-     const {ref,pages:nums,text}=p.items[0]
-     detail='<strong>'+html(ref.title)+' · v'+ref.version+'</strong>'+pages(ref,nums,button)+
-       '<small>仅将以上整页图像交给独立 DSH 调用，产生额外模型用量。正文、重排表格和读图结果将进入主会话。不会写入书架。</small>'+
-       '<small>'+html(p.runtime.model+' · '+p.runtime.host)+'</small><details><summary>核对指令与正文</summary><pre>'+html(p.prompt+'\n'+text)+'</pre></details>'
-   }else if(p.action==='read'){
-     detail='<small>所选内容将发送至已配置的远程模型，并保留在会话历史中。共匹配 '+p.total+' 份，本次可选 '+p.items.length+' 份。</small>'+
-      p.items.map(item=>{const {ref:r,text,stale}=item;return '<div class="kd-excerpt"><label><input type="checkbox" name="kdAllow" value="'+html(r.id)+'" '+(stale?'':'checked')+'>'+html(r.title)+'</label><details><summary>'+html(r.coverage)+' · v'+r.version+' · '+positionLabel(item)+(stale?' · 依据已变化':'')+'</summary><small>'+html([r.locator,r.url].filter(Boolean).join(' · '))+'</small><pre>'+html(text)+'</pre></details></div>'}).join('')
-   }else if(p.action==='list'){
-     detail='<details><summary>将发给远程模型的目录与标题</summary><pre>'+html(p.folders.join('\n')+'\n'+p.items.map(r=>r.folders.join('、')+' · '+r.title+' · '+r.kind+' · v'+r.version+' · '+r.coverage+' · '+r.id).join('\n'))+'</pre></details>'
    }else if(p.data){
      const d=p.data
      detail=(d.origin?'<small>'+html(d.url)+' · '+d.body.length+' 字'+(d.origin.pages?' · 原件 '+(d.origin.bytes/1048576).toFixed(1)+' MB · '+d.origin.ocr.length+' 页 OCR · '+d.origin.empty.length+' 页无文字':'')+'</small>':'')+'<strong>'+html(d.title)+'</strong><small>'+html(d.author+' · '+d.locator+' · '+d.coverage)+'</small><details><summary>核对原文与出处</summary><pre>'+html(d.body)+'</pre><a href="'+html(d.url)+'" rel="noreferrer noopener">'+html(d.url)+' ↗</a></details>'+(p.rev?'<small>同源材料已在书架。沿用《'+html(p.original)+'》，有差异的内容作为待核版本。</small>':'')
@@ -246,11 +231,10 @@ const KnowledgeDesk=(()=>{
      else if(p.warning)detail+='<strong>尚未复核 · '+html(p.warning)+'</strong>'
      else if(p.checks?.length)detail+='<strong>本机复算发现 '+p.checks.length+' 处可疑等式</strong>'
    }else if(p.previous)detail='<strong>'+html(p.previous)+'</strong><small>原目录　'+html(p.origin)+'</small>'
-   const remote=['reviewAccess','vision','list','read'].includes(p.action)
    return '<div class="kd-head"><b>'+labels[p.action]+'</b><small>等待确认</small></div><div class="kd-scroll"><p>'+html(p.plan)+'</p>'+
      (p.folder?'<div class="kd-target">'+Review.ico('folder')+html(p.folder)+'</div>':'')+detail+'</div>'+
      '<div class="kd-controls">'+button('reject','拒绝并停止', '',p.token)+
-     (['report','revise'].includes(p.action)&&!p.warning?(p.audit?button('returnDraft','退回修订','',p.token):button('reviewDraft','先独立复核','',p.token)):'')+button('approve',(remote?'允许':'确认')+labels[p.action],'',p.token,'kn-primary')+'</div>'
+     (['report','revise'].includes(p.action)&&!p.warning?(p.audit?button('returnDraft','退回修订','',p.token):button('reviewDraft','先独立复核','',p.token)):'')+button('approve','确认'+labels[p.action],'',p.token,'kn-primary')+'</div>'
  }
  function connect(x,{call,button,active,refresh,remember}){
    const grip=$('kdResize')
@@ -291,12 +275,9 @@ const KnowledgeDesk=(()=>{
    }
    x.decide=async(token,approve,extra={})=>{
      if(x.sending||x.proposal?.token!==token)return
-     const chosen=[...document.querySelectorAll('#kdDecision input:checked')].map(e=>e.value)
-     if(approve&&x.proposal.action==='vision')chosen.push(x.proposal.items[0].ref.id)
-     if(approve&&x.proposal.action==='read'&&!chosen.length)throw Error('请选择允许发送的材料，或拒绝本次读取。')
      x.sending=true
      try{
-       const res=await call(x,'Decide',{token,session:Board.knowledgeSession(),approve,chosen,...extra})
+       const res=await call(x,'Decide',{token,session:Board.knowledgeSession(),approve,...extra})
        if(!active())return
        const previewed=!$('kdPreview').hidden
        hide()
@@ -315,24 +296,24 @@ const KnowledgeDesk=(()=>{
        if(!active()||x.sending||session!==Board.knowledgeSession())return
        const p=state.pending,receipt=state.receipt
        const lookup=$('kdLookup')
-       const label=state.progress?.public&&!p&&!state.mismatch?state.progress.label:''
-       if(lookup&&lookup.textContent!==label)lookup.textContent=lookup.title=label
+       if(lookup){
+         let label='',detail=''
+         if(!p&&!state.mismatch){
+           const {progress,recent}=state
+           if(progress){
+             const t=progress.seconds
+             label=progress.label+(!progress.public&&t?' · '+Math.floor(t/60)+':'+String(t%60).padStart(2,'0'):'')
+           }else if(recent?.length){
+             label='已读 · '+(recent.length===1?positionLabel(recent[0]).split(' · ')[0]:recent.length+' 份')
+             detail=recent.map(item=>item.title+' · v'+item.version+' · '+positionLabel(item)).join('\n')
+           }
+         }
+         if(lookup.textContent!==label)lookup.textContent=label
+         if(lookup.title!==(detail||label))lookup.title=detail||label
+       }
        if(state.mismatch){
          hide();$('kdDecision').innerHTML='<p>当前不是绑定的知识会话。请保留草稿后，点右上角重新连接以返回。</p>'
          $('kdDecision').hidden=false;return
-       }
-       if(!p&&state.progress&&!state.progress.public){
-         const pane=$('kdDecision')
-         if(x.proposal)hide()
-         if(!pane.querySelector('.kd-elapsed')){
-           pane.innerHTML='<div class="kd-head"><span></span><small class="kd-elapsed" aria-hidden="true"></small></div>'
-           pane.hidden=false
-         }
-         const t=state.progress.seconds
-         const title=pane.querySelector('span')
-         if(title.textContent!==state.progress.label)title.textContent=state.progress.label
-         pane.querySelector('.kd-elapsed').textContent=Math.floor(t/60)+':'+String(t%60).padStart(2,'0')
-         return
        }
        if(!p&&(!$('kdDecision').hidden||x.proposal))hide()
        if(p&&p.token!==x.proposal?.token){hide();show(p)}

@@ -17,7 +17,7 @@ class Audits(SessionBase):
             doc=lib.capture(dict(title='原始实验',body='甲乙各 10 次，成功 7 次和 8 次。\n\n无关段落',
                     subject=self.folder,coverage='网页正文',origin=dict(reader='HTML')),original=True)
         self.uid=doc['id']
-        self.decide(self.propose('read',folder=self.folder),chosen=[self.uid])
+        self.direct('read',folder=self.folder)
         self.data=dict(folder=self.folder,ids=[self.uid],title='研究标题',body='15/20=70%，显著提升。[1:s1]')
         self.issue=dict(kind='数字错误',line=1,mark='[1:s1]',reason='合计 15/20',fix='应为 75%')
         self.resultText=dict(summary='核实分母',issues=[self.issue])
@@ -39,13 +39,14 @@ class Audits(SessionBase):
         t=self.propose('report',**self.data)
         self.assertEqual(self.c.pending['checks'][0]['kind'],'本机复算')
         self.call('Decide',token=t,session=self.sid,review=True)
-        access=self.pending('reviewAccess')
-        self.assertNotIn('raw',access)
-        self.assertNotIn('无关段落',access['prompt'])
-        self.assertNotIn('测试计划',access['prompt'])
-        self.model.assert_not_called()
-        self.decide(access['token'])
         p=self.pending('report')
+        self.assertNotEqual(t,p['token'])
+        self.assertNotIn('raw',p)
+        self.model.assert_called_once()
+        prompt=str(self.model.call_args)
+        self.assertNotIn('无关段落',prompt)
+        self.assertNotIn('测试计划',prompt)
+        self.assertIn('甲乙各',prompt)
         self.assertEqual(len(p['audit']['issues']),2)
         self.assertEqual(p['audit']['issues'][1]['quote'],self.data['body'])
         self.assertEqual(len(self.call('List')['rows']),1)
@@ -77,11 +78,10 @@ class Audits(SessionBase):
     def test_saved_review_only_after_separate_confirmation(self):
         key=self.decide(self.propose('report',**self.data))['id']
         t=self.propose('audit',target=key,folder=self.folder)
-        self.assertEqual(self.c.pending['action'],'reviewAccess')
-        self.decide(t)
-        p=self.pending('audit')
+        self.assertEqual(self.c.pending['action'],'audit')
+        self.model.assert_called_once()
         self.assertNotIn('audits',lib.version(lib.read(key)))
-        self.decide(p['token'])
+        self.decide(t)
         row=lib.read(key)
         self.assertEqual(row['version'],1)
         self.assertEqual(lib.version(row)['body'],self.data['body'])
@@ -90,10 +90,9 @@ class Audits(SessionBase):
     def test_reject_and_stale(self):
         key=self.decide(self.propose('report',**self.data))['id']
         t=self.propose('audit',target=key,folder=self.folder)
-        self.decide(t)
-        p=self.pending('audit')
+        self.assertEqual(self.c.pending['action'],'audit')
         self.update(lib.read(self.uid),state='已撤回')
-        with self.assertRaises(ValueError):self.decide(p['token'])
+        with self.assertRaises(ValueError):self.decide(t)
         self.assertNotIn('audits',lib.version(lib.read(key)))
 
     def test_bad_mark_and_line(self):

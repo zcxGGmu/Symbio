@@ -1,4 +1,4 @@
-"""Bind report markers to exact pages and paragraphs approved in the live channel."""
+"""Bind report markers to exact pages and paragraphs read in the live channel."""
 import re
 
 import knowledge as lib
@@ -28,7 +28,8 @@ def read(v,start,size,pages):
     if pages:
         check(start==0 and all(1<=p<=origin.get('pages',0) for p in pages),'请核对指定 PDF 页码，不与 offset 混用。')
     if not origin:
-        return dict(text=body[start:start+size],start=start,total=total)
+        return dict(text=body[start:start+size],start=start,total=total,
+                    nextOffset=start+size if start+size<total else None)
     entries=[]
     sent=[]
     grids=pdf.tables(origin,pages) if pages else {}
@@ -90,7 +91,7 @@ def resolve(body,rows,allowed=None):
         if allowed is not None:
             approved=allowed.get(row['id'],set())
             check('' not in wanted and wanted<=approved,
-                  f'来源 {i} 仅可使用已批准的定位符，如 [{i}:'+next(iter(sorted(approved)),'?')+']。可选 '+', '.join(sorted(approved))[:125])
+                  f'来源 {i} 仅可使用已读位置的定位符，如 [{i}:'+next(iter(sorted(approved)),'?')+']。可选 '+', '.join(sorted(approved))[:125])
         for n,loc,_,text in units(v):
             if loc in wanted and text.strip():
                 anchors[f'{i}:{loc}']=dict(unit=n,label=f'第 {n} '+('页' if loc.startswith('p') else '段'),excerpt=text[:130])
