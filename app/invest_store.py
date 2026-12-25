@@ -259,7 +259,7 @@ def snapshot():
 
 
 def materials(db, code):
-    return [dict(json.loads(r[1]), uid=r[0]) for r in db.execute(
+    return [dict(event_payload(json.loads(r[1])), uid=r[0]) for r in db.execute(
         'SELECT ident,payload FROM events WHERE code=? ORDER BY published DESC LIMIT 300', (code,))]
 
 
@@ -269,6 +269,8 @@ def action(d):
         return snapshot()
     code = d.get('code')
     symbol(code)
+    if op == 'investMaterial':
+        return save_event(code,d)
     if op == 'investSync':
         return refresh(code, d.get('full') is True)
     if op == 'investArchive':
@@ -277,3 +279,49 @@ def action(d):
             db.execute('UPDATE instruments SET active=0 WHERE code=?', (code,))
         return snapshot()
     raise ValueError('未知投资操作。')
+
+
+def event_payload(event):
+    day = event['date']
+    stamp = day+' '+event['time']
+    desk.check(datetime.strptime(stamp, '%Y-%m-%d %H:%M').strftime('%Y-%m-%d %H:%M') == stamp,
+               '材料时间无效。')
+    kind = event['kind']
+    desk.check(kind in ('财报','订阅','公司'), '不支持的材料类型。')
+    doc = dict(date=day, time=event['time'], kind=kind, label='财' if kind=='财报' else '讯',
+               source=desk.clean(event['source'], 200), title=desk.clean(event['title'], 300),
+               text=desk.clean(event['text'], 1600))
+    desk.check(doc['title'] and doc['source'], '材料缺少标题或来源。')
+    if event.get('url'):
+        url = desk.clean(event['url'], 1500)
+        desk.check(re.fullmatch(r'https://[a-zA-Z0-9.-]+/[^\s<>\\]*', url), '原文地址无效。')
+        doc['url'] = url
+    if kind == '财报':
+        nums = event['data']
+        desk.check(re.fullmatch(r'(19|20)\d\d Q[1-4]',event['term']) and
+                   event['unit'] in ('CNY','HKD','USD') and isinstance(nums,list) and len(nums)==3
+                   and all(type(n) in (int,float) and abs(n)<=1e8 for n in nums), '财报格式无效。')
+        doc.update(term=event['term'],unit=event['unit'],data=nums)
+    return doc
+
+
+def save_event(code, data):
+    with connect() as db:
+        db.execute('BEGIN IMMEDIATE')
+        desk.check(db.execute("SELECT 1 FROM instruments WHERE code=? AND kind='stock'",(code,)).fetchone(),
+                   '请先添加该标的。')
+        if data.get('remove'):
+            uid = data['remove']
+            desk.check(re.fullmatch('manual-[a-f0-9]{16}',uid), '仅可移除自己添加的材料。')
+            db.execute('DELETE FROM events WHERE code=? AND ident=?',(code,uid))
+            return dict(removed=uid)
+        doc = event_payload(data['event'])
+        for other in materials(db, code):
+            if doc.get('term') and other.get('term') == doc['term']:
+                raise ValueError('该季度已录入。')
+            if doc.get('url') and other.get('url') == doc['url']:
+                return other
+        uid = 'manual-'+desk.uid()
+        db.execute('INSERT INTO events VALUES(?,?,?,?,?)',
+                   (code,uid,doc['date']+' '+doc['time'],doc['source'],json.dumps(doc,ensure_ascii=False)))
+        return dict(doc,uid=uid)

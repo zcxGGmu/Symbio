@@ -225,3 +225,24 @@ form input,form select,form textarea{color:var(--fg)}
 @media(max-width:1080px){.account header,.risk header{padding:0 10px;gap:4px}.account header small{display:none}.account .stats strong{font-size:14px}.account .stats{padding-inline:8px}.account .stats small{font-size:.79em}}
 .controls .step{font:bold 20px/1 sans-serif;padding:3px 7px;color:var(--a)}
 @media(max-width:1150px){.controls:has(.step) [data-i="ma"],.controls:has(.step) [data-i="volume"],.controls:has(.step) [data-i="macd"]{display:none}}
+
+.terminal>.onboard{grid-row:1/-1;background:radial-gradient(ellipse at 50% 30%,#21232b,transparent 68%)}
+.onboard h2{font-size:32px;color:var(--fg)}.onboard>small{color:var(--a);letter-spacing:.28em}
+dialog:has(.db){width:min(780px,95vw)}
+.db .scroll{max-height:40vh;margin:8px 0}
+.db td{padding:6px 12px;font-size:.93em}
+.db td small{display:block;color:var(--dim)}
+.db p{font-size:.91em;line-height:1.65;margin:9px 0}
+.dbinfo,.dbadd,.obsrow{display:flex;align-items:center;gap:9px}
+.dbadd input{flex:1}.db #dbstatus{color:var(--a);max-height:4.9em;overflow:auto;overflow-wrap:anywhere}
+.observe header{height:clamp(34px,4.1vh,47px);font-weight:560}
+.obsrow{justify-content:space-between}
+.obsrow b{display:block;font-size:1.18em}
+.range{height:5px;border-radius:10px;margin:16px 2px 9px;background:linear-gradient(90deg,var(--down),#787e8a,var(--up));position:relative}
+.range b{width:9px;height:13px;border:2px solid var(--bg);border-radius:3px;background:white;position:absolute;top:-4px;transform:translateX(-50%)}
+.side{border-radius:0;border-block:0;border-right:0}.side article{padding:10px 6%}
+.side .obsrow{flex-wrap:wrap;gap:3px;padding:8px 0;border-bottom:1px solid var(--line)}
+.side .obsrow:first-child>div{width:100%;display:flex;align-items:center;justify-content:space-between}
+.side small{font-size:.82em}.side p{font-size:.9em;color:var(--dim)}
+@media(max-width:1300px){footer{font-size:12px;padding:0 9px;gap:3px}footer em{margin:0 2px}}
+@media(max-width:960px){footer>span:nth-of-type(4){display:none}}

@@ -23,7 +23,7 @@ const InvestResearch=(()=>{
  }
  function records({v,s}){
    const store=v.work.materials??=new Map()
-   if(!store.has(s.code))store.set(s.code,v.demo?fixtures(s):[])
+   if(!store.has(s.code))store.set(s.code,v.demo?fixtures(s):s.events||[])
    return store.get(s.code)
  }
  function events(c){
@@ -61,9 +61,9 @@ const InvestResearch=(()=>{
      <label>出处<input name="source" maxlength="160" required></label>
      ${report?`<label>报告期，如 2025 Q2<input name="term" placeholder="2025 Q2" pattern="[0-9]{4} Q[1-4]" required></label><label>单位 · 亿<select name="unit">${options(['CNY','HKD','USD'])}</select></label>${money.map((k,i)=>`<label>${k}<input name="n${i}" type="number" required step="any" min="-100000000" max="100000000"></label>`).join('')}`:'<label>标题<input name="title" required maxlength="120"></label>'}
      <label>摘要或原文摘录<textarea rows="3" name="text" maxlength="1000"></textarea></label></form>
-     <p>材料仅在当前窗口保留。可将所选材料转成研究任务，保存到本地资料库。</p><div class="up" role="alert"></div>${btn('record','添加材料','','primary')}`)
+     <p>${v.live?'材料将按标的保存到本机行情库，随资料库备份。':'材料仅在当前窗口保留。'}</p><div class="up" role="alert"></div>${btn('record','添加材料','','primary')}`)
  }
- function record(c){
+ async function record(c){
    const f=c.q('#material')
    if(!f.reportValidity())return
    const data=new FormData(f),val=k=>String(data.get(k)||'').trim()
@@ -76,6 +76,14 @@ const InvestResearch=(()=>{
      const end=new Date(Date.UTC(+term.slice(0,4),+term.at(-1)*3,0)).toISOString().slice(0,10)
      if(date<end)return fail('发布日期早于报告期结束日')
      Object.assign(e,{term,unit:val('unit'),data:money.map((_,i)=>Number(val('n'+i))),kind:'财报',label:'财',title:term+' 业绩披露'})
+   }
+   if(c.v.live){
+     const f=c.q('#material')
+     if(f.dataset.pending)return
+     f.dataset.pending='yes'
+     try{Object.assign(e,await api('investMaterial',{code:c.s.code,event:e},c.zone))}
+     catch(err){delete f.dataset.pending;f.parentNode?.querySelector('[role=alert]')?.replaceChildren(err.message);return}
+     if(!c.active()||c.s.code!==c.v.code)return
    }
    records(c).push(e);c.pop.close()
    if(term){c.v.work.period=e;c.go('研究')}else select(c,e)
@@ -161,7 +169,7 @@ const InvestResearch=(()=>{
     ${e?`<article><small class="accent">${e.kind}　/　${e.date}　${e.time}　·　${html(e.source)}</small><h2>${html(e.title)}</h2><p>${html(e.text||'请查看来源原文')}</p>${e.url?`<a href="${html(e.url)}" target="_blank" rel="noopener noreferrer">阅读原文 ↗</a>`:''}</article>
     ${eventPlot(c,e)}
     <article><h4>后续核验</h4><p>对照首次披露与后续修订，检查事件窗口内是否有其他公告、行业波动或除权影响。</p>
-    ${btn('draft','建立跟踪任务','','primary')} ${e.data?btn('quarter','查看财报 ↗',e.term,'accent'):btn('page','个股研究 ↗','研究','accent')} ${v.demo?'':btn('removeEvent','移除材料')}</article>`:'<div class="empty">从订阅选择一条资讯，或手动录入公告。</div>'}</section></main>`
+    ${btn('draft','建立跟踪任务','','primary')} ${e.data?btn('quarter','查看财报 ↗',e.term,'accent'):btn('page','个股研究 ↗','研究','accent')} ${v.demo||e.uid&&!e.uid.startsWith('manual-')?'':btn('removeEvent','移除材料')}</article>`:'<div class="empty">从订阅选择一条资讯，或手动录入公告。</div>'}</section></main>`
  }
  function rss(c){
    if(c.v.cut){toast('请先退出回放，再获取最新资讯。');return}
@@ -176,7 +184,7 @@ const InvestResearch=(()=>{
      const rows=await api('investFeed',{url,host:q('#domain').value.trim()})
      if(!box.isConnected)return
      v.work.url=url;v.work.inbox=rows
-     box.innerHTML=`<p>${rows.length} 条结果。${v.demo?'模拟模式仅预览，导入日线后可关联。':'关联至 '+c.s.code+'，仅保留在本窗口。'}</p>`+rows.map((r,i)=>`<p><a href="${html(r.url)}" target="_blank" rel="noopener noreferrer">${html(r.title)} ↗</a>　${v.demo?'':c.btn('attach','关联',i,'accent')}<br><small>${r.at.slice(0,16).replace('T',' ')} · ${html(r.source)}</small></p>`).join('')
+     box.innerHTML=`<p>${rows.length} 条结果。${v.demo?'模拟模式仅预览，导入日线后可关联。':'关联至 '+c.s.code+(v.live?'，保存到本机。':'，仅保留在本窗口。')}</p>`+rows.map((r,i)=>`<p><a href="${html(r.url)}" target="_blank" rel="noopener noreferrer">${html(r.title)} ↗</a>　${v.demo?'':c.btn('attach','关联',i,'accent')}<br><small>${r.at.slice(0,16).replace('T',' ')} · ${html(r.source)}</small></p>`).join('')
    }catch(ex){box.textContent=ex.message}finally{button.disabled=false}
  }
  function action(c,a,k){
@@ -190,8 +198,11 @@ const InvestResearch=(()=>{
    case 'filter':c.v.work.filter=k;c.render();break
    case 'removeEvent':{
      const e=active(c).e
-     if(e&&!c.v.demo&&confirm('从本窗口移除这条材料？已存任务不会变化。')){
-       const rows=records(c);rows.splice(rows.indexOf(e),1);c.render()
+     if(e&&!c.v.demo&&confirm('移除这条材料？已存任务不会变化。')){
+       const rows=records(c)
+       const remove=()=>{if(rows.includes(e))rows.splice(rows.indexOf(e),1);if(c.active())c.render()}
+       if(c.v.live)api('investMaterial',{code:c.s.code,remove:e.uid},c.zone).then(remove).catch(e=>toast(e.message))
+       else remove()
      }
      break
    }
@@ -201,7 +212,18 @@ const InvestResearch=(()=>{
      const r=c.v.work.inbox[+k]
      if(!r||c.v.demo)break
      let item=records(c).find(x=>x.url===r.url)
-     if(!item){item={...r,date:r.at.slice(0,10),time:r.at.slice(11,16),label:'讯',kind:'订阅'};records(c).push(item)}
+     if(!item){
+       item={...r,date:r.at.slice(0,10),time:r.at.slice(11,16),label:'讯',kind:'订阅'}
+       if(c.v.live){
+         const rows=records(c)
+         api('investMaterial',{code:c.s.code,event:item},c.zone).then(x=>{
+           if(!rows.some(t=>t.uid===x.uid))rows.push(x)
+           if(c.active()&&c.v.code===c.s.code){c.pop.close();select(c,x)}
+         }).catch(e=>toast(e.message))
+         break
+       }
+       records(c).push(item)
+     }
      c.pop.close();c.v.cut='';select(c,item);break
    }
    default:return false

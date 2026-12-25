@@ -66,3 +66,17 @@ class InvestmentStore(unittest.TestCase):
     def test_archive_is_not_sql(self):
         with self.assertRaises(ValueError):
             m.restore(desk.DATA, b'{"other":[]}')
+
+    def test_manual_disclosure(self):
+        with patch.object(m, 'fetch', return_value=tx()):
+            m.refresh('600519.SH')
+        event=dict(title='业绩', source='手工', text='原文', kind='财报', data=[150, 20, 12],
+                   term='2025 Q4', date='2026-03-22', time='16:00', unit='CNY')
+        saved=m.save_event('600519.SH',dict(event=event))
+        self.assertEqual(m.snapshot()['stocks'][0]['events'][0],saved)
+        with self.assertRaises(ValueError):
+            m.save_event('600519.SH',dict(event=event))
+        with self.assertRaises(ValueError):
+            m.save_event('600519.SH',dict(event=dict(event,url='file:///x')))
+        m.save_event('600519.SH',dict(remove=saved['uid']))
+        self.assertFalse(m.snapshot()['stocks'][0]['events'])

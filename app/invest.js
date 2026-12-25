@@ -23,25 +23,25 @@ const Invest=(()=>{
  const tool=(act,key,title,value='',cls='')=>btn(act,ico(key),value,cls,title)
  const tabs=(act,labels,current)=>labels.map(k=>btn(act,k,k,current===k?'on':'')).join('')
  const fmt=(n,d=2)=>Number.isFinite(n)?n.toLocaleString('en-US',{minimumFractionDigits:d,maximumFractionDigits:d}):'—'
- const signed=(n,s='%')=>n==null?'—':(n>0?'+':'')+fmt(n)+s
+ const signed=(n,s='%')=>n==null?'—':(n>0?'+':'')+fmt(n,n!==0&&Math.abs(n)<.005?3:2)+s
  const tone=n=>n>0?'up':n<0?'down':''
  const colored=(n,s='%')=>`<span class="${tone(n)}">${signed(n,s)}</span>`
  const compact=n=>n>=1e8?fmt(n/1e8)+'亿':n>=1e4?fmt(n/1e4)+'万':fmt(n,0)
  const badge=s=>`<b class="mark ${s.mark.length>1?'sm':''}" style="--brand:${s.color}">${html(s.mark)}</b>`
  const stock=()=>v.pool.find(s=>s.code===v.code)
  const history=s=>v.cut?s.bars.filter(b=>b.date<=v.cut):s.bars
- const source=()=>v.demo?'模拟数据':'本地 CSV'
+ const source=()=>v.live?'行情库 · '+stock().provider:v.demo?'模拟数据':'本地 CSV'
  const prefs=()=>['invest',practice?'practice':'main'].join('.')
  function persist(){
    const {layout,theme,hidden,ma,macd,volume}=v
-   try{localStorage.setItem(prefs(),JSON.stringify({layout,theme,hidden:v.demo?hidden:v.demoHidden,ma,macd,volume}))}
+   try{localStorage.setItem(prefs(),JSON.stringify({layout,theme,hidden:v.demo?hidden:v.demoHidden,liveHidden:v.live?hidden:v.liveHidden,ma,macd,volume}))}
    catch{toast('浏览器未允许保存偏好，本次切换仅在当前窗口生效。')}
  }
  function session(){
    let p={}
    try{p=JSON.parse(localStorage.getItem(prefs()))||{}}catch{}
    return {layout:p.layout==='三栏盘口'?p.layout:'专注布局',theme:p.theme==='冰蓝'?p.theme:'黑金',
-     hidden:Array.isArray(p.hidden)?p.hidden:[],ma:p.ma!==false,macd:!!p.macd,volume:p.volume!==false,
+     liveHidden:Array.isArray(p.liveHidden)?p.liveHidden:[],hidden:Array.isArray(p.hidden)?p.hidden:[],ma:p.ma!==false,macd:!!p.macd,volume:p.volume!==false,
      page:'盯盘',demo:true,pool:M.demo(),code:'00700.HK',market:'全部',sort:false,book:'盘口深度',
      dock:'研判',period:'日K',line:false,offset:0,count:138,cut:'',full:false,work:{}}
  }
@@ -56,6 +56,7 @@ const Invest=(()=>{
  function open(){
    if(!sessions.has(practice))sessions.set(practice,session())
    v=sessions.get(practice);render()
+   if(!v.ready||!v.db&&!v.dbError)InvestData.init(context())
  }
  function components(){custom=true;home()}
  function back(){custom=false;home()}
@@ -68,7 +69,7 @@ const Invest=(()=>{
    dialog('切换场景',`<div class="choices">${btn('desktop','Symbio 主工作台','home')}${btn('tasks','投资任务与组件')}${Object.entries(S.scenes).map(([k,s])=>btn('desktop',html(s.name),k,scene===k?'active':'')).join('')}${btn('desktop',practice?'回正式库':'进入练习区','zone')}</div>`)
  }
  function layout(){
-   dialog('终端偏好',`<p>盯盘布局</p><div class="choices">${['专注布局','三栏盘口'].map((k,i)=>btn('layout',`<span class="wire w${i}"><b></b><b></b>${i?'<b></b>':''}</span>${k}`,k,k===v.layout?'active':'')).join('')}</div><p>配色</p><div class="choices">${tabs('theme',['黑金','冰蓝'],v.theme)}</div><p>行情来源 · ${source()}　仅供研究，未连接实盘</p><div class="choices">${btn('import','导入日线 CSV')}${v.demo?'':btn('demo','恢复模拟数据')}</div>`)
+   dialog('终端偏好',`<p>盯盘布局</p><div class="choices">${['专注布局','三栏盘口'].map((k,i)=>btn('layout',`<span class="wire w${i}"><b></b><b></b>${i?'<b></b>':''}</span>${k}`,k,k===v.layout?'active':'')).join('')}</div><p>配色</p><div class="choices">${tabs('theme',['黑金','冰蓝'],v.theme)}</div><p>行情来源 · ${source()}　仅供研究，未连接实盘</p><div class="choices">${btn('database','管理行情库')}${btn('import','导入日线 CSV')}${v.demo?'':btn('demo','恢复模拟数据')}</div>`)
  }
  function importer(){
    dialog('导入 A 股 / 港股日线',`<p>UTF-8 CSV，逗号分隔，成交量按股。支持 .SH、.SZ、.BJ 和 .HK。复权方式填前复权、后复权或不复权。最多 100 只，共 5 万行。</p>
@@ -84,15 +85,16 @@ const Invest=(()=>{
    }
  }
  function load(pool,demo){
-   if(!v.demo&&v.work.materials&&[...v.work.materials.values()].some(rows=>rows.length)&&
+   if(!v.live&&!v.demo&&v.work.materials&&[...v.work.materials.values()].some(rows=>rows.length)&&
      !confirm('切换行情将清除当前窗口录入的财报和关联资讯。已保存的研究任务不受影响。继续切换？'))return
+   if(v.live)v.liveHidden=v.hidden
    if(v.demo)v.demoHidden=v.hidden
-   Object.assign(v,{pool,demo,code:pool[0].code,page:'盯盘',period:'日K',market:'全部',full:false,
+   Object.assign(v,{pool,demo,empty:false,ready:true,live:false,code:pool[0].code,page:'盯盘',period:'日K',market:'全部',full:false,
      offset:0,cut:'',work:{},hidden:demo?v.demoHidden:[],dock:'研判'})
    pop.close();render()
  }
  function finder(){
-   dialog('搜索标的',`<input type="search" placeholder="名称或代码" autofocus aria-label="搜索标的"><div class="results"></div>${btn('import','＋ 导入日线 CSV','','accent')}`)
+   dialog('搜索标的',`<input type="search" placeholder="名称或代码" autofocus aria-label="搜索标的"><div class="results"></div>${btn('database','＋ 从行情库添加','','accent')}${btn('import','＋ 导入日线 CSV','','accent')}`)
    const input=q('input[type=search]')
    function update(){
      q('.results').innerHTML=v.pool.filter(s=>(s.code+s.name).toLowerCase().includes(input.value.trim().toLowerCase())).map(s=>
@@ -115,6 +117,7 @@ const Invest=(()=>{
    <div class="tabs">${tabs('page',['盯盘',...pages.keys()],v.page)}</div><i></i>${btn('search',ico('search')+'<span>搜索　⌘K</span>','','search','搜索标的')}<em></em>${btn('layoutMenu',ico('layout')+'<span>'+v.layout+'</span>'+ico('arrow',13),'','layout','布局与数据')}${tool('tasks','bell','投资任务与复查')}${btn('dsh','<b class="accent">✦</b> DSH','','','打开投资体系 DSH 会话')}${tool('desktop','settings','设置','settings')}</nav>`
  }
  function footer(){
+   if(v.live)return InvestData.footer(context())
    const indices=[['上证指数',3482.31,.62],['沪深 300',4026.8,.38],['恒生指数',23681.24,-.41],['恒生科技',5162.3,1.26]]
    return `<footer>${btn('import','●　'+(practice?'练习区 · ':'')+source(),'','accent','切换行情来源')}<em></em>${v.demo&&!v.cut?indices.map(([k,p,n])=>`<span>${k}　<span class="${tone(n)}">${fmt(p)}　${signed(n)}</span></span>`).join('<em></em>'):'<span>仅限本地研究　·　未连接实盘</span><i></i>'}<em></em>${v.cut?'回放 ':'日线 ' }${v.cut||last(stock().bars).date}</footer>`
  }
@@ -144,6 +147,7 @@ const Invest=(()=>{
      <div class="breadth"><header>自选广度<i></i><small>${v.market} · ${list.length} 只</small></header><div>${counts.map((n,i)=>`<b style="flex:${n};background:var(--${['up','dim','down'][i]})"></b>`).join('')}</div><section><span class="up">涨　${counts[0]}</span>平　${counts[1]}<span class="down">跌　${counts[2]}</span></section></div></aside>`
  }
  function orderbook(side){
+   if(v.live)return InvestData.observed(context(),side)
    const s=stock(),b=last(history(s)),price=b.close
    if(!v.demo||v.cut)return `<section class="box"><div class="tabs"><button class="on">行情覆盖</button></div><article>${s.code}　·　${b.date}<p>当前只有日线，未提供盘口和逐笔成交。</p>${btn('import','切换数据 ↗','','accent')}</article></section>`
    const rng=M.random(Number.parseInt(s.code)+125)
@@ -219,13 +223,15 @@ const Invest=(()=>{
    if(n!==v.count){v.count=n;render()}
  }
  function context(){
-   return {v,s:stock(),bars:history(stock()),q,btn,tabs,fmt,signed,compact,colored,tone,badge,quote,spark,dialog,pop,go,render,draft,source,facts}
+   const instance=v,zone=practice
+   return {v,s:stock(),bars:history(stock()),zone,active:()=>shown&&v===instance&&practice===zone,q,btn,tabs,fmt,signed,compact,colored,tone,badge,quote,spark,dialog,pop,go,render,draft,source,facts}
  }
  function render(){
    if(!shown)return
    dispose?.();dispose=null
    const current=pages.get(v.page)
    host.dataset.theme=v.theme
+   if(!v.ready||v.empty){ui.innerHTML=InvestData.entry(context());return}
    ui.innerHTML=bar()+(current?current.view(context()):display())+footer()
    if(current){dispose=current.bind?.(context());return}
    const bars=M.aggregate(history(stock()),v.period)
@@ -254,6 +260,13 @@ const Invest=(()=>{
      persist()
      if(pop.open)finder()
      break
+   case 'retryStore':v.dbError='';v.empty=false;render();return InvestData.init(context())
+   case 'database':return InvestData.panel(context())
+   case 'dataFull':case 'archive':case 'dataAdd':case 'dataSync':return InvestData.sync(context(),a,k)
+   case 'useStore':
+     if(!v.db.stocks.length){q('#dbstatus').textContent='请先添加或同步股票。';return}
+     if(!v.demo&&!v.live&&v.work.materials&&[...v.work.materials.values()].some(x=>x.length)&&!confirm('退出临时 CSV 后，未保存的材料将丢失。继续？'))return
+     InvestData.install(context(),v.db);pop.close();render();return
    case 'import':return importer()
    case 'demo':return load(M.demo(),true)
    case 'load':
@@ -296,7 +309,7 @@ const Invest=(()=>{
    if(b)try{Promise.resolve(click(b.dataset.i,b.dataset.v)).catch(ex=>toast(ex.message))}catch(ex){toast(ex.message)}
  })
  window.addEventListener('keydown',e=>{
-   if(!shown||pop.open||document.querySelector('dialog[open]'))return
+   if(!shown||!v?.ready||v.empty||pop.open||document.querySelector('dialog[open]'))return
    if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='k'){e.preventDefault();finder()}
    if(v.page==='盯盘'&&v.cut&&['ArrowLeft','ArrowRight'].includes(e.key)&&!e.metaKey&&!e.ctrlKey&&!e.altKey){
      e.preventDefault();advance(e.key==='ArrowRight'?1:-1)

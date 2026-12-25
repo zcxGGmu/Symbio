@@ -561,7 +561,7 @@ def action(d):
         if op.startswith('maker'):
             import production
             return production.action(d)
-        if op in ('investStore','investSync','investArchive'):
+        if op in ('investStore','investSync','investArchive','investMaterial'):
             import invest_store
             return invest_store.action(d)
         if op=='investFeed':
