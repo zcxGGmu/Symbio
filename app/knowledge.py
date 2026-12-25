@@ -186,6 +186,14 @@ def update(d):
         check(snap['title'] and (snap['body'] or snap['url']) and
               (not snap['body'] or snap['coverage']!='仅标题'),'请填写标题与原文范围。')
         if dict(snap,at=old['at'])!=old:
+            if old.get('sources'):
+                import knowledge_evidence as evidence
+                import knowledge_study as study
+                rows=[study.source(r) for r in old['sources']]
+                anchors=evidence.resolve(snap['body'],rows)
+                check(all(old.get('anchors',{}).get(k)==v for k,v in anchors.items()),
+                      '校订只能沿用原有定位。引用新位置请让 DSH 重新研读。')
+                snap.update(anchors=anchors,author='本地校订',coverage='综合分析')
             row['versions'].append(snap)
             previous['version']=row['version']
             row['version']=len(row['versions'])

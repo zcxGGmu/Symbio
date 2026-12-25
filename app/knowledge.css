@@ -232,3 +232,5 @@ body.kn-mode.kn-dark {--ink:#dfe9e8;--muted:#9aadae;--paper:#172023;--wash:#121a
 #kn .kd-figure span{position:absolute;top:46%;left:0;width:100%;color:#526865;font-size:13px}
 #kn .kd-figure figcaption{margin:9px 0 0;color:var(--muted);font-size:12px;line-height:1.6;text-align:center}
 @container (max-width:750px){#kn .kd-segment>small{position:static;display:block;width:auto;text-align:left;margin-bottom:6px}}
+#pop:has(.kd-correct){width:min(820px,90vw);max-width:90vw}
+#pop .kd-correct #knText{min-height:40vh;line-height:1.8;font-size:15px}

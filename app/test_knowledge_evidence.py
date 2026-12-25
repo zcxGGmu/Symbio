@@ -33,6 +33,13 @@ class Evidence(SessionBase):
         version=lib.version(lib.read(report['id']))
         self.assertEqual(version['anchors']['2:s2']['excerpt'],'第二段')
         self.assertEqual(len(version['anchors']),3)
+        saved=lib.read(report['id'])
+        with self.assertRaises(ValueError):
+            self.update(saved,body='新位置 [1:p1] [2:s2]',coverage='综合分析',title='改写')
+        corrected=self.update(saved,body='校正 [1:p2] [2:s2]',coverage='综合分析',title='改写')
+        self.assertEqual(lib.version(corrected)['author'],'本地校订')
+        self.assertEqual(set(lib.version(corrected)['anchors']),{'1:p2','2:s2'})
+        self.assertIn('1:f3',corrected['versions'][0]['anchors'])
         self.update(lib.read(a),state='已撤回')
         self.assertFalse(lib.version(self.call('Read',id=report['id']))['sources'][0]['current'])
 

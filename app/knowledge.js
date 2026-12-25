@@ -269,6 +269,20 @@ const Knowledge=(()=>{
  function form(x,editing){
    const r=editing?x.doc:{},v=editing?snap(x):{}
    const values=[...new Set([...subjects,...x.folders.map(f=>f.path),...x.rows.map(t=>t.subject)])]
+   if(v.sources)return modal(`<div class="stack kd-correct"><h2>校订研究报告</h2>
+     <small>沿用本版已核对的引用，保存为新版本。保留原报告，不调用模型。</small>
+     ${field('knTitle','标题',v.title,0,'','text',250)}
+     ${field('knText','正文与引文',v.body,15,'','',100000)}
+     ${field('knSubject','主题',r.subject,0,'','text',80)}
+     ${field('knTags','标签',r.tags,0,'','text',240)}
+     ${field('knQuestion','我在研究',r.question,0,'','text',300)}
+     ${field('knNotes','我的判断与反例',r.notes,4,'','text',20000)}
+     ${field('knDue','下次复查',r.reviewAt,0,'','date')}</div>`,'确认保存校订',async()=>{
+     if(x.doc!==r)throw Error('当前报告已改变。')
+     const revision=val('knText')===v.body&&val('knTitle')===v.title?{}:
+       {body:val('knText'),title:val('knTitle'),author:v.author,coverage:v.coverage,locator:v.locator}
+     await update(x,{...revision,subject:val('knSubject'),tags:val('knTags'),question:val('knQuestion'),notes:val('knNotes'),reviewAt:val('knDue')})
+   })
    if(v.origin)return modal(`<div class="stack"><h2>整理原始材料</h2><small>保留原文和来源，判断单独记录。</small>${field('knSubject','主题',r.subject,0,'','text',80)}${field('knTags','标签',r.tags,0,'','text',240)}${field('knQuestion','我在研究',r.question,0,'','text',300)}${field('knNotes','我的判断与反例',r.notes,5,'不会默认发送给 DSH','text',20000)}${field('knDue','下次复查',r.reviewAt,0,'','date')}`+'</div>','保存修改',async()=>{
      if(x.doc!==r)throw Error('当前材料已改变。')
      await update(x,{subject:val('knSubject'),tags:val('knTags'),question:val('knQuestion'),notes:val('knNotes'),reviewAt:val('knDue')})
