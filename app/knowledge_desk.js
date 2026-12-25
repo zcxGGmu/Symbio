@@ -203,7 +203,7 @@ const KnowledgeDesk=(()=>{
      '<div class="kd-pages">'+auditPages(v,r,button)+'</div>'+
      (r.statisticalNote?'<p class="kn-callout">'+html(r.statisticalNote)+'</p>':'')+'<p>'+html(r.summary)+'</p>'+
      (r.cautions?.length?'<strong>复核摘要中的等式也需核对</strong>'+issueList(r.cautions,'复核摘要'):'')+issueList(r.issues)+
-     '<small>同一模型独立审读，仅供核查。请以原始材料为准。</small></details>').join('')
+     '<small>独立上下文审读，仅供核查。请以原始材料为准。</small></details>').join('')
  }
  function preview(p,button){
    const refs=p.sources||[]

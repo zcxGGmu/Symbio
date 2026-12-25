@@ -36,8 +36,8 @@ def valid_log(path):
 def logs(root):
     return [p for p in root.glob('*/*/'+FILENAME) if valid_log(p) and p.is_file()]
 
-def make_route(scene,store,documents,origin,focus,notice):
-    route=engine.dsh_route.load(web_scope='symbio-model')
+def make_route(scene,store,documents,origin,focus,notice,route=None):
+    if route is None:route=engine.model_selection.snapshot('symbio-model')[0]
     base_scene='review' if scene=='knowledge' else scene
     info=desk.SCENES[base_scene]
     method=(engine.WORK/'.dsh'/'skills'/('desk-'+base_scene)/'SKILL.md').read_text().split('---',2)[-1].strip()
@@ -109,6 +109,7 @@ class Web:
         self.notice=''
         self.imported=''
         self.info={}
+        self.revision=''
         self.stopped=False
         self.error='DSH Web 未能启动，请检查桌面版与本地端口。'
 
@@ -213,9 +214,9 @@ class Web:
                         except ValueError:pass
                         break
 
-    def start(self):
+    def start(self,route):
         docs=self.base/'原生工作区'/self.scene
-        self.info,patch=make_route(self.scene,self.store,docs,self.origin,self.focus,self.notice)
+        self.info,patch=make_route(self.scene,self.store,docs,self.origin,self.focus,self.notice,route)
         cfg=self.tmp/'native.json'
         cfg.write_text(json.dumps(patch,ensure_ascii=False))
         env=dict(PATH='/usr/bin:/bin:/usr/sbin:/sbin',HOME=str(self.tmp),TMPDIR=str(self.tmp),
@@ -258,8 +259,8 @@ def open_frame(d,origin):
     with LOCK:
         desk.check(not STOPPING,'工作台正在退出。')
         w=WORKERS.get(key)
-        info=engine.dsh_route.load()['info']
-        if w and (w.stopped or w.proc.poll() is not None or w.info!=info):
+        route,view,_=engine.model_selection.snapshot('symbio-model')
+        if w and (w.stopped or w.proc.poll() is not None or w.revision!=view['revision']):
             desk.check(not w.busy,'DSH 正在回复，请稍后重试。')
             w.close()
             w=None
@@ -268,8 +269,9 @@ def open_frame(d,origin):
             desk.ZONE.practice=practice
             try:
                 w=Web(scene,practice,origin)
-                with desk.LOCK:w.restore(info)
-                w.start()
+                with desk.LOCK:w.restore(route['info'])
+                w.revision=view['revision']
+                w.start(route)
             except Exception:
                 if w:w.close()
                 raise
@@ -281,7 +283,7 @@ def open_frame(d,origin):
         token=secrets.token_urlsafe(32)
         PASSES[token]=(w.used+45,w)
         return dict(path='/frame/'+token,origin='http://127.0.0.1:'+str(w.port),runtime=w.info,
-                    scene=scene,practice=practice,imported=bool(w.imported))
+                    scene=scene,practice=practice,revision=w.revision,imported=bool(w.imported))
 
 def redirect(key):
     with LOCK:
@@ -294,7 +296,9 @@ def heartbeat(d):
         w=WORKERS.get((d.get('practice') is True,d['scene']))
         if not w or not w.ready or w.proc.poll() is not None:return dict(online=False)
         w.used=time.monotonic()
-        return dict(online=True,busy=bool(w.busy),warning=w.warning,changed=engine.status()!=w.info)
+        try:changed=engine.model_selection.snapshot()[1]['revision']!=w.revision
+        except ValueError:changed=True
+        return dict(online=True,busy=bool(w.busy),warning=w.warning,changed=changed)
 
 def flush_all(practice):
     with LOCK:

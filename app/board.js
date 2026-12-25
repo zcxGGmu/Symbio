@@ -126,9 +126,9 @@ const Board=(()=>{
  function header(k){
    const el=panel(k),wide=full===k
    let extras=''
-   if(k==='native')extras=control('quote','','引用')+control('extract','','摘取')+control('reload','','重新连接 DSH','reload','only')
+   if(k==='native')extras=control('models','','模型')+control('quote','','引用')+control('extract','','摘取')+control('reload','','重新连接 DSH','reload','only')
    if(k==='native'&&research()){
-     el.firstElementChild.innerHTML='<div class="rv-dsh-head">'+glyph('native',17)+'<b>DSH · 知识收集</b><i id="nativeLamp"></i></div><div class="panelTools">'+control('reload','','重新连接 DSH','reload','only')+control('expand',k,wide?'还原会话':'展开会话',wide?'fold':'expand','only')+'<button class="bc only" title="收起会话" aria-label="收起会话" data-rv="chat">'+glyph('cross')+'</button></div>'
+     el.firstElementChild.innerHTML='<div class="rv-dsh-head">'+glyph('native',17)+'<b>DSH · 知识收集</b><i id="nativeLamp"></i></div><div class="panelTools">'+control('models','','模型')+control('reload','','重新连接 DSH','reload','only')+control('expand',k,wide?'还原会话':'展开会话',wide?'fold':'expand','only')+'<button class="bc only" title="收起会话" aria-label="收起会话" data-rv="chat">'+glyph('cross')+'</button></div>'
      return
    }
    if(k==='native'&&Review.active()){
@@ -218,7 +218,7 @@ const Board=(()=>{
  function lamp(f){
    if(f.key!==nativeKey()||!$('nativeLamp'))return
    $('nativeLamp').className=f.online?'online':''
-   $('nativeLamp').title=f.online?(f.runtime?.model||'DSH')+' · '+(f.id?f.id.slice(-8):'新会话'):'未连接'
+   $('nativeLamp').title=f.online?(f.runtime?.model?'面板默认 · '+f.runtime.model:'DSH')+' · '+(f.id?f.id.slice(-8):'新会话'):'未连接'
  }
  function mount(){
    const key=nativeKey()
@@ -241,7 +241,7 @@ const Board=(()=>{
    }
    api('nativeOpen',{scene:f.scene},practice).then(x=>{
      if(!el.isConnected||x.scene!==f.scene||x.practice!==f.practice)return
-     f.origin=x.origin;f.runtime=x.runtime
+     f.origin=x.origin;f.runtime=x.runtime;f.revision=x.revision
      const iframe=document.createElement('iframe')
      f.frame=iframe
      iframe.title=nativeTitle(f.scene)+' · DeepSeek Harness 原生会话'
@@ -289,7 +289,10 @@ const Board=(()=>{
          f.el.insertAdjacentHTML('beforeend','<div class="startup">DSH 服务已退出。'+control('reload','','重新连接')+'</div>')
        }
        if(status.warning)toast('原生会话同步失败，请检查本机磁盘。')
-       else if(status.changed&&nativeKey()===f.key)toast('DSH 桌面配置已变化，请重启工作台后继续。')
+       else if(status.changed&&nativeKey()===f.key&&!f.notified){
+         f.notified=true
+         toast('模型配置已更新，点面板右上角的刷新按钮重新连接 DSH。')
+       }else if(!status.changed)f.notified=false
        lamp(f)
      }catch{}
    }
@@ -410,6 +413,21 @@ const Board=(()=>{
    })
  }
 
+ function modelsChanged(revision){
+   const f=frames.get(nativeKey())
+   return !!(f?.online&&!f.el.hidden&&f.revision!==revision)
+ }
+ async function reconnect(){
+   const key=nativeKey(),f=frames.get(key)
+   if(f?.online){
+     const status=await api('nativeStatus',{scene:f.scene},f.practice)
+     if(status.busy||status.warning)throw Error('请等待 DSH 回复并同步完成后再重新连接。')
+     if(key!==nativeKey()||frames.get(key)!==f)return false
+     if(!confirm('将重新连接当前 DSH 面板，保留历史对话。请先保存未发送的文字和附件。'))return false
+   }
+   f?.el.remove();frames.delete(key);mount();return true
+ }
+
  async function action(a,k){
    const b=rec.b
    if(['add','remove','pack','swap','reset','undo'].includes(a)&&b.locked)throw Error('请先在「布局」中解除锁定。')
@@ -437,11 +455,8 @@ const Board=(()=>{
      const f=frames.get(nativeKey());if(!f?.online)throw Error('DSH 还未就绪。')
      f.extractUntil=Date.now()+3000;post(f,'extract');return
    }
-   case 'reload':{
-     const f=frames.get(nativeKey())
-     if(f?.online&&!confirm('将重新载入 DSH 界面，请先保留未发送的内容。'))return
-     f?.el.remove();frames.delete(nativeKey());mount();return
-   }
+   case 'models':await doAction('runtime','');return
+   case 'reload':await reconnect();return
    case 'step':stepForm(Number(k));return
    case 'addStep':stepForm(b.checks.length||S.scenes[scene].steps.length);return
    case 'edit':editing=true;b.locked=false;break
@@ -555,6 +570,6 @@ const Board=(()=>{
    if(!Review.active()||!Review.chatOpen()||rec?.key!==scope())throw Error('请先打开复盘会话。')
    post(frames.get(nativeKey()),'insert',{text})
  }
- return {follow,jump,prepareExit,showReviewChat,insertReview,
+ return {follow,jump,modelsChanged,reconnect,prepareExit,showReviewChat,insertReview,
    knowledgeSession:()=>research()?frames.get(nativeKey())?.id||'':''}
 })()

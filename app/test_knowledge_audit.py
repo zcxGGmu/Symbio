@@ -21,7 +21,7 @@ class Audits(SessionBase):
         self.data=dict(folder=self.folder,ids=[self.uid],title='研究标题',body='15/20=70%，显著提升。[1:s1]')
         self.issue=dict(kind='数字错误',line=1,mark='[1:s1]',reason='合计 15/20',fix='应为 75%')
         self.resultText=dict(summary='核实分母',issues=[self.issue])
-        for mock in [patch.object(engine.dsh_route,'load',side_effect=route),
+        for mock in [patch.object(engine.model_selection,'resolve',side_effect=route),
                      patch.object(engine,'run',return_value=json.dumps(self.resultText))]:
             self.model=mock.start()
             self.addCleanup(mock.stop)

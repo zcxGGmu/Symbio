@@ -388,18 +388,86 @@ function routeCard(r){
  return `<section class="routeCard"><div class="line"><b>DeepSeek Harness</b><span>${r.provider==='deepseek-account'?'DSH 账号直连':'远程推理'}</span></div>
  <strong>${html(r.model)}</strong><small>${html(r.host)} · ${html(r.provider)}${r.reasoningEffort?' · 推理强度 '+html(r.reasoningEffort):''}</small></section>`
 }
-function runtimePanel(){
- modal(`<div class="stack"><h2>DSH 核心</h2>${routeCard(S.runtime)}
- <p>模型和凭据由 DSH 桌面版管理。此处显示当前配置。打开工作台、记录资料、检索记忆都不会请求模型。</p>
+function modelPanel(root,c,message='',tested=new Map()){
+ if(c.managed){
+   root.textContent='使用 DeepSeek 账号直连。会话模型请在 DSH 输入框下方选择，默认模型跟随桌面版。'
+   return
+ }
+ const stale=Board.modelsChanged(c.revision)
+ root.innerHTML='<div class="line"><label for="modelChoice">共生默认模型 · '+c.models.length+' 个型号</label>'+
+   '<button class="link" id="modelRefresh">获取模型列表</button></div>'+
+   '<div class="modelRow"><select id="modelChoice"></select>'+
+   '<button id="modelProbe">测试远程连接</button><button class="primary" id="modelSave">应用默认</button></div>'+
+   '<small id="modelHint"></small><small>仅切换当前对话，请点 DSH 输入框下方的模型名。获取列表只查询型号，实际使用权限以服务回复为准。</small>'+
+   '<small role="status"></small>'+(stale?'<div class="line"><small>面板需重新连接，已有会话保留原选择。</small><button id="modelReconnect">重新连接当前面板</button></div>':'')
+ const selector=$('modelChoice'),note=root.querySelector('[role=status]')
+ function options(value){
+   selector.innerHTML='<option value="">跟随 DSH 桌面版 · '+html(c.desktop)+'</option>'+
+     c.models.map(m=>'<option value="'+html(m.id)+'">'+html(m.id)+(m.image?'　· 可读图':'')+
+       (tested.has(m.id)?tested.get(m.id).ok?'　· 测试通过':'　· 测试失败':'')+'</option>').join('')
+   selector.value=value
+ }
+ function reflect(){
+   const m=c.models.find(m=>m.id===(selector.value||c.desktop))
+   const result=tested.get(m.id)
+   $('modelSave').disabled=selector.value===c.choice
+   $('modelHint').textContent=(m.image?'支持论文原页研读。':'未声明图片输入，无法研读论文原页。')+
+     '默认值用于新会话、日报和独立研读等任务，正式库与练习区共用。'
+   note.classList.toggle('danger',result?.ok===false)
+   note.textContent=result?.text||(c.missing&&selector.value===c.choice?'当前默认型号已不在列表中，请重新选择。':
+     selector.value!==c.choice?'可先测试所选型号。点「应用默认」后生效。':message)
+ }
+ async function request(op){
+   const model=selector.value,id=model||c.desktop
+   const probe=op==='probe',refresh=op==='modelRefresh'
+   note.classList.remove('danger')
+   note.textContent=probe?'正在测试 '+id+'…':refresh?'正通过 DSH 获取模型列表…':'正在保存默认模型…'
+   root.querySelectorAll('button,select').forEach(el=>el.disabled=true)
+   try{
+     const result=await api(op,{revision:c.revision,model})
+     if(probe){
+       tested.set(id,{ok:true,text:result.model+' 连接测试通过。'})
+       return
+     }
+     await sync()
+     if(!root.isConnected)return
+     $('runtimeRoute').innerHTML=routeCard(result.runtime)
+     modelPanel(root,result,refresh?'已更新模型列表。':'默认模型已保存。',refresh?new Map():tested)
+   }catch(e){
+     if(probe)tested.set(id,{ok:false,text:id+' 测试失败。'+e.message})
+     else if(root.isConnected)modelPanel(root,c,e.message)
+   }finally{
+     if(probe&&selector.isConnected){
+       root.querySelectorAll('button,select').forEach(el=>el.disabled=false)
+       options(model);reflect()
+     }
+   }
+ }
+ selector.onchange=reflect
+ options(c.choice);reflect()
+ if(message&&!c.missing)note.textContent=message
+ $('modelRefresh').onclick=()=>request('modelRefresh')
+ $('modelProbe').onclick=()=>request('probe')
+ $('modelSave').onclick=()=>request('modelSelect')
+ if(stale)$('modelReconnect').onclick=async()=>{
+   try{if(await Board.reconnect())$('pop').close()}
+   catch(e){note.textContent=e.message}
+ }
+}
+async function runtimePanel(){
+ const catalog=S.available?await api('modelCatalog'):null
+ modal(`<div class="stack"><h2>DSH 核心</h2><div id="runtimeRoute">${routeCard(catalog?.runtime||S.runtime)}</div>
+ <section id="modelPanel" ${catalog?'':'hidden'}></section>
  <div class="line"><h3>八个并列场景</h3><small>各自绑定原生会话、布局与记忆</small></div>
  <div class="routeList">${Object.entries(S.scenes).map(([k,s])=>button('toScene',s.name,k)).join('')}</div>
  <h3>本地组件</h3><div class="coreParts">
  ${[['任务记录',S.tasks.length+' 项','版本与验收'],['长期记忆',S.memories.filter(m=>m.active).length+' 条有效','按场景匹配'],['协作箱',S.letters.length+' 次移交','摘要与授权'],['成长记录',S.patterns.length+' 组重复问题','反馈与修订']].map(([name,n,hint])=>`<div><b>${name}</b><span>${n}</span><small>${hint}</small></div>`).join('')}
  </div>
- <p class="muted">连接测试只发送固定的测试句，可能消耗少量服务额度。个人资料不参与测试。</p></div>`,S.available?'测试远程连接':'',async()=>{
+ <p class="muted">连接测试只发送固定的测试句，可能消耗少量服务额度。个人资料不参与测试。</p></div>`,catalog?.managed?'测试远程连接':'',async()=>{
   const r=await sending('正在测试 DSH 远程连接',()=>api('probe'))
   modal('<div class="stack"><h2>远程连接成功</h2>'+routeCard(r)+'<p>DSH 收到了预期回复。测试没有创建任务或记忆。</p></div>')
  })
+ if(catalog)modelPanel($('modelPanel'),catalog)
 }
 async function sending(title,task){
  busy=true
@@ -468,7 +536,7 @@ async function doAction(a,k){
    dirty=false
  }
  switch(a){
- case 'runtime':await sync();runtimePanel();break
+ case 'runtime':await sync();await runtimePanel();break
  case 'toScene':if(leave()){$('pop').close();scene=k;filter='';keyword='';home()}break
  case 'help':help();break
  case 'zone':await switchZone(!practice);break

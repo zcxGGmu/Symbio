@@ -1,4 +1,4 @@
-"""Symbio's DSH headless profile. The desktop profile owns model selection."""
+"""Symbio's DSH headless profile. Use only models on the active desktop service."""
 import hashlib
 import json
 import os
@@ -24,6 +24,7 @@ def storage_root(root):
 STORAGE=storage_root(ROOT)
 sys.path.insert(0,str(ROOT/'dsh-core'))
 import dsh_route
+import model_selection
 
 mutex=threading.Lock()
 _tickets={}
@@ -39,14 +40,14 @@ NETWORK=('HTTPS_PROXY','HTTP_PROXY','NO_PROXY','https_proxy','http_proxy','no_pr
 TEST='This is a synthetic connection test. Respond with only SYMBIO_OK.'
 
 def status():
-    try:return dsh_route.load()['info']
+    try:return model_selection.resolve()['info']
     except ValueError as exc:return dict(configured=False,error=str(exc))
 
 def installed():
     return status()['configured']
 
-def profile(test=False, *, persona=None):
-    route=dsh_route.load()
+def profile(test=False, *, persona=None, candidate=None):
+    route=model_selection.resolve(candidate) if test else model_selection.resolve()
     if test:
         persona='You are a connection test.'
     elif persona is None:
@@ -109,8 +110,8 @@ def generate(prompt,*,ticket,context,trace,native=None,progress=None,images=()):
         return run(route,prompt)
     finally:mutex.release()
 
-def probe():
-    route,_=profile(test=True)
+def probe(candidate=None):
+    route,_=profile(test=True,candidate=candidate)
     if not mutex.acquire(False):raise ValueError('DSH 正在处理另一项请求。')
     try:
         reply=run(route,TEST)
@@ -124,6 +125,18 @@ def check_account_error(route,diagnostic):
             re.search(r'ACCOUNT_SIGN_IN_REQUIRED|Sign in to DeepSeek|\b401\b',diagnostic,re.I)):
         raise ValueError(dsh_route.ACCOUNT_LOGIN)
 
+def headless_command(route,base):
+    temp=str(base)
+    patch=base/'profile.yml'
+    patch.write_text(json.dumps(route['patch'],ensure_ascii=False),encoding='utf-8')
+    env=dict(PATH='/usr/bin:/bin:/usr/sbin:/sbin',HOME=temp,TMPDIR=temp,
+             LANG='zh_CN.UTF-8',DSH_HOME=str(base/'dsh'),DSH_AGENTS_HOME=str(base/'agents'),
+             DSH_TELEMETRY_DISABLED='1')
+    env.update({k:os.environ[k] for k in NETWORK if k in os.environ})
+    command=[str(dsh_route.DSH),'headless','--patch',str(patch),
+             '--permission-mode','read-only','--approval-policy','never','-']
+    return command,env
+
 def run(route,prompt,*,images=()):
     # Empty workspace. Never make the personal data tree the CLI working directory.
     with tempfile.TemporaryDirectory(prefix='symbio-dsh-') as temp:
@@ -132,14 +145,7 @@ def run(route,prompt,*,images=()):
         cwd.mkdir()
         for i,data in enumerate(images,1):
             (base/f'page-{i}.jpg').write_bytes(data)
-        patch=base/'profile.yml'
-        patch.write_text(json.dumps(route['patch'],ensure_ascii=False),encoding='utf-8')
-        env=dict(PATH='/usr/bin:/bin:/usr/sbin:/sbin',HOME=temp,TMPDIR=temp,
-                 LANG='zh_CN.UTF-8',DSH_HOME=str(base/'dsh'),DSH_AGENTS_HOME=str(base/'agents'),
-                 DSH_TELEMETRY_DISABLED='1')
-        env.update({k:os.environ[k] for k in NETWORK if k in os.environ})
-        command=[str(dsh_route.DSH),'headless','--patch',str(patch),
-                 '--permission-mode','read-only','--approval-policy','never','-']
+        command,env=headless_command(route,base)
         try:
             result=subprocess.run(command,env=env,cwd=cwd,input=prompt,text=True,
                                   capture_output=True,timeout=330)
@@ -148,7 +154,10 @@ def run(route,prompt,*,images=()):
         if result.returncode or not result.stdout.strip():
             check_account_error(route,result.stderr)
             # DSH diagnostics may contain excerpts, URLs and headers. Never relay them.
-            for pattern,reason in [(r'401|403|no credential|unauthorized','请在 DSH 桌面版核对服务授权。'),
+            for pattern,reason in [(r'not available for this API key|model_access_denied|model_not_found',
+                                    '此型号未获当前服务授权或型号无效，请改选其他模型。'),
+                                   (r'\b403\b','服务拒绝本次请求，请检查该型号的使用权限。'),
+                                   (r'\b401\b|no credential|unauthorized','请在 DSH 桌面版核对服务授权。'),
                                    (r'429|rate.limit','远程服务限流，请稍后再试。'),
                                    (r'ENOTFOUND|ETIMEDOUT|ECONN|fetch failed','请检查网络和代理。')]:
                 if re.search(pattern,result.stderr,re.I):raise ValueError('DSH 未完成请求。'+reason)

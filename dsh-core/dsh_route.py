@@ -78,7 +78,7 @@ def account_patch(entries, credentials, scope):
         dict(id='llm-pi-ai',disabled=True),
     ]
 
-def load(web_scope=None):
+def load(web_scope=None, *, catalog=False):
     if not DSH.is_file():raise ValueError('请先安装或恢复 DeepSeek Harness 桌面版。')
     entries=read_config(DESKTOP/'profiles/desktop/cordis.patch.yml')
     credentials=DESKTOP/'.credentials.yaml'
@@ -98,10 +98,17 @@ def load(web_scope=None):
         host=remote_host(original['baseURL'])
         keyname=original['apiKeyEnv']
         if not re.fullmatch('[A-Za-z_][A-Za-z_0-9]{0,127}',keyname):raise KeyError()
-        selected=next(m for m in original['models'] if m['id']==model)
-        safe_model={k:selected[k] for k in ('id','name','reasoningEfforts','contextWindow','maxTokens','reasoning','input') if k in selected}
+        selected=next(m for m in original['models'] if isinstance(m,dict) and m.get('id')==model)
+        fields=('id','name','reasoningEfforts','contextWindow','maxTokens','reasoning','input')
+        models={model:{k:selected[k] for k in fields if k in selected}}
+        if catalog:
+            for row in original['models']:
+                if not isinstance(row,dict):continue
+                try:mid=identifier(row.get('id'))
+                except ValueError:continue
+                models.setdefault(mid,{k:row[k] for k in fields if k in row})
         service=dict(api=identifier(original['api']),apiKeyEnv=keyname,baseURL=original['baseURL'],
-                     displayName=host,models=[safe_model])
+                     displayName=host,models=list(models.values()))
     except (KeyError,TypeError,AttributeError,StopIteration):
         raise ValueError('请在 DSH 桌面版选择已配置的远程服务与默认模型。') from None
     if not credentials.is_file():raise ValueError('请在 DSH 桌面版保存远程服务凭据。')

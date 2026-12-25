@@ -25,8 +25,8 @@ class Lens(SessionBase):
             self.uid=lib.capture(dict(paper,subject='世界模型'),original=True)['id']
         self.args=dict(folder='世界模型',ids=[self.uid],pages=[2])
         self.response=json.dumps(dict(pages=[dict(page=2,visible='标签',estimate='无',limits='边界')]))
-        for obj,name,value in [(engine.dsh_route,'load',route()),(pdf,'process',b'\xff\xd8raster')]:
-            mock=patch.object(obj,name,side_effect=route) if name=='load' else patch.object(obj,name,return_value=value)
+        for obj,name,value in [(engine.model_selection,'resolve',route()),(pdf,'process',b'\xff\xd8raster')]:
+            mock=patch.object(obj,name,side_effect=route) if name=='resolve' else patch.object(obj,name,return_value=value)
             mock.start()
             self.addCleanup(mock.stop)
 
@@ -61,7 +61,7 @@ class Lens(SessionBase):
             self.c.prepare(self.sid,dict(data,action='report',plan='报告',body='越界 [1:p1]'))
 
     def test_invalid_images_and_stale(self):
-        with patch.object(engine.dsh_route,'load',return_value=route(False)):
+        with patch.object(engine.model_selection,'resolve',return_value=route(False)):
             with self.assertRaisesRegex(ValueError,'图片输入'):
                 self.c.prepare(self.sid,dict(self.args,action='vision',plan='读'))
         p=self.c.prepare(self.sid,dict(self.args,action='vision',plan='读'))

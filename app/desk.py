@@ -547,7 +547,9 @@ def action(d):
         if op=='reviewNews':
             import review
             return review.news(d)
-        if op=='probe':return engine.probe()
+        if op in ('modelCatalog','modelRefresh','modelSelect'):
+            return engine.model_selection.action(d)
+        if op=='probe':return engine.probe(d if 'revision' in d or 'model' in d else None)
         if op=='backup':
             import native_host
             native_host.flush_all(ZONE.practice)
