@@ -59,9 +59,16 @@ def figures(lines,page):
             before=[r[2] for r in lines[:i] if len(r)==3 and len(r[0])>68 and r[2]<y-.015]
             after=[r[1] for r in lines[i+1:] if len(r)==3 and len(r[0])>72 and r[1]>y+.07
                    and (r[2]-r[1]>.013 or LABEL.match(r[0]))]
-            start=max(.025,y-.02 if table and y<.80 else max(before,default=.045)+.002)
+            below=False
+            if table:
+                # PDFKit may fuse cells from two rows into a long string. It is not running prose.
+                after=[r[1] for r in lines[i+1:] if len(r)==3 and len(r[0])>70 and r[1]>y+.08
+                       and (r[2]-r[1]>.013 or LABEL.match(r[0])) and len(re.findall(r'\d+%?',r[0]))<5]
+                if sum(len(re.findall(r'\d+%',r[0]))>=3 for r in lines[:i])>=2:
+                    below=True
+            start=max(.025,y-.009 if table and y<.80 else max(before,default=.045)+.002)
             end=min(.98,min(after,default=.96)-.003)
-            if y-start<.065 and not table or end-start<.13 or not start<y<end:
+            if below or (y-start<.065 and not table) or end-start<.13 or not start<y<end:
                 start,end=0,1
         yield dict(page=page,label=label,caption=text[:180],line=i+1,band=[round(start,4),round(end,4)])
 
@@ -125,15 +132,55 @@ def attach(data,raw):
         raise
 
 
+def original(origin):
+    digest=origin['digest']
+    file=path(digest)
+    check(file.is_file() and file.stat().st_size<=LIMIT,'原件缺失，请核对本地备份。')
+    raw=file.read_bytes()
+    verify(raw,digest)
+    return raw
+
+
+def layout(words,band):
+    """Recover rows using token coordinates. Keep spanning labels in their visual position."""
+    groups=[]
+    for x,y,text in sorted(words,key=lambda w:w[1]):
+        if not band[0]<=y<=band[1]:continue
+        if not groups or y-groups[-1][0]>.004:
+            groups.append((y,[]))
+        groups[-1][1].append((x,text))
+    lines=[]
+    for y,cells in groups:
+        if sum(len(t) for _,t in cells)>64 and sum(bool(re.match(r'^[\d.]+%?$',t)) for _,t in cells)<4:continue
+        line=''
+        for x,t in sorted(cells):
+            line=line.ljust(max(len(line)+1,round((x-.09)*164)))+t
+        lines.append(line)
+    if sum(len(re.findall(r'\d+(?:\.\d+)?%?',s))>=2 for s in lines)<2:return ''
+    return '\n'.join(lines)
+
+
+def tables(origin,pages):
+    pending=[f for f in origin['figures'] if f['page'] in pages and f['label'].startswith('表')]
+    if not pending:return {}
+    raw=original(origin)
+    result={}
+    for n in sorted({f['page'] for f in pending})[:5]:
+        words=json.loads(process(raw,-n))
+        for f in pending:
+            if f['page']!=n:continue
+            lo,hi=f['band']
+            rows=layout(words,(lo,min(1,hi+.045)))
+            if rows and len(rows)<4600:
+                result.setdefault(n,[]).append(f['label']+' · 按原件坐标重排，跨列与合并行须核对原图\n'+rows)
+    return result
+
+
 def render(d):
     row=lib.read(d['id'])
     version,page=d['version'],d['page']
     check(type(version) is int and 1<=version<=len(row['versions']),'版本无效。')
     origin=row['versions'][version-1].get('origin',{})
     check(type(page) is int and 1<=page<=origin.get('pages',0),'无此原页。')
-    digest=origin['digest']
-    file=path(digest)
-    check(file.is_file() and file.stat().st_size<=LIMIT,'原件缺失，请核对本地备份。')
-    raw=file.read_bytes()
-    verify(raw,digest)
+    raw=original(origin)
     return dict(image='data:image/jpeg;base64,'+base64.b64encode(process(raw,page)).decode('ascii'))

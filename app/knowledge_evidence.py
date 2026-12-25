@@ -2,6 +2,7 @@
 import re
 
 import knowledge as lib
+import knowledge_pdf as pdf
 from desk import check
 
 MARKER=re.compile(r'\[([1-9]\d?)(?::([psft][A-Za-z0-9.]{1,12}))?\]')
@@ -30,6 +31,7 @@ def read(v,start,size,pages):
         return dict(text=body[start:start+size],start=start,total=total)
     entries=[]
     sent=[]
+    grids=pdf.tables(origin,pages) if pages else {}
     used=0
     more=None
     for n,loc,at,text in units(v):
@@ -43,12 +45,13 @@ def read(v,start,size,pages):
             if n in origin['ocr']:label+=' · OCR'
             if n in origin['empty']:label+=' · 无文本'
         line='【'+label+'】\n'+text
+        if n in grids:line+='\n\n'+'\n\n'.join(grids[n])
         if used+len(line)>size:
             check(not pages,'指定页合计超过 36000 字，请分批 read。')
             if sent:
                 more=at
                 break
-            check(len(line)<=36000,'单段过长，请缩小材料。')
+            check(len(line)<=size,'此段超过当前分配的字数，请单篇研读，单次限 36000 字。')
         sent.append(loc)
         sent.extend(figures)
         entries.append(line)

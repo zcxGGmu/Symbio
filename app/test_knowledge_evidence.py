@@ -36,6 +36,12 @@ class Evidence(SessionBase):
         self.update(lib.read(a),state='已撤回')
         self.assertFalse(lib.version(self.call('Read',id=report['id']))['sources'][0]['current'])
 
+    def test_reorder_two_interleaved_numeric_rows(self):
+        words=[[.10,.3,'first'],[.31,.3,'80'],[.10,.315,'second'],[.31,.315,'800'],
+               [.68,.301,'0%'],[.68,.315,'60%'],[.23,.9,'unrelated']]
+        rows=pdf.layout(words,[.2,.5])
+        self.assertEqual([l.split() for l in rows.splitlines()],[['first','80','0%'],['second','800','60%']])
+
     def test_continuation_never_cites_an_unread_unit(self):
         v=dict(body='第一段\n\n第二段\n\n第三段',origin={'reader':'HTML'})
         a=evidence.read(v,0,10,[])
