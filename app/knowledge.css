@@ -81,6 +81,7 @@ body.kn-mode.kn-dark {--ink:#dfe9e8;--muted:#9aadae;--paper:#172023;--wash:#121a
 #kn .kn-start p{margin-bottom:18px;font-size:14px;line-height:1.9}
 #kn .kn-start svg.rv-art{width:105px}
 #kn .kn-start button{margin:3px}
+#pop .kn-candidate{white-space:normal;text-align:left;line-height:1.65;justify-content:flex-start;padding:10px 14px}
 #pop .kn-feeds{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));max-height:180px;overflow:auto}
 @container (max-width:1080px){
  #kn.show-side #knSources{position:absolute;inset:0 0 0 auto;width:min(300px,90%);box-shadow:-8px 1px 20px #1027220c;z-index:3}

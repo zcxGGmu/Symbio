@@ -9,7 +9,7 @@ from test_knowledge import Store
 from pathlib import Path
 
 PAPER=b'''<rss><channel><item><title>Agent Memory</title>
-<link>https://arxiv.org/abs/2412.12345v2</link><pubDate>Fri, 25 Dec 2026 01:00:00 GMT</pubDate>
+<link>https://arxiv.org/abs/2412.12345v2</link><pubDate>Thu, 25 Dec 2025 01:00:00 GMT</pubDate>
 <announce_type>replace</announce_type><description>retrieval</description></item></channel></rss>'''
 
 
@@ -26,11 +26,15 @@ class Discovery(Store):
             wait()
             feeds.start()
             self.assertEqual(download.call_count,1)
-            row=self.call('List')['rows'][0]
-            self.assertEqual((row['state'],row['publication']),('收件箱','v2'))
+            self.assertFalse(self.call('List')['rows'])
+            row,=self.call('Inbox')
+            self.assertFalse(self.call('Inbox',practice=True))
+            self.assertEqual(self.call('Accept',key=row['key'],subject='前沿')['subject'],'前沿')
+            with self.assertRaises(ValueError):self.call('Accept',key=row['key'])
             self.call('Refresh')
             wait()
             self.assertEqual(len(self.call('List')['rows']),1)
+            self.assertFalse(self.call('Inbox'))
             self.call('Configure',config=dict(cfg,exclude='retrieval'),enabled=True)
             wait()
             self.assertEqual(self.call('Status')['results'][0]['count'],0)
@@ -73,6 +77,15 @@ class Discovery(Store):
         for url in ['https://arxiv.org/abs/2412.12345v2','https://arxiv.org/abs/2412.12346']:
             other=dict(url=url,text='arXiv:2412.12345v3 Announce Type: replace Abstract: retrieval')
             self.assertEqual(feeds.paper_entry(other),other)
+
+    def test_local_search_and_dedup(self):
+        with patch('news_sources.download',return_value=PAPER) as dl:
+            rows,status=feeds.discovery('Memory,记忆')
+            self.assertEqual(len(rows),1)
+            self.assertEqual(len(status),10)
+            self.assertTrue(all('Memory' not in c.args[0]['url'] for c in dl.call_args_list))
+            self.assertFalse(self.call('Inbox'))
+            self.assertFalse(self.call('List')['rows'])
 
     def test_invalid_or_offline(self):
         with self.assertRaises(ValueError):

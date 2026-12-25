@@ -1,6 +1,7 @@
 """Independent public discovery, with no model, archive or notebook inputs."""
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
+import hashlib
 import json
 import re
 import subprocess
@@ -13,7 +14,7 @@ import news_sources
 import review
 
 CATALOG=dict(news_sources.CATALOG)
-for code, label in [('AI','人工智能'),('IR','信息检索'),('LG','机器学习')]:
+for code, label in [('AI','人工智能'),('IR','信息检索'),('LG','机器学习'),('RO','机器人'),('CV','计算机视觉')]:
     name='arXiv · '+label
     CATALOG[name]=dict(name=name,url='https://rss.arxiv.org/rss/cs.'+code,host='arxiv.org',
                        mode='paper',custom=False,category='研究',mixed=False)
@@ -47,7 +48,7 @@ def config():
 
 def status():
     state=load('clock.json',{})
-    return dict(config=config(),catalog=list(CATALOG),enabled=state.get('enabled',False),
+    return dict(count=len(inbox()),config=config(),catalog=list(CATALOG),enabled=state.get('enabled',False),
                 last=state.get('last',''),results=state.get('results',[]),running=desk.root() in RUNNING)
 
 
@@ -79,6 +80,7 @@ def candidates(spec,cfg):
     yielded=0
     for row in parse(spec,raw,clock):
         if spec['mode']=='research':row=paper_entry(row)
+        if datetime.fromisoformat(row['at'])>clock:continue
         text=library.fold(row['title']+' '+row['text'])
         hits=[w for w in rules[0] if w in text]
         if rules[0] and not hits or any(w in text for w in rules[1]):continue
@@ -103,6 +105,68 @@ def fetch(spec,cfg):
         return [],review.problem(e)
 
 
+def fingerprint(data):
+    return hashlib.sha256((data['url']+'\n'+data['body']).encode()).hexdigest()[:24]
+
+
+def discovery(query):
+    """Search public feeds locally. Never put a model-supplied string into a URL."""
+    words=desk.clean(query,300)
+    desk.check(any(s.strip() for s in re.split('[，,、\\n]',words)),'请给出检索词。')
+    names=['arXiv · 机器人','arXiv · 计算机视觉','arXiv · 人工智能','arXiv · 机器学习',
+           'DeepMind','NVIDIA 技术博客','OpenAI','Google AI','TechCrunch','IT之家']
+    cfg=dict(DEFAULT,feeds=names,include=words)
+    results=[]
+    merged={}
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        jobs=[(s,pool.submit(fetch,s,cfg)) for s in specs(cfg)]
+        for spec,job in jobs:
+            rows,error=job.result()
+            results.append(dict(name=spec['name'],count=len(rows),error=error))
+            for row in rows:
+                merged.setdefault(library.canonical(row['url'])[0],row)
+    rows=sorted(merged.values(),key=lambda r:r['locator'],reverse=True)
+    # Keep both primary research and industry coverage when a category is noisy.
+    return ([r for r in rows if r['kind']=='论文'][:18]+
+            [r for r in rows if r['kind']!='论文'][:12]),results
+
+
+def inbox():
+    return load('candidates.json',[])
+
+
+def accept(key,subject):
+    with library.writing():
+        rows=inbox()
+        data=next((r for r in rows if r['key']==key),None)
+        desk.check(data,'候选已过期，请重新打开。')
+        item=library.capture(dict(data,subject=desk.clean(subject,80) or data['subject']),
+                             data['author'],filed=True)
+        library.write(library.base()/'candidates.json',[r for r in rows if r['key']!=key])
+        return item
+
+
+def queue(rows):
+    from knowledge_library import key_for
+    merged={}
+    size=2
+    for row in rows+inbox():
+        key=fingerprint(row)
+        if key in merged:continue
+        uid=key_for(row['url'])
+        if (library.base()/(uid+'.json')).exists():
+            old=library.read(uid)
+            pub=library.canonical(row['url'])[1]
+            if old['state'] in ('已撤回','已忽略') or any(
+                    v['publication']==pub and (not row['body'] or v['body']==row['body'])
+                    for v in old['versions']):continue
+        data=dict(row,key=key)
+        size+=len(json.dumps(data,ensure_ascii=False).encode())+1
+        if size>1800000 or len(merged)>=400:break
+        merged[key]=data
+    library.write(library.base()/'candidates.json',list(merged.values()))
+
+
 def run(root,practice,cfg,token):
     desk.ZONE.practice=practice
     try:
@@ -111,14 +175,13 @@ def run(root,practice,cfg,token):
             jobs=[(s,pool.submit(fetch,s,cfg)) for s in specs(cfg)]
             for spec,job in jobs:
                 rows,error=job.result()
-                for data in rows:
+                if rows:
                     try:
                         with library.writing():
                             if load('clock.json',{}).get('token')!=token:return
-                            via=spec['name'] if not spec['custom'] else spec['url']
-                            library.capture(data,via,True)
+                            queue(rows)
                     except (KeyError,ValueError,OSError):
-                        error='部分条目未保存，请检查链接或存储。'
+                        error='候选缓存更新失败，请检查链接或存储。'
                 results.append(dict(name=spec['name'],count=len(rows),error=error))
         with library.writing():
             state=load('clock.json',{})
@@ -151,6 +214,8 @@ def start(manual=False):
 
 def action(d):
     op=d['op']
+    if op=='knowledgeInbox':return inbox()
+    if op=='knowledgeAccept':return accept(d['key'],d.get('subject',''))
     if op=='knowledgeEnter' and not getattr(desk.ZONE,'practice',False):
         # Only first entry to a fresh, real shelf opts into the public presets.
         # A restored subscription intentionally has no clock and stays paused.

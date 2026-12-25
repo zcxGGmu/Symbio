@@ -238,12 +238,27 @@ const Knowledge=(()=>{
    const was=x.status?.running
    x.status=s
    const errors=s.results.filter(i=>i.error).length
-   $('knStatus').innerHTML=button('feeds',s.running?'正在检查订阅…':errors?errors+' 个来源异常':s.enabled?'每 '+s.config.hours+' 小时收集':'自动收集已关闭','rss')+
+   $('knStatus').innerHTML=button('candidates','候选'+(s.count?' · '+s.count:''),'','','on')+button('feeds',s.running?'正在检查订阅…':errors?errors+' 个来源异常':s.enabled?'每 '+s.config.hours+' 小时收集':'自动收集已关闭','rss')+
      button('refresh','立即检查订阅','refresh','','only')
    if((was||s.last&&x.last!==s.last&&x.last!==undefined)&&!s.running){await list(x);toast('检查完成，详情见订阅。')}
    x.last=s.last
    clearTimeout(x.timer)
    x.timer=setTimeout(()=>status(x).catch(e=>toast(e.message)),s.running?1800:60000)
+ }
+ async function candidates(x,key){
+   const rows=await call(x,'Inbox')
+   if(x!==current)return
+   const r=rows.find(i=>i.key===key)
+   if(!r){
+     modal('<div class="stack"><h2>订阅候选 · '+rows.length+'</h2><p>本机临时缓存，最多保留 400 条。逐篇核对后才会存入目录。</p>'+
+       (rows.map(i=>button('candidate',i.title+'　·　'+i.author+'　'+i.locator,'',i.key,'kn-candidate')).join('')||'<p>暂无候选。可在订阅中查看检查结果和关键词。</p>')+'</div>','关闭',()=>{})
+     return
+   }
+   modal('<div class="stack"><h2>'+html(r.title)+'</h2><small>'+html([r.author,r.locator,r.coverage].join('　·　'))+'</small><a href="'+html(r.url)+'" rel="noreferrer">查看原始链接 ↗</a><pre>'+html(r.body)+'</pre>'+field('knTarget','保存到目录',x.folder||r.subject,0,'','text',80)+'<small>相同来源会沿用已有材料，新版本需另行核对。</small></div>','确认收录这一篇',async()=>{
+     const doc=await call(x,'Accept',{key,subject:val('knTarget')})
+     if(current!==x)return
+     clear(x);await list(x);await read(x,doc.id);await status(x)
+   })
  }
  async function feeds(x){
    await status(x)
@@ -268,6 +283,7 @@ const Knowledge=(()=>{
    if(a==='back')return x.actions.back()
    if(a==='reload')return init(x,{})
    if(a==='add')return form(x,false)
+   if(a==='candidates'||a==='candidate')return candidates(x,k)
    if(a==='feeds')return feeds(x)
    if(a==='refresh'){await call(x,'Refresh');await status(x);return}
    if(a==='clear'){clear(x);return list(x).then(()=>render(x))}

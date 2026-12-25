@@ -244,7 +244,7 @@ def from_daily(d):
 def action(d):
     check(d['scene']=='review','请进入个人复盘。')
     op=d['op']
-    if op in ('knowledgeEnter','knowledgeConfigure','knowledgeRefresh','knowledgeStatus'):
+    if op in ('knowledgeEnter','knowledgeConfigure','knowledgeRefresh','knowledgeStatus','knowledgeInbox','knowledgeAccept'):
         import knowledge_feeds
         return knowledge_feeds.action(d)
     if op=='knowledgeList':
