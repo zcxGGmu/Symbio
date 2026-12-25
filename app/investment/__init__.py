@@ -41,4 +41,9 @@ def as_of(versions, cutoff):
             return entry
     return None
 
-ACTIONS = {}
+def capacity(d):
+    from invest_store import capacity as inspect
+    return inspect(d)
+
+
+ACTIONS = {'investCapacity':capacity}

@@ -94,6 +94,23 @@ class Brief(unittest.TestCase):
         self.assertNotIn('lead',m.snapshot()['stocks'][0]['research'])
         self.assertEqual(out,desk.action(dict(op='investBriefOpen',id=out['id'])))
 
+    def test_reopen_archived_brief_and_check_missing_attachment(self):
+        import restore_backup
+        brief.prepare()
+        with mock_text(reply()):
+            out=self.send(self.preview()['ticket'])
+        backup=desk.backup()
+        dest=restore_backup.restore(backup['path'],desk.DATA/'recovered')
+        with patch.object(desk,'DATA',dest):
+            saved=desk.action(dict(op='investBriefOpen',id=out['id']))
+            self.assertEqual(saved,out)
+            item=saved['items'][0]
+            self.assertEqual(desk.action(dict(op='investFilingOpen',id=item['file']))['doc']['digest'],item['digest'])
+            self.assertEqual(m.capacity({})['files'],1)
+            fixture.f.path(dest,item['digest']).unlink()
+            with self.assertRaisesRegex(ValueError,'缺少公告原件'):
+                m.capacity({})
+
     def test_partial_rejection_only_keeps_verifiable_findings(self):
         brief.prepare()
         obj=json.loads(reply())

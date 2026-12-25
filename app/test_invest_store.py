@@ -1,4 +1,5 @@
 import tempfile
+import sqlite3
 import json
 import unittest
 from datetime import datetime, timedelta
@@ -69,6 +70,58 @@ class InvestmentStore(unittest.TestCase):
     def test_archive_is_not_sql(self):
         with self.assertRaises(ValueError):
             m.restore(desk.DATA, b'{"other":[]}')
+
+    def test_legacy_migration_is_atomic_and_repeatable(self):
+        path=desk.DATA/m.PATH
+        path.parent.mkdir()
+        with sqlite3.connect(path) as db:
+            db.executescript(m.SCHEMA)
+            db.execute("INSERT INTO instruments VALUES('600519.SH','甲','CNY','stock','旧库','2026-05-18',1)")
+        def interrupted(db):
+            db.execute('CREATE INDEX partial ON prices(day)')
+            raise ValueError('模拟中断')
+        with patch.object(m,'migration_one',side_effect=interrupted), self.assertRaisesRegex(ValueError,'中断'):
+            with m.connect():
+                pass
+        with sqlite3.connect(path) as db:
+            self.assertEqual(db.execute('PRAGMA user_version').fetchone()[0],0)
+            self.assertIsNone(db.execute("SELECT 1 FROM sqlite_master WHERE name='partial'").fetchone())
+        for _ in range(2):
+            with m.connect() as db:
+                self.assertEqual(db.execute('PRAGMA user_version').fetchone()[0],m.VERSION)
+                self.assertEqual(db.execute('SELECT count(*) FROM instruments').fetchone()[0],1)
+        copies=list(path.parent.glob('market.pre-v1-*.sqlite3'))
+        self.assertEqual(len(copies),2)
+        with sqlite3.connect(copies[0]) as db:
+            self.assertEqual(db.execute('SELECT name FROM instruments').fetchone()[0],'甲')
+        with sqlite3.connect(path) as db:
+            db.execute('PRAGMA user_version=999')
+        with self.assertRaisesRegex(ValueError,'版本过新'):
+            m.archive(desk.DATA)
+
+    def test_archive_versions_capacity_and_rollback(self):
+        with patch.object(m,'fetch',return_value=tx()):
+            m.refresh('600519.SH')
+        raw=m.archive(desk.DATA)
+        info=desk.action(dict(op='investCapacity',scene='invest',practice=False))
+        self.assertEqual(info['size'],len(raw))
+        rows=json.loads(raw)
+        self.assertEqual(rows['version'],m.VERSION)
+        with patch.object(m,'LIMIT',len(raw)-1):
+            with self.assertRaisesRegex(ValueError,'容量'):
+                m.archive(desk.DATA)
+            with self.assertRaisesRegex(ValueError,'容量'):
+                m.restore(desk.DATA/'fail',raw)
+        with self.assertRaisesRegex(ValueError,'空投资库'):
+            m.restore(desk.DATA,raw)
+        with self.assertRaisesRegex(ValueError,'版本'):
+            m.restore(desk.DATA/'fail',json.dumps(dict(rows,version=999)))
+        legacy={k:rows[k] for k in m.TABLES}
+        dest=desk.DATA/'legacy'
+        with self.assertRaises(ValueError):
+            m.restore(dest,json.dumps(dict(legacy,notes=[['broken']])))
+        m.restore(dest,json.dumps(legacy))
+        self.assertEqual(m.archive(dest),raw)
 
     def test_cumulative_revision_cutoffs_and_archived_lineage(self):
         code='600519.SH'

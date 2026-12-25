@@ -4,9 +4,12 @@ from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 import json
 import math
+import os
+from pathlib import Path
 import re
 import sqlite3
 import subprocess
+import tempfile
 import threading
 from urllib.parse import urlencode
 
@@ -40,6 +43,15 @@ CREATE TABLE IF NOT EXISTS notes(
  created TEXT, kind TEXT, payload TEXT);
 """
 TABLES = ('instruments', 'prices', 'events', 'updates', 'notes')
+VERSION = 1
+FORMAT = 'symbio.invest'
+COLUMNS = {
+    'instruments':'code name currency kind provider fetched active',
+    'prices':'code day open high low close volume provider fetched',
+    'events':'code ident published source payload',
+    'updates':'id code at provider count warning',
+    'notes':'id code asof created kind payload',
+}
 gate = threading.BoundedSemaphore(2)
 locks = [threading.Lock() for _ in range(32)]
 
@@ -59,6 +71,60 @@ def symbol(code):
     return num, market
 
 
+def pre_upgrade_copy(path):
+    # Another connection holds BEGIN IMMEDIATE. Copy a consistent pre-migration database,
+    # including committed WAL pages. Never overwrite an earlier recovery copy.
+    with tempfile.TemporaryDirectory(dir=path.parent,prefix='.pre-upgrade-') as temp:
+        saved = Path(temp) / 'original.sqlite3'
+        source = sqlite3.connect(str(path))
+        target = sqlite3.connect(str(saved))
+        try:
+            source.backup(target)
+            desk.check(target.execute('PRAGMA quick_check').fetchone()[0]=='ok','旧库副本校验失败。')
+        finally:
+            target.close()
+            source.close()
+        dest = path.with_name('market.pre-v1-'+desk.uid()+'.sqlite3')
+        saved.chmod(0o600)
+        os.replace(saved,dest)
+
+
+def migration_one(db):
+    db.execute('CREATE INDEX IF NOT EXISTS invest_notes_lookup ON notes(code,kind,asof)')
+    db.execute('CREATE INDEX IF NOT EXISTS invest_events_lookup ON events(code,published DESC)')
+    db.execute('CREATE INDEX IF NOT EXISTS invest_updates_lookup ON updates(code,id DESC)')
+
+
+def check_schema(db):
+    for name in TABLES:
+        actual = [r[1] for r in db.execute('PRAGMA table_info('+name+')')]
+        desk.check(actual==COLUMNS[name].split(),'投资库结构不兼容，已停止写入。')
+
+
+def migrate(db,path):
+    version = db.execute('PRAGMA user_version').fetchone()[0]
+    desk.check(0<=version<=VERSION,'投资库版本过新，请升级应用后再打开。')
+    if version==VERSION:
+        return
+    with db:
+        db.execute('BEGIN IMMEDIATE')
+        version = db.execute('PRAGMA user_version').fetchone()[0]
+        if version==VERSION:
+            return
+        desk.check(version==0,'未知的投资库版本。')
+        if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' LIMIT 1").fetchone():
+            check_schema(db)
+            pre_upgrade_copy(path)
+        else:
+            for statement in SCHEMA.split(';'):
+                if statement.strip():
+                    db.execute(statement)
+        migration_one(db)
+        check_schema(db)
+        desk.check(not db.execute('PRAGMA foreign_key_check').fetchone(),'投资库存在失效的标的引用。')
+        db.execute('PRAGMA user_version=1')
+
+
 @contextmanager
 def connect(root=None):
     path = (root or desk.root()) / PATH
@@ -70,7 +136,7 @@ def connect(root=None):
         db.row_factory = sqlite3.Row
         db.execute('PRAGMA foreign_keys=ON')
         db.execute('PRAGMA trusted_schema=OFF')
-        db.executescript(SCHEMA)
+        migrate(db,path)
         with db:
             yield db
     except sqlite3.Error as exc:
@@ -80,25 +146,63 @@ def connect(root=None):
             db.close()
 
 
+def encoded(value):
+    return json.dumps(value, ensure_ascii=False, allow_nan=False, separators=(',', ':')).encode()
+
+
+def export_chunks(db):
+    yield b'{"format":'+encoded(FORMAT)+b',"version":'+encoded(VERSION)
+    for name in TABLES:
+        yield b','+encoded(name)+b':['
+        for i,row in enumerate(db.execute('SELECT * FROM '+name+' ORDER BY rowid')):
+            yield (b',' if i else b'')+encoded(list(row))
+        yield b']'
+    yield b'}'
+
+
+def capacity(_):
+    import invest_filings
+    base = desk.root()
+    with connect(base) as db:
+        db.execute('BEGIN')
+        check_schema(db)
+        size = sum(map(len,export_chunks(db)))
+        digests = {json.loads(r[0])['digest'] for r in db.execute("SELECT payload FROM notes WHERE kind='filing'")}
+    attachments = sum(len(invest_filings.original(base,digest)) for digest in digests)
+    return dict(version=VERSION,size=size,limit=LIMIT,files=len(digests),attachments=attachments)
+
+
 def archive(base):
     if not (base / PATH).is_file():
         return None
     # Export plain rows in a consistent read transaction, never SQL from the archive.
     with connect(base) as db:
         db.execute('BEGIN')
-        rows = {name: [list(row) for row in db.execute('SELECT * FROM '+name)] for name in TABLES}
-    raw = json.dumps(rows, ensure_ascii=False, allow_nan=False, separators=(',', ':')).encode()
-    desk.check(len(raw) <= LIMIT, '投资数据超出单次备份容量。')
-    return raw
+        check_schema(db)
+        raw = bytearray()
+        for chunk in export_chunks(db):
+            desk.check(len(raw)+len(chunk)<=LIMIT,'投资数据超出单次备份容量，未截断记录。')
+            raw.extend(chunk)
+    return bytes(raw)
 
 
 def restore(base, raw):
+    desk.check(len(raw.encode() if isinstance(raw,str) else raw)<=LIMIT,'投资备份超出容量。')
     rows = json.loads(raw)
+    desk.check(isinstance(rows,dict),'投资备份无效。')
+    if 'version' in rows or 'format' in rows:
+        desk.check(rows.pop('format',None)==FORMAT and type(rows.get('version')) is int
+                   and rows.pop('version')==VERSION,'不支持的投资备份版本。')
     desk.check(isinstance(rows, dict) and set(rows) == set(TABLES), '投资备份表结构不正确。')
     with connect(base) as db:
+        db.execute('BEGIN IMMEDIATE')
+        check_schema(db)
+        desk.check(not any(db.execute('SELECT 1 FROM '+n+' LIMIT 1').fetchone() for n in TABLES),
+                   '仅可恢复到空投资库。')
         for name in TABLES:
             count = len(db.execute('SELECT * FROM '+name+' LIMIT 0').description)
             desk.check(isinstance(rows[name], list) and all(isinstance(r, list) and len(r) == count
+                       and all(type(v) in (str,int,float,type(None)) for v in r)
                        for r in rows[name]), '投资备份记录无效。')
             db.executemany('INSERT INTO '+name+' VALUES ('+','.join('?'*count)+')', rows[name])
         for row in db.execute('SELECT * FROM instruments'):
@@ -112,6 +216,11 @@ def restore(base, raw):
             event_versions(row['code'], row['ident'], json.loads(row['payload']))
         for row in db.execute("SELECT * FROM notes WHERE kind='price-revision'"):
             price_revision(row)
+        for row in db.execute("SELECT code,payload FROM notes WHERE kind='filing'"):
+            doc = json.loads(row['payload'])
+            desk.check(doc.get('code')==row['code'] and re.fullmatch('[a-f0-9]{64}',doc.get('digest','')),
+                       '投资原件引用无效。')
+        desk.check(not db.execute('PRAGMA foreign_key_check').fetchone(),'投资备份存在失效引用。')
 
 
 def fetch(url):

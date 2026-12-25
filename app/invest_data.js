@@ -128,12 +128,24 @@ const InvestData=(()=>{
     <p id="dbstatus" role="status" class="accent">${html(v.progress||message||v.lastSync||(first?'默认跟踪 10 只股票和 4 个指数。':'自动更新仅在投资终端打开时运行，不调用模型。'))}</p>
     <div class="scroll"><table><thead><tr><th>证券</th><th>日线 / 来源</th><th>最近同步 · UTC+8</th><th>状态</th><th>操作</th></tr></thead><tbody>${list}</tbody></table></div>
     ${d.inactive.length?'<p>归档标的，点击重新跟踪　'+d.inactive.map(k=>btn('dataFull',html(k),k,'accent')).join('')+'</p>':''}
+    <div class="dbinfo">${btn('capacity','检查备份容量与原件','','accent')}<small id="dbcapacity" role="status">仅检查本机记录，不创建备份</small></div>
     <p>此处自动更新只同步数据。要自动研读并调用模型，请到「简报」设置。</p>
     <p>腾讯证券优先，股票可回退到东方财富。首次和回补请求 510 条，后续滚动更新。归档保留数据库记录，会从当前股票池及回测中移出。</p>
     <div class="dbinfo">${btn('import','临时 CSV')}${btn('demo','模拟终端')}<i></i>${btn('close','完成','','accent')}</div></div>`)
    c.q('#ticker').onkeydown=e=>{if(e.key==='Enter')c.q('[data-i=dataAdd]').click()}
    c.q('#dailyCollect').onchange=e=>{if(!set(c,'auto',e.target.checked?'yes':'no'))e.target.checked=false}
    c.q('#includeDocs').onchange=e=>set(c,'docs',e.target.checked?'yes':'no')
+ }
+ async function capacity(c){
+   const field=c.q('#dbcapacity')
+   if(!field||field.dataset.busy)return
+   field.dataset.busy='yes';field.textContent='正在核对归档大小与 PDF 指纹…'
+   const mb=n=>(n/1e6).toFixed(2)
+   try{
+     const x=await api('investCapacity',{scene:'invest'},c.zone)
+     if(c.active()&&field.isConnected)field.textContent=`V${x.version} · 数据 ${mb(x.size)} / ${mb(x.limit)} MB · ${x.files} 份原件 ${mb(x.attachments)} MB${x.size>x.limit?' · 超出备份容量':x.size>=x.limit*.9?' · 接近容量上限':' · 校验通过'}`
+   }catch(e){if(c.active()&&field.isConnected)field.textContent=e.message}
+   finally{delete field.dataset.busy}
  }
  async function sync(c,a,k){
    const {v,q}=c,d=v.db
@@ -228,6 +240,6 @@ const InvestData=(()=>{
     <div class="obsrow"><small>${fmt(low)}</small><small>近 ${a.length} 期价格区间</small><small>${fmt(high)}</small></div>
     ${side?`<h4>日线记录</h4>${a.slice(-9).reverse().map(x=>`<div class="obsrow"><small>${x.date.slice(5)}</small>${fmt(x.close)}<small>${compact(x.volume)}</small></div>`).join('')}<p>${html(freshness(c.v.db,s,c.v.cut).provider)} · ${s.currency}<br>不复权，成交量按股</p>`:''}</article></section>`
  }
- return {init,entry,panel,sync,install,footer,observed,tick,tradingDay,freshness,stamp}
+ return {init,entry,panel,capacity,sync,install,footer,observed,tick,tradingDay,freshness,stamp}
 })()
 if(typeof module!=='undefined')module.exports=InvestData
