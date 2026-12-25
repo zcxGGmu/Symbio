@@ -102,6 +102,7 @@ def report(d, session):
     check(anchors==d.get('anchors',{}),'引用位置已改变，请重新核对。')
     snap=dict(title=title,body=body,url='',publication='',at=lib.now(),author='DSH',
               locator=lib.now()[:10],coverage='综合分析',sources=refs,session=session,anchors=anchors)
+    if d.get('observations'):snap['observations']=d['observations']
     if d.get('id'):
         row=lib.require(d)
         check(row['kind']=='研究报告' and row['id'] not in {r['id'] for r in refs}

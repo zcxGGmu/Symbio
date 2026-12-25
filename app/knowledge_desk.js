@@ -164,14 +164,27 @@ const KnowledgeDesk=(()=>{
      if(offset){fragment.append(node.data.slice(offset));node.replaceWith(fragment)}
    }
  }
+ function pages(ref,nums,button){
+   return '<div class="kd-pages">'+nums.map(n=>button('sheet','第 '+n+' 页 ↗','',ref.id+':'+ref.version+':'+n)).join('')+'</div>'
+ }
+ function observations(v,button){
+   if(!v.observations?.length)return ''
+   return '<details class="kd-observe"><summary>图像研读记录　·　'+v.observations.length+' 页</summary>'+
+     v.observations.map(o=>{
+       const ref=v.sources[o.source-1]
+       return '<section><small>['+o.source+'] '+html(ref.title)+'　·　v'+ref.version+'</small>'+
+         pages(ref,[o.page],button)+[['原图观察',o.visible],['估读与推导',o.estimate],['证据边界',o.limits]].map(([label,s])=>
+         '<p><b>'+label+'</b>'+html(s)+'</p>').join('')+'<small>'+html(o.model+' · '+o.at.slice(0,16).replace('T',' '))+'</small></section>'
+     }).join('')+'</details>'
+ }
  function preview(p,button){
    const refs=p.sources||[]
    const old=p.before?.split('\n')||[],now=p.body?.split('\n')||[]
    const changed=(lines,other,tag)=>lines.filter(l=>l&&!other.has(l)).map(l=>'<'+tag+'>'+html(l)+'</'+tag+'>').join('')
    const diff=old.length?'<details class="kd-diff"><summary>与当前版本对照 · 按段落查看增删</summary>'+changed(old,new Set(now),'del')+changed(now,new Set(old),'ins')+'</details>':''
-   return '<div class="kn-paper"><div class="kn-caption">未保存草稿　/　'+html(p.folder)+'<span class="kn-spacer"></span>'+button('dismiss','返回阅读','back')+'</div><h1>'+html(p.title)+'</h1>'+diff+'<div class="kn-copy">'+markdown(p.body,p.title)+'</div>'+sources(refs,button)+'</div>'
+   return '<div class="kn-paper"><div class="kn-caption">未保存草稿　/　'+html(p.folder)+'<span class="kn-spacer"></span>'+button('dismiss','返回阅读','back')+'</div><h1>'+html(p.title)+'</h1>'+diff+observations(p,button)+'<div class="kn-copy">'+markdown(p.body,p.title)+'</div>'+sources(refs,button)+'</div>'
  }
- const labels={search:'联网搜索',inspect:'访问原始来源',watch:'跟踪目录',unwatch:'停止跟踪',folder:'新建目录',list:'发送目录与标题',read:'发送所选正文',collect:'收录这一篇',report:'保存研究报告',revise:'保存为新版本',move:'移动这篇材料',link:'添加目录引用'}
+ const labels={vision:'发送原页研读',search:'联网搜索',inspect:'访问原始来源',watch:'跟踪目录',unwatch:'停止跟踪',folder:'新建目录',list:'发送目录与标题',read:'发送所选正文',collect:'收录这一篇',report:'保存研究报告',revise:'保存为新版本',move:'移动这篇材料',link:'添加目录引用'}
  function approval(p,button){
    let detail=''
    if(p.action==='search'){
@@ -184,6 +197,11 @@ const KnowledgeDesk=(()=>{
        (s.previous?'<small>原跟踪词　'+html(s.previous)+'</small>':'')+
        '<small>'+html(s.enabled?'每 '+s.hours+' 小时检查':'目前暂停，可在订阅中开启')+' · 仅缓存候选，不调用模型。保留现有订阅和排除词。</small>'+
        '<details><summary>检查范围</summary>'+html(s.feeds.join('、')+'，自定义来源 '+s.customCount+' 个')+'</details>'
+   }else if(p.action==='vision'){
+     const {ref,pages:nums,text}=p.items[0]
+     detail='<strong>'+html(ref.title)+' · v'+ref.version+'</strong>'+pages(ref,nums,button)+
+       '<small>仅将以上整页图像交给独立 DSH 调用，产生额外模型用量。正文、重排表格和读图结果将进入主会话。不会写入书架。</small>'+
+       '<small>'+html(p.runtime.model+' · '+p.runtime.host)+'</small><details><summary>核对指令与正文</summary><pre>'+html(p.prompt+'\n'+text)+'</pre></details>'
    }else if(p.action==='read'){
      detail='<small>所选内容将发送至已配置的远程模型，并保留在会话历史中。共匹配 '+p.total+' 份，本次可选 '+p.items.length+' 份。</small>'+
       p.items.map(item=>{const {ref:r,text,stale}=item;return '<div class="kd-excerpt"><label><input type="checkbox" name="kdAllow" value="'+html(r.id)+'" '+(stale?'':'checked')+'>'+html(r.title)+'</label><details><summary>'+html(r.coverage)+' · v'+r.version+' · '+positionLabel(item)+(stale?' · 依据已变化':'')+'</summary><small>'+html([r.locator,r.url].filter(Boolean).join(' · '))+'</small><pre>'+html(text)+'</pre></details></div>'}).join('')
@@ -195,7 +213,7 @@ const KnowledgeDesk=(()=>{
    }else if(p.body){
      detail='<strong>'+html(p.title)+'</strong><small>'+p.body.length+' 字 · '+p.sources.length+' 份依据 · '+Object.keys(p.anchors||{}).length+' 处定位 · '+Object.values(p.anchors||{}).filter(a=>a.figure).length+' 张图表</small>'+button('preview','在左侧预览全文','file')
    }else if(p.previous)detail='<strong>'+html(p.previous)+'</strong><small>原目录　'+html(p.origin)+'</small>'
-   const remote=['list','read','inspect','search'].includes(p.action)
+   const remote=['vision','list','read','inspect','search'].includes(p.action)
    return '<div class="kd-head"><b>'+labels[p.action]+'</b><small>等待确认</small></div><div class="kd-scroll"><p>'+html(p.plan)+'</p>'+
      (p.folder?'<div class="kd-target">'+Review.ico('folder')+html(p.folder)+'</div>':'')+detail+'</div>'+
      '<div class="kd-controls">'+button('reject','拒绝并停止', '',p.token)+button('approve',(remote?'允许':'确认')+labels[p.action],'',p.token,'kn-primary')+'</div>'
@@ -240,6 +258,7 @@ const KnowledgeDesk=(()=>{
    x.decide=async(token,approve)=>{
      if(x.sending||x.proposal?.token!==token)return
      const chosen=[...document.querySelectorAll('#kdDecision input:checked')].map(e=>e.value)
+     if(approve&&x.proposal.action==='vision')chosen.push(x.proposal.items[0].ref.id)
      if(approve&&x.proposal.action==='read'&&!chosen.length)throw Error('请选择允许发送的材料，或拒绝本次读取。')
      x.sending=true
      try{
@@ -278,5 +297,5 @@ const KnowledgeDesk=(()=>{
    }
    poll()
  }
- return {connect,tree,expand,paths,contains,sources,markdown,citations,positionLabel,projectMarkup}
+ return {observations,connect,tree,expand,paths,contains,sources,markdown,citations,positionLabel,projectMarkup}
 })()

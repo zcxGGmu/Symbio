@@ -6,7 +6,7 @@ const path=require('node:path')
 const {randomUUID}=require('node:crypto')
 const string=description=>({type:'string',description})
 const titles={search:'搜索公开来源',inspect:'提取并收录原文',watch:'跟踪目录',unwatch:'停止跟踪',folder:'新建目录',list:'查看目录与标题',discover:'检索公开论文和资讯',collect:'收录候选',
-  read:'读取目录材料',report:'保存研究报告',revise:'修订研究报告',link:'关联到目录',move:'移动材料'}
+  vision:'多模态图表研读',read:'读取目录材料',report:'保存研究报告',revise:'修订研究报告',link:'关联到目录',move:'移动材料'}
 async function request(args,exec){
  const session=exec.agent?.session?.id
  if(!session||!process.env.SYMBIO_CHANNEL)throw Error('知识会话未绑定')
@@ -16,7 +16,7 @@ async function request(args,exec){
  try{
    await fs.writeFile(tmp,JSON.stringify({session,args}),{flag:'wx',mode:0o600})
    await fs.rename(tmp,signal)
-   for(let i=0;i<3800;i++){
+   for(let i=0;i<6400;i++){
      if(exec.signal?.aborted)throw Error('知识操作已取消')
      try{
        const response=await fs.readFile(answer,'utf8')
@@ -36,8 +36,8 @@ module.exports={
  name:'symbio-knowledge',inject:['tools'],
  apply(ctx){
    ctx.tools.register({
-     name:'symbio_knowledge',host:'independent',timeoutMs:800000,
-     description:'知识收集工作台。执行前说明计划。每次仅一个操作，等待确认回执。folder 建目录，search 联网搜索公开候选，inspect 提取和收录一篇原文，discover 检索公开候选，collect 逐篇收录，list 查看目录和标题，read 读取目录，report 保存报告，revise 修订，link 关联，move 移动，watch 设置目录跟踪，unwatch 取消跟踪。用户拒绝后停止。',
+     name:'symbio_knowledge',host:'independent',timeoutMs:1300000,
+     description:'知识收集工作台。执行前说明计划。每次仅一个操作，等待确认回执。folder 建目录，search 联网搜索公开候选，inspect 提取和收录一篇原文，discover 检索公开候选，collect 逐篇收录，list 查看目录和标题，read 读取文字，vision 独立看图并读取指定页文字（单篇 PDF 的 ids、pages 必填，1–3 页），report 保存报告，revise 修订，link 关联，move 移动，watch 设置目录跟踪，unwatch 取消跟踪。用户拒绝后停止。',
      parameters:{type:'object',additionalProperties:false,required:['action','plan'],properties:{
        action:{type:'string',enum:Object.keys(titles)},plan:string('向用户说明整体计划和本步目的'),
        folder:string('目录名，可用 / 分层，省略则取当前目录。新建时必填'),

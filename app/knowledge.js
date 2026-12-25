@@ -169,7 +169,7 @@ const Knowledge=(()=>{
    const to=i=>id+':'+v+':'+i
    modal('<div class="kd-sheet"><header>'+(n>1?button('sheet','上一页','',to(n-1)):'')+
      '<span>'+n+' / '+total+'　·　本地 v'+v+'</span>'+(n<total?button('sheet','下一页','',to(n+1)):'')+
-     button('magnify','切换原尺寸')+'</header><div id="kdRaster">正在渲染原件…</div></div>')
+     (v===doc.version&&!['已撤回','已忽略'].includes(doc.state)?button('vision','让 DSH 读图','',to(n),'kn-primary'):'')+button('magnify','切换原尺寸')+'</header><div id="kdRaster">正在渲染原件…</div></div>')
    const el=$('kdRaster')
    try{
      const result=await call(x,'Page',{id,version:v,page:n})
@@ -220,7 +220,7 @@ const Knowledge=(()=>{
      ${live&&r.question?'<div class="kn-callout"><small>我在研究</small><h3>'+html(r.question)+'</h3></div>':''}
      ${live&&r.notes?'<h2>我的判断与反例</h2><div class="kn-copy">'+Review.markdown(r.notes)+'</div>':''}
      ${v.sources?.some(r=>r.current===false)?'<p class="kn-callout">原始依据已变化或撤回，旧结论需复核，相关记忆已暂停。</p>':''}
-     ${projectLinks(x,v)}
+     ${projectLinks(x,v)}${KnowledgeDesk.observations(v,button)}
      ${v.sources?'':'<h2>'+html(v.coverage)+'</h2>'}
      <div class="kn-copy" id="knBody">${v.origin?.pages?paper(x,v):v.origin?segments(v):v.body?KnowledgeDesk.markdown(v.body,v.sources?v.title:''):'<p>当前只保存了链接。请打开原始链接，使用「整理」补充想要研读的原文。</p>'}</div>
      ${KnowledgeDesk.sources(v.sources,button)}<div id="knResearch">${live?Research.views(r,button):''}</div></div>`
@@ -377,6 +377,15 @@ const Knowledge=(()=>{
  async function action(x,a,k,folder){
    if(a==='sheet')return sheet(x,k)
    if(a==='magnify')return $('kdRaster')?.classList.toggle('zoom')
+   if(a==='vision'){
+     const [id,v,n]=k.split(':')
+     const doc=x.doc?.id===id?x.doc:await call(x,'Read',{id})
+     if(current!==x||doc.version!==Number(v))return
+     $('pop').close()
+     x.focus=false;x.actions.chat(true);layout(x)
+     Board.insertReview('请用 vision 研读「'+KnowledgeDesk.paths(doc)[0]+'」中《'+doc.versions[v-1].title+'》第 '+n+' 页原图（材料 '+id+'，版本 v'+v+'）。对照原文核实图例、结构、数字与局限，先不写报告。')
+     return
+   }
    if(a==='project'){
      if(!snap(x).origin?.projects?.includes(k))return
      x.actions.chat(true)

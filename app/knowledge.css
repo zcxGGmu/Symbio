@@ -237,3 +237,12 @@ body.kn-mode.kn-dark {--ink:#dfe9e8;--muted:#9aadae;--paper:#172023;--wash:#121a
 /* Keep the route back visible even at the end of a long source. */
 #kn .kn-caption:has([data-kn="returnReport"]){position:sticky;top:0;z-index:2;background:var(--paper);padding-block:8px;border-bottom:1px solid var(--line)}
 #kn .kd-pdf section[id],#kn .kd-segment[id]{scroll-margin-top:56px}
+.kd-pages{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}
+#kn .kd-observe{margin:16px 0;border-block:1px solid var(--line);font-size:13px;line-height:1.75}
+#kn .kd-observe summary{cursor:pointer;padding:11px 0;color:var(--accent);font-weight:600}
+#kn .kd-observe section{border-top:1px solid var(--line);padding:14px 0;overflow-wrap:anywhere}
+#kn .kd-observe small{font-size:12px;color:var(--muted)}
+#kn .kd-observe p{margin:6px 0;white-space:pre-wrap}
+#kn .kd-observe b{margin-right:10px;color:var(--accent)}
+#kn .kd-pages button{font-size:12px;background:var(--tint);color:var(--accent)}
+.kd-sheet header{flex-wrap:wrap}

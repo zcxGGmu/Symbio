@@ -193,6 +193,9 @@ def update(d):
                 anchors=evidence.resolve(snap['body'],rows)
                 check(all(old.get('anchors',{}).get(k)==v for k,v in anchors.items()),
                       '校订只能沿用原有定位。引用新位置请让 DSH 重新研读。')
+                if old.get('observations'):
+                    snap['observations']=[o for o in old['observations'] if any(
+                        k.startswith(str(o['source'])+':') and a['unit']==o['page'] for k,a in anchors.items())]
                 snap.update(anchors=anchors,author='本地校订',coverage='综合分析')
             row['versions'].append(snap)
             previous['version']=row['version']
@@ -219,7 +222,7 @@ def listing(d):
             row=read(p.stem)
             v=version(row)
             info={k:x for k,x in row.items() if k not in ('versions','events','notes','runs','method','comparisons')}
-            info.update({k:x for k,x in v.items() if k not in ('body','at','origin','anchors')})
+            info.update({k:x for k,x in v.items() if k not in ('body','at','origin','anchors','observations')})
             info['created']=row['versions'][0]['at']
             info['count']=len(row['versions'])
             if query:
