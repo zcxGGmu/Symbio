@@ -128,7 +128,7 @@ const Board=(()=>{
    let extras=''
    if(k==='native')extras=control('quote','','引用')+control('extract','','摘取')+control('reload','','重新连接 DSH','reload','only')
    if(k==='native'&&research()){
-     el.firstElementChild.innerHTML='<div class="rv-dsh-head">'+glyph('native',17)+'<b>DSH · 知识收集</b><i id="nativeLamp"></i></div><div class="panelTools">'+control('reload','','重新连接 DSH','reload','only')+control('expand',k,wide?'还原会话':'展开会话',wide?'fold':'expand','only')+'<button class="bc only" title="收起会话" aria-label="收起会话" data-rv="chat">'+glyph('cross')+'</button></div>'
+     el.firstElementChild.innerHTML='<div class="rv-dsh-head">'+glyph('native',17)+'<b>DSH · 知识收集</b><i id="nativeLamp"></i><span id="kdLookup" role="status"></span></div><div class="panelTools">'+control('reload','','重新连接 DSH','reload','only')+control('expand',k,wide?'还原会话':'展开会话',wide?'fold':'expand','only')+'<button class="bc only" title="收起会话" aria-label="收起会话" data-rv="chat">'+glyph('cross')+'</button></div>'
      return
    }
    if(k==='native'&&Review.active()){

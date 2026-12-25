@@ -131,6 +131,10 @@ body.kn-mode.kn-dark {--ink:#dfe9e8;--muted:#9aadae;--paper:#172023;--wash:#121a
 /* Knowledge has one native conversation throughout its folder tree. */
 .kn-mode #studio #p-native{flex-basis:clamp(352px,var(--kd-width,36%),max(352px,100% - 456px));border-radius:13px;border-color:var(--line);background:var(--paper)}
 .kn-mode #p-native .widgetHead{background:var(--wash);border-color:var(--line);color:var(--ink)}
+.kn-mode #p-native .rv-dsh-head{min-width:0}
+.kn-mode #p-native .rv-dsh-head>*{flex:none}
+.kn-mode #p-native #kdLookup{flex:0 1 auto;overflow:hidden;text-overflow:ellipsis;font-size:12px;font-weight:450;color:var(--accent)}
+.kn-mode #p-native #kdLookup:empty{display:none}
 .kn-mode #p-native .widgetHead .bc{color:var(--muted);background:var(--paper);border-color:var(--line)}
 .kn-mode #boardbar h1{font-size:18px;font-weight:640;color:var(--ink)}
 .kn-mode #boardbar .rv-left button{color:var(--muted);background:none;border:0}

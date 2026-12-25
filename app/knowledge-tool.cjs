@@ -5,7 +5,7 @@ const fs=require('node:fs/promises')
 const path=require('node:path')
 const {randomUUID}=require('node:crypto')
 const string=description=>({type:'string',description})
-const titles={search:'搜索公开来源',inspect:'提取并收录原文',watch:'跟踪目录',unwatch:'停止跟踪',folder:'新建目录',list:'查看目录与标题',discover:'检索公开论文和资讯',collect:'收录候选',
+const titles={search:'搜索公开来源',inspect:'提取公开原文',watch:'跟踪目录',unwatch:'停止跟踪',folder:'新建目录',list:'查看目录与标题',discover:'检索公开论文和资讯',collect:'收录候选',
   audit:'独立复核报告',vision:'多模态图表研读',read:'读取目录材料',report:'保存研究报告',revise:'修订研究报告',link:'关联到目录',move:'移动材料'}
 async function request(args,exec){
  const session=exec.agent?.session?.id
@@ -37,7 +37,7 @@ module.exports={
  apply(ctx){
    ctx.tools.register({
      name:'symbio_knowledge',host:'independent',timeoutMs:2250000,
-     description:'知识收集工作台。执行前说明计划。每次仅一个操作，等待确认回执。folder 建目录，search 联网搜索公开候选，inspect 提取和收录一篇原文，discover 检索公开候选，collect 逐篇收录，list 查看目录和标题，read 读取文字，vision 独立看图并读取指定页文字（单篇 PDF 的 ids、pages 必填，1–3 页），report 保存报告，audit 用 target 对已保存的报告独立复核，revise 修订，link 关联，move 移动，watch 设置目录跟踪，unwatch 取消跟踪。用户拒绝后停止。',
+     description:'知识收集工作台。执行前说明计划。每次仅一个操作。公开检索和访问无需询问，直接调用。写入及发送本机资料需等待工作台确认。folder 建目录，search 联网搜索公开候选，inspect 自动提取公开原文并提交收录确认，discover 检索公开候选，collect 逐篇收录，list 查看目录和标题，read 读取文字，vision 独立看图并读取指定页文字（单篇 PDF 的 ids、pages 必填，1–3 页），report 保存报告，audit 用 target 对已保存的报告独立复核，revise 修订，link 关联，move 移动，watch 设置目录跟踪，unwatch 取消跟踪。用户拒绝后停止。',
      parameters:{type:'object',additionalProperties:false,required:['action','plan'],properties:{
        action:{type:'string',enum:Object.keys(titles)},plan:string('向用户说明整体计划和本步目的'),
        folder:string('目录名，可用 / 分层，省略则取当前目录。新建时必填'),

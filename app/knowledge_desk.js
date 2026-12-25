@@ -212,7 +212,7 @@ const KnowledgeDesk=(()=>{
    const diff=old.length?'<details class="kd-diff"><summary>与当前版本对照 · 按段落查看增删</summary>'+changed(old,new Set(now),'del')+changed(now,new Set(old),'ins')+'</details>':''
    return '<div class="kn-paper"><div class="kn-caption">'+(p.action==='audit'?'复核预览 · v'+p.version:'未保存草稿')+'　/　'+html(p.folder)+'<span class="kn-spacer"></span>'+button('dismiss','返回阅读','back')+'</div><h1>'+html(p.title)+'</h1>'+reviews(p,button)+diff+observations(p,button)+'<div class="kn-copy">'+markdown(p.body,p.title)+'</div>'+sources(refs,button)+'</div>'
  }
- const labels={audit:'保存复核记录',reviewAccess:'发送独立复核',vision:'发送原页研读',search:'联网搜索',inspect:'访问原始来源',watch:'跟踪目录',unwatch:'停止跟踪',folder:'新建目录',list:'发送目录与标题',read:'发送所选正文',collect:'收录这一篇',report:'保存研究报告',revise:'保存为新版本',move:'移动这篇材料',link:'添加目录引用'}
+ const labels={audit:'保存复核记录',reviewAccess:'发送独立复核',vision:'发送原页研读',watch:'跟踪目录',unwatch:'停止跟踪',folder:'新建目录',list:'发送目录与标题',read:'发送所选正文',collect:'收录这一篇',report:'保存研究报告',revise:'保存为新版本',move:'移动这篇材料',link:'添加目录引用'}
  function approval(p,button){
    let detail=''
    if(p.action==='reviewAccess'){
@@ -220,10 +220,6 @@ const KnowledgeDesk=(()=>{
        '<small>新上下文 · 不带聊天记录。将发送报告与 '+p.parts+' 处原文，另附 '+p.sheets.length+' / '+p.totalPages+' 页图像。会产生额外模型用量。</small>'+
        '<div class="kd-pages">'+auditPages(p,p,button)+'</div><small>'+html(p.runtime.model+' · '+p.runtime.host)+'</small>'+
        '<details><summary>查看完整指令和发送范围</summary><pre>'+html(p.prompt)+'</pre></details>'
-   }else if(p.action==='search'){
-     detail='<strong>'+html(p.query)+'</strong><small>将以上关键词发送给 '+html(p.provider)+'。只返回检索线索，不写入书架。</small>'
-   }else if(p.action==='inspect'){
-     detail='<strong>'+html(p.url)+'</strong><small>'+ (p.project?'向 api.github.com 核对公开项目、许可和当前提交，读取该版本 README。':'只访问此站点，不带登录信息。')+' 提取后另行确认收录，暂不发送正文给模型。</small>'
    }else if(p.settings){
      const s=p.settings
      detail='<strong>'+html(p.query||'停止收集该目录的新候选')+'</strong>'+
@@ -250,7 +246,7 @@ const KnowledgeDesk=(()=>{
      else if(p.warning)detail+='<strong>尚未复核 · '+html(p.warning)+'</strong>'
      else if(p.checks?.length)detail+='<strong>本机复算发现 '+p.checks.length+' 处可疑等式</strong>'
    }else if(p.previous)detail='<strong>'+html(p.previous)+'</strong><small>原目录　'+html(p.origin)+'</small>'
-   const remote=['reviewAccess','vision','list','read','inspect','search'].includes(p.action)
+   const remote=['reviewAccess','vision','list','read'].includes(p.action)
    return '<div class="kd-head"><b>'+labels[p.action]+'</b><small>等待确认</small></div><div class="kd-scroll"><p>'+html(p.plan)+'</p>'+
      (p.folder?'<div class="kd-target">'+Review.ico('folder')+html(p.folder)+'</div>':'')+detail+'</div>'+
      '<div class="kd-controls">'+button('reject','拒绝并停止', '',p.token)+
@@ -318,11 +314,14 @@ const KnowledgeDesk=(()=>{
        const state=await call(x,'Poll',{session,folder:x.folder||''})
        if(!active()||x.sending||session!==Board.knowledgeSession())return
        const p=state.pending,receipt=state.receipt
+       const lookup=$('kdLookup')
+       const label=state.progress?.public&&!p&&!state.mismatch?state.progress.label:''
+       if(lookup&&lookup.textContent!==label)lookup.textContent=lookup.title=label
        if(state.mismatch){
          hide();$('kdDecision').innerHTML='<p>当前不是绑定的知识会话。请保留草稿后，点右上角重新连接以返回。</p>'
          $('kdDecision').hidden=false;return
        }
-       if(!p&&state.progress){
+       if(!p&&state.progress&&!state.progress.public){
          const pane=$('kdDecision')
          if(x.proposal)hide()
          if(!pane.querySelector('.kd-elapsed')){

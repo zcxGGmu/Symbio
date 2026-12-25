@@ -1,6 +1,5 @@
 import json
 from pathlib import Path
-import time
 from unittest.mock import patch
 
 import desk
@@ -20,15 +19,12 @@ OUTPUT=dict(pages=[dict(ocr=False,lines=[['Figure 3 shows other results.',.12,.1
 class Papers(SessionBase):
     def inspect(self):
         self.call('Folder',path='记忆')
-        token=self.propose('inspect',folder='记忆',url=URL.replace('/pdf/','/abs/'))
-        self.assertEqual(self.c.pending['url'],URL)
-        with patch('knowledge_web.request',return_value=(RAW,'application/pdf',URL)),patch.object(
+        with patch('knowledge_web.request',return_value=(RAW,'application/pdf',URL)) as fetch,patch.object(
                 pdf,'process',return_value=json.dumps(OUTPUT).encode()):
-            self.decide(token)
-            for _ in range(100):
-                if self.c.pending:break
-                time.sleep(.01)
+            token=self.propose('inspect',folder='记忆',url=URL.replace('/pdf/','/abs/'))
+        self.assertEqual(fetch.call_args.args[0],URL)
         shown=self.call('Poll',session=self.sid)['pending']
+        self.assertEqual((shown['action'],shown['token']),('collect',token))
         self.assertNotIn('raw',json.dumps(shown))
         meta=shown['data']['origin']
         self.assertEqual(meta['pages'],3)

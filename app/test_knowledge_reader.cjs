@@ -9,13 +9,13 @@ function $(id){
   remove(){},insertAdjacentHTML(){},replaceChildren(){},querySelector(key){return $(id+key)},setAttribute(){},closest(){},focus(){document.activeElement=this}}
 }
 const rows=Array.from({length:94},(_,i)=>({id:String(i),title:'材料 '+i,kind:'论文',subject:'记忆',state:'收件箱',at:'2026-01-01'}))
-let debounce
+let debounce,poll,channel={}
 const env=vm.createContext({document,$,busy:false,matchMedia:()=>({matches:false}),desktopState(){},
  Board:{knowledgeSession:()=>''},html:String,options:()=>'',Review:{stamp:()=>'',ico:()=>''},clearTimeout(){},
- setTimeout(fn,ms){if(ms===180)debounce=fn},
+ setTimeout(fn,ms){if(ms===180)debounce=fn;if(ms===900)poll=fn},
  localStorage:{getItem:()=>null,setItem(){}},toast:assert.fail,
  async api(op,data){
-  if(op==='knowledgePoll')return {}
+  if(op==='knowledgePoll')return channel
   if(op==='knowledgeList'){requests.push(data.q);return {rows}}
   if(op==='knowledgeStatus'||op==='knowledgeEnter')return {results:[]}
   assert.fail(op)
@@ -52,6 +52,23 @@ async function verify(){
  reader.open('practice',{chat:()=>false})
  await new Promise(resolve=>setImmediate(resolve))
  assert.match($('knItems').innerHTML,/记忆/)
+ for(const label of ['搜索 · GitHub','读取 · www.cs.cornell.edu']){
+   channel={progress:{label,public:true,seconds:2}}
+   await poll()
+   assert.equal($('kdLookup').textContent,label)
+   assert.equal($('kdDecision').hidden,true)
+   assert.equal($('kdNotice').hidden,true)
+ }
+ channel={pending:{action:'collect',token:'check',plan:'公开课程',folder:'课程',data:{
+   title:'Robot Learning',url:'https://example.org/course',body:'课程正文',author:'大学',locator:'首页',coverage:'网页正文'}}}
+ await poll()
+ assert.equal($('kdLookup').textContent,'')
+ assert.equal($('kdDecision').hidden,false)
+ assert.match($('kdDecision').innerHTML,/确认收录这一篇/)
+ assert.doesNotMatch($('kdDecision').innerHTML,/允许访问|允许联网搜索/)
+ channel={}
+ await poll()
+ assert.equal($('kdDecision').hidden,true)
  click('branch','记忆')
  assert.equal(count('knItems'),94)
  click('tab','全部')
@@ -83,6 +100,6 @@ async function verify(){
  events.keydown({target:input,key:'ArrowDown',preventDefault(){}})
  assert.equal(document.activeElement,first)
  reader.close()
- console.log('OK: paging, scroll position, recent items, IME search and keyboard navigation')
+ console.log('OK: public lookup status, save consent, paging, scroll position, recent items, IME search and keyboard navigation')
 }
 verify().catch(err=>{console.error(err);process.exitCode=1})

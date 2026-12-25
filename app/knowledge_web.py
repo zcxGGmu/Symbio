@@ -5,7 +5,7 @@ from html.parser import HTMLParser
 import json
 import re
 import subprocess
-from urllib.parse import urlencode, urlsplit
+from urllib.parse import unquote, urlencode, urlsplit
 import xml.etree.ElementTree as ET
 
 import knowledge as lib
@@ -17,8 +17,25 @@ ENGINES={'web':'Exa · 全网','papers':'arXiv · 论文','code':'GitHub · 公�
 PROJECT=re.compile(r'https://github\.com/([a-zA-Z0-9-]{1,39})/([a-zA-Z0-9_.-]{1,100})(?=[/?#\s]|$)')
 
 
+# Reject common credentials and local identifiers before an unattended lookup.
+PRIVATE=re.compile(
+    r'(?:^|[?&;\s])(?:[\w-]+[-_])?(?:token|key|api[-_]?key|access[-_]?key|secret|password|passwd|'
+    r'authorization|auth|signature|sig|session(?:id)?)\s*[:=]|'
+    r'\bbearer\s+[\w.-]{10,}|\b(?:sk-|ghp_|github_pat_)[\w-]{16,}|'
+    r'[\w.+-]+@[\w-]+\.[\w.-]+|file://|(?:^|[\s?=&])/(?:Users|Volumes|private/var|home)/',
+    re.I)
+
+
+def keywords(value):
+    query=clean(value,180)
+    check(query and not re.search(r'[\x00-\x1f\x7f]',query),'请指定公开关键词。')
+    check(not PRIVATE.search(unquote(query)),'检索词疑似包含私人信息，请改用公开关键词。')
+    return query
+
+
 def public(url):
     url=lib.address(clean(url,1500))
+    check(not PRIVATE.search(unquote(url)),'来源疑似含凭据或私人信息，请改用公开链接。')
     check(not re.search(r'/(?:\.{1,2}|%2e(?:%2e)?)(?:/|$)',urlsplit(url).path,re.I),'不支持相对路径。')
     check(url and url.isascii() and not re.search(r'["\x27{}#\x60]',url),
           '请使用公开 HTTPS 地址，非英文路径请使用 URL 编码。')

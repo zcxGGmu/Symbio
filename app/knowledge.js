@@ -205,7 +205,7 @@ const Knowledge=(()=>{
        ${x.bad?'<p>有 '+x.bad+' 条记录无法读取，原件已保留。</p>':''}
        ${rows.length?`<div class="kn-summary">${x.tab==='最近'?Math.min(30,rows.length):rows.length} 份材料　·　${rows.filter(v=>v.state==='待验证').length} 项待验证</div>${visible(x,rows).map(v=>`<button class="kn-line" data-kn="read" data-value="${v.id}"><small>${html(v.kind)}　·　${html(v.author||v.subject)}　 ${v.at.slice(0,10)}</small><strong>${html(v.title)}</strong><span>${html(v.snippet||v.question||v.reason||v.coverage)}</span></button>`).join('')}${nextPage(x,rows)}`:
        `<div class="kn-start">${ReviewArt.art('knowledge')}<h2>${x.folder?'目录已就绪':x.rows.length||x.q?'这里暂时没有材料':'想研究什么？'}</h2>
-       <p>${x.folder?'在右侧告诉 DSH 你想找什么。每篇文章经你确认，才会出现在这里。':x.rows.length||x.q?'调整左侧筛选，或添加一份新材料。':'在右侧说「帮我建一个世界模型目录，收集最近值得关注的论文和行业资讯」。DSH 会先列计划，逐篇等你确认。'}</p><div>${x.folder?'':x.rows.length||x.q?button('clear','查看全部'):button('example','填入示例','chat')}${button('add','手动收集','plus','','kn-primary')}</div></div>`}</div>`
+       <p>${x.folder?'在右侧告诉 DSH 你想找什么。每篇文章经你确认，才会出现在这里。':x.rows.length||x.q?'调整左侧筛选，或添加一份新材料。':'在右侧说「帮我建一个世界模型目录，收集最近值得关注的论文和行业资讯」。DSH 会先列计划，自动查找公开来源。每篇资料由你确认收录。'}</p><div>${x.folder?'':x.rows.length||x.q?button('clear','查看全部'):button('example','填入示例','chat')}${button('add','手动收集','plus','','kn-primary')}</div></div>`}</div>`
      return
    }
    const v=snap(x),live=x.v===r.version,active=live&&r.state!=='已撤回'
