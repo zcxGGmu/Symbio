@@ -319,7 +319,7 @@ static NSTextField *label(NSString *s,CGFloat size,NSFontWeight weight,int color
 @property(strong) NSWindow *window;
 @property(strong) Sidebar *sidebar;
 @property(strong) NSMenu *sceneMenu;
-@property BOOL readingFocus,settingsOpen;
+@property BOOL readingFocus,investmentFocus,settingsOpen;
 @property(copy) NSDictionary *appearance;
 @property(strong) WKWebView *board;
 @property(strong) NSView *cover;
@@ -450,7 +450,7 @@ static NSTextField *label(NSString *s,CGFloat size,NSFontWeight weight,int color
             return;
         }
         self.sidebar.hidden=!self.sidebar.hidden;
-        [self.sidebar.preferences setBool:self.sidebar.hidden forKey:@"hideSidebar"];
+        if(!self.investmentFocus)[self.sidebar.preferences setBool:self.sidebar.hidden forKey:@"hideSidebar"];
         [self fit];return;
     }
     if([cmd isEqual:@"files"]){
@@ -518,9 +518,11 @@ static NSTextField *label(NSString *s,CGFloat size,NSFontWeight weight,int color
     NSString *active=[view isEqual:@"help"]?view:(scene.length?scene:([@[@"rules",@"mail",@"grow"] containsObject:view]?view:@"home"));
     [self applyAppearance:m.body[@"appearance"]];
     BOOL focus=[m.body[@"readingFocus"] boolValue],settings=[m.body[@"settings"] boolValue];
-    if(focus!=self.readingFocus||settings!=self.settingsOpen){
+    BOOL invest=[m.body[@"investmentFocus"] boolValue];
+    if(invest!=self.investmentFocus||focus!=self.readingFocus||settings!=self.settingsOpen){
+        self.investmentFocus=invest;
         self.readingFocus=focus;self.settingsOpen=settings;
-        self.sidebar.hidden=settings||focus||[self.sidebar.preferences boolForKey:@"hideSidebar"];
+        self.sidebar.hidden=settings||focus||invest||[self.sidebar.preferences boolForKey:@"hideSidebar"];
         if(settings)[self.board callAsyncJavaScript:@"window.SymbioDesktop.setSidebar(visible)"
             arguments:@{@"visible":@(![self.sidebar.preferences boolForKey:@"hideSidebar"])}
             inFrame:nil inContentWorld:WKContentWorld.pageWorld completionHandler:nil];

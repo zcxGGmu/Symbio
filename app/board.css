@@ -154,3 +154,6 @@ body.enlarged #studio:before{content:'';position:fixed;inset:0;z-index:30;backgr
 
 #studio[hidden],#production[hidden],#boardbar[hidden]{display:none!important}
 #production{width:100%;margin:0 auto}
+body.invest-mode>header,body.invest-mode>footer,body.invest-mode>#sceneRail,body.invest-mode>#banner{display:none!important}
+body.arranged.invest-mode{background:#0d0f12}
+body.invest-mode #investment{height:100dvh;min-height:630px;min-width:840px}

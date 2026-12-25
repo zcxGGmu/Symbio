@@ -685,7 +685,7 @@ document.addEventListener('click',async e=>{
 function desktopState(){
  if(!S||!document.documentElement.classList.contains('desktop'))return
  window.webkit?.messageHandlers?.symbio?.postMessage({
-   scene,view,practice,sceneOrder:Object.keys(S.scenes),readingFocus:Knowledge.focus(),
+   scene,view,practice,sceneOrder:Object.keys(S.scenes),readingFocus:Knowledge.focus(),investmentFocus:Invest.active(),
    settings:Settings.isOpen(),hideHints:!Settings.get('hints'),appearance:Appearance.current(),configured:S.available===true,running:!!(Chat.running()||S.busy)
  })
 }
@@ -729,6 +729,7 @@ window.SymbioDesktop={
      else if(name==='catalog'||name==='layout'){
        if(Review.active())Review.board()
        if(Maker.active())Maker.components()
+       if(Invest.active())Invest.components()
        const button=document.querySelector('#boardbar [data-board="'+name+'"]')
        if(!scene||view==='help'||!button)toast('请先进入一个场景。')
        else button.click()

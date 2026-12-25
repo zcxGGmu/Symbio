@@ -62,6 +62,7 @@ const Board=(()=>{
    const id=++serial,next=scope(),on=!!scene&&where!=='help'
    Review.route(where)
    Maker.route(where)
+   Invest.route(where)
    if(rec?.pending)flush(rec)
    if(drag)endDrag(null,true)
    if(full)expand('')
@@ -74,10 +75,11 @@ const Board=(()=>{
    if(!on){Chat.follow(where,false);return}
    $('sceneRail').innerHTML='<button data-act="home" aria-label="全部场景">'+icon('grid',17)+'<span>全部</span></button>'+
     Object.entries(S.scenes).map(([k,s])=>'<button data-act="scene" data-key="'+k+'" aria-pressed="'+(k===scene)+'" style="--shade:'+sceneArt[k][2]+';--tint:'+sceneArt[k][3]+'">'+illustration(k)+'<span>'+html(s.name)+'</span></button>').join('')
-   if(Maker.active()){
+   if(Maker.active()||Invest.active()){
      rec=null;editing=false;Chat.follow(where,false)
      $('studio').hidden=true;$('boardbar').hidden=true
-     Maker.open()
+     if(Invest.active())Invest.open()
+     else Maker.open()
      return
    }
    function show(r){
@@ -101,11 +103,12 @@ const Board=(()=>{
  }
  function toolbar(){
    if(Review.active()){Review.toolbar();return}
-   $('boardbar').innerHTML='<div class="boardName">'+(['media','video'].includes(scene)?'<button class="bc" id="makerBack">返回创作页</button>':'')+(scene==='review'?'<button class="bc" data-rv="library">复盘笔记</button>':'')+'<b>'+html(sc(scene))+'</b><button id="boardStatus" data-board="retry"></button></div><div class="boardActions">'+
+   $('boardbar').innerHTML='<div class="boardName">'+(['media','video'].includes(scene)?'<button class="bc" id="makerBack">返回创作页</button>':'')+(scene==='invest'?'<button class="bc" id="investBack">返回投资终端</button>':'')+(scene==='review'?'<button class="bc" data-rv="library">复盘笔记</button>':'')+'<b>'+html(sc(scene))+'</b><button id="boardStatus" data-board="retry"></button></div><div class="boardActions">'+
     (compact.matches?control('jump','work','工作区','work'):'')+
     (editing?control('undo','','撤销','back'):'')+
     control('catalog','','添加组件','add','prominent')+
     (editing?control('done','','完成','','prominent'):control('layout','',rec.b.locked?'已锁定':'布局',rec.b.locked?'lock':'layout'))+'</div>'
+   if($('investBack'))$('investBack').onclick=()=>Invest.back()
    if($('makerBack'))$('makerBack').onclick=()=>Maker.back()
    mark(rec)
  }
