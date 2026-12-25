@@ -442,3 +442,32 @@ body.kn-mode.kn-dark {--ink:#dfe9e8;--muted:#9aadae;--paper:#172023;--wash:#121a
 #knItems .ko-after::before{bottom:-1px}
 #notice #koUndo{margin-left:14px;border:0;border-left:1px solid #ffffff45;background:transparent;border-radius:0;box-shadow:none;color:#a1f1d9;font-weight:600;padding:0 0 0 14px}
 #notice #koUndo:hover{text-decoration:underline}
+
+/* Handwritten articles share the same reading pane and local version history. */
+#kn #knShelfMenu button:disabled{opacity:.45;cursor:default}
+#kn .kw-paper{display:flex;flex-direction:column;min-height:100%;padding-bottom:22px}
+#kn .kw-paper>h1{margin-bottom:6px}
+#kn .kw-meta{margin:0 0 12px}
+#kn .kw-meta summary{font-size:12px;line-height:1.9;color:var(--muted);cursor:pointer}
+#kn .kw-meta summary:hover{color:var(--accent)}
+#kn .kw-bar{display:flex;align-items:center;flex-wrap:wrap;gap:7px;position:sticky;top:0;background:var(--paper);border-block:1px solid var(--line);padding:9px 0;z-index:2}
+#kn .kw-mode{display:flex;align-items:center;gap:2px;padding:2px;border-radius:8px;background:var(--wash);border:1px solid var(--line)}
+#kn .kw-mode button{padding:3px 13px;min-height:25px;font-size:12.5px;border-radius:6px}
+#kn .kw-mode button[aria-pressed=true]{color:var(--accent);background:var(--paper);font-weight:600;box-shadow:0 1px 3px #163e3717}
+#kn #kwStatus{flex:1;color:var(--muted);font-size:12px;padding-inline:4px;font-variant-numeric:tabular-nums}
+#kn #kwStatus.kw-dirty{color:var(--accent)}
+#kn #kwDiscard{font-size:12px}
+#kn #kwSave{gap:8px;font-size:13px}
+#kn #kwSave:disabled{background:var(--wash);color:var(--muted);cursor:default}
+#kn #kwSave kbd{font:11.5px -apple-system,sans-serif;opacity:.8}
+#kn .kw-paper [hidden]{display:none!important}
+#kn .kw-paper #knBody{display:flex;flex:1;flex-direction:column;padding-top:16px;min-height:300px}
+#kn #kwText{display:block;flex:1;resize:none;min-height:300px;width:100%;border:0;border-radius:0;outline:none;background:transparent;color:var(--ink);caret-color:var(--accent);padding:0 4px 40px 1px;tab-size:4;line-height:1.85;font-size:var(--read);font-family:ui-monospace,'SF Mono','PingFang SC',monospace;scrollbar-width:thin;overflow-wrap:anywhere;user-select:text;-webkit-user-select:text}
+#kn #kwText::placeholder{color:var(--muted);opacity:.7}
+#kn #kwView{padding-bottom:70px}
+#kn #kwView :is(h1,h2,h3,h4,h5,h6){scroll-margin-top:72px}
+@container (max-width:720px){
+ #kn #kwSave kbd{display:none}
+ #kn .kw-bar{gap:4px}
+ #kn .kw-mode button{padding-inline:9px}
+}

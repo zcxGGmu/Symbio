@@ -24,6 +24,7 @@ def restore(file,output):
             repo=knowledge_repository.ARCHIVE.fullmatch(name)
             art=knowledge_assets.ARCHIVE.fullmatch(name)
             limit=knowledge_assets.LIMIT if art and rel.suffix=='.img' else knowledge_repository.LIMIT if repo else 52428800 if knowledge.PAPER.fullmatch(name) else 512000000 if native else 14000000 if name.startswith('会话/') else 2000000
+            if re.fullmatch(r'review/knowledge/[a-f0-9]{16}\.json',name):limit=knowledge.MARKDOWN_LIMIT
             if str(rel)!=name or not (ENTRY.fullmatch(name) or production.DOC.fullmatch(name) or native or layout or daily.archive_path(rel) or knowledge.ARCHIVE.fullmatch(name) or knowledge.PAPER.fullmatch(name) or repo or art) or archive.getinfo(name).file_size>limit:
                 raise ValueError('发现不是共生 · Symbio 记录的文件，已停止恢复。')
         folder.mkdir(mode=0o700,exist_ok=False,parents=True)
@@ -54,6 +55,8 @@ def restore(file,output):
                         knowledge_assets.validate(obj,Path(name).stem)
                     elif name.startswith('review/knowledge/'):
                         knowledge.validate(obj,Path(name).stem)
+                        if len(data)>2000000 and not obj.get('markdown'):
+                            raise ValueError('知识记录过大，已停止恢复。')
                     elif name.startswith('review/'):
                         import review
                         review.validate(obj, Path(name).stem)

@@ -62,8 +62,8 @@ def create(name):
     return index[-1]
 
 
-def destination(value):
-    name=catalog(lib.listing({})['rows']).get(lib.fold(path(value)))
+def destination(value, rows=None):
+    name=catalog(lib.listing({})['rows'] if rows is None else rows).get(lib.fold(path(value)))
     check(name,'未找到目标目录，请先创建并确认。')
     return name
 

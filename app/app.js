@@ -667,10 +667,10 @@ function desktopState(){
 window.SymbioDesktop={
  async closeState(){
    if(busy||pending||Chat.running())return 'busy'
-   if(!await KnowledgeOrganize.flush()||!await Review.prepareExit())return 'saving'
+   if(!await KnowledgeEditor.flush()||!await KnowledgeOrganize.flush()||!await Review.prepareExit())return 'saving'
    const board=await Board.prepareExit()
    if(board==='saving')return board
-   if(dirty||Chat.hasDraft()||board==='draft'||($('pop').open&&$('content').querySelector('input,textarea,select')))return 'draft'
+   if(KnowledgeEditor.atRisk()||dirty||Chat.hasDraft()||board==='draft'||($('pop').open&&$('content').querySelector('input,textarea,select')))return 'draft'
    return 'ready'
  },
  async perform(name){
@@ -684,7 +684,7 @@ window.SymbioDesktop={
        scene=name;keyword='';filter='';home()
      }else if(name==='new'&&Maker.active())Maker.create()
      else if(name==='new')await doAction('new',scene)
-     else if(name==='save'&&Review.active())await Review.saveNow()
+     else if(name==='save'&&Review.active())await (Knowledge.saveArticle()||Review.saveNow())
      else if(name==='save'&&view==='edit')await doAction('save','')
      else if(name==='catalog'||name==='layout'){
        if(Review.active())Review.board()

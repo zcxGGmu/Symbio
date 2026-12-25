@@ -24,7 +24,7 @@ const KnowledgeRemoval=(()=>{
      (notes.length?'<small>'+notes.join('')+'</small>':'')+
      '<small>可从回收站恢复。移入回收站的资料会暂停相关记忆，恢复后请重新核对引用。</small></div>'
  }
- function connect(x,{active,call,shelf,refresh}){
+ function connect(x,{active,call,shelf,refresh,create}){
    let batch=false,context=null,pending=false
    const picks=new Map()
    const menu=$('knShelfMenu'),pane=$('knItems')
@@ -118,7 +118,11 @@ const KnowledgeRemoval=(()=>{
      const row=t.id&&x.rows.find(r=>r.id===t.id)
      const name=row?row.title:t.folder.split(' / ').at(-1)
      const many=batch&&picks.has(key(t))&&picks.size>1
+     const limit=t.folder.split(' / ').length>=6||Array.from(t.folder).length>76
      menu.innerHTML='<small>'+html(name)+'</small>'+
+       (!row&&!batch?'<button role="menuitem" data-kn="newMarkdown">新建 Markdown 文章…</button>'+
+         '<button role="menuitem" data-kn="newChild"'+(limit?' disabled title="已达到目录层级或路径长度上限"':'')+'>新建子文件夹…</button>'+
+         '<div role="separator"></div>':'')+
        (!many?'<button role="menuitem" data-kn="manualRename">重命名…</button>':'')+
        '<button role="menuitem" data-kn="manualMove">'+(many?'移动所选 '+picks.size+' 项到…':'移动到…')+'</button>'+
        (!batch?'<button role="menuitem" data-kn="batchStart">加入批量选择</button>':'')+
@@ -143,10 +147,16 @@ const KnowledgeRemoval=(()=>{
      document.removeEventListener('visibilitychange',closeMenu)
    }
    function handles(a){
-     return ['manualMove','manualRename','batchMove','batchStart','batchCancel','batchClear','batchAll','batchDelete','manualDelete','pick'].includes(a)||
+     return ['newChild','newMarkdown','manualMove','manualRename','batchMove','batchStart','batchCancel','batchClear','batchAll','batchDelete','manualDelete','pick'].includes(a)||
        batch&&['read','repoGo','repoToggle'].includes(a)
    }
    async function action(a,k,folder){
+     if(a==='newChild'||a==='newMarkdown'){
+       if(!context||context.id)return
+       const parent=context.folder
+       closeMenu()
+       return create(parent,a==='newMarkdown')
+     }
      if(a==='batchMove')return organize.open('move',[...picks.values()])
      if(a==='manualRename'&&context)return organize.open('rename',[context])
      if(a==='manualMove'&&context)return organize.open('move',batch&&picks.has(key(context))?[...picks.values()]:[context])
@@ -174,7 +184,7 @@ const KnowledgeRemoval=(()=>{
      if(context){
        if(e.key==='Escape'){closeMenu();return true}
        if(['ArrowDown','ArrowUp'].includes(e.key)){
-         const buttons=[...menu.querySelectorAll('button')]
+         const buttons=[...menu.querySelectorAll('button:enabled')]
          const index=buttons.indexOf(document.activeElement)
          buttons[(index+(e.key==='ArrowDown'?1:-1)+buttons.length)%buttons.length].focus()
          return true

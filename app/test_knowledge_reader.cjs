@@ -24,6 +24,7 @@ vm.runInContext(fs.readFileSync(require.resolve('./knowledge_desk.js'),'utf8'),e
 vm.runInContext(fs.readFileSync(require.resolve('./knowledge_repository.js'),'utf8'),env)
 vm.runInContext(fs.readFileSync(require.resolve('./knowledge_region.js'),'utf8'),env)
 vm.runInContext(fs.readFileSync(require.resolve('./knowledge_reading.js'),'utf8'),env)
+vm.runInContext(fs.readFileSync(require.resolve('./knowledge_editor.js'),'utf8'),env)
 vm.runInContext(fs.readFileSync(require.resolve('./knowledge_organize.js'),'utf8'),env)
 vm.runInContext(fs.readFileSync(require.resolve('./knowledge_removal.js'),'utf8'),env)
 const reader=vm.runInContext(fs.readFileSync(require.resolve('./knowledge.js'),'utf8')+'\nKnowledge',env)
@@ -235,10 +236,88 @@ async function follow(){
  range.endContainer=start
  range.toString=()=>'🐍'.repeat(7000)
  assert.equal(Array.from(reading.selected(body,file,sel).quote).length,6000)
+ const field=$('kwText')
+ x.doc={id:'handwritten',version:1,rev:4,versions:[{title:'文章'}]}
+ body.dataset={view:'edit',draft:'no'}
+ field.focus()
+ Object.assign(field,{value:'🙂 \n中文  ',selectionStart:2,selectionEnd:7})
+ link.sync();events.selectionchange()
+ assert.equal(latest().quote,'中文')
+ assert.equal(latest().offset,3)
+ body.dataset.draft='yes'
+ field.value='不应发送的本地草稿'
+ link.sync();events.selectionchange()
+ assert.equal(latest(),null)
+ assert.equal($('kdScope').textContent,'草稿未关联')
+ assert.doesNotMatch(JSON.stringify(sent),/不应发送/)
+ body.dataset.draft='no';link.sync()
+ assert.equal(latest().id,'handwritten')
+ assert.equal(latest().quote,undefined)
  link.close()
  assert.equal(latest(),null)
  assert.equal(events.selectionchange,undefined)
  assert.ok(sent.every((s,i)=>!i||sent[i-1].stamp<s.stamp))
+}
+async function writeArticle(){
+ const editor=vm.runInContext('KnowledgeEditor',env)
+ assert.equal(editor.link('javascript:alert(1)'),null)
+ assert.equal(editor.link('https://user@example.org/page'),null)
+ assert.equal(editor.link('https://example.org/page').external,'https://example.org/page')
+ const cache=new Map(),calls=[],notices=[]
+ env.localStorage={getItem:k=>cache.get(k)||null,setItem:(k,v)=>cache.set(k,v),removeItem:k=>cache.delete(k)}
+ env.toast=s=>notices.push(s)
+ const x={zone:'practice',v:1,doc:{id:'doc',version:1,rev:4,versions:[{body:''}]},reading:{sync(){}}}
+ let fail=true,saved
+ const mount=()=>editor.mount(x,{active:()=>true,call:async(_,op,data)=>{
+   calls.push({op,data})
+   if(fail)throw Error('保存失败')
+   return {version:2}
+ },committed:res=>{saved=res}})
+ const body=$('knBody'),field=$('kwText')
+ field.isConnected=true
+ const change=text=>{field.value=text;field.oninput()}
+ const text='    第一行  \n\n# 下一段\n'
+ mount()
+ assert.equal($('kwSave').disabled,true)
+ change(text)
+ assert.equal(body.dataset.draft,'yes')
+ assert.equal(calls.length,0)
+ x.zone='formal';mount()
+ assert.equal(field.value,'')
+ x.zone='practice'
+ const first=mount()
+ assert.equal(field.value,text)
+ assert.equal(await first.save(),false)
+ assert.equal(notices.pop(),'保存失败')
+ assert.equal(field.readOnly,false)
+ assert.equal(cache.size,1)
+ const again=mount()
+ assert.equal(field.value,text)
+ fail=false
+ field.onkeydown({key:'s',metaKey:true,preventDefault(){}})
+ await Promise.all([again.save(),editor.flush()])
+ assert.equal(calls.length,2)
+ assert.equal(saved.version,2)
+ assert.equal(cache.size,0)
+ assert.equal(calls[1].op,'Update')
+ assert.deepEqual(JSON.parse(JSON.stringify(calls[1].data)),{id:'doc',rev:4,patch:{body:text}})
+ x.doc={...x.doc,version:2,rev:5,versions:[{body:''},{body:text}]};x.v=2
+ mount();change('a'.repeat(100001))
+ assert.equal($('kwSave').disabled,true)
+ env.confirm=()=>false
+ $('kwDiscard').onclick()
+ assert.equal(cache.size,1)
+ env.confirm=()=>true
+ $('kwDiscard').onclick()
+ assert.equal(field.value,text)
+ assert.equal(cache.size,0)
+ env.localStorage.setItem=()=>{throw Error('缓存已满')}
+ change('暂存在内存')
+ assert.ok(editor.atRisk())
+ mount()
+ assert.equal(field.value,'暂存在内存')
+ $('kwDiscard').onclick()
+ assert.equal(editor.atRisk(),false)
 }
 async function verify(){
  const desk=vm.runInContext('KnowledgeDesk',env)
@@ -314,6 +393,15 @@ async function verify(){
  assert.equal($('kdDecision').hidden,true)
  click('branch','记忆')
  assert.equal(count('knItems'),94)
+ $('kn').getBoundingClientRect=()=>({left:0,top:0,width:1100,height:800})
+ const context=dataset=>{
+   $('knItems').oncontextmenu({target:{closest:()=>({dataset})},clientX:5,clientY:5,preventDefault(){}})
+   return $('knShelfMenu').innerHTML
+ }
+ assert.match(context({kn:'branch',value:'记忆'}),/newMarkdown.*newChild/)
+ assert.match(context({kn:'branch',value:'一 / 二 / 三 / 四 / 五 / 六'}),/newChild" disabled/)
+ assert.doesNotMatch(context({kn:'read',value:'3',folder:'记忆'}),/newMarkdown|newChild/)
+ events.keydown({target:$('knShelfMenu'),key:'Escape',preventDefault(){}})
  click('batchStart')
  assert.equal($('knGroupHead').hidden,true)
  assert.match($('knBatch').innerHTML,/已选 0 项/)
@@ -412,6 +500,7 @@ async function verify(){
  await dragShelf(org)
  regions()
  await follow()
- console.log('OK: mixed shelf order, drop zones, selection, session binding, clear/pause, repository folders, chapter links, Markdown, nonblocking research and reading, save consent, paging, scroll position, recent items, IME search and keyboard navigation')
+ await writeArticle()
+ console.log('OK: folder creation menu, Markdown drafts, save retries, draft privacy, mixed shelf order, drop zones, selection, session binding, clear/pause, repository folders, chapter links, Markdown, nonblocking research and reading, save consent, paging, scroll position, recent items, IME search and keyboard navigation')
 }
 verify().catch(err=>{console.error(err);process.exitCode=1})

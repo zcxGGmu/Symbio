@@ -3,6 +3,15 @@
 // can consume a position. Collapsing WebKit's range on iframe focus is not a deselection.
 const KnowledgeReading=(()=>{
  let stamp=0
+ function inputSelection(field){
+   const {value,selectionStart:start,selectionEnd:end}=field
+   if(start===end)return null
+   const raw=value.slice(start,end),text=raw.trim()
+   if(!text)return null
+   const chars=Array.from(text),offset=Array.from(value.slice(0,start+raw.indexOf(text))).length
+   return {quote:chars.slice(0,6000).join(''),offset,truncated:chars.length>6000,
+     label:chars.length>6000?'仅前 6000 字':chars.length+' 字'}
+ }
  function selected(body,file,selection){
    if(!selection?.rangeCount||selection.isCollapsed)return null
    const range=selection.getRangeAt(0)
@@ -76,11 +85,12 @@ const KnowledgeReading=(()=>{
      const sid=Board.knowledgeSession(),doc=x.doc,v=doc?.versions[x.v-1]
      const current=v?.origin?.archive?x.repo.current():null
      const node=$('knBody')
-     const key=doc&&[doc.id,doc.rev,x.v,x.folder,current?.file,node?.dataset?.page].join(':')
+     const draft=node?.dataset?.draft==='yes'
+     const key=doc&&[doc.id,doc.rev,x.v,x.folder,current?.file,node?.dataset?.page,draft,node?.dataset?.view].join(':')
      if(node!==body||key!==identity||session&&session!==sid||!$('kdPreview').hidden){area.clear();section=null}
      body=node;identity=key;session=sid;file=current
      const available=body&&v&&$('kdPreview').hidden&&(!v.origin?.archive||file)
-     const live=available&&x.v===doc.version&&!['已撤回','已忽略'].includes(doc.state)&&!doc.trashed
+     const live=available&&!draft&&x.v===doc.version&&!['已撤回','已忽略'].includes(doc.state)&&!doc.trashed
      const online=Board.knowledgeLive()
      bar.hidden=!available
      const region=section?.region
@@ -98,7 +108,8 @@ const KnowledgeReading=(()=>{
        bar.title=[doc.displayTitle,v.title+' · v'+x.v,file?.path,!clear.hidden&&(region?.caption||section.quote.slice(0,300)),
          region?'发送时将整图与局部交给默认的 DSH 视觉模型，观察结果随会话保留。':
          '发送问题时，文件信息、选区及匹配的邻近代码会交给远程模型，并保留在本次会话中。'].filter(Boolean).join('\n')
-       scope.textContent=!live?'未关联此版本':paused?'已暂停':!online?'等待连接':section?(region?'已框选 · ':'已选 · ')+section.label:'跟随阅读'
+       if(draft)bar.title='本地草稿暂不关联 DSH，保存后恢复跟随。'
+       scope.textContent=draft?'草稿未关联':!live?'未关联此版本':paused?'已暂停':!online?'等待连接':section?(region?'已框选 · ':'已选 · ')+section.label:'跟随阅读'
      }
      const reading=live&&online&&!paused?{id:doc.id,version:x.v,rev:doc.rev,folder:x.folder,
        file:file?.file,region,page:Number(node.dataset?.page)||undefined,quote:section?.quote,offset:section?.offset,unit:section?.unit,truncated:section?.truncated}:null
@@ -107,7 +118,9 @@ const KnowledgeReading=(()=>{
    }
    function capture(){
      if(!active()||dragging||paused||!body||bar.hidden||toggle.hidden)return
-     const pick=selected(body,file,document.getSelection())
+     const editing=body.dataset?.view==='edit'
+     if(editing&&document.activeElement!==$('kwText'))return
+     const pick=editing?inputSelection($('kwText')):selected(body,file,document.getSelection())
      if(pick){area.clear();section=pick;sync()}
    }
    function reset(){
@@ -129,6 +142,11 @@ const KnowledgeReading=(()=>{
      if(!area.finish(e))capture()
    }
    function keyup(e){
+     if(e.target?.id==='kwText'&&e.key!=='Escape'){
+       if(e.target.selectionStart!==e.target.selectionEnd)capture()
+       else if(section)reset()
+       return
+     }
      if(!section)return
      if(e.key==='Escape'||e.key.startsWith('Arrow')&&document.getSelection()?.isCollapsed)reset()
    }
@@ -147,5 +165,5 @@ const KnowledgeReading=(()=>{
    }
    return {sync,close,locate:area.locate}
  }
- return {connect,selected}
+ return {connect,selected,inputSelection}
 })()

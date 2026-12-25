@@ -17,6 +17,7 @@ STATES = ('收件箱', '研读中', '待验证', '已归档', '稍后', '已忽�
 KINDS = ('论文', '文章', '项目', '日报与新闻', '实测', '个人笔记', '研究报告')
 IMPORTED = ('网页正文','项目说明','仓库快照','PDF 全文','PDF 逐页提取')
 COVERAGE = ('仅标题', '摘要', '节选', '本人提供全文', '实测记录', '日报转述', '综合分析')
+MARKDOWN_LIMIT = 16000000  # Includes immutable snapshots across explicit saves.
 PAPER = re.compile(r'review/knowledge/papers/[0-9a-f]{64}\.pdf')
 ARCHIVE = re.compile(r'review/knowledge/(?:[a-f0-9]{16}|subscriptions|folders|recycle|order)\.json')
 
@@ -71,7 +72,11 @@ def writing():
 
 def write(path, obj):
     data=json.dumps(obj,ensure_ascii=False,separators=(',',':')).encode()
-    check(len(data)<=1900000 and not path.is_symlink(), '文件过大或路径异常，未覆盖旧资料。')
+    if isinstance(obj,dict) and obj.get('markdown') is True:
+        check(len(data)<=MARKDOWN_LIMIT,'本篇历史版本已达容量上限，请将草稿另存为新文章。')
+    else:
+        check(len(data)<=1900000,'文件过大，未覆盖旧资料。')
+    check(not path.is_symlink(),'路径异常，未覆盖旧资料。')
     native_host.atomic(path,data)
 
 
@@ -92,6 +97,10 @@ def validate(obj, name):
           obj['state'] in STATES and obj['kind'] in KINDS and obj['versions'] and
           1<=obj['version']<=len(obj['versions']), '知识记录格式错误。')
     if 'displayTitle' in obj:check(clean(obj['displayTitle'],250),'书架名称无效。')
+    if 'markdown' in obj:
+        check(obj['markdown'] is True and obj['key']=='markdown:'+name and
+              all(not (v.get('url') or v.get('origin') or v.get('sources')) for v in obj['versions']),
+              '手写文章和原始材料不能混用。')
     for v in obj['versions']:
         check(v['coverage'] in COVERAGE+IMPORTED and clean(v['title'],250) and isinstance(v['body'],str)
               and address(v['url'])==v['url'],'知识版本损坏。')
@@ -161,18 +170,49 @@ def capture(data, via='手动收集', automatic=False, *, filed=False, original=
             row['pending']=len(row['versions'])
             changed=True
         return commit(row) if changed else row
+    return create_record(data,uid,key,snap,via,automatic)
+
+
+def create_record(data,uid,key,snap,via,automatic=False):
     kind=data.get('kind') or ('论文' if key.startswith(('arxiv:','doi:')) else '文章')
     item=dict(id=uid,rev=0,key=key,version=1,pending=0,versions=[snap],via=[via],
               state='收件箱' if automatic else '研读中',kind=kind,star=False,
               subject=clean(data.get('subject',''),80) or 'AI 前沿',tags=clean(data.get('tags',''),240),
               reason=clean(data.get('reason',''),200),question=clean(data.get('question',''),300),
               reviewAt='',notes='',events=[])
+    if key.startswith('markdown:'):item['markdown']=True
     return commit(item)
+
+
+def new_markdown(d):
+    import knowledge_library as shelf
+    rows=listing({})['rows']
+    parent=shelf.destination(d['parent'],rows)
+    title=clean(d['title'],250)
+    check(title and not re.search(r'[\x00-\x1f\x7f]',title),'请填写单行文章标题。')
+    check(not any(parent in shelf.paths(r) and fold(r['title'])==fold(title)
+                  for r in rows),'该文件夹已有同名资料，请更换标题。')
+    # Empty or identical handwritten articles are independent, unlike collected sources.
+    uid=desk.uid()
+    check(not (base()/(uid+'.json')).exists(),'编号冲突，请重新创建。')
+    snap=dict(title=title,body='',url='',publication='',at=now(),author='',locator='',coverage='仅标题')
+    return create_record(dict(subject=parent,kind='文章'),uid,'markdown:'+uid,snap,'本地 Markdown 写作')
 
 
 def update(d):
     row=require(d)
     patch=d['patch']
+    if row.get('markdown') and 'body' in patch:
+        text=patch['body']
+        check(set(patch)=={'body'} and isinstance(text,str) and len(text)<=100000 and '\x00' not in text,
+              '请单独保存 Markdown 正文，最多 10 万字。')
+        old=version(row)
+        if text==old['body']:return row
+        # Preserve indentation, Markdown hard breaks and trailing newlines verbatim.
+        row['versions'].append(dict(old,body=text,at=now(),coverage='本人提供全文' if text else '仅标题'))
+        row['events'].append(dict(at=now(),action='write',before=dict(version=row['version'])))
+        row.update(version=len(row['versions']),pending=0,epoch=row.get('epoch',1)+1)
+        return commit(row)
     previous={}
     for k,n in [('subject',80),('tags',240),('question',300),('state',10),('kind',12),
                 ('notes',20000),('reviewAt',10)]:
@@ -352,7 +392,14 @@ def action(d):
         return result
     if op=='knowledgeFolder':
         import knowledge_library
-        with writing():return knowledge_library.create(d['path'])
+        with writing():
+            path=d['path']
+            if 'parent' in d:
+                parent=knowledge_library.destination(d['parent'])
+                name=knowledge_library.path(path)
+                check('/' not in name,'一次只新建一层子文件夹。')
+                path=parent+' / '+name
+            return knowledge_library.create(path)
     if op=='knowledgeCompare':
         import knowledge_study
         with writing():return knowledge_study.compare(d)
@@ -363,6 +410,7 @@ def action(d):
             with writing():return knowledge_study.experiment(d)
         return knowledge_study.study(d)
     with writing():
+        if op=='knowledgeNewMarkdown':return new_markdown(d)
         if op=='knowledgeAdd':return capture(d,filed=bool(d.get('subject','').strip()))
         if op=='knowledgeDaily':return from_daily(d)
         if op=='knowledgeUpdate':
