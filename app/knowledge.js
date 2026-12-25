@@ -19,7 +19,7 @@ const Knowledge=(()=>{
    if(!page)return
    if(x.doc)x.pos=page.scrollTop
    try{localStorage.setItem(key(x),JSON.stringify({theme:x.theme,size:x.size,width:x.width,
-     last:x.doc?.id||'',pos:x.pos,version:x.v,folder:x.folder,split:x.split,tree:[...x.tree]}))}catch{}
+     last:x.doc?.id||'',pos:x.pos,repoNode:x.doc&&snap(x)?.origin?.archive?x.repo.node():0,version:x.v,folder:x.folder,split:x.split,tree:[...x.tree]}))}catch{}
  }
  function close(){
    if(!current)return
@@ -66,6 +66,10 @@ const Knowledge=(()=>{
      grip.onlostpointercapture=()=>{grip.onpointermove=null;remember(x)}
    }
    x.side=false
+   x.repo=KnowledgeRepo.create(x,{active:()=>x===current,call,read,shelf,render,layout,remember,button})
+   $('knItems').oninput=e=>{
+     if(e.target.hasAttribute('data-kr-filter'))x.repo.filter(e.target)
+   }
    KnowledgeDesk.connect(x,{call,button,active:()=>x===current,remember,
      refresh:(res,background)=>refresh(x,res,background)})
    layout(x)
@@ -134,6 +138,10 @@ const Knowledge=(()=>{
    return x.tab!=='最近'&&left>0?button('more','显示更多 · 还有 '+left+' 份','','','kn-more'):''
  }
  function row(x,r,folder=''){
+   if(r.repoVersion||x.doc?.id===r.id&&snap(x).origin?.archive){
+     const tree=x.repo.row(r,folder)
+     if(tree)return tree
+   }
    return `<button data-kn="read" data-folder="${html(folder)}" class="kn-entry ${x.doc?.id===r.id&&(!folder||folder===x.folder)?'chosen':''}" data-value="${r.id}" title="${html(r.title)}"><span>${r.star?'★ ':''}${html(r.title)}</span><small>${html(r.snippet||[r.author||r.kind,r.at.slice(5,10),r.pending?'新版待核':''].filter(Boolean).join(' · '))}</small></button>`
  }
  function shelf(x){
@@ -190,12 +198,6 @@ const Knowledge=(()=>{
  function projectLinks(x,v){
    const o=v.origin
    if(!o)return ''
-   if(o.archive)return '<section class="kr-head"><div><b>本地仓库</b><span>'+o.files+' 个文件　·　'+(o.bytes/1048576).toFixed(2)+' MiB　·　'+html(o.license)+'</span>'+
-     '<a href="'+html(v.url+'/tree/'+o.sha)+'" rel="noreferrer">'+html(o.sha.slice(0,10))+' ↗</a></div>'+
-     '<div class="kr-actions">'+button('repoList','浏览文件','folder','','on')+button('repoShow','在访达中显示 ZIP')+
-     (x.v===x.doc.version&&!x.doc.trashed?button('repoAsk','请 DSH 总结','chat'):'')+'</div>'+
-     '<small>'+html(o.path?(o.truncated?'下方只展示首页前 35 万字，完整文件在 ZIP 内。':'下方为 '+o.path+' 原文。'):'本仓库未找到可预览的 README，下方为文件索引。')+
-     (o.submodules?' 此仓库含子模块，归档未展开其内容。':'')+'</small></section>'
    if(o.sha)return '<div class="kn-callout">仓库快照　'+html(o.language+' · '+o.license)+'　<a href="'+html(v.url+'/tree/'+o.sha)+'" rel="noreferrer">'+html(o.sha.slice(0,10))+' ↗</a></div>'
    if(!o.projects?.length)return ''
    return '<details class="kd-repos"><summary>原文提到的 GitHub 项目 · '+o.projects.length+'</summary>'+o.projects.map(url=>{
@@ -214,9 +216,10 @@ const Knowledge=(()=>{
        <p>${x.folder?'在右侧告诉 DSH 你想找什么。每篇文章经你确认，才会出现在这里。':x.rows.length||x.q?'调整左侧筛选，或添加一份新材料。':'在右侧说「帮我建一个世界模型目录，收集最近值得关注的论文和行业资讯」。DSH 会先列计划，自动查找公开来源。每篇资料由你确认收录。'}</p><div>${x.folder?'':x.rows.length||x.q?button('clear','查看全部'):button('example','填入示例','chat')}${button('add','手动收集','plus','','kn-primary')}</div></div>`}</div>`
      return
    }
-   const v=snap(x),live=x.v===r.version,active=live&&r.state!=='已撤回'
+   const v=snap(x),live=x.v===r.version,active=live&&r.state!=='已撤回',archive=v.origin?.archive
    $('knPage').innerHTML=`<div class="kn-paper">
      <div class="kn-caption">${x.returnTo?button('returnReport','返回报告','back'):button('index',x.folder||r.subject,'back')}</div>
+     ${archive?x.repo.tools()+'<details class="kr-meta"><summary>仓库信息与管理　·　v'+x.v+'　·　'+v.origin.files+' 个文件'+(live&&r.pending?'　·　新版待核':!live?'　·　非当前版本':'')+'</summary>':''}
      <h1>${html(v.title)}</h1>
      <div class="kn-summary">${[v.author,r.kind,v.coverage,v.publication&&'arXiv '+v.publication,'本地 v'+x.v,v.locator||v.at.slice(0,10)].filter(Boolean).map(s=>'<span>'+html(s)+'</span>').join('')}</div>
      <div class="kn-tools">${r.trashed?button('trash','已删除 · 查看回收站'):live?button('edit','整理','write')+button('star',r.star?'取消收藏':'收藏','star','',r.star?'on':'')+button('state',r.state)+
@@ -229,10 +232,11 @@ const Knowledge=(()=>{
      ${live&&r.question?'<div class="kn-callout"><small>我在研究</small><h3>'+html(r.question)+'</h3></div>':''}
      ${live&&r.notes?'<h2>我的判断与反例</h2><div class="kn-copy">'+Review.markdown(r.notes)+'</div>':''}
      ${v.sources?.some(r=>r.current===false)?'<p class="kn-callout">原始依据已变化或撤回，旧结论需复核，相关记忆已暂停。</p>':''}
-     ${KnowledgeDesk.reviews(v,button)}${projectLinks(x,v)}${KnowledgeDesk.observations(v,button)}
-     ${v.sources?'':'<h2>'+html(v.coverage)+'</h2>'}
-     <div class="kn-copy" id="knBody">${v.origin?.pages?paper(x,v):v.origin?segments(v):v.body?KnowledgeDesk.markdown(v.body,v.sources?v.title:''):'<p>当前只保存了链接。请打开原始链接，使用「整理」补充想要研读的原文。</p>'}</div>
+     ${KnowledgeDesk.reviews(v,button)}${archive?x.repo.header(v):projectLinks(x,v)}${KnowledgeDesk.observations(v,button)}
+     ${archive?'</details>':v.sources?'':'<h2>'+html(v.coverage)+'</h2>'}
+     <div class="kn-copy ${archive?'kr-reading':''}" id="knBody">${archive?'正在打开本地文件…':v.origin?.pages?paper(x,v):v.origin?segments(v):v.body?KnowledgeDesk.markdown(v.body,v.sources?v.title:''):'<p>当前只保存了链接。请打开原始链接，使用「整理」补充想要研读的原文。</p>'}</div>
      ${KnowledgeDesk.sources(v.sources,button)}<div id="knResearch">${live?Research.views(r,button):''}</div></div>`
+   if(archive)x.repo.show()
    if(v.origin?.pages)$('kdJump').onchange=e=>jump(e.target.value)
    KnowledgeDesk.citations($('knBody'),v.sources,v.anchors,x)
    $('knSources').innerHTML=`<div class="kn-linehead"><b>依据与版本</b>${button('side','收起依据','close','','only')}</div>
@@ -243,7 +247,7 @@ const Knowledge=(()=>{
      <small>复查日期</small><p>${html(r.reviewAt||'未安排')}</p>
      <small>本地快照</small>${r.versions.map((s,i)=>button('version','本地 v'+(i+1)+(s.publication?' · arXiv '+s.publication:'')+' · '+s.at.slice(0,10)+(i+1===r.version?'　当前':''),'',i+1,i+1===x.v?'on':'')).reverse().join('')}
      ${!live?'<details><summary>当前版本对照</summary><p>'+html(r.versions[r.version-1].body)+'</p></details>':''}
-     ${button('export','复制 Markdown','file')}</div>`
+     ${button('export',archive?'复制当前文件原文':'复制 Markdown','file')}</div>`
  }
  function render(x,top=0){
    if(x!==current)return
@@ -256,8 +260,13 @@ const Knowledge=(()=>{
    const doc=await call(x,'Read',{id})
    if(x!==current||request!==x.request)return
    x.returnTo=resume.back||null
-   x.doc=doc;x.v=doc.version;x.drawer=false
-   if(!x.folder||!KnowledgeDesk.contains(doc,x.folder))x.folder=KnowledgeDesk.paths(doc)[0]
+   x.doc=doc;x.v=doc.versions[resume.repoVersion-1]?resume.repoVersion:doc.version;x.drawer=false
+   const repoNode=resume.unit?.startsWith('r')?Number(resume.unit.slice(1).split('.')[0]):
+     resume.version&&resume.version!==x.v?0:resume.repoNode
+   x.repo.select({...resume,repoNode,pos:resume.version===x.v?resume.pos:0})
+   const folders=KnowledgeDesk.paths(doc)
+   if(!x.folder||!KnowledgeDesk.contains(doc,x.folder))x.folder=folders[0]
+   if(snap(x).origin?.archive&&!folders.includes(x.folder))x.folder=folders.find(s=>s.startsWith(x.folder+' / '))||folders[0]
    KnowledgeDesk.expand(x,x.folder)
    $('kdPreview').hidden=true
    const index=chosen(x).findIndex(r=>r.id===id)
@@ -391,10 +400,7 @@ const Knowledge=(()=>{
    await list(x)
    if(x!==current)return
    if(follow&&res.id){
-     await read(x,res.id)
-     if(current===x&&res.archiveVersion&&x.doc?.id===res.id&&x.v!==res.archiveVersion){
-       x.v=res.archiveVersion;render(x)
-     }
+     await read(x,res.id,{repoVersion:res.archiveVersion})
    }
    else if(follow)render(x)
    if(!background)toast(res.status+' · '+res.folder)
@@ -402,40 +408,10 @@ const Knowledge=(()=>{
  function repoRef(x){
    return {id:x.doc.id,version:x.v}
  }
- const fileSize=n=>n>=1048576?(n/1048576).toFixed(1)+' MiB':n>=1024?Math.ceil(n/1024)+' KiB':n+' B'
- async function browseRepo(x,skip=0){
-   const ticket=x.repoTicket=(x.repoTicket||0)+1
-   const ref=repoRef(x),query=x.repoQuery||''
-   const r=await call(x,'RepoFiles',{...ref,query,skip})
-   if(x!==current||x.doc?.id!==ref.id||x.v!==ref.version||ticket!==x.repoTicket)return
-   x.repoSkip=skip
-   modal('<div class="stack kr-browser"><h2>'+html(snap(x).title)+'</h2>'+
-     '<small>本地文件　·　v'+x.v+'　·　'+r.total+' 项　·　仅预览，不运行代码</small>'+
-     '<form id="krSearch"><input aria-label="查找仓库文件" type="search" maxlength="300" placeholder="按路径或文件名查找" value="'+html(query)+'"><button>查找</button></form>'+
-     '<div class="kr-list">'+(r.items.map(f=>'<button type="button" data-kn="repoFile" data-value="'+f.file+'"><span>'+html(f.path)+'</span><small>'+html(f.link?'链接':fileSize(f.bytes))+'</small></button>').join('')||'<p>没有匹配的文件。</p>')+'</div>'+
-     '<div class="row">'+(skip?button('repoPage','上一页','',Math.max(skip-80,0)):'')+ (r.nextSkip?button('repoPage','下一页','',r.nextSkip):'')+button('repoShow','在访达中显示 ZIP')+'</div></div>')
-   $('krSearch').onsubmit=e=>{
-     e.preventDefault()
-     x.repoQuery=e.target.querySelector('input').value
-     browseRepo(x).catch(err=>toast(err.message))
-   }
- }
- async function showFile(x,file,part=1){
-   const ref=repoRef(x)
-   let content=''
-   try{
-     const r=await call(x,'RepoFile',{...ref,file,part})
-     content='<b>'+html(r.path)+'</b>'+(r.image?'<img class="kr-image" alt="'+html(r.path)+'" src="'+html(r.image)+'">':
-       '<div class="row">'+(part>1?button('repoFile','上一段','',file+':'+(part-1)):'')+'<small>第 '+part+' / '+r.parts+' 段　·　v'+ref.version+'</small>'+
-       (r.nextPart?button('repoFile','下一段','',file+':'+r.nextPart):'')+'</div><pre>'+html(r.text||'空文件')+'</pre>')
-   }catch(e){content='<p>'+html(e.message)+'</p>'}
-   if(x!==current||x.doc?.id!==ref.id||x.v!==ref.version)return
-   modal('<div class="stack kr-browser"><div class="row">'+button('repoPage','文件列表','back',x.repoSkip||0)+button('repoShow','在访达中显示 ZIP')+'</div>'+content+'</div>')
- }
  async function action(x,a,k,folder){
-   if(a==='repoList'){x.repoQuery='';return browseRepo(x)}
-   if(a==='repoPage')return browseRepo(x,Number(k))
-   if(a==='repoFile')return showFile(x,...k.split(':').map(Number))
+   if(['repoToggle','repoGo','repoMore','repoDir'].includes(a))return x.repo.action(a,k,folder)
+   if(a==='repoBack')return x.repo.back()
+   if(a==='repoDiscuss')return x.repo.discuss()
    if(a==='repoShow'){
      const result=await call(x,'RepoReveal',repoRef(x))
      toast(result.status);return
@@ -505,10 +481,9 @@ const Knowledge=(()=>{
      const draft=!$('kdPreview').hidden
      const back={id:x.doc?.id,v:x.v,folder:x.folder,preview:draft?x.proposal?.token:'',
        pos:$(draft?'kdPreview':'knPage').scrollTop}
-     const [id,v,unit]=k.split(':');await read(x,id,{back})
-     if(x===current&&x.doc?.id===id){x.v=Number(v);render(x);if(unit?.startsWith('r')){
-         x.repoQuery='';x.repoSkip=0;return showFile(x,...unit.slice(1).split('.').map(Number))
-       }else if(unit)jump(unit)}
+     const [id,v,unit]=k.split(':')
+     await read(x,id,{back,repoVersion:Number(v),unit})
+     if(x===current&&x.doc?.id===id&&unit&&!snap(x).origin?.archive)jump(unit)
      return
    }
    if(a==='folder')return modal('<div class="stack"><h2>新建目录</h2>'+field('kdPath','名称',x.folder?x.folder+' / ':'',0,'例如　世界模型','text',80)+'<small>用 / 添加子目录。空目录也会保留。</small></div>','确认新建',async()=>{
@@ -588,7 +563,7 @@ const Knowledge=(()=>{
      $('knAnchor').scrollIntoView({block:'center'})
      return
    }
-   if(a==='version'){x.v=Number(k);render(x);return}
+   if(a==='version'){x.v=Number(k);x.repo.select();render(x);return}
    if(a==='use'&&confirm('切换当前版本后，旧依据需要重新核对。继续吗？'))return update(x,{use:x.v})
    if(a==='star')return update(x,{star:!r.star})
    if(a==='edit')return form(x,true)
@@ -596,7 +571,8 @@ const Knowledge=(()=>{
    if(['keep','later','ignore'].includes(a))return update(x,{state:{keep:'研读中',later:'稍后',ignore:'已忽略'}[a]})
    if(a==='export'){
      const v=snap(x)
-     await navigator.clipboard.writeText(['# '+v.title,v.url,v.author+' · '+v.coverage+' · '+v.locator,v.body,x.v===r.version?r.notes:''].filter(Boolean).join('\n\n'))
+     if(v.origin?.archive&&!x.repo.text())return toast('请先选择可复制的文字文件。')
+     await navigator.clipboard.writeText(v.origin?.archive?x.repo.text():['# '+v.title,v.url,v.author+' · '+v.coverage+' · '+v.locator,v.body,x.v===r.version?r.notes:''].filter(Boolean).join('\n\n'))
      toast('已复制 Markdown 到剪贴板。')
    }
  }
@@ -608,6 +584,7 @@ const Knowledge=(()=>{
  document.addEventListener('keydown',e=>{
    const x=current
    if(!x||e.isComposing||$('pop').open)return
+   if(e.target.hasAttribute?.('data-kr-filter'))return
    if(['ArrowDown','ArrowUp'].includes(e.key)&&(e.target.id==='knQuery'||e.target.closest('#knItems'))){
      const choices=[...$('knItems').querySelectorAll('button')]
      if(!choices.length)return

@@ -10,7 +10,7 @@ function $(id){
 }
 const rows=Array.from({length:94},(_,i)=>({id:String(i),title:'材料 '+i,kind:'论文',subject:'记忆',state:'收件箱',at:'2026-01-01'}))
 let debounce,poll,channel={}
-const env=vm.createContext({document,$,busy:false,matchMedia:()=>({matches:false}),desktopState(){},
+const env=vm.createContext({document,$,URL,busy:false,matchMedia:()=>({matches:false}),desktopState(){},
  Board:{knowledgeSession:()=>''},html:String,options:()=>'',Review:{stamp:()=>'',ico:()=>''},clearTimeout(){},
  setTimeout(fn,ms){if(ms===180)debounce=fn;if(ms===900)poll=fn},
  localStorage:{getItem:()=>null,setItem(){}},toast:assert.fail,
@@ -21,9 +21,57 @@ const env=vm.createContext({document,$,busy:false,matchMedia:()=>({matches:false
   assert.fail(op)
  }})
 vm.runInContext(fs.readFileSync(require.resolve('./knowledge_desk.js'),'utf8'),env)
+vm.runInContext(fs.readFileSync(require.resolve('./knowledge_repository.js'),'utf8'),env)
 const reader=vm.runInContext(fs.readFileSync(require.resolve('./knowledge.js'),'utf8')+'\nKnowledge',env)
 function click(kn,value=''){events.click({target:{closest:()=>({dataset:{kn,value}})}})}
 function count(key){return ($(key).innerHTML.match(/data-kn="read"/g)||[]).length}
+async function repository(){
+ const repo=vm.runInContext('KnowledgeRepo',env)
+ const paths=['README.md','课程/2 观测.md','课程/10 动作.md','a.png','课程/图/图表.svg','课程/<button>.md']
+ const idx=repo.index({paths,dirs:['课程','课程/图','空目录']})
+ const folder=idx.byPath.get('课程'),chapter=idx.nodes.get(2)
+ assert.equal(idx.root.cover.id,1)
+ assert.equal(idx.byPath.get('课程/图/图表.svg').parent.parent,folder)
+ assert.equal(idx.byPath.get('空目录').children.length,0)
+ const st={idx,open:new Set(),limit:100,query:''}
+ const tree=()=>repo.entries(st,2,'id:1','测试')
+ assert.doesNotMatch(tree(),/观测/)
+ st.open.add(folder.id)
+ assert.match(tree(),/chosen.*2 观测.md.*10 动作.md/)
+ assert.doesNotMatch(tree(),/<button>\.md/)
+ st.query='图 svg'
+ assert.match(tree(),/图表\.svg/)
+ assert.doesNotMatch(tree(),/README/)
+ const link=target=>repo.resolve(idx,chapter,target,{url:'https://github.com/a/b',origin:{sha:'f'.repeat(40)}})
+ for(const s of ['../a.png','/a.png?raw=1','https://github.com/a/b/blob/main/a.png','https://raw.githubusercontent.com/a/b/master/a.png']){
+   assert.equal(link(s).node.id,4)
+ }
+ for(const s of ['../../a.png','..%2f..%2fa.png','file:///a.png','javascript:evil()','//example.org','%00','%xx','https://u:p@example.org/file']){
+   assert.equal(link(s),null)
+ }
+ assert.equal(link('https://example.org/a.png').external,'https://example.org/a.png')
+ assert.equal(link('#段落').node,chapter)
+ assert.equal(link('10%20动作.md#%E8%AF%BE').anchor,'课')
+ assert.equal(link('10%20动作.md#段落').node.id,3)
+ const x={folder:'测试'},r={id:'abc',title:'test/guide',version:1,repoVersion:1}
+ let opened
+ const reader=repo.create(x,{active:()=>true,call:async()=>({paths}),shelf(){},read:(x,id,opts)=>opened=opts})
+ assert.match(reader.row(r,x.folder),/repoToggle/)
+ await reader.action('repoToggle','abc:1',x.folder)
+ assert.match(reader.row(r,x.folder),/README.md/)
+ await reader.action('repoGo','abc:1:3',x.folder)
+ assert.equal(opened.repoNode,3)
+ assert.equal(opened.repoVersion,1)
+ await reader.action('repoToggle','abc:1',x.folder)
+ assert.doesNotMatch(reader.row(r,x.folder),/README.md/)
+ const md=require('./vendor/marked.min.js')
+ const code=require('./vendor/highlight.min.js')
+ const result=md.parse('![配图](../a.png)\n\n|输入|输出|\n|---|---:|\n|**图像**|1|\n\n~~~python\ndef run(x):\n\n    return x\n~~~')
+ assert.match(result,/<img src="\.\.\/a.png"/)
+ assert.match(result,/<table>[\s\S]*<strong>图像<\/strong>/)
+ assert.match(result,/language-python[^>]*>def run\(x\):\n\n    return x/)
+ assert.match(code.highlight('def run(x): pass',{language:'python'}).value,/hljs-keyword/)
+}
 async function verify(){
  const desk=vm.runInContext('KnowledgeDesk',env)
  env.Review.markdown=s=>s
@@ -31,6 +79,7 @@ async function verify(){
  assert.equal(desk.positionLabel({length:2,locators:['p2','f1','p14','t2']}),'第 2、14 页 · 2 字（含定位）')
  assert.equal(desk.markdown('# 世界模型\n\n## 证据','世界模型（约400字）'),'## 证据')
  env.html=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
+ await repository()
  const result=desk.projectMarkup('<img src="https://example.org"><table><tr><th colspan="2">Grasp</th></tr><tr><td onclick="run()">60%</td><td><script>unsafe</script></td></tr></table>')
  assert.match(result,/<th colspan="2">Grasp<\/th>/)
  assert.doesNotMatch(result,/<script|<img|onclick|example.org/)
@@ -126,6 +175,6 @@ async function verify(){
  events.keydown({target:input,key:'ArrowDown',preventDefault(){}})
  assert.equal(document.activeElement,first)
  reader.close()
- console.log('OK: nonblocking research and reading, save consent, paging, scroll position, recent items, IME search and keyboard navigation')
+ console.log('OK: repository folders, chapter links, Markdown, nonblocking research and reading, save consent, paging, scroll position, recent items, IME search and keyboard navigation')
 }
 verify().catch(err=>{console.error(err);process.exitCode=1})

@@ -237,6 +237,12 @@ def listing(d,*,research=False,removed=False):
             info.update({k:x for k,x in v.items() if k not in ('body','at','origin','anchors','observations','audits')})
             info['created']=row['versions'][0]['at']
             info['count']=len(row['versions'])
+            if not research:
+                # Virtual folders are bound to immutable versions. Never create shelf rows for ZIP members.
+                for n in (row['version'],row.get('pending')):
+                    if n and row['versions'][n-1].get('origin',{}).get('archive'):
+                        info['repoVersion']=n
+                        break
             if query:
                 if research:
                     # A lookup from DSH must not reveal matches in personal annotations.
@@ -285,7 +291,8 @@ def action(d):
     if op in ('knowledgeEnter','knowledgeConfigure','knowledgeRefresh','knowledgeStatus','knowledgeInbox','knowledgeAccept'):
         import knowledge_feeds
         return knowledge_feeds.action(d)
-    if op in ('knowledgeRepoFiles','knowledgeRepoFile','knowledgeRepoReveal'):
+    if op in ('knowledgeRepoFiles','knowledgeRepoFile','knowledgeRepoReveal','knowledgeRepoIndex',
+              'knowledgeRepoChapter','knowledgeRepoImages','knowledgeRepoExternal'):
         import knowledge_repository
         return knowledge_repository.action(d)
     if op=='knowledgePage':

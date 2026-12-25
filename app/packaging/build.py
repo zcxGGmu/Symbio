@@ -24,7 +24,8 @@ YAML_SHA = 'd76623373421df22fb4cf8817020cbb7ef15c725b9d5e45f17e189bfc384190f'
 APP_FILES = """voice-Serena.mp3 voice-Vivian.mp3 voice-Uncle_Fu.mp3 maker.css maker.js studio_auto.py studio_tts.py studio_voice.py studio_comfy.py studio_align.py studio_captions.py studio_ai.py production.py studio_render.py app.js knowledge.py knowledge_repository.py knowledge_web.py knowledge_pdf.py knowledge_evidence.py knowledge_library.py knowledge_session.py knowledge-tool.cjs knowledge-pages.cjs knowledge_lens.py knowledge_audit.py knowledge_study.py knowledge_feeds.py knowledge.js knowledge_desk.js knowledge_study.js knowledge.css daily.py daily_schedule.py daily_editor.py news_topics.py news_sources.py source_manager.js daily.js daily.css review.py review.js review-art.js review.css board.css board.js boards.py chat.css chat.js conversations.py
 desk.py dialogue.py engine.py model_selection.py model-catalog.cjs frame-bridge.js grid.js index.html learning.py
 native_host.py restore_backup.py scenes.py server.py style.css symbio-web.cjs
-symbio.svg verify.py visuals.js""".split()
+symbio.svg verify.py visuals.js knowledge_repository.js vendor/marked.min.js vendor/highlight.min.js
+vendor/marked-LICENSE.txt vendor/highlight-LICENSE.txt""".split()
 SCENES = 'review read invest video career film radar media'.split()
 MINIMUM = '13.0'
 NAME = 'Symbio-4.0.1-macOS-arm64.dmg'

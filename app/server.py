@@ -22,6 +22,8 @@ ASSETS={
     '/daily.css':('daily.css','text/css'),
     '/knowledge_study.js':('knowledge_study.js','application/javascript'),
     '/knowledge_desk.js':('knowledge_desk.js','application/javascript'),
+    **{'/'+file:(file,'application/javascript') for file in (
+        'vendor/marked.min.js','vendor/highlight.min.js','knowledge_repository.js')},
     '/knowledge.js':('knowledge.js','application/javascript'),
     '/knowledge.css':('knowledge.css','text/css'),
     '/review.js':('review.js','application/javascript'),

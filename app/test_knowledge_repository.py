@@ -94,6 +94,52 @@ class Repository(SessionBase):
         repo.path(digest).write_bytes(b'broken')
         with self.assertRaises(ValueError):self.call('RepoFiles',**args)
 
+    def test_reader_tree_chapter_markdown_images_and_version_binding(self):
+        first={'课程/1.md':'# 标题\n\n'+'段落\n\n'*4500+'![图](../img/a%20b.svg)',
+               '课程/2.md':'第二章','课程/code.py':'code','img/a b.svg':'<svg xmlns="http://www.w3.org/2000/svg"/>',
+               'img/data.dat':b'\0\xff','img/page.webp':b'RIFF1234WEBPdata'}
+        self.payload=package(first)
+        key=self.decide(self.propose_zip())['id']
+        self.assertEqual(self.call('List')['rows'][0]['repoVersion'],1)
+        self.assertNotIn('repoVersion',lib.listing({},research=True)['rows'][0])
+        ref=dict(id=key,version=1)
+        with patch.object(web,'request',side_effect=AssertionError('local only')):
+            paths=self.call('RepoIndex',**ref)['paths']
+            self.assertEqual(paths,sorted(first))
+            ids={p:i for i,p in enumerate(paths,1)}
+            file=ids['课程/1.md']
+            self.assertEqual(self.call('RepoChapter',**ref,file=file)['text'],first['课程/1.md'])
+            self.assertEqual(self.direct('files',ids=[key],query='1.md')['items'][0]['file'],file)
+            self.assertEqual(self.direct('fileText',ids=[key],file=file)['nextPart'],2)
+            art=ids['img/a b.svg']
+            batch=self.call('RepoImages',**ref,files=[art,ids['img/page.webp'],file,ids['img/data.dat']])['images']
+            self.assertEqual(len(batch),2)
+            self.assertTrue(batch[str(art)].startswith('data:image/svg+xml;base64,'))
+            self.assertTrue(batch[str(ids['img/page.webp'])].startswith('data:image/webp;base64,'))
+            for bad in (0,-1,True,len(first)+1):
+                with self.assertRaises(ValueError):self.call('RepoChapter',**ref,file=bad)
+            for bad in ([],[0],[art]*9):
+                with self.assertRaises(ValueError):self.call('RepoImages',**ref,files=bad)
+            with self.assertRaises(ValueError):self.call('RepoChapter',**ref,file=ids['img/data.dat'])
+            with self.assertRaises(ValueError):self.call('RepoIndex',id=key,version=2)
+        self.payload=package({'README.md':'新版','second/1.md':'新章节'},sha='c'*40)
+        self.decide(self.propose_zip('c'*40))
+        self.assertEqual(self.call('List')['rows'][0]['repoVersion'],1)
+        self.assertEqual(self.call('RepoIndex',**ref)['paths'],paths)
+        self.assertEqual(self.call('RepoChapter',id=key,version=2,file=2)['text'],'新章节')
+
+    def test_only_explicitly_requested_public_chapter_images(self):
+        link='https://example.org/diagram.png'
+        self.payload=package({'guide.md':'![示意图]('+link+')'})
+        ref=dict(id=self.decide(self.propose_zip())['id'],version=1,file=1)
+        with patch.object(web,'request',return_value=(DATA['img/page.png'],'image/png',link)) as request:
+            self.call('RepoChapter',**ref)
+            for url in ('https://example.org/other','http://127.0.0.1/private','file:///secret'):
+                with self.assertRaises(ValueError):self.call('RepoExternal',**ref,url=url)
+            request.assert_not_called()
+            self.assertTrue(self.call('RepoExternal',**ref,url=link)['image'].startswith('data:image/png'))
+            request.assert_called_once_with(link,limit=5*1024*1024)
+
     def test_upgrading_readme_and_duplicate_version(self):
         with lib.writing():
             prior=lib.capture(dict(title='guide',url=URL,subject=self.folder,body='旧首页',origin=dict(sha=SHA),
@@ -104,6 +150,7 @@ class Repository(SessionBase):
             self.assertEqual(saved['id'],prior['id'])
         row=lib.read(prior['id'])
         self.assertEqual((len(row['versions']),row['version'],row['pending']),(2,1,2))
+        self.assertEqual(self.call('List')['rows'][0]['repoVersion'],2)
         self.assertEqual(self.call('RepoFiles',id=row['id'],version=2)['total'],len(DATA))
         self.assertEqual(len(list(f for f in (lib.base()/'repositories').glob('*.zip') if not f.name.startswith('.'))),1)
 

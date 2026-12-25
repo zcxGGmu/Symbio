@@ -2,6 +2,8 @@
 import base64
 from contextlib import contextmanager
 import hashlib
+import html
+from urllib.parse import unquote
 import io
 import re
 import stat
@@ -132,19 +134,39 @@ def inventory(files,query='',skip=0,limit=80):
                 nextSkip=skip+limit if skip+limit<len(rows) else None)
 
 
-def piece(bundle,file,part=1,images=False):
-    z,files=bundle
-    check(type(file) is int and 1<=file<=len(files) and type(part) is int and part>=1,'仓库文件编号或分段无效。')
+def image_data(raw):
+    # Supplied only as <img> data, never injected as markup (including SVG).
+    for signature,mime in ((b'\x89PNG\r\n\x1a\n','png'),(b'\xff\xd8\xff','jpeg'),(b'GIF8','gif'),
+                           (b'BM','bmp'),(b'\0\0\1\0','x-icon')):
+        if raw.startswith(signature):break
+    else:
+        if raw[:4]==b'RIFF' and raw[8:12]==b'WEBP':mime='webp'
+        elif raw[4:12] in (b'ftypavif',b'ftypavis'):mime='avif'
+        elif re.search(rb'<svg(?:\s|>)',raw[:4096],re.I):mime='svg+xml'
+        else:return ''
+    return 'data:image/'+mime+';base64,'+base64.b64encode(raw).decode()
+
+
+def member(files,file):
+    check(type(file) is int and 1<=file<=len(files),'仓库文件编号无效。')
     key,item=files[file-1]
-    check(not is_link(item) and item.file_size<=5*1024*1024,'链接或大文件请在原始 ZIP 中查看。')
+    check(not is_link(item),'这是符号链接，未访问链接目标。')
+    check(item.file_size<=5*1024*1024,'单文件预览上限为 5 MiB，原件仍保留在仓库中。')
+    return key,item
+
+
+def piece(bundle,file,part=1,images=False,*,whole=False):
+    z,files=bundle
+    check(type(part) is int and part>=1,'仓库文件分段无效。')
+    key,item=member(files,file)
     raw=z.read(item)
     if images:
-        for signature,mime in ((b'\x89PNG\r\n\x1a\n','png'),(b'\xff\xd8\xff','jpeg'),(b'GIF8','gif')):
-            if raw.startswith(signature):
-                return dict(path=key,image='data:image/'+mime+';base64,'+base64.b64encode(raw).decode())
+        image=image_data(raw) if re.search(r'\.(?:png|jpe?g|gif|bmp|ico|webp|avif|svg)$',key,re.I) else ''
+        if image:return dict(path=key,image=image)
     try:text=raw.decode('utf-8-sig')
     except UnicodeDecodeError:raise ValueError('二进制或非 UTF-8 文件请在原始 ZIP 中查看。') from None
     check('\0' not in text,'请在原始 ZIP 中查看二进制文件。')
+    if whole:return dict(path=key,text=text)
     count=max(1,(len(text)+BLOCK-1)//BLOCK)
     check(part<=count,'已到文件末尾。')
     offset=(part-1)*BLOCK
@@ -164,6 +186,35 @@ def action(d):
     check(type(n) is int and 1<=n<=len(row['versions']),'请选择仓库版本。')
     origin=row['versions'][n-1].get('origin',{})
     with open_archive(origin) as bundle:
+        if d['op']=='knowledgeRepoIndex':
+            # Keep file numbers identical to the DSH inventory and report locators.
+            z,files=bundle
+            return dict(paths=[k for k,_ in files],dirs=[m.filename.split('/',1)[1].rstrip('/')
+                        for m in z.infolist() if m.is_dir() and m.filename.count('/')>1])
+        if d['op']=='knowledgeRepoChapter':
+            return piece(bundle,d['file'],images=True,whole=True)
+        if d['op']=='knowledgeRepoImages':
+            ids=d['files']
+            check(isinstance(ids,list) and 1<=len(ids)<=8,'一次最多读取 8 张图。')
+            z,files=bundle
+            images={}
+            for file in ids:
+                check(type(file) is int and 1<=file<=len(files),'仓库配图编号无效。')
+                _,item=files[file-1]
+                if is_link(item) or item.file_size>5*1024*1024:continue
+                data=image_data(z.read(item))
+                if data:images[str(file)]=data
+            return dict(images=images)
+        if d['op']=='knowledgeRepoExternal':
+            # Only a reader click can request external artwork. Reuse the public, no-cookie adapter.
+            import knowledge_web as web
+            url=web.public(d['url'])
+            source=piece(bundle,d['file'],whole=True)
+            check(unquote(url) in unquote(html.unescape(source['text'])),'这篇文档没有引用该图片。')
+            raw,kind,_=web.request(url,limit=5*1024*1024)
+            image=image_data(raw)
+            check(image and kind.lower().startswith('image/'),'外链未返回支持的图片。')
+            return dict(image=image)
         if d['op']=='knowledgeRepoFiles':
             return inventory(bundle[1],d.get('query',''),d.get('skip',0))
         if d['op']=='knowledgeRepoFile':
