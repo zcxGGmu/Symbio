@@ -11,8 +11,10 @@ import subprocess
 import tempfile
 import time
 
-# Explicit choices, not an assertion of account access. No discovery during preview.
-MODELS = ('gpt-6.2-sol', 'gpt-6.3-astra', 'gpt-6.1-terra', 'gpt-5.4', 'gpt-5.3-codex')
+# Visible text models from Codex model/list, default first. Never start the CLI on open/preview.
+# A different login can have different entitlements. Do not silently substitute another model.
+MODELS = ('gpt-6.3-astra', 'gpt-6.2-astra', 'gpt-6.2-sol', 'gpt-6.1-terra', 'gpt-6.1-sol',
+          'gpt-6-astra', 'gpt-6-sol', 'gpt-6-luna', 'gpt-5.6-luna')
 EFFORTS = ('low', 'medium', 'high')
 UNAVAILABLE = '未找到 Codex，请安装 Codex CLI 或桌面版后重试。'
 UNSAFE = '当前 Codex 未确认只读隔离或指定型号，已停止。请更新 Codex 后重试。'
