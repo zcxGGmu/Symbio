@@ -27,6 +27,8 @@ function count(key){return ($(key).innerHTML.match(/data-kn="read"/g)||[]).lengt
 async function verify(){
  const desk=vm.runInContext('KnowledgeDesk',env)
  env.Review.markdown=s=>s
+ assert.equal(desk.positionLabel({text:'原文',locators:['s1','s2','s3','s5','s7','s8']}),'第 1–3、5、7–8 段 · 2 字（含定位）')
+ assert.equal(desk.positionLabel({text:'章节',locators:['p2','f1','p14','t2']}),'第 2、14 页 · 2 字（含定位）')
  assert.equal(desk.markdown('# 世界模型\n\n## 证据','世界模型（约400字）'),'## 证据')
  assert.equal(desk.markdown('# 分析\n原文','世界模型'),'# 分析\n原文')
  assert.equal(desk.contains({subject:'A',also:['B / C']},'B'),true)

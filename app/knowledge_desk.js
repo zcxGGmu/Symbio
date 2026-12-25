@@ -63,7 +63,13 @@ const KnowledgeDesk=(()=>{
    if(!item.locators)return item.start+'–'+(item.start+Array.from(item.text).length)+' / '+item.total+' 字'
    const loc=item.locators.filter(s=>/^[sp]/.test(s))
    const numbers=loc.map(s=>Number(s.slice(1)))
-   const range=numbers.length>2&&numbers.at(-1)-numbers[0]===numbers.length-1?numbers[0]+'–'+numbers.at(-1):numbers.join('、')
+   const runs=[]
+   for(const n of numbers){
+     const last=runs.at(-1)
+     if(last&&last[1]+1===n)last[1]=n
+     else runs.push([n,n])
+   }
+   const range=runs.map(([a,b])=>a===b?String(a):a+'–'+b).join('、')
    return '第 '+range+(loc[0]?.startsWith('p')?' 页':' 段')+' · '+Array.from(item.text).length+' 字（含定位）'
  }
  function illustration(x,ref,mark,number){

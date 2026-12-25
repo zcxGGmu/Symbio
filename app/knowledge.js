@@ -106,6 +106,15 @@ const Knowledge=(()=>{
    x.rows=result.rows;x.bad=result.bad;x.folders=result.folders||[]
    shelf(x)
    if(!x.doc)page(x)
+   else{
+     const repos=$('knPage').querySelector('.kd-repos')
+     if(repos){
+       const open=repos.open
+       repos.outerHTML=projectLinks(x,snap(x))
+       const updated=$('knPage').querySelector('.kd-repos')
+       if(updated)updated.open=open
+     }
+   }
  }
  function chosen(x){
    let rows=x.rows.filter(r=>x.kind==='全部类型'||x.kind===r.kind)
