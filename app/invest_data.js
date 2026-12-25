@@ -16,6 +16,7 @@ const InvestData=(()=>{
  }
  function tick(c){
    const {v}=c
+   InvestBrief.check(c)
    if(!c.active()||!v.live||v.empty||v.cut||v.pending||v.reviewBusy||v.reading||v.progress||
       c.pop.open||document.querySelector('dialog[open]')||get(c,'auto')!=='yes')return
    const day=tradingDay(Date.now())
@@ -95,6 +96,7 @@ const InvestData=(()=>{
     <p id="dbstatus" role="status" class="accent">${html(v.progress||message||v.lastSync||(first?'默认跟踪 10 只股票和 4 个指数。':'自动更新仅在投资终端打开时运行，不调用模型。'))}</p>
     <div class="scroll"><table><thead><tr><th>证券</th><th>最新交易日</th><th>来源 / 同步时间</th><th>状态</th><th>操作</th></tr></thead><tbody>${list}</tbody></table></div>
     ${d.inactive.length?'<p>归档标的，点击重新跟踪　'+d.inactive.map(k=>btn('dataFull',html(k),k,'accent')).join('')+'</p>':''}
+    <p>此处自动更新只同步数据。要自动研读并调用模型，请到「简报」设置。</p>
     <p>腾讯证券优先，股票可回退到东方财富。首次和回补请求 510 条，后续滚动更新。归档保留数据库记录，会从当前股票池及回测中移出。</p>
     <div class="dbinfo">${btn('import','临时 CSV')}${btn('demo','模拟终端')}<i></i>${btn('close','完成','','accent')}</div></div>`)
    c.q('#ticker').onkeydown=e=>{if(e.key==='Enter')c.q('[data-i=dataAdd]').click()}

@@ -565,6 +565,9 @@ def action(d):
         if op.startswith('maker'):
             import production
             return production.action(d)
+        if op in ('investClockPreview','investClockSet','investClockStatus'):
+            import invest_schedule
+            return invest_schedule.action(d)
         if op in ('investBriefPrepare','investBriefOpen','investBriefPreview','investBriefGenerate'):
             import invest_brief
             return invest_brief.action(d)

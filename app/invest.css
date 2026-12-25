@@ -365,3 +365,6 @@ div.scanrow{color:var(--dim);font-size:.88em}
 @media(max-width:1320px){nav .tabs button{padding-inline:10px}.briefSide header small{font-size:11px}}
 @media(max-width:1100px){nav .tabs{gap:4px;margin-left:1px}.bulletin{grid-template-columns:160px minmax(0,1fr) 274px}.briefStat span{gap:5px;padding-left:3%}.pick{gap:10px}.bulletin header{padding-inline:10px}.issues header small,.briefBody header small{display:none}}
 @media(max-width:970px){nav .tabs button{padding-inline:5px}.briefStat b{font-size:1.35em}.bulletin{grid-template-columns:147px minmax(0,1fr) 251px}.briefSide header small{display:none}.pick>span{display:none}.scanrow{font-size:12px}}
+.issues button[data-i=briefSettings]{margin:8px 9px;padding:10px 4px;font-size:.93em;white-space:normal}
+.clockPanel input{width:auto}
+.briefTop p.clockNote{color:var(--a);margin-top:9px}

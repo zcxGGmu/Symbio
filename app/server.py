@@ -181,6 +181,9 @@ def prepare_stop():
     import production
     if production.ACTIVE:raise ValueError('视频仍在制作，请等待完成或取消。')
     import conversations
+    import invest_schedule
+    if invest_schedule.RUNNING.locked():
+        raise ValueError('正在生成投资简报，请等待完成或关闭自动简报。')
     import daily
     if any(t.is_alive() for t in tuple(daily.WORKERS.values())):
         raise ValueError('正在生成日报，完成后再退出。')
@@ -239,7 +242,9 @@ if __name__=='__main__':
     server.desktop_key=secrets.token_hex(32)
     import daily
     import knowledge_feeds
+    import invest_schedule
     stopped=threading.Event()
+    threading.Thread(target=invest_schedule.watch,args=(stopped,),name='invest-clock',daemon=True).start()
     threading.Thread(target=knowledge_feeds.watch,args=(stopped,),name='knowledge-clock',daemon=True).start()
     threading.Thread(target=daily.watch,args=(stopped,),name='daily-clock',daemon=True).start()
     threading.Thread(target=supervise,args=(server,sys.stdin,sys.stdout),daemon=True).start()

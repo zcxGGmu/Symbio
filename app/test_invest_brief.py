@@ -70,3 +70,75 @@ class Brief(unittest.TestCase):
         obj['findings'][0]['refs'].append('M1')
         with self.assertRaisesRegex(ValueError,'跨标的'):
             reader.parse(json.dumps(obj),items,daily=True)
+
+    def test_opt_in_once_and_skip_unchanged(self):
+        from datetime import timedelta
+        import invest_schedule as clock
+        from test_invest_store import NOW
+        info={'info':{'model':'test'}}
+        with patch.object(engine,'scoped_profile',return_value=(info,'')), patch.object(
+                engine,'run',return_value=reply()) as model, patch.object(
+                clock.disclosure,'sync',return_value=dict(notices=1,accounts=0)), patch.object(
+                m,'refresh',return_value=dict(ok=True)) as refresh:
+            self.assertFalse(clock.status()['enabled'])
+            clock.check_due()
+            refresh.assert_not_called()
+            link=desk.action(dict(op='investClockPreview'))
+            enable=dict(op='investClockSet',time='18:15',enabled=True,route=link['route'])
+            for invalid in (dict(enable,practice=True),dict(enable,time='12:00'),dict(enable,route='other')):
+                with self.assertRaises(ValueError):
+                    desk.action(invalid)
+            desk.action(enable)
+            clock.check_due()
+            refresh.assert_not_called()
+            m.clock.return_value=NOW.replace(hour=19)
+            clock.check_due()
+            clock.check_due()
+            self.assertEqual(model.call_count,1)
+            self.assertIn('已生成',clock.status()['message'])
+            self.assertEqual(len(m.snapshot()['daily']['history']),1)
+            m.clock.return_value+=timedelta(days=1)
+            clock.check_due()
+            self.assertIn('跳过',clock.status()['message'])
+            model.assert_called_once()
+            m.clock.return_value+=timedelta(days=1)
+            info['info']['model']='other'
+            clock.check_due()
+            self.assertIn('变更',clock.status()['message'])
+            model.assert_called_once()
+            desk.action(dict(op='investClockSet',enabled=False))
+            self.assertFalse(clock.status()['enabled'])
+
+    def test_cancel_before_send_and_offline(self):
+        import invest_schedule as clock
+        route={'info':{'model':'test'}}
+        with patch.object(engine,'scoped_profile',return_value=(route,'')),patch.object(
+                engine,'run') as run,patch.object(m,'refresh',return_value=dict(ok=False)),patch.object(
+                clock.disclosure,'sync',return_value=dict(notices=None,accounts=None)):
+            enable=dict(op='investClockSet',time='17:30',enabled=True,route=clock.model()['route'])
+            desk.action(enable)
+            clock.check_due()
+            self.assertIn('跳过',clock.status()['message'])
+            desk.action(enable)
+            def disable(*a,**kw):
+                desk.action(dict(op='investClockSet',enabled=False))
+                return dict(ok=True)
+            with patch.object(m,'refresh',side_effect=disable):
+                clock.check_due()
+            self.assertFalse(clock.status()['enabled'])
+            run.assert_not_called()
+
+    def test_route_bound_even_after_preview(self):
+        import invest_schedule as clock
+        with patch.object(engine,'profile',return_value=({'info':{'model':'original'}},'')):
+            ctx=dict(op='investBrief',authorized=clock.model()['route'])
+            p=engine.preview('test',ctx)
+        with patch.object(engine,'profile',return_value=({'info':{'model':'other'}},'')):
+            with self.assertRaisesRegex(ValueError,'变更'):
+                engine.generate('test',context=ctx,ticket=p['ticket'],trace={})
+
+    def test_scheduled_refresh_never_reactivates_archived_code(self):
+        desk.action(dict(op='investArchive',code=CODE))
+        with patch.object(m,'fetch',return_value=tx()),self.assertRaisesRegex(ValueError,'归档'):
+            m.refresh(CODE,tracked=True)
+        self.assertEqual([],m.snapshot()['stocks'])

@@ -67,9 +67,10 @@ def overview(db, stocks):
     for r in db.execute("SELECT * FROM notes WHERE kind='brief' ORDER BY rowid DESC LIMIT 60"):
         doc = json.loads(r['payload'])
         history.append(dict(id=r['id'], day=r['asof'], created=r['created'], count=len(doc['findings']),
-                            files=len(doc['files']), model=doc['model']))
+                            files=len(doc['files']), model=doc['model'],marketKey=doc.get('marketKey')))
         used.update(x['id'] for x in doc['files'])
-    return dict(day=day, picks=plan(stocks,day,used), history=history)
+    import invest_schedule
+    return dict(day=day, picks=plan(stocks,day,used), history=history, clock=invest_schedule.status())
 
 
 def prepare():
@@ -89,6 +90,7 @@ def packet(data):
     for stock in data['stocks']:
         items.append(dict(market(stock),id='M'+str(len(items)+1)))
     desk.check(items,'请先建立股票池。')
+    market_key = fingerprint(items)
     for x in daily['picks']:
         if not x['file']:
             missing.append(x)
@@ -103,7 +105,7 @@ def packet(data):
         for p in parts:
             items.append(dict(p, id='D'+str(len(items)+1), code=x['code'], name=x['name'], title=x['title'],
                               date=x['date'], source=x['source'], file=doc['id'], digest=doc['digest'], url=doc['url']))
-    return dict(day=daily['day'], pool=len(data['stocks']), items=items, files=files, missing=missing)
+    return dict(day=daily['day'], pool=len(data['stocks']), items=items, files=files, missing=missing, marketKey=market_key)
 
 
 def compose(data):
@@ -125,7 +127,7 @@ def generate(prepared, ticket, automatic=False):
     cited = {k for row in rows for k in row['refs']}
     compact = [x for x in bundle['items'] if x['id'] in cited]
     doc = dict(bundle, model=trace.get('model','DSH'), findings=rows, items=compact, rejected=rejected,
-               automatic=automatic, snapshot=ctx['snapshot'])
+               automatic=automatic, incomplete=ctx.get('incomplete',[]), snapshot=ctx['snapshot'])
     ident, created = desk.uid(), store.clock().isoformat()
     with store.connect() as db:
         db.execute('BEGIN IMMEDIATE')

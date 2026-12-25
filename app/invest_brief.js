@@ -10,6 +10,7 @@ const InvestBrief=(()=>{
     ${btn('briefToday',`<b>${day.slice(5)}　今日扫描</b><small>${v.pool.length} 只标的　/　准备材料</small>`,'','edition '+(!doc?'chosen':''))}
     <header>简报存档<i></i><small>最近 60 期</small></header>
     <div class="scroll">${history.map(x=>btn('briefOpen',`<b>${html(stamp(x.created))}</b><small>${x.count} 个问题　·　${x.files} 份原件</small>`,x.id,'edition '+(x.id===doc?.id?'chosen':''))).join('')||'<p>生成后按时间保存在本机。可回看当时的引用、日线和原件。</p>'}</div>
+    ${v.db.daily.clock?btn('briefSettings',v.db.daily.clock.enabled?'●　'+html(v.db.daily.clock.time)+' 自动研读':'设置自动研读','',v.db.daily.clock.enabled?'accent':'active'):''}
     ${btn('database','管理行情库 ↗','','accent')}</aside>`
  }
  function queue(c){
@@ -74,6 +75,8 @@ const InvestBrief=(()=>{
     <div class="briefStat"><span><b>${Number(d?.pool??v.pool.length)}</b>股票</span><span><b>${d?.files.length??daily.picks.length}</b>${d?'送读原件':'候选原件'}</span>
     <span><b>${d?.findings.length??daily.picks.filter(x=>x.file).length}</b>${d?'核验问题':'已收录'}</span></div>
     ${d?'':'<p>使用本机最新日线，自动补取候选 PDF 并选段。确认后由 DSH 研读。行情较早时请先更新行情库。</p>'}
+    ${!d&&daily.clock?.enabled?'<p class="clockNote">'+html(daily.clock.updated.slice(0,16).replace('T',' ')+'　'+daily.clock.message)+'</p>':''}
+    ${d?.incomplete?.length?'<p class="accent">部分来源刷新失败，使用缓存　'+html(d.incomplete.join('、'))+'</p>':''}
     ${error||loading?`<p role="status" class="accent">${html(error||loading)}</p>`:''}</div>
     ${d?findings(c,d):queue(c)}</section>
     <aside class="scroll briefSide">${d?evidence(c,d):quotes(c)}</aside></main>`
@@ -130,10 +133,61 @@ const InvestBrief=(()=>{
      InvestFilings.open({...c,s:s||c.s},item.file?'pdfOpen':'pdfCollect',item.file||item.uid,item.page||1,item.page?item:null)
    }else c.go('盯盘')
  }
+ async function clock(c,a){
+   const {v,btn}=c,b=state(c),prev=v.db.daily.clock
+   try{
+     if(a==='briefSettings'){
+       const info=await api('investClockPreview',{},false).catch(e=>({error:e.message}))
+       if(!c.active()||v.page!=='简报'||!v.live||c.pop.open)return
+       b.route=info.route
+       c.dialog('每日简报　/　自动研读',`<div class="clockPanel">
+        <div class="dbinfo"><b class="accent">${prev.enabled?'已开启　·　'+html(prev.model):'未开启'}</b><i></i>
+        <input type="time" min="17:15" max="23:59" value="${html(prev.time)}" id="briefTime" aria-label="自动简报时间"> UTC+8</div>
+        <p>每天在设定时间后检查一次，需 Symbio 保持运行。当晚重新打开可补跑。当日已有简报，或日线未变且没有未读原件时，跳过模型调用。</p>
+        <p>自动更新正式库全部跟踪股票的日线与披露，含隐藏标的。收录最多 5 份公开 PDF，每份最多选取 2,350 字。</p>
+        <p>开启后无需逐次确认，股票名称、代码、日线摘要和公开选段将发送给当前 DSH 模型，可能产生费用。不会发送个人任务、笔记和持仓。变更模型或服务需重新授权。</p>
+        <p>${html(info.error||'本次授权模型　'+info.model)}</p>
+        <p class="accent" role="status">${html(prev.message)}</p>
+        ${info.route?btn('briefEnable',prev.enabled?'更新授权与时间':'确认开启自动研读','','primary'):''} ${prev.enabled?btn('briefDisable','关闭自动研读','','active'):btn('close','暂不开启')}</div>`)
+       return
+     }
+     const enabled=a==='briefEnable'
+     const result=await api('investClockSet',{enabled,time:c.q('#briefTime').value,route:b.route},false)
+     v.db.daily.clock=result
+     if(c.active()){c.pop.close();c.render();toast(result.message)}
+   }catch(e){
+     if(c.active()&&c.q('.clockPanel [role=status]'))c.q('.clockPanel [role=status]').textContent=e.message
+     else if(c.active())toast(e.message)
+   }
+ }
+ async function check(c){
+   const {v}=c
+   if(!c.active()||!v.live||v.empty||!v.db||v.cut||v.pending||v.reviewBusy||v.reading||v.progress||v.clockPending||c.pop.open)return
+   const d=v.db.daily,old=d.clock
+   const sameDay=d.day===new Date(Date.now()+28800000).toISOString().slice(0,10)
+   if(!old?.enabled&&sameDay)return
+   v.clockPending=true
+   try{
+     const now=old?.enabled?await api('investClockStatus',{},c.zone):null
+     if(sameDay&&now?.updated===old?.updated&&now?.running===old?.running)return
+     const data=now?.running?null:await api('investStore',{},c.zone)
+     if(!c.active()||!v.live||v.cut||v.reviewBusy||v.progress||v.reading||c.pop.open)return
+     if(data){
+       InvestData.install(c,data)
+       if(data.daily.history[0]?.id&&d.history[0]?.id!==data.daily.history[0].id)toast('新的投资简报已生成，点击「简报」核对原文。')
+     }else d.clock=now
+     if(!now?.running||v.page==='简报')c.render()
+   }catch(e){if(c.active()&&v.page==='简报')toast(e.message)}
+   finally{v.clockPending=false}
+ }
  function action(c,a,k){
    if(!a.startsWith('brief')||!c.v.live)return false
    const b=state(c),d=b.doc
    switch(a){
+   case 'briefSettings':case 'briefEnable':case 'briefDisable':
+     if(!c.zone)clock(c,a)
+     break
+   case 'briefLatest':c.go('简报');run(c,'briefOpen',k);break
    case 'briefToday':b.doc=null;b.error='';c.render();break
    case 'briefOpen':case 'briefPreview':case 'briefSend':run(c,a,k);break
    case 'briefRef':{
@@ -153,6 +207,6 @@ const InvestBrief=(()=>{
    }
    return true
  }
- return {view,action}
+ return {view,action,check}
 })()
 Invest.register('简报',InvestBrief)

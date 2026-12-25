@@ -17,7 +17,7 @@ const InvestAI=(()=>{
    const order=x=>list.findIndex(row=>row.code===x.code)
    const score=x=>order(x)<0?x.research.priority:100-order(x)
    const stocks=[...v.pool].sort((a,b)=>score(b)-score(a))
-   return `<section class="radar"><header><strong>研究队列</strong><i></i>${btn('page',v.db.daily.history[0]?.day===v.db.daily.day?'● 今日简报':'每日简报 ↗','简报','accent')}</header>
+   return `<section class="radar"><header><strong>研究队列</strong><i></i>${v.db.daily.history[0]?.day===v.db.daily.day?btn('briefLatest','● 今日简报',v.db.daily.history[0].id,'accent'):btn('page','每日简报 ↗','简报','accent')}</header>
     <div class="queueHint">${list.length?'AI 议程 · '+list.length+' 个优先问题':'本地扫描 · 复查优先级'}<i></i>${btn('aiAgenda',v.reviewBusy==='agenda'?'分析中…':'✦ 全池研判','','active')}</div>
     <div class="scroll">${stocks.map(x=>{
       const r=x.research

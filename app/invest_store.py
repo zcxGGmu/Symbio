@@ -184,7 +184,7 @@ def log(db, code, at, source, count, warning):
     db.execute('DELETE FROM updates WHERE id <= (SELECT max(id) FROM updates)-1000')
 
 
-def refresh(code, full=False):
+def refresh(code, full=False, tracked=False):
     num, market = symbol(code)
     now = clock()
     at = now.isoformat()
@@ -216,6 +216,9 @@ def refresh(code, full=False):
         kind = 'index' if code in INDEX else 'stock'
         with connect() as db:
             db.execute('BEGIN IMMEDIATE')
+            if tracked:
+                desk.check(db.execute('SELECT 1 FROM instruments WHERE code=? AND active=1',(code,)).fetchone(),
+                           '标的已归档，停止自动刷新。')
             if kind == 'stock' and not db.execute('SELECT 1 FROM instruments WHERE code=? AND active=1', (code,)).fetchone():
                 desk.check(db.execute("SELECT count(*) FROM instruments WHERE kind='stock' AND active=1").fetchone()[0]
                            < MAX_STOCKS, '股票池最多 40 只，请先归档不跟踪的标的。')
