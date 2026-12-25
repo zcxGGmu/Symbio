@@ -1,6 +1,13 @@
 'use strict'
 // Symbio artwork is self-contained. No font, icon CDN or external renderer.
 const symbols={
+ settings:'m10 2-.7 2.6-2 .9-2.5-.9-2.1 3.6L4.6 10v3.9l-2 1.9 2.2 3.6 2.5-.9 2 .9L10 22h4l.7-2.6 2-.9 2.5.9 2.2-3.6-2-1.9V10l2-1.8-2.2-3.6-2.5.9-2-.9L14 2ZM15.5 12a3.5 3.5 0 1 1-7 0 3.5 3.5 0 1 1 7 0Z',
+ back:'M20 12H4m7-7-7 7 7 7',minus:'M5 12h14',size:'M2 19 8 5l6 14M4 14h8m3-3q7-3 7 3v5m0-5c-9-1-9 8 0 4',
+ sun:'M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1 1m12 12 1 1M5 19l1-1M18 6l1-1M17 12a5 5 0 1 1-10 0 5 5 0 0 1 10 0Z',
+ moon:'M20 15A9 9 0 0 1 9 3a9 9 0 1 0 11 12Z',system:'M3 4h18v13H3zM12 17v4m-4 0h8',
+ circle:'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0Z',done:'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0ZM8 12l3 3 5-6',
+ palette:'M12 22a10 10 0 1 1 10-10c0 5-4 4-7 4s2 6-3 6ZM7 11h.5M10 6.5h.5M15 7h.5M18 11h.5',
+ picker:'m4 17 10-10 3 3-10 10H4zm9-12 6 6m-4-4 4-4a2 2 0 0 1 3 3l-4 4',
  home:'M4 3.5h6v7H3.5V4z M14 3.5h6.5v4H14z M3.5 14.5H10v6H3.5z M14 11.5h6.5v9H14z',
  rules:'M12 3 2 8l10 5 10-5-10-5ZM2.5 12l9.5 5 9.5-5M2.5 16l9.5 5 9.5-5',
  mail:'M3 13V6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v7m-18 0h5l2 3h4l2-3h5v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-5ZM9 8h6',
@@ -152,3 +159,93 @@ const blankArt=`<svg viewBox="0 0 152 94" aria-hidden="true" class="blankArt">
   <path d="M75 73c-2-16 9-16 13-17q0 11-13 12m0 3q-10 0-11-10 10 0 11 10" fill="#7ac9aa" stroke="#74b9a3" stroke-width="1.35"/>
   <path d="M25 19v10m-5-5h10m96 32v7m-3.5-3.5h7" stroke="#74c9a8" stroke-width="1.8" stroke-linecap="round"/>
   <circle cx="122" cy="20" r="3" fill="#ffd591"/></svg>`
+
+// Keep SVG paint servers in the same document as their shapes for WebKit.
+const appearanceArt=`<svg viewBox="0 0 600 300" preserveAspectRatio="xMidYMin slice" class="ap-sky">
+    <defs>
+      <linearGradient id="sb-dawn" x2=".15" y2="1">
+        <stop stop-color="#85cec7"/><stop offset=".43" stop-color="#c7ecdc"/><stop offset=".78" stop-color="#f8f3c9"/><stop offset="1" stop-color="#d5f0d3"/>
+      </linearGradient>
+      <linearGradient id="sb-dusk" x2="0" y2="1">
+        <stop stop-color="#112044"/><stop offset=".47" stop-color="#284a78"/><stop offset=".73" stop-color="#688eb3"/><stop offset="1" stop-color="#b9b5ce"/>
+      </linearGradient>
+      <radialGradient id="sb-halo">
+        <stop stop-color="#ffefb6" stop-opacity=".98"/><stop offset="1" stop-color="#fff7ca" stop-opacity="0"/>
+      </radialGradient>
+      <radialGradient id="sb-moonlight">
+        <stop stop-color="#add4ff" stop-opacity=".38"/><stop offset="1" stop-color="#a0ccff" stop-opacity="0"/>
+      </radialGradient>
+      <linearGradient id="sb-mist" x2="0" y2="1">
+        <stop stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#fff" stop-opacity=".32"/>
+      </linearGradient>
+      <pattern width="133" height="67" id="sb-stars" patternUnits="userSpaceOnUse">
+        <g fill="#e2f4ff">
+          <circle cx="7" cy="52" r=".8"/><circle cx="37" cy="8" r="1.3"/><circle cx="76" cy="55" r="1.2"/>
+          <circle cx="53" cy="46" r=".6"/><circle cx="63" cy="22" r=".8"/><circle cx="126" cy="18" r=".9"/>
+          <circle cx="96" cy="13" r=".6"/><circle cx="105" cy="36" r=".7"/><circle cx="21" cy="27" r=".7"/>
+          <path d="M23 44l1 3 3 1-3 1-1 3-1-3-3-1 3-1Z" opacity=".8"/>
+        </g>
+      </pattern>
+      <path id="sb-pine" d="M0 0 4 13 2.4 12 6 20 3.7 19 8 27 5 26 10 34 6 32 11 41 7 39 12 48 1 46 1 51-1 51-1 46-12 48-7 39-11 41-6 32-10 34-5 26-8 27-3.7 19-6 20-2.4 12-4 13Z"/>
+      <g id="sb-pines">
+        <use href="#sb-pine" transform="translate(4 17) scale(.8)"/>
+        <use href="#sb-pine" transform="translate(16 32) scale(.6)"/>
+        <use href="#sb-pine" transform="translate(23 10) scale(.95)"/>
+        <use href="#sb-pine" transform="translate(32 29) scale(.7)"/>
+        <use href="#sb-pine" transform="translate(46 0) scale(1.2)"/>
+        <use href="#sb-pine" transform="translate(58 21) scale(.8)"/>
+        <use href="#sb-pine" transform="translate(68 38) scale(.46)"/>
+        <use href="#sb-pine" transform="translate(75 26) scale(.75)"/>
+        <use href="#sb-pine" transform="translate(84 18) scale(.9)"/>
+        <use href="#sb-pine" transform="translate(95 23) scale(.75)"/>
+      </g>
+      <g id="sb-hills">
+        <path fill="var(--far)" d="M0 102 33 116 82 94 108 104 130 96 145 95 187 81 206 85 239 99 260 103 273 111 324 92 370 108 410 110 450 79 468 83 504 67 560 83 600 75V300H0Z"/>
+        <path fill="var(--mid)" d="M0 53 31 62 54 58 86 73 100 74 116 84 137 90 155 99 201 106 237 127 278 130 320 152 343 153 391 140 450 142 502 120 600 98V300H0Z"/>
+        <path fill="url(#sb-mist)" d="M0 60V193H600V80L405 159 278 148 137 96Z"/>
+        <path fill="var(--ridge)" d="M0 117Q39 97 60 102T117 124L147 136 188 140 255 162 320 149 356 145 379 136 400 134 416 122 464 117 482 103 499 101 536 78 552 80 583 65 600 62V300H0Z"/>
+        <path fill="var(--haze)" d="M0 162Q145 175 226 160T390 155L600 180V300H0Z"/>
+        <path fill="var(--forest)" d="M0 115 31 126 64 132 97 143 118 152 162 161 191 174 201 182 238 185 242 198 197 204 160 218 98 214 0 239ZM600 112 556 127 512 130 447 149 425 159 373 177 321 185 350 190 376 190 405 205 422 208 404 226 600 223Z"/>
+        <g fill="var(--forest)">
+          <use href="#sb-pines" transform="translate(0 87) scale(.69 .64) skewY(12)"/>
+          <use href="#sb-pines" transform="translate(60 117) scale(.48) skewY(15)"/>
+          <use href="#sb-pines" transform="translate(103 136) scale(.4) skewY(12)"/>
+          <use href="#sb-pines" transform="translate(144 147) scale(.34) skewY(14)"/>
+          <use href="#sb-pines" transform="translate(600 74) scale(-.89 .85) skewY(11)"/>
+          <use href="#sb-pines" transform="translate(515 99) scale(-.63 .67) skewY(14)"/>
+          <use href="#sb-pines" transform="translate(456 124) scale(-.51 .5) skewY(17)"/>
+          <use href="#sb-pines" transform="translate(408 145) scale(-.38 .39) skewY(16)"/>
+        </g>
+        <path fill="var(--water)" d="M186 178H365L294 191Q285 194 362 203T378 231L269 266 257 300H32Q118 264 234 243T317 212L249 201Q230 196 276 189L287 185Z"/>
+        <path fill="var(--haze)" d="m221 182 101 1-23 2zm82 17 83 10-50 5q25-5-33-15m-110 61 97-22-12 6zm-15-38 142-3-59 3Z"/>
+        <path fill="var(--near)" d="M0 153Q27 155 57 164T127 185L181 214 252 235 210 244 150 254 89 273 47 300H0ZM600 151 530 162Q507 172 479 175T429 196L418 219 361 242 290 266 261 298 252 300H600Z"/>
+        <g fill="var(--near)">
+          <use href="#sb-pines" transform="translate(-14 92) scale(1.16 1.4) skewY(8)"/>
+          <use href="#sb-pines" transform="translate(93 137) scale(.88 1) skewY(20)"/>
+          <use href="#sb-pines" transform="translate(162 172) scale(.65 .8) skewY(16)"/>
+          <use href="#sb-pines" transform="translate(604 65) scale(-1.43 1.8) skewY(12)"/>
+          <use href="#sb-pines" transform="translate(484 128) scale(-1.12 1.19) skewY(23)"/>
+        </g>
+        <g fill="var(--front)">
+          <path d="M0 209Q81 199 180 244L0 300ZM600 200Q489 208 366 264L288 300H600Z"/>
+          <use href="#sb-pines" transform="translate(-63 99) scale(1.9 2.55) skewY(5)"/>
+          <use href="#sb-pines" transform="translate(603 113) scale(-1.66 2.1) skewY(11)"/>
+        </g>
+      </g>
+    </defs>
+    <g class="ap-day">
+        <rect width="600" height="300" fill="url(#sb-dawn)"/>
+        <circle cx="160" cy="60" r="175" fill="url(#sb-halo)"/>
+        <circle cx="160" cy="46" r="19.5" fill="#fffcec"/>
+        <path fill="#ffffee" opacity=".52" d="M9 48q49-7 88 0l45 2H0Zm335 17q42-16 75-11 22-10 65-1l61 5-23 2Zm-237 9 49-3 61 4-62 2Z"/>
+        <path stroke="#306764" stroke-width="2.7" fill="none" stroke-linecap="round" d="M257 48q9 0 14 5 4-8 17-9m-62 21q6-1 11 5 4-6 12-8m58-31q6 0 9 4 3-5 10-6"/>
+        <use href="#sb-hills" style="--far:#a0cfbb;--mid:#84bba6;--ridge:#539990;--haze:#bbddcb;--forest:#398479;--water:#e8f7dd;--near:#12635c;--front:#094e4d"/>
+    </g>
+    <g class="ap-night">
+        <rect width="600" height="300" fill="url(#sb-dusk)"/>
+        <rect width="600" height="125" fill="url(#sb-stars)"/>
+        <circle cx="443" cy="54" r="90" fill="url(#sb-moonlight)"/>
+        <path transform="translate(134 9) scale(.69)" d="M451 25A29 29 0 1 0 469 67 26 26 0 0 1 451 25Z" fill="#f4faff"/>
+        <use href="#sb-hills" style="--far:#4b6b91;--mid:#37587f;--ridge:#2a496e;--haze:#50759b;--forest:#203e5d;--water:#8ebccf;--near:#102d46;--front:#0d2033"/>
+    </g>
+  </svg>`

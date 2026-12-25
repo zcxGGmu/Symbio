@@ -50,6 +50,8 @@ static NSTextField *label(NSString *s,CGFloat size,NSFontWeight weight,int color
 @property BOOL dark;
 @property BOOL chosen;
 @property BOOL hover;
+@property CGFloat textSize;
+@property(strong) NSColor *accent;
 @property(strong) NSColor *ink;
 @property(strong) NSTrackingArea *tracking;
 @end
@@ -66,15 +68,18 @@ static NSTextField *label(NSString *s,CGFloat size,NSFontWeight weight,int color
 - (void)mouseExited:(NSEvent *)event { self.hover=NO; self.needsDisplay=YES; }
 - (void)drawRect:(NSRect)dirty {
     NSRect r=NSInsetRect(self.bounds,0,1);
+    NSColor *accent=self.accent?:rgb(self.dark?0x83d9bd:0x007965);
+    CGFloat size=self.textSize?:14;
     if(self.chosen||self.hover||self.isHighlighted) {
-        [rgb(self.dark?(self.chosen?0x23413c:0x263338):(self.chosen?0xd3eee5:self.isHighlighted?0xdbe7e4:0xe4edeb)) setFill];
+        [(self.chosen?[accent colorWithAlphaComponent:self.dark?.16:.12]:
+          rgb(self.dark?0x263338:self.isHighlighted?0xdbe7e4:0xe4edeb)) setFill];
         [[NSBezierPath bezierPathWithRoundedRect:r xRadius:8 yRadius:8] fill];
     }
     if(self.image){
         NSImage *icon=[self.image copy];
         icon.template=NO;
         [icon lockFocus];
-        [(self.dark?rgb(self.chosen?0x83d9bd:0xa8c4c1):(self.chosen?rgb(0x007562):self.ink)) setFill];
+        [(self.chosen?accent:self.dark?rgb(0xa8c4c1):self.ink) setFill];
         NSRectFillUsingOperation(NSMakeRect(0,0,icon.size.width,icon.size.height),NSCompositingOperationSourceIn);
         [icon unlockFocus];
         CGFloat scale=MIN(18/icon.size.width,17/icon.size.height);
@@ -82,19 +87,21 @@ static NSTextField *label(NSString *s,CGFloat size,NSFontWeight weight,int color
         [icon drawInRect:NSMakeRect(22-sz.width/2,NSMidY(r)-sz.height/2,sz.width,sz.height)
                 fromRect:NSZeroRect operation:NSCompositingOperationSourceOver fraction:1 respectFlipped:YES hints:nil];
     }
-    NSDictionary *style=@{NSFontAttributeName:[NSFont systemFontOfSize:14 weight:self.chosen?NSFontWeightSemibold:NSFontWeightRegular],
-        NSForegroundColorAttributeName:rgb(self.dark?(self.chosen?0x83d9bd:0xdfe9e8):(self.chosen?0x006755:0x263f3b))};
+    NSDictionary *style=@{NSFontAttributeName:[NSFont systemFontOfSize:size weight:self.chosen?NSFontWeightSemibold:NSFontWeightRegular],
+        NSForegroundColorAttributeName:self.chosen?accent:rgb(self.dark?0xdfe9e8:0x263f3b)};
     [self.title drawAtPoint:NSMakePoint(42,round(NSMidY(r)-[self.title sizeWithAttributes:style].height/2)) withAttributes:style];
-    if(self.tag>0){
-        if(self.hover){
+    BOOL settings=[self.identifier isEqual:@"settings"];
+    if(self.tag>0||settings){
+        if(self.hover&&!settings){
             [rgb(self.dark?0x9aadae:0x82968f) setFill];
             for(int i=-1;i<=1;i++)for(int j=0;j<2;j++)
                 [[NSBezierPath bezierPathWithOvalInRect:NSMakeRect(3+4*j,NSMidY(r)-1+4*i,2,2)] fill];
         }
-        NSString *key=[NSString stringWithFormat:@"⌘%ld",(long)self.tag];
-        NSDictionary *attr=@{NSFontAttributeName:[NSFont systemFontOfSize:11],
-            NSForegroundColorAttributeName:rgb(self.dark?0x9aadae:(self.chosen?0x43826f:0x82968f))};
-        [key drawAtPoint:NSMakePoint(NSMaxX(r)-33,round(NSMidY(r)-7)) withAttributes:attr];
+        NSString *key=settings?@"⌘,":[NSString stringWithFormat:@"⌘%ld",(long)self.tag];
+        NSDictionary *attr=@{NSFontAttributeName:[NSFont systemFontOfSize:MAX(10,size-3)],
+            NSForegroundColorAttributeName:self.chosen?accent:rgb(self.dark?0x9aadae:0x718880)};
+        NSSize bounds=[key sizeWithAttributes:attr];
+        [key drawAtPoint:NSMakePoint(NSMaxX(r)-11-bounds.width,round(NSMidY(r)-bounds.height/2)) withAttributes:attr];
     }
 }
 @end
@@ -150,6 +157,7 @@ static NSTextField *label(NSString *s,CGFloat size,NSFontWeight weight,int color
         for(NSArray *s in tools())[self addRow:s target:controller];
         [self addRow:@[@"zone",@"切换到练习区",@"flask"] target:controller];
         [self addRow:@[@"runtime",@"DSH 核心",@"bolt.horizontal.circle",@0x00836c] target:controller];
+        [self addRow:@[@"settings",@"设置",@"gearshape"] target:controller];
         self.insertionLine=[NSView new];
         self.insertionLine.wantsLayer=YES;
         self.insertionLine.layer.cornerRadius=1.5;
@@ -244,7 +252,7 @@ static NSTextField *label(NSString *s,CGFloat size,NSFontWeight weight,int color
     Row *first=self.rows[self.sceneOrder.firstObject];
     CGFloat y=NSMinY(first.frame)+gap*NSHeight(first.frame);
     self.insertionLine.frame=NSMakeRect(12,y-1.5,NSWidth(self.bounds)-24,3);
-    self.insertionLine.layer.backgroundColor=rgb(first.dark?0x83d9bd:0x00836c).CGColor;
+    self.insertionLine.layer.backgroundColor=(first.accent?:rgb(0x00836c)).CGColor;
 }
 - (void)releaseAt:(NSPoint)p {
     SceneRow *row=self.pressedRow;
@@ -266,7 +274,7 @@ static NSTextField *label(NSString *s,CGFloat size,NSFontWeight weight,int color
 - (void)layout {
     [super layout];
     CGFloat h=self.bounds.size.height,w=self.bounds.size.width;
-    CGFloat step=MIN(41,floor((h-225)/(1.0+self.sceneOrder.count+tools().count)));
+    CGFloat step=MIN(41,floor((h-266)/(1.0+self.sceneOrder.count+tools().count)));
     self.logo.frame=NSMakeRect(17,15,32,32);
     self.brand.frame=NSMakeRect(56,20,w-62,24);
     CGFloat y=60;
@@ -282,9 +290,10 @@ static NSTextField *label(NSString *s,CGFloat size,NSFontWeight weight,int color
     }
     y+=15; self.groupB.frame=NSMakeRect(22,y,110,19); y+=23;
     for(NSArray *s in tools()){self.rows[s[0]].frame=NSMakeRect(10,y,w-20,step);y+=step;}
-    self.line.frame=NSMakeRect(18,h-89,w-36,1);
-    self.rows[@"zone"].frame=NSMakeRect(10,h-82,w-20,34);
-    self.rows[@"runtime"].frame=NSMakeRect(10,h-46,w-20,34);
+    self.line.frame=NSMakeRect(18,h-125,w-36,1);
+    self.rows[@"zone"].frame=NSMakeRect(10,h-118,w-20,34);
+    self.rows[@"runtime"].frame=NSMakeRect(10,h-82,w-20,34);
+    self.rows[@"settings"].frame=NSMakeRect(10,h-46,w-20,34);
 }
 @end
 
@@ -308,7 +317,8 @@ static NSTextField *label(NSString *s,CGFloat size,NSFontWeight weight,int color
 @property(strong) NSWindow *window;
 @property(strong) Sidebar *sidebar;
 @property(strong) NSMenu *sceneMenu;
-@property BOOL readingFocus,readingDark;
+@property BOOL readingFocus,settingsOpen;
+@property(copy) NSDictionary *appearance;
 @property(strong) WKWebView *board;
 @property(strong) NSView *cover;
 @property(strong) NSTextField *message;
@@ -353,6 +363,7 @@ static NSTextField *label(NSString *s,CGFloat size,NSFontWeight weight,int color
     NSApp.mainMenu=[NSMenu new];
     NSMenu *app=[self menu:@"共生"];
     [app addItemWithTitle:@"关于共生 · Symbio" action:@selector(orderFrontStandardAboutPanel:) keyEquivalent:@""];
+    [self add:app title:@"设置…" code:@"settings" key:@","];
     [app addItem:NSMenuItem.separatorItem];
     [app addItemWithTitle:@"隐藏共生" action:@selector(hide:) keyEquivalent:@"h"];
     [app addItemWithTitle:@"退出共生" action:@selector(terminate:) keyEquivalent:@"q"];
@@ -391,6 +402,7 @@ static NSTextField *label(NSString *s,CGFloat size,NSFontWeight weight,int color
     for(NSArray *s in tools())[self add:nav title:s[1] code:s[0] key:@""];
     [self add:nav title:@"切换资料区" code:@"zone" key:@""];
     [self add:nav title:@"DSH 核心" code:@"runtime" key:@","];
+    nav.itemArray.lastObject.keyEquivalentModifierMask=NSEventModifierFlagCommand|NSEventModifierFlagOption;
     NSMenu *window=[self menu:@"窗口"]; NSApp.windowsMenu=window;
     [window addItemWithTitle:@"最小化" action:@selector(performMiniaturize:) keyEquivalent:@"m"];
     [window addItemWithTitle:@"缩放" action:@selector(performZoom:) keyEquivalent:@""];
@@ -411,6 +423,7 @@ static NSTextField *label(NSString *s,CGFloat size,NSFontWeight weight,int color
 }
 - (void)choose:(id)sender {
     NSString *cmd=[sender isKindOfClass:NSToolbarItem.class]?[sender itemIdentifier]:[sender identifier];
+    if(self.settingsOpen&&![@[@"zoomin",@"zoomout",@"normal"] containsObject:cmd])return;
     if([cmd isEqual:@"toggle"]){
         if(self.readingFocus){
             [self.board evaluateJavaScript:@"document.querySelector('#kn [data-kn=focus]')?.click()" completionHandler:nil];
@@ -433,6 +446,42 @@ static NSTextField *label(NSString *s,CGFloat size,NSFontWeight weight,int color
     [self.board callAsyncJavaScript:@"await window.SymbioDesktop.perform(name)" arguments:@{@"name":cmd}
                        inFrame:nil inContentWorld:WKContentWorld.pageWorld completionHandler:nil];
 }
+// Let AppKit inherit the system appearance in auto mode. Forcing Aqua or DarkAqua
+// in that mode would also pin WebKit's prefers-color-scheme media query.
+- (void)applyAppearance:(NSDictionary *)value {
+    if(![value isKindOfClass:NSDictionary.class]||[value isEqual:self.appearance])return;
+    NSString *mode=value[@"mode"],*hex=value[@"accent"];
+    if(![@[@"system",@"light",@"dark"] containsObject:mode]||
+       ![value[@"size"] isKindOfClass:NSNumber.class]||![value[@"dark"] isKindOfClass:NSNumber.class]||
+       ![hex isKindOfClass:NSString.class]||hex.length!=7||![hex hasPrefix:@"#"])return;
+    unsigned color;
+    NSScanner *scanner=[NSScanner scannerWithString:[hex substringFromIndex:1]];
+    if(![scanner scanHexInt:&color]||!scanner.isAtEnd)return;
+    CGFloat size=MIN(16,MAX(12,[value[@"size"] integerValue]));
+    BOOL dark=[value[@"dark"] boolValue];
+    if(![self.appearance[@"mode"] isEqual:mode])
+        NSApp.appearance=[mode isEqual:@"system"]?nil:
+            [NSAppearance appearanceNamed:[mode isEqual:@"dark"]?NSAppearanceNameDarkAqua:NSAppearanceNameAqua];
+    self.appearance=@{@"mode":mode,@"size":@(size),@"accent":hex,@"dark":@(dark)};
+    // Mirror only the resolved palette for the launch screen, before the local page loads.
+    [self.sidebar.preferences setObject:self.appearance forKey:@"launchAppearance"];
+    self.sidebar.layer.backgroundColor=rgb(dark?0x141e21:0xeff5f3).CGColor;
+    self.sidebar.brand.textColor=rgb(dark?0xdfe9e8:0x153c34);
+    self.sidebar.brand.font=[NSFont systemFontOfSize:size+3 weight:NSFontWeightSemibold];
+    self.sidebar.groupA.textColor=self.sidebar.groupB.textColor=rgb(dark?0x9aadae:0x627b73);
+    self.sidebar.groupA.font=self.sidebar.groupB.font=[NSFont systemFontOfSize:size-2 weight:NSFontWeightMedium];
+    self.sidebar.insertionLine.layer.backgroundColor=rgb(color).CGColor;
+    self.sidebar.rows[@"runtime"].ink=rgb(color);
+    for(Row *row in self.sidebar.rows.allValues){
+        row.dark=dark;row.accent=rgb(color);row.textSize=size;row.needsDisplay=YES;
+    }
+    self.window.backgroundColor=rgb(dark?0x121a1e:0xf5f8f7);
+    self.board.underPageBackgroundColor=self.window.backgroundColor;
+    self.cover.layer.backgroundColor=self.window.backgroundColor.CGColor;
+    self.message.textColor=rgb(dark?0xdfe9e8:0x26584c);
+    self.message.font=[NSFont systemFontOfSize:size+1 weight:NSFontWeightMedium];
+    [self fit];
+}
 - (void)userContentController:(WKUserContentController *)c didReceiveScriptMessage:(WKScriptMessage *)m {
     if(m.webView!=self.board||!m.frameInfo.isMainFrame||![m.body isKindOfClass:NSDictionary.class])return;
     WKSecurityOrigin *origin=m.frameInfo.securityOrigin;
@@ -443,34 +492,29 @@ static NSTextField *label(NSString *s,CGFloat size,NSFontWeight weight,int color
     self.loaded=YES;self.cover.hidden=YES;[self.spinner stopAnimation:nil];
     BOOL practice=[m.body[@"practice"] boolValue];
     NSString *active=[view isEqual:@"help"]?view:(scene.length?scene:([@[@"rules",@"mail",@"grow"] containsObject:view]?view:@"home"));
-    BOOL focus=[m.body[@"readingFocus"] boolValue],dark=[m.body[@"readingDark"] boolValue];
-    if(focus!=self.readingFocus){
-        self.readingFocus=focus;
-        self.sidebar.hidden=focus||[NSUserDefaults.standardUserDefaults boolForKey:@"hideSidebar"];
+    [self applyAppearance:m.body[@"appearance"]];
+    BOOL focus=[m.body[@"readingFocus"] boolValue],settings=[m.body[@"settings"] boolValue];
+    if(focus!=self.readingFocus||settings!=self.settingsOpen){
+        self.readingFocus=focus;self.settingsOpen=settings;
+        self.sidebar.hidden=settings||focus||[self.sidebar.preferences boolForKey:@"hideSidebar"];
+        self.window.toolbar.visible=!settings;
         [self fit];
-    }
-    if(dark!=self.readingDark){
-        self.readingDark=dark;
-        self.window.appearance=[NSAppearance appearanceNamed:dark?NSAppearanceNameDarkAqua:NSAppearanceNameAqua];
-        self.sidebar.layer.backgroundColor=rgb(dark?0x121a1e:0xeff5f3).CGColor;
-        self.sidebar.brand.textColor=rgb(dark?0xdfe9e8:0x153c34);
-        self.sidebar.groupA.textColor=self.sidebar.groupB.textColor=rgb(dark?0x9aadae:0x718b84);
     }
     Row *zone=self.sidebar.rows[@"zone"],*runtime=self.sidebar.rows[@"runtime"];
     zone.title=practice?@"返回正式库":@"切换到练习区";
     runtime.title=[m.body[@"configured"] boolValue]?([m.body[@"running"] boolValue]?@"DSH 处理中":@"DSH 核心 · 远程"):@"DSH 未配置";
     for(Row *r in self.sidebar.rows.allValues){
-        r.dark=dark;
         r.chosen=[r.identifier isEqual:active]||([r.identifier isEqual:view]&&![view isEqual:@"home"]);
         r.accessibilityLabel=r.title;r.needsDisplay=YES;
     }
-    self.window.title=[NSString stringWithFormat:@"共生 · Symbio%@%@",practice?@"  /  练习区":@"",
+    self.window.title=settings?@"共生 · Symbio  /  设置":[NSString stringWithFormat:@"共生 · Symbio%@%@",practice?@"  /  练习区":@"",
         [active isEqual:@"home"]?@"":[@"  /  " stringByAppendingString:self.sidebar.rows[active].title?:@"工作台"]];
 }
 - (void)fit {
     NSRect bounds=self.window.contentView.bounds;
-    CGFloat side=self.sidebar.hidden?0:196;
-    self.sidebar.frame=NSMakeRect(0,0,side,bounds.size.height);
+    CGFloat width=196+8*((self.sidebar.rows[@"home"].textSize?:14)-14);
+    CGFloat side=self.sidebar.hidden?0:width;
+    self.sidebar.frame=NSMakeRect(0,0,width,bounds.size.height);
     self.board.frame=NSMakeRect(side,0,bounds.size.width-side,bounds.size.height);
     self.cover.frame=self.board.frame;
 }
@@ -484,7 +528,6 @@ static NSTextField *label(NSString *s,CGFloat size,NSFontWeight weight,int color
     NSWindow *w=self.window;
     w.title=@"共生 · Symbio";w.releasedWhenClosed=NO;w.delegate=self;
     w.contentMinSize=NSMakeSize(815,622);w.tabbingMode=NSWindowTabbingModeDisallowed;
-    w.appearance=[NSAppearance appearanceNamed:NSAppearanceNameAqua];
     w.collectionBehavior=NSWindowCollectionBehaviorFullScreenPrimary;
     NSToolbar *bar=[[NSToolbar alloc] initWithIdentifier:@"SymbioToolbar"];
     bar.delegate=self;bar.displayMode=NSToolbarDisplayModeIconOnly;
@@ -511,6 +554,7 @@ static NSTextField *label(NSString *s,CGFloat size,NSFontWeight weight,int color
         v.autoresizingMask=NSViewMinXMargin|NSViewMaxXMargin|NSViewMinYMargin|NSViewMaxYMargin;
         [self.cover addSubview:v];
     }
+    [self applyAppearance:[self.sidebar.preferences dictionaryForKey:@"launchAppearance"]];
     [self fit];[w makeKeyAndOrderFront:nil];[NSApp activateIgnoringOtherApps:YES];
 }
 

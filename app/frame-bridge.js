@@ -15,6 +15,33 @@ function symbioFrame(config){
    }
  }catch{}
  const send=(event,data={})=>parent.postMessage({type:'symbio-native',scene,event,...data},origin)
+ // This profile belongs to the embedded panel. Do not modify the standalone DSH settings.
+ let themeObserver
+ function appearance({dark,size,accent}){
+   if(typeof dark!=='boolean'||!Number.isInteger(size)||size<12||size>16||
+      typeof accent!=='string'||!/^#[a-f0-9]{6}$/i.test(accent))return
+   const body=document.body
+   const apply=()=>{
+     if(body.hasAttribute('data-ds-dark-theme')!==dark)body.toggleAttribute('data-ds-dark-theme',dark)
+     const set=(el,k,v)=>{
+       if(el.style.getPropertyValue(k)!==v||el.style.getPropertyPriority(k)!=='important')
+         el.style.setProperty(k,v,'important')
+     }
+     set(document.documentElement,'color-scheme',dark?'dark':'light')
+     set(body,'color-scheme',dark?'dark':'light')
+     set(body,'--dsh-content-font-size',size+'px')
+     set(body,'--dsh-code-font-size',(size-1)+'px')
+     set(body,'--dsh-terminal-font-size',(size-1)+'px')
+     for(const name of ['brand-primary','brand-text','link','border-selected','appearance-selected-border'])
+       set(body,'--dsw-alias-'+name,accent)
+   }
+   themeObserver?.disconnect()
+   apply()
+   // The host applies its own preference during hydration and on system changes.
+   themeObserver=new MutationObserver(apply)
+   themeObserver.observe(body,{attributes:true,attributeFilter:['data-ds-dark-theme','style']})
+   themeObserver.observe(document.documentElement,{attributes:true,attributeFilter:['style']})
+ }
  let last=null,draft=null
  function status(){
    const id=current()
@@ -27,6 +54,7 @@ function symbioFrame(config){
  addEventListener('message',e=>{
    const d=e.data
    if(e.source!==parent||e.origin!==origin||d?.type!=='symbio-panel'||d.scene!==scene)return
+   if(d.event==='appearance')return appearance(d)
    if(d.event==='ping'){send('ready',{id:current()});return}
    if(d.event==='insert'&&typeof d.text==='string'&&d.text.length<=19000){
      const field=[...document.querySelectorAll('[data-composer-input][contenteditable="true"]')].find(n=>n.getClientRects().length)

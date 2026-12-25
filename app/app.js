@@ -665,11 +665,13 @@ document.addEventListener('click',async e=>{
 })
 
 function desktopState(){
- if(!document.documentElement.classList.contains('desktop'))return
+ if(!S||!document.documentElement.classList.contains('desktop'))return
  window.webkit?.messageHandlers?.symbio?.postMessage({
-   scene,view,practice,sceneOrder:Object.keys(S.scenes),readingFocus:Knowledge.focus(),readingDark:document.body.classList.contains('kn-dark'),configured:S.available===true,running:!!(Chat.running()||S.busy)
+   scene,view,practice,sceneOrder:Object.keys(S.scenes),readingFocus:Knowledge.focus(),
+   settings:Appearance.isOpen(),appearance:Appearance.current(),configured:S.available===true,running:!!(Chat.running()||S.busy)
  })
 }
+addEventListener('symbio-appearance',desktopState)
 window.SymbioDesktop={
  setSceneOrder(order){
    sceneOrder=order
@@ -689,6 +691,8 @@ window.SymbioDesktop={
    return 'ready'
  },
  async perform(name){
+   if(name==='settings'){Appearance.open();return}
+   if(Appearance.isOpen())return
    if(!S||busy||pending)return
    if($('pop').open){toast('请先关闭当前对话框。');return}
    pending=true

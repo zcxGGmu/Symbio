@@ -32,7 +32,25 @@ int main(void) {
         [controller menus];
         NSWindow *window=[[NSWindow alloc] initWithContentRect:NSMakeRect(0,0,196,920)
             styleMask:NSWindowStyleMaskBorderless backing:NSBackingStoreBuffered defer:NO];
+        controller.window=window;
         [window.contentView addSubview:bar];
+        NSMenuItem *settings=[[NSApp.mainMenu itemAtIndex:0].submenu itemWithTitle:@"设置…"];
+        NSMenuItem *runtime=[controller.sceneMenu itemWithTitle:@"DSH 核心"];
+        NSCAssert([settings.keyEquivalent isEqual:@","] && [settings.identifier isEqual:@"settings"] &&
+                  settings.keyEquivalentModifierMask==NSEventModifierFlagCommand,@"Settings shortcut");
+        NSCAssert([runtime.keyEquivalent isEqual:@","] && runtime.keyEquivalentModifierMask==
+                  (NSEventModifierFlagCommand|NSEventModifierFlagOption),@"Conflicting shortcut");
+        Row *gear=bar.rows[@"settings"];
+        NSCAssert(gear && ![gear isKindOfClass:SceneRow.class] && gear.target==controller,@"Settings button");
+        [controller applyAppearance:@{@"dark":@YES,@"mode":@"dark",@"accent":@"#abc123",@"size":@16}];
+        NSCAssert([NSApp.appearance.name isEqual:NSAppearanceNameDarkAqua] && gear.dark &&
+            [gear.accent isEqual:rgb(0xabc123)] && gear.textSize==16 && NSWidth(bar.frame)==212,@"Dark sidebar");
+        NSCAssert([[prefs dictionaryForKey:@"launchAppearance"] isEqual:controller.appearance],@"Launch palette");
+        [controller applyAppearance:@{@"dark":@NO,@"mode":@"light",@"accent":@"#234567",@"size":@12}];
+        NSCAssert([NSApp.appearance.name isEqual:NSAppearanceNameAqua] &&
+            !gear.dark && gear.textSize==12 && NSWidth(bar.frame)==180,@"Light sidebar");
+        [controller applyAppearance:@{@"dark":@NO,@"mode":@"system",@"accent":@"#007965",@"size":@14}];
+        NSCAssert(NSApp.appearance==nil && NSWidth(bar.frame)==196,@"System theme pinned");
         NSArray *original=bar.sceneOrder;
         NSCAssert(original.count==9 && [original[1] isEqual:@"inspiration"],@"Unexpected default");
         NSArray *repaired=sceneKeys(@[@"film",@"retired",@"film",@"review"]);
@@ -40,6 +58,12 @@ int main(void) {
         TestPointer *drag=[TestPointer new];
         for(NSNumber *height in @[@622,@920]){
             bar.frame=NSMakeRect(0,0,196,height.doubleValue);
+            [bar layoutSubtreeIfNeeded];
+            NSCAssert(NSMaxY(bar.rows[@"help"].frame)<NSMinY(bar.line.frame) &&
+                      NSMaxY(bar.line.frame)<NSMinY(bar.rows[@"zone"].frame) &&
+                      NSMaxY(bar.rows[@"zone"].frame)<NSMinY(bar.rows[@"runtime"].frame) &&
+                      NSMaxY(bar.rows[@"runtime"].frame)<NSMinY(gear.frame) &&
+                      NSMaxY(gear.frame)<NSHeight(bar.frame),@"Overlapping sidebar controls");
             for(NSUInteger i=0;i<original.count;i++)for(NSUInteger j=0;j<original.count;j++){
                 [bar resetSceneOrder:nil];
                 [bar layoutSubtreeIfNeeded];
@@ -101,7 +125,7 @@ int main(void) {
         [row mouseUp:(id)drag];
         NSCAssert(!bar.preview && controller.clicks==1,@"Small movements should click");
         [prefs removePersistentDomainForName:suite];
-        puts("OK: 162 sidebar positions, menu shortcuts, cancellation, click threshold, persistence and reset");
+        puts("OK: settings, appearance, 162 sidebar positions, menu shortcuts, cancellation, click threshold, persistence and reset");
     }
     return 0;
 }

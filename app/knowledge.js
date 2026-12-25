@@ -18,7 +18,7 @@ const Knowledge=(()=>{
    const page=$('knPage')
    if(!page)return
    if(x.doc)x.pos=page.scrollTop
-   try{localStorage.setItem(key(x),JSON.stringify({theme:x.theme,size:x.size,width:x.width,
+   try{localStorage.setItem(key(x),JSON.stringify({size:x.size,width:x.width,
      last:x.doc?.id||'',pos:x.pos,repoNode:x.doc&&snap(x)?.origin?.archive?x.repo.node():0,version:x.v,folder:x.folder,split:x.split,tree:[...x.tree]}))}catch{}
  }
  function close(){
@@ -29,22 +29,22 @@ const Knowledge=(()=>{
    clearTimeout(current.poll);$('kdDecision')?.remove()
    clearTimeout(current.timer);clearTimeout(current.debounce)
    current=null
-   document.body.classList.remove('kn-focus','kn-dark','kn-mode')
+   document.body.classList.remove('kn-focus','kn-mode')
    desktopState()
  }
  function open(zone,actions){
    if(current?.zone===zone&&$('kn'))return
    close()
    const x=current={actions,zone,order:new Map(),orderEpoch:0,folders:[],folder:'',rows:[],q:'',filter:'全部',kind:'全部类型',tree:new Set(),tab:'主题',
-     theme:'系统',size:17,width:217,pos:0,focus:false,side:true,drawer:false,seq:0,request:0}
+     size:17,width:217,pos:0,focus:false,side:true,drawer:false,seq:0,request:0}
    let saved={}
    try{saved=JSON.parse(localStorage.getItem(key(x)))||{}}catch{}
-   x.theme=saved.theme||'系统';x.size=saved.size||17;x.width=saved.width||217
+   x.size=saved.size||17;x.width=saved.width||217
    x.split=saved.split;x.tree=new Set(saved.tree||[])
    document.body.classList.add('kn-mode')
    $('notebook').innerHTML=`<div id="kn"><div class="kn-bar">
    ${button('shelf','切换书架','hide','','only')}<b id="kdCurrent">知识书架</b><div class="kn-spacer"></div>
-   ${button('theme','阅读外观','sun','','only')}${button('font','字号','','','kn-font')}
+   ${button('theme','全局外观设置','sun','','only')}${button('font','字号','','','kn-font')}
    ${button('focus','专注')}${button('side','依据','board')}${button('feeds','订阅','rss')}
    ${button('add','收集','plus','','kn-primary')}</div>
    <div class="kn-grid"><aside id="knShelf"><div class="kn-search">${Review.ico('search',16)}<input id="knQuery" type="search" placeholder="搜索标题、原文、标签" aria-label="搜索资料"></div>
@@ -100,16 +100,13 @@ const Knowledge=(()=>{
  }
  function layout(x){
    if(current!==x)return
-   const dark=x.theme==='深色'||(x.theme==='系统'&&matchMedia('(prefers-color-scheme: dark)').matches)
-   document.body.classList.toggle('kn-dark',dark)
    document.body.classList.toggle('kn-focus',x.focus)
    $('kn').className=[x.hidden?'no-shelf':'',x.drawer?'drawer':'',x.side&&x.doc?'show-side':''].join(' ')
    $('kn').style.setProperty('--shelf',x.width+'px')
-   $('kn').style.setProperty('--read',x.size+'px')
+   $('kn').style.setProperty('--read','calc('+x.size+'px + var(--font-delta))')
    const focus=$('kn').querySelector('[data-kn="focus"]')
    focus.title=focus.querySelector('span').textContent=x.focus?'退出专注':'专注'
    focus.setAttribute('aria-label',focus.title)
-   $('kn').querySelector('[data-kn="theme"]').title='外观 · '+x.theme
    desktopState()
  }
  async function list(x){
@@ -654,7 +651,7 @@ const Knowledge=(()=>{
      if(x===current&&x.doc?.id===k&&x.editor)$('kwText')?.focus({preventScroll:true})
      return
    }
-   if(a==='theme'){x.theme=x.theme==='系统'?(matchMedia('(prefers-color-scheme: dark)').matches?'浅色':'深色'):x.theme==='深色'?'浅色':'系统';toast('阅读外观 · '+x.theme)}
+   if(a==='theme')return Appearance.open()
    if(a==='font')x.size=x.size===19?16:x.size+1
    if(a==='focus'){
      x.focus=!x.focus

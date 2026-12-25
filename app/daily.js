@@ -35,9 +35,8 @@ const Daily=(()=>{
    return '<svg class="dn-orb" viewBox="0 0 348 240" aria-hidden="true"><g fill="none" stroke="#a9e3cd" stroke-width=".85"><g transform="rotate(18 185 145)" opacity=".5"><circle cx="185" cy="145" r="120"/>'+grid+'</g><g transform="rotate(-22 185 145)"><ellipse cx="185" cy="145" rx="183" ry="43"/><ellipse cx="185" cy="145" rx="194" ry="52" stroke-dasharray="2 5"/></g><path stroke="#e3c38a" d="M5 177Q144 7 279 122T365 99"/></g>'+dots+'</svg>'
  })()
  let current=null
- const prefs={night:false,scale:1}
+ const prefs={scale:1}
  try{
-   prefs.night=localStorage.getItem('symbio.daily.night')==='true'
    const level=localStorage.getItem('symbio.daily.font')
    if(['0','1','2'].includes(level))prefs.scale=Number(level)
  }catch{}
@@ -299,7 +298,7 @@ const Daily=(()=>{
  }
  function paint(x){
    const r=x.doc?.report
-   root().innerHTML='<div id="dn" class="'+(prefs.night?'dn-night ':'')+(x.focus?'dn-focus ':'')+(x.drawer?'dn-drawer':'')+'" data-font="'+prefs.scale+'">'+
+   root().innerHTML='<div id="dn" class="'+(x.focus?'dn-focus ':'')+(x.drawer?'dn-drawer':'')+'" data-font="'+prefs.scale+'">'+
     '<div id="dnRail"><div class="dn-side-top">'+button('back','全部专题','back')+tool('rail','收起归档','rail')+'</div>'+
     '<div class="dn-side-label"><b>日报归档</b><span id="dnCount">'+x.state.entries.length+' 期</span></div>'+
     '<div class="rv-search">'+glyph('search')+'<input id="dnSearch" type="search" value="'+html(x.search)+'" placeholder="搜索日期、标题或关键词" aria-label="搜索归档"></div>'+
@@ -307,7 +306,7 @@ const Daily=(()=>{
     '<div id="dnControls">'+controls(x)+'</div></div>'+
     '<div class="dn-work"><div class="dn-bar">'+tool('rail','切换日报归档','rail')+'<b>分析日报</b>'+button('feed','原始动态','')+button('notes','新闻笔记','')+
     '<div class="dn-spacer"></div><div id="dnFilter">'+filterButton(x.state.pref)+'</div>'+(!x.zone?tool('schedule','定时设置','clock'):'')+
-    tool('size','切换字号','size')+tool('theme',prefs.night?'浅色阅读':'深色阅读',prefs.night?'sun':'moon')+tool('focus',x.focus?'退出专注':'专注阅读',x.focus?'exit':'focus')+'</div>'+
+    tool('size','切换字号','size')+tool('theme','全局外观设置','sun')+tool('focus',x.focus?'退出专注':'专注阅读',x.focus?'exit':'focus')+'</div>'+
     '<div id="dnRange">'+rangeInfo(x)+'</div><div class="dn-progress"><i id="dnBar"></i></div><div id="dnScroll">'+(r?story(x):placeholder(x))+'</div>'+
     (r?'<div class="dn-footer">'+button('jump','原文出处','link','dnRefs')+'<div class="dn-spacer"></div>'+button('copy','复制全文','copy')+
       button('note','存为笔记','newmem')+button('ask','问 DSH','panel','','dn-primary')+'</div>':'')+'</div></div>'
@@ -386,10 +385,10 @@ const Daily=(()=>{
      position(x);return
    }
    if(act==='focus'){x.focus=!x.focus;x.drawer=false;position(x);return}
-   if(act==='size'||act==='theme'){
-     if(act==='size')prefs.scale=(prefs.scale+1)%3
-     else prefs.night=!prefs.night
-     try{localStorage.setItem('symbio.daily.night',String(prefs.night));localStorage.setItem('symbio.daily.font',String(prefs.scale))}catch{}
+   if(act==='theme')return Appearance.open()
+   if(act==='size'){
+     prefs.scale=(prefs.scale+1)%3
+     try{localStorage.setItem('symbio.daily.font',String(prefs.scale))}catch{}
      position(x);return
    }
    if(act==='top'){$('dnScroll').scrollTop=0;return}

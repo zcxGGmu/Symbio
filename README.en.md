@@ -99,7 +99,7 @@ In native chat, preview a task or memory with 引用, then choose 填入 DSH. Ed
 
 1. Verify the download source and checksum. Open the DMG, drag **Symbio.app** to Applications, and eject the disk image. Python and PyYAML are included. The deployment target is macOS 13. Individual OS versions have limited testing. Intel Macs are unsupported.
 2. Launch Symbio from Applications. The library starts empty. You can create tasks, write notes, and make backups right away. Before upgrading, back up your library and quit the old version with `⌘Q`.
-3. **For AI features**, install [DeepSeek Harness for desktop](https://www.deepseek.com/download/) separately. Sign in and select a default model in DSH. Restart Symbio and press `⌘,` to check the provider and model. Direct sign-in needs no extra API key. DSH’s custom `llm-pi-ai` HTTPS provider also works.
+3. **For AI features**, install [DeepSeek Harness for desktop](https://www.deepseek.com/download/) separately. Sign in and select a default model in DSH. Restart Symbio and select DSH Core in the sidebar to check the provider and model. Direct sign-in needs no extra API key. DSH’s custom `llm-pi-ai` HTTPS provider also works.
 
 > [!IMPORTANT]
 > This build is ad hoc signed and has no Apple notarization. If macOS cannot verify the developer, follow [Apple’s instructions](https://support.apple.com/en-us/102445) only after checking the source and checksum and deciding you trust the build. Stop if macOS reports damage or malware.

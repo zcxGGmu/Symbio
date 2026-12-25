@@ -256,6 +256,9 @@ const Board=(()=>{
    if(!f?.online)throw Error('请先打开 DSH 原生会话。')
    f.frame.contentWindow.postMessage({type:'symbio-panel',scene:f.scene,event,...payload},f.origin)
  }
+ addEventListener('symbio-appearance',()=>{
+   for(const f of frames.values())if(f.online)post(f,'appearance',Appearance.current())
+ })
  addEventListener('message',e=>{
    const v=e.data
    if(!v||v.type!=='symbio-native')return
@@ -267,6 +270,7 @@ const Board=(()=>{
      f.el.querySelector('.startup')?.remove()
      if(!f.online&&f.modelNotice&&f.key===nativeKey()&&!f.el.hidden)toast(f.modelNotice)
      f.online=true;f.id=v.id;lamp(f)
+     post(f,'appearance',Appearance.current())
      if(f.scene==='knowledge'&&f.key===nativeKey())Knowledge.syncReading()
      return
    }

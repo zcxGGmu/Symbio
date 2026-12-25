@@ -45,8 +45,9 @@ class SymbioInterface(unittest.TestCase):
         self.assertIn(server.TOKEN,page)
         self.assertEqual(headers['Cache-Control'],'no-store')
         assets=set(re.findall(r'(?:src|href)="([^"]+)"',page))
-        self.assertEqual(assets,{'/style.css','/symbio.svg','/visuals.js','/app.js','/chat.js','/chat.css','/grid.js','/board.js','/board.css','/review.js','/knowledge.js','/knowledge_desk.js','/knowledge_study.js','/knowledge_repository.js','/knowledge_editor.js','/knowledge_organize.js','/knowledge_removal.js','/knowledge_reading.js','/knowledge_region.js','/vendor/marked.min.js','/vendor/highlight.min.js','/knowledge.css','/review-art.js','/review.css','/source_manager.js','/daily.js','/daily.css','/maker.js'})
+        self.assertEqual(assets,{'/appearance.js','/appearance.css','/style.css','/symbio.svg','/visuals.js','/app.js','/chat.js','/chat.css','/grid.js','/board.js','/board.css','/review.js','/knowledge.js','/knowledge_desk.js','/knowledge_study.js','/knowledge_repository.js','/knowledge_editor.js','/knowledge_organize.js','/knowledge_removal.js','/knowledge_reading.js','/knowledge_region.js','/vendor/marked.min.js','/vendor/highlight.min.js','/knowledge.css','/review-art.js','/review.css','/source_manager.js','/daily.js','/daily.css','/maker.js'})
         self.assertLess(page.index('/knowledge_desk.js'),page.index('/knowledge.js'))
+        self.assertLess(page.index('/appearance.js'),page.index('/style.css'))
         self.assertLess(page.index('/knowledge_editor.js'),page.index('/knowledge.js'))
         self.assertLess(page.index('/knowledge_removal.js'),page.index('/knowledge.js'))
         self.assertLess(page.index('/knowledge_organize.js'),page.index('/knowledge_removal.js'))
@@ -93,6 +94,11 @@ class SymbioInterface(unittest.TestCase):
             self.assertEqual(status,200)
             self.assertIn('<title>'+server.BRAND,page)
             self.assertNotIn(server.TOKEN,page)
+            self.assertIn('<html class="report"',page)
+            nonce=re.search(r'<script nonce="([0-9a-f]{32})">',page)[1]
+            self.assertIn("'nonce-"+nonce+"'",h['Content-Security-Policy'])
+            self.assertNotIn(nonce,self.get(url)[2])
+            self.assertIn('symbio.appearance.v1',page)
             if url=='/projects':
                 content=page.split('<script>')[1].split('</script>')[0]
                 digest=base64.b64encode(hashlib.sha256(content.encode()).digest()).decode()

@@ -13,6 +13,8 @@ TITLE='<title>'+BRAND+'</title>'
 # Pinned to the local, offline search script in the GitHub comparison report.
 PROJECT_FILTER='sha256-pden4FSyAd0piudGPPnC5bNrjGnJSz2GB2dmQMX0e8s='
 ASSETS={
+    '/appearance.js':('appearance.js','application/javascript'),
+    '/appearance.css':('appearance.css','text/css'),
     **{'/voice-'+s+'.mp3':('voice-'+s+'.mp3','audio/mpeg') for s in ('Serena','Vivian','Uncle_Fu')},
     '/maker.js':('maker.js','application/javascript'),
     '/maker.css':('maker.css','text/css'),
@@ -46,7 +48,7 @@ class Local(BaseHTTPRequestHandler):
     def log_message(self,*args): pass
     def origin(self):
         return '127.0.0.1:'+str(self.server.server_port)
-    def send(self,data,kind='application/json',code=200):
+    def send(self,data,kind='application/json',code=200,nonce=None):
         b=(json.dumps(data,ensure_ascii=False) if kind=='application/json' else data).encode('utf-8')
         self.send_response(code)
         self.send_header('Content-Type',kind+'; charset=utf-8')
@@ -54,6 +56,7 @@ class Local(BaseHTTPRequestHandler):
         self.send_header('Cache-Control','no-store')
         self.send_header('X-Content-Type-Options','nosniff')
         script="'"+PROJECT_FILTER+"'" if self.path=='/projects' else "'self'"
+        if nonce:script+=" 'nonce-"+nonce+"'"
         self.send_header('Content-Security-Policy',
             f"frame-src 'self' {native_host.origins()}; default-src 'self'; script-src {script}; style-src 'self' 'unsafe-inline'; "
             "img-src 'self' data:; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
@@ -122,6 +125,14 @@ class Local(BaseHTTPRequestHandler):
         if self.path=='/':
             body=body.replace('TOKEN_PLACEHOLDER',TOKEN)
             if key:body=body.replace('<html lang="zh-CN">','<html lang="zh-CN" class="desktop">')
+        elif self.path in ('/study','/projects'):
+            # Keep the standalone documents untouched and the report filter pinned.
+            nonce=secrets.token_hex(16)
+            css=(BASE/'appearance.css').read_text(encoding='utf-8')
+            js=(BASE/'appearance.js').read_text(encoding='utf-8')
+            body=body.replace('<html lang=', '<html class="report" lang=',1)
+            body=body.replace('</head>',f'<style>{css}</style><script nonce="{nonce}">{js}</script></head>',1)
+            return self.send(body,kind,nonce=nonce)
         self.send(body,kind)
     def do_POST(self):
         if self.path not in ('/api','/maker-file','/knowledge-region') or self.headers.get('Host')!=self.origin() or self.headers.get('Origin')!='http://'+self.origin() or not secrets.compare_digest(self.headers.get('X-Local',''),TOKEN):

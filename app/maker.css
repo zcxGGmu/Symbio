@@ -1,24 +1,24 @@
 
 #sy-video-desk{
---bg:light-dark(#f2f6f5,#121d1e);--rail:light-dark(#eef4f2,#1a2526);--paper:light-dark(#fff,#212e2e);--sub:light-dark(#586f6b,#b5c7c1);--fg:light-dark(#152f2e,#ebf5f1);--rule:light-dark(#dce6e2,#3b4c49);--teal:light-dark(#007965,#74dfc5);--ink:light-dark(#fff,#102e28);--pale:light-dark(#e6f6f0,#163f36);--paler:light-dark(#f6f9f8,#1c2727);--mint:light-dark(#39b980,#88db78);--warn:light-dark(#925515,#ffcd91);--cream:light-dark(#fff4de,#46341f);--bad:light-dark(#ac442d,#ffaa98);--redbg:light-dark(#fff0ea,#482e26);--purple:light-dark(#6652aa,#d4c4ff);--violet:light-dark(#eeeafa,#3b3451);--blue:light-dark(#345f8e,#b8daff);--ice:light-dark(#e3eef9,#2b4158);--gap:12px;--radius:12px;--line:1px solid var(--rule);
-font:14px/1.52 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;text-align:left;letter-spacing:normal;color:var(--fg);container:studio / inline-size;isolation:isolate;-webkit-font-smoothing:antialiased;font-variant-numeric:tabular-nums;
+--bg:light-dark(#f2f6f5,#121d1e);--rail:light-dark(#eef4f2,#1a2526);--paper:light-dark(#fff,#212e2e);--sub:light-dark(#586f6b,#b5c7c1);--fg:light-dark(#152f2e,#ebf5f1);--rule:light-dark(#dce6e2,#3b4c49);--teal:var(--accent);--ink:var(--on-accent);--pale:var(--accent-bg);--paler:light-dark(#f6f9f8,#1c2727);--mint:light-dark(#39b980,#88db78);--warn:light-dark(#925515,#ffcd91);--cream:light-dark(#fff4de,#46341f);--bad:light-dark(#ac442d,#ffaa98);--redbg:light-dark(#fff0ea,#482e26);--purple:light-dark(#6652aa,#d4c4ff);--violet:light-dark(#eeeafa,#3b3451);--blue:light-dark(#345f8e,#b8daff);--ice:light-dark(#e3eef9,#2b4158);--gap:12px;--radius:12px;--line:1px solid var(--rule);
+font:var(--fs-14)/1.52 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;text-align:left;letter-spacing:normal;color:var(--fg);container:studio / inline-size;isolation:isolate;-webkit-font-smoothing:antialiased;font-variant-numeric:tabular-nums;
 & *{box-sizing:border-box;min-width:0;letter-spacing:normal}
 & :is(p,h2,h3,h4,pre,figure){margin:0;padding:0;color:inherit;font:inherit}
 & :is(button,input,textarea,select){font:inherit;color:inherit;box-shadow:none}
-& button{display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:5px 9px;background:transparent;border:1px solid transparent;border-radius:7px;line-height:1.36;min-height:30px;text-align:center;font-size:13px;overflow-wrap:anywhere;transition:background .12s}
+& button{display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:5px 9px;background:transparent;border:1px solid transparent;border-radius:7px;line-height:1.36;min-height:30px;text-align:center;font-size:var(--fs-13);overflow-wrap:anywhere;transition:background .12s}
 & button:hover:not(:disabled){color:var(--teal);background:var(--pale)}
 & button:disabled{opacity:.56;cursor:default}
 & button:focus-visible{outline:2px solid var(--teal);outline-offset:-2px}
 & .ico{flex:none;width:16px;height:16px;vertical-align:-3px;stroke-width:1.7}
 & b,& strong{font-weight:600}
-& h2{font-size:19px;font-weight:650}
-& h3{font-size:15px;font-weight:620}
-& h4{font-size:14px;font-weight:600}
-& small,& .small{font-size:12px;color:var(--sub)}
+& h2{font-size:var(--fs-19);font-weight:650}
+& h3{font-size:var(--fs-15);font-weight:620}
+& h4{font-size:var(--fs-14);font-weight:600}
+& small,& .small{font-size:var(--fs-12);color:var(--sub)}
 & .faint{color:var(--sub)}
 & .em{color:var(--teal)}
 & .bad{color:var(--bad)}
-& .num{font-family:"SFMono-Regular",Menlo,monospace;font-size:12px}
+& .num{font-family:"SFMono-Regular",Menlo,monospace;font-size:var(--fs-12)}
 & .row,& .top,& .bar,& .cap,& .foot,& .line,& .brand{display:flex;align-items:center;gap:9px}
 & .wrap{flex-wrap:wrap}
 & .fill{flex:1}
@@ -28,25 +28,25 @@ font:14px/1.52 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",
 & .edge{border:var(--line);border-radius:8px}
 & .body{display:flex;position:relative}
 & .brand svg{width:29px;height:29px}
-& .category{height:38px;padding:15px 12px 4px;font-size:12px;color:var(--sub)}
+& .category{height:38px;padding:15px 12px 4px;font-size:var(--fs-12);color:var(--sub)}
 & .rb{margin-top:auto;border-top:var(--line);padding-top:7px}
 & .rb .link{height:36px}
 & .hide .rail{display:none}
 & .base{padding:0 16px 16px;flex:1;container:page / inline-size}
 & .top{min-height:58px;flex-wrap:wrap;padding:6px 0}
 & .top h2{white-space:nowrap}
-& .top .title{font-size:14px;padding-left:12px;border-left:var(--line);line-height:20px}
+& .top .title{font-size:var(--fs-14);padding-left:12px;border-left:var(--line);line-height:20px}
 & .nav{display:flex;align-items:stretch;gap:8px;background:var(--paper);min-height:48px;border:var(--line);border-radius:10px;padding:0 12px;flex-wrap:wrap;margin-bottom:12px}
-& .nav button{position:relative;min-height:46px;font-size:14px;gap:7px;padding:7px 11px}
+& .nav button{position:relative;min-height:46px;font-size:var(--fs-14);gap:7px;padding:7px 11px}
 & .nav button.on{font-weight:620;color:var(--teal)}
 & .nav button.on:after{content:"";position:absolute;height:3px;border-radius:3px 3px 0 0;background:var(--teal);bottom:0;left:10px;right:10px}
 & .nav .end{align-self:center}
-& .nav .mode{font-size:12px;color:var(--sub)}
+& .nav .mode{font-size:var(--fs-12);color:var(--sub)}
 & .panel{background:var(--paper);border:var(--line);border-radius:var(--radius);display:flex;flex-direction:column;overflow:clip}
 & .cap{padding:0 15px;min-height:46px;border-bottom:var(--line);flex-wrap:wrap}
 & .foot{border-top:var(--line);padding:10px 14px;min-height:52px;flex-wrap:wrap}
 & .foot.push{margin-top:auto}
-& .tag{display:inline-flex;align-items:center;justify-content:center;gap:5px;font-size:12px;line-height:17px;font-weight:540;background:var(--pale);color:var(--teal);padding:3px 7px;border-radius:6px}
+& .tag{display:inline-flex;align-items:center;justify-content:center;gap:5px;font-size:var(--fs-12);line-height:17px;font-weight:540;background:var(--pale);color:var(--teal);padding:3px 7px;border-radius:6px}
 & .gold{background:var(--cream);color:var(--warn)}
 & .grey{background:var(--bg);color:var(--sub)}
 & .rose{background:var(--redbg);color:var(--bad)}
@@ -69,12 +69,12 @@ font:14px/1.52 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",
 & button.shot{padding:9px 7px;gap:9px;width:100%;text-align:left;justify-content:flex-start;min-height:77px;border-radius:8px}
 & button.picked{background:var(--pale);border-color:var(--teal)}
 & .shot strong,& .shot small{display:block}
-& .shot .idx{color:var(--teal);font-size:11px}
+& .shot .idx{color:var(--teal);font-size:var(--fs-11)}
 & .shot .ico{width:13px;height:13px}
 & .thumb{width:76px;aspect-ratio:16/10;overflow:clip;border-radius:5px;flex-shrink:0;background:var(--rail);position:relative;display:block}
 & .art{width:100%;height:100%;display:block}
 & .toggle{padding:3px;display:inline-flex;gap:3px;background:var(--bg);border-radius:7px}
-& .toggle button{min-height:24px;font-size:12px;padding:3px 8px;border-radius:5px}
+& .toggle button{min-height:24px;font-size:var(--fs-12);padding:3px 8px;border-radius:5px}
 & .toggle button.active{background:var(--paper);color:var(--teal);box-shadow:0 1px 3px #0c30271f;font-weight:600}
 & .stage{flex:1;position:relative;display:flex;align-items:center;justify-content:center;background:#142a2b;min-height:245px;overflow:clip}
 & .screen{width:100%;aspect-ratio:16/9;position:relative;overflow:hidden;container:art / inline-size}
@@ -85,47 +85,47 @@ font:14px/1.52 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",
 & .screen.vert .caption.large{font-size:clamp(16px,8cqw,26px)}
 & .screen .safe{position:absolute;inset:8% 6% 8%;border:1px dashed #ffffffad;border-radius:3px}
 & .screen.vert .safe{inset:10% 8% 16%}
-& .stage .stamp{position:absolute;left:13px;top:12px;border-radius:5px;color:#fffcf2;background:#102527a8;padding:4px 8px;font-size:11px}
+& .stage .stamp{position:absolute;left:13px;top:12px;border-radius:5px;color:#fffcf2;background:#102527a8;padding:4px 8px;font-size:var(--fs-11)}
 & .transport{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:8px 12px;flex-wrap:wrap;min-height:64px}
 & .transport .row{gap:4px}
 & .transport .player{border-radius:50%;width:36px;height:36px;padding:5px}
 & .transport .player svg{fill:currentColor}
 & .tbar{display:flex;gap:9px;align-items:center;flex-wrap:wrap;padding:8px 14px;min-height:46px;border-bottom:var(--line)}
 & .tracks{display:grid;grid-template-columns:78px minmax(0,1fr);gap:6px 0;padding:8px 16px 11px 12px}
-& .tracklabel{display:flex;gap:7px;align-items:center;font-size:12px;color:var(--sub)}
+& .tracklabel{display:flex;gap:7px;align-items:center;font-size:var(--fs-12);color:var(--sub)}
 & .tracklabel .ico{width:14px}
 & .ticks{position:relative;height:28px;background:repeating-linear-gradient(to right,var(--rule) 0 1px, transparent 1px 2.22222%) bottom left/100% 7px no-repeat}
 & .ticks input{position:absolute;left:-6px;top:0;width:calc(100% + 12px);height:100%;opacity:0;cursor:ew-resize;z-index:4;margin:0}
 & .ticks:focus-within{outline:2px solid var(--teal)}
-& .ticks small{position:absolute;top:0;font-size:11px;transform:translateX(-50%)}
+& .ticks small{position:absolute;top:0;font-size:var(--fs-11);transform:translateX(-50%)}
 & .ticks small:first-child{transform:none}
 & .ticks small:last-of-type{transform:translateX(-100%)}
 & .strips{display:grid;grid-template-columns:8fr 10fr 14fr 13fr;gap:2px}
-& button.clip{display:block;font-size:12px;padding:0;position:relative;overflow:hidden;min-height:34px;border:none;border-radius:5px;white-space:nowrap;text-overflow:ellipsis}
+& button.clip{display:block;font-size:var(--fs-12);padding:0;position:relative;overflow:hidden;min-height:34px;border:none;border-radius:5px;white-space:nowrap;text-overflow:ellipsis}
 & .film button.clip{height:59px;background:var(--bg)}
 & .clip .still{position:absolute;inset:0;display:flex;align-items:stretch}
 & .clip .still svg{flex:1;min-width:0}
-& .film .clip strong{position:absolute;z-index:1;bottom:3px;left:4px;padding:2px 6px;font-size:11px;border-radius:4px;background:#0c2428c9;color:white}
+& .film .clip strong{position:absolute;z-index:1;bottom:3px;left:4px;padding:2px 6px;font-size:var(--fs-11);border-radius:4px;background:#0c2428c9;color:white}
 & .clip.framed:after{content:"";position:absolute;inset:0;box-shadow:inset 0 0 0 2px var(--teal),inset 0 0 0 3px var(--paper);border-radius:5px}
 & .subs .clip{color:var(--purple);background:var(--violet);padding:5px 7px}
 & .sound .clip{height:41px;color:var(--teal);background:var(--pale)}
 & .director .cap{min-height:50px}
 & .dicon{display:inline-flex;align-items:center;justify-content:center;border-radius:8px;background:var(--teal);color:var(--ink);width:27px;height:27px}
-& .msg{padding:12px 14px;color:var(--fg);background:var(--paler);border-radius:10px;line-height:1.68;font-size:13px;overflow-wrap:anywhere}
+& .msg{padding:12px 14px;color:var(--fg);background:var(--paler);border-radius:10px;line-height:1.68;font-size:var(--fs-13);overflow-wrap:anywhere}
 & .mine{background:var(--pale);align-self:flex-end;max-width:94%;border-radius:11px 11px 2px 11px}
 & .pad{padding:16px}
 & .flowbox{padding:12px 14px;border-radius:9px;border:var(--line)}
-& .flowrow{display:flex;align-items:center;gap:8px;font-size:13px;min-height:33px}
+& .flowrow{display:flex;align-items:center;gap:8px;font-size:var(--fs-13);min-height:33px}
 & .flowrow .ico{color:var(--teal);width:15px}
 & .composer{padding:12px 14px;border-top:var(--line);margin-top:auto;display:grid;gap:8px}
-& .composer textarea{width:100%;min-height:64px;border:var(--line);border-radius:8px;background:var(--paper);resize:vertical;padding:8px 10px;font-size:13px;line-height:1.55}
+& .composer textarea{width:100%;min-height:64px;border:var(--line);border-radius:8px;background:var(--paper);resize:vertical;padding:8px 10px;font-size:var(--fs-13);line-height:1.55}
 & .chips{display:flex;gap:6px;flex-wrap:wrap}
-& .chips button{font-size:12px;padding:4px 8px;background:var(--bg);border-color:var(--rule)}
+& .chips button{font-size:var(--fs-12);padding:4px 8px;background:var(--bg);border-color:var(--rule)}
 & .pair{display:grid;grid-template-columns:minmax(0,1fr) 350px;gap:12px;min-height:726px}
 & .columns{display:grid;grid-template-columns:236px minmax(0,1fr) 320px;gap:12px;min-height:726px}
 & .spacious{padding:20px 22px}
 & .section{display:flex;flex-direction:column;gap:15px}
-& .summary{padding:11px 13px;border-left:3px solid var(--mint);background:var(--paler);border-radius:6px;font-size:13px;line-height:1.7;overflow-wrap:anywhere}
+& .summary{padding:11px 13px;border-left:3px solid var(--mint);background:var(--paler);border-radius:6px;font-size:var(--fs-13);line-height:1.7;overflow-wrap:anywhere}
 & .summary.error{border-color:var(--bad);background:var(--redbg)}
 & .sep{height:1px;background:var(--rule)}
 & .pair>.stack .viewer .screen:not(.vert){max-width:570px}
@@ -134,43 +134,43 @@ font:14px/1.52 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",
 & .pair>.stack .line{padding:7px 2px}
 & .pair>.stack .viewer .transport{min-height:54px}
 & .pair .cap,& .columns .cap{min-height:52px;padding:8px 16px}
-& .line{padding:12px 2px;border-bottom:var(--line);font-size:13px;flex-wrap:wrap}
+& .line{padding:12px 2px;border-bottom:var(--line);font-size:var(--fs-13);flex-wrap:wrap}
 & .line:last-child{border-bottom:0}
 & .readonly{background:var(--bg);border-radius:10px;padding:12px}
 & .planShot{display:grid;grid-template-columns:112px 1fr auto;align-items:center;gap:13px;border-bottom:var(--line);padding:13px 0}
 & .planShot .thumb{width:112px}
-& .planShot p{margin-top:4px;font-size:13px;color:var(--sub)}
-& .choice{display:flex;gap:9px;align-items:flex-start;padding:10px 12px;border:var(--line);border-radius:8px;font-size:13px}
+& .planShot p{margin-top:4px;font-size:var(--fs-13);color:var(--sub)}
+& .choice{display:flex;gap:9px;align-items:flex-start;padding:10px 12px;border:var(--line);border-radius:8px;font-size:var(--fs-13)}
 & .choice:has(input:checked){background:var(--pale);border-color:var(--teal)}
 & .choice input,& .check input{accent-color:var(--teal);width:16px;height:16px;margin:2px 0;flex:none}
-& .check{display:flex;align-items:flex-start;gap:9px;font-size:13px;line-height:1.57}
+& .check{display:flex;align-items:flex-start;gap:9px;font-size:var(--fs-13);line-height:1.57}
 & .tools{grid-template-columns:minmax(0,1fr) minmax(366px,40%)}
 & .nodes{padding:6px 13px;display:grid;gap:2px}
 & .nodes button.node{display:grid;grid-template-columns:32px minmax(0,1fr) minmax(86px,28%) auto 15px;text-align:left;width:100%;padding:7px 10px;min-height:57px;gap:8px;justify-items:start}
-& .node .order{width:28px;height:28px;border-radius:50%;background:var(--bg);display:grid;place-items:center;font-size:12px;font-weight:600;color:var(--sub)}
+& .node .order{width:28px;height:28px;border-radius:50%;background:var(--bg);display:grid;place-items:center;font-size:var(--fs-12);font-weight:600;color:var(--sub)}
 & .node.done .order{background:var(--pale);color:var(--teal)}
 & .node .tag{min-width:60px}
 & .node .order.hot{background:var(--teal);color:var(--ink)}
 & .tooltop{display:flex;gap:14px;align-items:center;padding:15px 21px 7px}
 & .meter{height:5px;border-radius:3px;background:var(--bg);flex:1;overflow:hidden}
 & .meter div{height:100%;background:var(--teal)}
-& .log{font:12px/1.65 "SFMono-Regular",Menlo,monospace;white-space:pre-wrap;overflow-wrap:anywhere;background:var(--bg);padding:12px;border-radius:8px;color:var(--fg);user-select:text}
-& .callsub{color:var(--teal);font-size:12px;font-weight:600}
-& .desc{font-size:13px;line-height:1.65;overflow-wrap:anywhere}
+& .log{font:var(--fs-12)/1.65 "SFMono-Regular",Menlo,monospace;white-space:pre-wrap;overflow-wrap:anywhere;background:var(--bg);padding:12px;border-radius:8px;color:var(--fg);user-select:text}
+& .callsub{color:var(--teal);font-size:var(--fs-12);font-weight:600}
+& .desc{font-size:var(--fs-13);line-height:1.65;overflow-wrap:anywhere}
 & .listing{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
 & .listing .thumb{width:104px}
-& .episode{padding:14px 11px;display:flex;gap:10px;align-items:center;border:var(--line);border-radius:9px;margin:10px 9px 0;font-size:13px}
+& .episode{padding:14px 11px;display:flex;gap:10px;align-items:center;border:var(--line);border-radius:9px;margin:10px 9px 0;font-size:var(--fs-13)}
 & .episode.slt{border-color:var(--teal);background:var(--pale)}
 & .episode .thumb{width:48px;aspect-ratio:3/4}
-& .copy{line-height:1.92;font-size:15px}
-& .copy h2{font-size:22px}
-& .copy b{font-size:14px}
+& .copy{line-height:1.92;font-size:var(--fs-15)}
+& .copy h2{font-size:calc(22px + var(--font-delta))}
+& .copy b{font-size:var(--fs-14)}
 & .poster{width:100%;max-width:220px;aspect-ratio:16/9;align-self:center;background:var(--rail);border-radius:8px;overflow:hidden}
 & .poster.port{aspect-ratio:9/16;width:124px}
 & .mask{position:absolute;z-index:6;inset:0;background:#0c22294a;display:flex;align-items:flex-start;justify-content:center;padding:114px 10px 24px}
 & .placeholder{padding:32px 18px;display:flex;align-items:center;justify-content:center;background:var(--paler);color:var(--sub);border:1px dashed var(--rule);border-radius:10px}
-& .boxrow{padding:9px 0;display:grid;grid-template-columns:84px minmax(0,1fr);gap:10px;font-size:13px;overflow-wrap:anywhere}
-& .legend{font-size:12px;color:var(--sub);line-height:1.62}
+& .boxrow{padding:9px 0;display:grid;grid-template-columns:84px minmax(0,1fr);gap:10px;font-size:var(--fs-13);overflow-wrap:anywhere}
+& .legend{font-size:var(--fs-12);color:var(--sub);line-height:1.62}
 & .checkList{display:grid;gap:13px}
 & .donebox{border:var(--line);border-radius:9px;padding:14px;display:flex;gap:9px;align-items:center}
 & .donebox .ico{color:var(--teal)}
@@ -184,18 +184,18 @@ font:14px/1.52 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",
 #sy-video-desk{
 & .edit{grid-template-columns:184px minmax(0,1fr) 292px;gap:10px}
 & .shot .thumb{width:53px}
-& .shot strong{font-size:12px}
+& .shot strong{font-size:var(--fs-12)}
 & button.shot{padding:8px 5px;gap:7px}
 & .shotlist{padding:6px}
-& .top .title{font-size:13px}
+& .top .title{font-size:var(--fs-13)}
 & .columns{grid-template-columns:192px minmax(0,1fr) 282px}
 & .nav{gap:3px;padding:0 7px}
-& .nav button{font-size:13px;padding:6px 8px}
+& .nav button{font-size:var(--fs-13);padding:6px 8px}
 & .director .pad{padding:12px}
 & .pair{grid-template-columns:minmax(0,1fr) 314px}
 & .tools{grid-template-columns:minmax(0,1fr) 362px}
 & .chips{gap:4px}
-& .chips button{font-size:12px;padding:4px 6px}
+& .chips button{font-size:var(--fs-12);padding:4px 6px}
 & .spacious{padding:16px}
 & .listing .thumb{width:75px}
 }
@@ -208,7 +208,7 @@ font:14px/1.52 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",
 & button.shot{min-height:60px}
 & .transport{padding:6px;gap:3px}
 & .transport .row{gap:0}
-& .transport .num{font-size:11px}
+& .transport .num{font-size:var(--fs-11)}
 & .stage{min-height:205px}
 & .columns{grid-template-columns:minmax(0,1fr) 270px}
 & .episodes{display:none}
@@ -234,13 +234,13 @@ font:14px/1.52 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",
 & .nav .end{margin-left:0}
 & .nav button svg{display:none}
 & .top{gap:6px}
-& .top h2{font-size:17px}
+& .top h2{font-size:var(--fs-17)}
 & .top button{padding:6px 8px}
 & .edit{grid-template-columns:minmax(0,1fr);grid-template-rows:auto;grid-template-areas:"view" "shots" "timeline" "director"}
 & .pair,& .columns{grid-template-columns:1fr;min-height:0}
 & .timeline .tracks{grid-template-columns:52px minmax(0,1fr);padding:8px 12px 11px 8px}
-& .tracklabel{gap:3px;font-size:11px}
-& .timeline .subs button{font-size:11px;padding:3px;white-space:normal;line-height:1.2}
+& .tracklabel{gap:3px;font-size:var(--fs-11)}
+& .timeline .subs button{font-size:var(--fs-11);padding:3px;white-space:normal;line-height:1.2}
 & .tbar h3{white-space:nowrap}
 & .tbar{padding:7px;gap:4px}
 & .stage{min-height:0}
@@ -248,7 +248,7 @@ font:14px/1.52 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",
 & .pair>.stack .viewer .stage{min-height:0}
 & .shot .thumb{width:42px}
 & .ticks small:nth-child(even):not(:last-of-type){font-size:0}
-& .tag{font-size:11px}
+& .tag{font-size:var(--fs-11)}
 & .mask{padding-top:28px}
 & .nav{margin-bottom:9px}
 & .director{order:1}
@@ -266,28 +266,28 @@ font:14px/1.52 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",
 & .top .primary svg{display:none}
 & .top button{white-space:nowrap}
 & .top h2{white-space:normal}
-& .nav button{font-size:12px;gap:0;padding:4px 3px}
+& .nav button{font-size:var(--fs-12);gap:0;padding:4px 3px}
 & .nav button.on:after{left:4px;right:4px}
-& .top button{font-size:12px;padding:6px 5px;gap:3px}
-& .top h2{font-size:16px}
+& .top button{font-size:var(--fs-12);padding:6px 5px;gap:3px}
+& .top h2{font-size:var(--fs-16)}
 & .viewer .cap{gap:3px;padding:0 8px}
-& .cap h3{font-size:14px}
-& .toggle button{font-size:11px;padding:3px 6px}
-& .stage .stamp{top:7px;left:7px;font-size:10px}
-& .transport .num{font-size:10px}
+& .cap h3{font-size:var(--fs-14)}
+& .toggle button{font-size:var(--fs-11);padding:3px 6px}
+& .stage .stamp{top:7px;left:7px;font-size:calc(10px + var(--font-delta))}
+& .transport .num{font-size:calc(10px + var(--font-delta))}
 & .transport .square{width:25px}
 & .tracks .tracklabel .ico{display:none}
 & .timeline .tracks{grid-template-columns:34px minmax(0,1fr)}
-& .copy{font-size:14px}
+& .copy{font-size:var(--fs-14)}
 & .pad,& .spacious{padding:12px}
-& .copy h2{font-size:19px}
+& .copy h2{font-size:var(--fs-19)}
 & .shotlist{padding:4px}
-& button.shot{font-size:12px;min-height:49px;padding:4px}
+& button.shot{font-size:var(--fs-12);min-height:49px;padding:4px}
 & .shot strong{display:inline}
-& .shot small{font-size:11px}
-& .film .clip strong{font-size:10px;padding:2px}
+& .shot small{font-size:var(--fs-11)}
+& .film .clip strong{font-size:calc(10px + var(--font-delta));padding:2px}
 & .panel .cap{padding:7px 9px}
-& .ticks small{font-size:10px}
+& .ticks small{font-size:calc(10px + var(--font-delta))}
 & .tag{padding:3px 5px}
 & .tooltop{padding:10px}
 & .planShot{grid-template-columns:68px minmax(0,1fr)}
@@ -299,10 +299,10 @@ font:14px/1.52 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",
 & button,& .nav button,& .chips button,& .toggle button,& .transport .player{min-height:44px}
 & .transport .square{width:38px}
 & .transport{flex-wrap:wrap}
-& textarea,& .composer textarea{font-size:16px}
+& textarea,& .composer textarea{font-size:var(--fs-16)}
 }}
 
-:host {display:block;color-scheme:light}
+:host {display:block;color-scheme:inherit}
 #sy-video-desk {
  background:var(--bg);min-height:calc(100dvh - 44px);overflow-wrap:anywhere;
  & .base{max-width:1650px;margin:0 auto}
@@ -320,16 +320,16 @@ font:14px/1.52 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",
  & .stage.maximized{min-height:70vh}
  & .tag{flex:none}
  & .shotlist{overflow-y:auto;max-height:430px}
- & .shot{font-size:12px}
+ & .shot{font-size:var(--fs-12)}
  & .shot .fill{overflow:hidden}
  & .ellipsis{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
  & .ticks .needle{position:absolute;top:14px;bottom:-163px;z-index:3;width:1.5px;background:#ed6f49;pointer-events:none}
  & .needle:before{content:"";position:absolute;left:-5px;border:6px solid transparent;border-top-color:#ed6f49}
- & .director .spec{font-size:13px;padding:6px 0;white-space:nowrap}
+ & .director .spec{font-size:var(--fs-13);padding:6px 0;white-space:nowrap}
  & .director .spec small{max-width:52%}
  & .director .brief{margin-left:16px;background:var(--pale)}
- & .director .pad{font-size:13px;line-height:1.7}
- & .chip{background:var(--paler);border:var(--line);font-size:12px;padding:4px 7px}
+ & .director .pad{font-size:var(--fs-13);line-height:1.7}
+ & .chip{background:var(--paler);border:var(--line);font-size:var(--fs-12);padding:4px 7px}
  & .copy .para{white-space:pre-wrap;line-height:1.9}
  & .para p{margin-top:4px}
  & .pre{white-space:pre-wrap}
@@ -344,8 +344,8 @@ font:14px/1.52 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",
  & .poster b{display:-webkit-box;overflow:hidden;-webkit-line-clamp:3;-webkit-box-orient:vertical;font-size:10.5cqw;line-height:1.24;padding:0 8%;font-weight:700}
  & .poster svg{position:absolute;width:100%;bottom:-1px;left:0;z-index:-1}
  & .poster.mini{width:46px;flex:none;border-radius:4px}
- & .platforms button{flex:1;font-size:12px;white-space:nowrap}
- & .columns>.panel:last-child strong{font-size:12px}
+ & .platforms button{flex:1;font-size:var(--fs-12);white-space:nowrap}
+ & .columns>.panel:last-child strong{font-size:var(--fs-12)}
  & .planShot .actions{justify-content:flex-end}
  & .columns .spacious{padding-top:12px}
  & .line .fill{min-width:120px}
@@ -362,7 +362,7 @@ font:14px/1.52 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",
   & .edit .stage{min-height:245px}
   & .welcome{min-height:300px}
   & .top .title{display:none}
-  & .copy{font-size:14px}
+  & .copy{font-size:var(--fs-14)}
   & .timeline .subs button{white-space:nowrap}
   & .pair .viewer .stage{min-height:235px}
   & .top h2{white-space:nowrap}
@@ -382,10 +382,10 @@ font:14px/1.52 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",
  @container page (max-width:942px){& button.narrow{display:inline-flex}}
 }
 #sy-video-desk {
- & .engine-info{font-size:12px;color:var(--sub);padding:5px 0}
+ & .engine-info{font-size:var(--fs-12);color:var(--sub);padding:5px 0}
  & .engine-info summary{cursor:pointer;color:var(--teal)}
  & .engine-info[open]{max-width:660px;line-height:1.65}
- & .engine-info .small{font-size:11px;overflow-wrap:anywhere}
+ & .engine-info .small{font-size:var(--fs-11);overflow-wrap:anywhere}
  & audio{display:block;width:100%;height:40px}
  & .cues{max-height:320px;overflow:auto}
  & .cue{justify-content:flex-start;padding:7px}
@@ -397,7 +397,7 @@ font:14px/1.52 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",
  & .rush-list{display:flex;gap:7px;overflow:auto;padding:9px 0 3px}
  & button.rush{position:relative;flex:1 0 75px;max-width:136px;display:block;background:var(--cream);border:0;border-radius:9px;text-align:center;padding:0 0 4px;overflow:hidden}
  & button.rush img,& button.rush>span{width:100%;aspect-ratio:16/9;object-fit:cover;display:block;margin-bottom:4px}
- & button.rush small{font-size:11px}
+ & button.rush small{font-size:var(--fs-11)}
  & button.rush .ico{position:absolute;top:5px;right:5px;color:#fff;background:#14201fc9;border-radius:50%;padding:3px;width:19px;height:19px}
  & button.rush:hover:not(:disabled){background:var(--teal)}
  & button.rush:hover:not(:disabled) small{color:white}

@@ -7,6 +7,7 @@
 <meta name="application-name" content="共生 · Symbio">
 <meta name="theme-color" content="#f5f8f7">
 <title>共生 · Symbio</title>
+<script src="/appearance.js"></script>
 <link rel="icon" type="image/svg+xml" href="/symbio.svg">
 <link rel="stylesheet" href="/style.css">
 <script src="/visuals.js" defer></script>
@@ -35,6 +36,7 @@
 <script src="/review.js" defer></script>
 <script src="/maker.js" defer></script>
 <script src="/app.js" defer></script>
+<link rel="stylesheet" href="/appearance.css">
 </head>
 <body>
 <header>
@@ -47,7 +49,7 @@
    <button data-act="grow">成长记录</button>
    <button data-act="help">指南与备份</button>
   </nav>
-  <div class="system"><button id="mode" data-act="runtime" aria-haspopup="dialog">DSH 核心</button><button data-act="zone" id="zone">练习区</button></div>
+  <div class="system"><button id="mode" data-act="runtime" aria-haspopup="dialog">DSH 核心</button><button data-act="zone" id="zone">练习区</button><button id="openSettings" aria-haspopup="dialog" aria-controls="appearance" title="设置 (⌘,)">设置</button></div>
  </div>
 </header>
 <div id="banner" hidden>当前是隔离练习区。会话、任务、记忆、反馈和导出与正式库分开保存。</div>
@@ -61,6 +63,55 @@
 <section id="p-classic" class="widget" hidden><aside id="chat" aria-label="经典对话" hidden></aside></section>
 </div>
 <dialog id="pop" aria-label="共生 · Symbio"><div id="content"></div><div class="actions"><button id="cancel">关闭</button><button id="ok" class="primary">确定</button></div></dialog>
+<dialog id="appearance" aria-label="设置">
+ <aside class="ap-rail">
+  <button id="closeSettings" title="返回原来的页面 (Esc)" autofocus><span data-ap-icon="back"></span>返回工作台</button>
+  <strong>设置</strong>
+  <div aria-current="page"><span data-ap-icon="palette"></span>外观</div>
+  <b><img src="/symbio.svg" alt="" width="24" height="24">共生 · Symbio</b>
+ </aside>
+ <div class="ap-scroll">
+  <section class="ap-page">
+   <h1>外观</h1>
+   <div class="ap-row">
+    <h2>主题</h2>
+    <div class="ap-modes" role="group" aria-label="主题">
+     <button data-mode="light"><span data-ap-icon="sun"></span>亮色</button>
+     <button data-mode="dark"><span data-ap-icon="moon"></span>暗色</button>
+     <button data-mode="system"><span data-ap-icon="system"></span>跟随系统</button>
+    </div>
+   </div>
+   <div class="ap-preview" aria-hidden="true">
+    <div class="ap-sample">
+     <div class="ap-mini-rail">
+      <i></i><span><span data-ap-icon="grid"></span>工作台</span>
+      <span><span data-ap-icon="help"></span>书籍阅读</span>
+      <span><span data-ap-icon="grow"></span>成长记录</span>
+     </div>
+     <div class="ap-mini-body">
+      <div><b>任务记录</b><span><span data-ap-icon="plus"></span>新建任务</span></div>
+      <div><span data-ap-icon="done"></span>整理《瓦尔登湖》读书笔记</div>
+      <div><span data-ap-icon="circle"></span>为周末的散步写一段旁白</div>
+     </div>
+    </div>
+   </div>
+   <div class="ap-row ap-color">
+    <h2>强调色 <output id="accentName"></output></h2>
+    <div id="swatches" role="group" aria-label="强调色">
+     <label title="自定义强调色"><span data-ap-icon="picker"></span><input id="customAccent" type="color" aria-label="自定义强调色"></label>
+    </div>
+   </div>
+   <h2>字体与显示</h2>
+   <div class="ap-row ap-size">
+    <span><span data-ap-icon="size"></span>文字大小</span>
+    <div><button data-step="-1" aria-label="减小文字"><span data-ap-icon="minus"></span></button>
+     <output id="uiSize"></output>
+     <button data-step="1" aria-label="增大文字"><span data-ap-icon="plus"></span></button></div>
+   </div>
+   <p id="apWarning" role="status"></p>
+  </section>
+ </div>
+</dialog>
 <div id="notice" role="status" aria-live="polite"></div>
 <footer><span><img src="/symbio.svg" width="19" height="19" alt="">共生 · Symbio <span id="version"></span><i></i> 人与智能，共同进化</span><span id="engine">资料本地保存　·　DSH 远程推理</span></footer>
 </body>
