@@ -191,15 +191,17 @@ const KnowledgeDesk=(()=>{
      if(!ref)return ''
      return button('source','核对 '+issue.mark+(a?' · '+a.label:''),'',ref.id+':'+ref.version+(a?':'+a.unit:''))
    }
-   const issueList=issues=>issues.map(i=>
-     '<article><header><b>'+html(i.kind)+'</b><small>'+ (i.line?'原稿第 '+i.line+' 行':'标题')+'</small>'+evidence(i)+'</header>'+
-     '<blockquote>'+html(i.quote)+'</blockquote><p>'+html(i.reason)+'</p><p><strong>建议</strong>'+html(i.fix)+'</p></article>').join('')
-   const checks=v.checks?.length&&!v.audit?'<div class="kd-audit"><b>请核对等式</b>'+issueList(v.checks)+'</div>':''
+   const issueList=(issues,scope='原稿')=>issues.map(i=>
+     '<article><header><b>'+html(i.kind)+'</b><small>'+ (i.line?scope+'第 '+i.line+' 行':'标题')+'</small>'+evidence(i)+'</header>'+
+     '<blockquote>'+html(i.quote)+'</blockquote><p>'+html(i.reason)+'</p><p><strong>建议　</strong>'+html(i.fix)+'</p></article>').join('')
+   const local=v.checks?.filter(i=>!(v.audit||v.audits?.at(-1))?.issues.some(a=>a.kind===i.kind&&a.line===i.line&&a.quote===i.quote))
+   const checks=local?.length?'<div class="kd-audit"><b>请核对等式</b>'+issueList(local)+'</div>':''
    const records=v.audit?[v.audit]:[...(v.audits||[])].reverse()
    return checks+records.map((r,i)=>'<details class="kd-audit" '+(v.audit?'open':'')+'><summary>独立复核　·　'+
      (r.issues.length?r.issues.length+' 项待核':'未列出疑点')+'　'+html(r.at.slice(0,16).replace('T',' '))+'</summary>'+
      '<small>'+html(r.model)+'　·　'+r.parts+' 处原文　·　'+r.sheets.length+' / '+r.totalPages+' 页附原图</small>'+
-     '<div class="kd-pages">'+auditPages(v,r,button)+'</div><p>'+html(r.summary)+'</p>'+issueList(r.issues)+
+     '<div class="kd-pages">'+auditPages(v,r,button)+'</div><p>'+html(r.summary)+'</p>'+
+     (r.cautions?.length?'<strong>复核摘要中的等式也需核对</strong>'+issueList(r.cautions,'复核摘要'):'')+issueList(r.issues)+
      '<small>同一模型独立审读，仅供核查。请以原始材料为准。</small></details>').join('')
  }
  function preview(p,button){

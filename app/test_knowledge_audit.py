@@ -102,6 +102,13 @@ class Audits(SessionBase):
             self.model.return_value=json.dumps(dict(self.resultText,issues=[dict(self.issue,**change)]))
             with self.assertRaisesRegex(ValueError,'引用或行号'):audit.assess(p,audit.prepare(p))
 
+    def test_pooled_trials(self):
+        for line in ['15%=(20%+10%)/2=2/10+1/10','2/10+1/10=3/20（15%）','75%=8/10+7/10','7/10 + 7/10 = 14/20']:
+            self.assertIn('合并计数',audit.arithmetic(line)[0]['reason'])
+        for line in ['(2+1)/(10+10)=3/20','2/10+1/10=3/10','(2/10+1/10)/2=15%','15%=(2/10+1/10)/2']:
+            self.assertFalse(audit.arithmetic(line))
+        self.assertFalse(audit.arithmetic('0'*80000))
+
     def test_recompute(self):
         self.assertFalse(audit.arithmetic('15/20=75% 1/3（33.3%） 70% → 75% 提升5个百分点。5 个百分点相当于每20次多1次。'))
         self.assertEqual(len(audit.arithmetic('15/20=70% 70%→75%提升10个百分点 5 个百分点相当于每10次多1次 1/0=80%')),4)

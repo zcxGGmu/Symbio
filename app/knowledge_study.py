@@ -172,6 +172,11 @@ def experiment(d):
 
 def details(item):
     for v in item['versions']:
+        if v.get('sources'):
+            import knowledge_audit
+            v['checks']=knowledge_audit.arithmetic(v['body'])
+            for audit in v.get('audits',[]):
+                audit['cautions']=knowledge_audit.arithmetic(audit['summary'])
         for ref in v.get('sources',[]):
             try:
                 source(ref)
