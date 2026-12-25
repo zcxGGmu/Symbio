@@ -431,3 +431,14 @@ body.kn-mode.kn-dark {--ink:#dfe9e8;--muted:#9aadae;--paper:#172023;--wash:#121a
 #koTarget,#koChoices p{color:var(--muted);font-size:13px;overflow-wrap:anywhere}
 #koChoices p{padding:8px}
 #pop:has(.ko-dialog) #ok:disabled{cursor:default;opacity:.48}
+
+/* An insertion line spans one sibling and, when expanded, all its children. */
+#knItems .ko-unit{position:relative;display:flow-root}
+#knItems :is(.ko-before,.ko-after)::after{content:"";position:absolute;z-index:3;pointer-events:none;left:4px;right:2px;height:2px;border-radius:2px;background:var(--accent);box-shadow:0 0 0 1px var(--paper)}
+#knItems :is(.ko-before,.ko-after)::before{content:"";position:absolute;z-index:4;pointer-events:none;left:1px;width:6px;height:6px;border-radius:50%;background:var(--accent);box-shadow:0 0 0 1px var(--paper)}
+#knItems .ko-before::after{top:1px}
+#knItems .ko-before::before{top:-1px}
+#knItems .ko-after::after{bottom:1px}
+#knItems .ko-after::before{bottom:-1px}
+#notice #koUndo{margin-left:14px;border:0;border-left:1px solid #ffffff45;background:transparent;border-radius:0;box-shadow:none;color:#a1f1d9;font-weight:600;padding:0 0 0 14px}
+#notice #koUndo:hover{text-decoration:underline}

@@ -18,7 +18,7 @@ KINDS = ('论文', '文章', '项目', '日报与新闻', '实测', '个人笔�
 IMPORTED = ('网页正文','项目说明','仓库快照','PDF 全文','PDF 逐页提取')
 COVERAGE = ('仅标题', '摘要', '节选', '本人提供全文', '实测记录', '日报转述', '综合分析')
 PAPER = re.compile(r'review/knowledge/papers/[0-9a-f]{64}\.pdf')
-ARCHIVE = re.compile(r'review/knowledge/(?:[a-f0-9]{16}|subscriptions|folders|recycle)\.json')
+ARCHIVE = re.compile(r'review/knowledge/(?:[a-f0-9]{16}|subscriptions|folders|recycle|order)\.json')
 
 
 def now():
@@ -76,6 +76,9 @@ def write(path, obj):
 
 
 def validate(obj, name):
+    if name=='order':
+        import knowledge_organize
+        return knowledge_organize.validate_orders(obj)
     if name=='recycle':
         import knowledge_removal
         return knowledge_removal.validate(obj)
@@ -316,8 +319,15 @@ def action(d):
         import knowledge_pdf
         return knowledge_pdf.render(d)
     if op=='knowledgeList':
-        import knowledge_library
-        return dict(listing(d),folders=knowledge_library.folders())
+        import knowledge_library,knowledge_organize
+        try:order=knowledge_organize.orders()
+        except (ValueError,OSError):
+            # A malformed preference must not prevent people from opening their materials.
+            return dict(listing(d),folders=knowledge_library.folders(),orderError=True)
+        return dict(listing(d),folders=knowledge_library.folders(),order=order)
+    if op=='knowledgeReorder':
+        import knowledge_organize
+        with writing():return knowledge_organize.reorder(d)
     if op in ('knowledgeOrganizePlan','knowledgeOrganize'):
         import knowledge_organize as organize
         with writing():

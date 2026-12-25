@@ -1,5 +1,6 @@
 """Move and rename shelf entries without rewriting any original document or citation."""
 from copy import deepcopy
+import json
 import re
 
 import knowledge as lib
@@ -15,6 +16,95 @@ def parent(folder):
 
 def leaf(folder):
     return folder.rpartition(' / ')[2]
+
+
+def validate_orders(data):
+    check(isinstance(data,dict),'书架排序格式不正确。')
+    for scope,keys in data.items():
+        check((scope=='' or shelf.path(scope)==scope) and isinstance(keys,list)
+              and all(isinstance(k,str) and (re.fullmatch(r'i:[a-f0-9]{16}',k) or
+                      (k.startswith('d:') and '/' not in k and shelf.path(k[2:])==k[2:])) for k in keys)
+              and len(set(keys))==len(keys),'书架排序项目无效。')
+    return data
+
+
+def orders():
+    path=lib.base()/'order.json'
+    check(not path.is_symlink(),'书架排序路径异常。')
+    return validate_orders(json.loads(path.read_bytes())) if path.exists() else {}
+
+
+def siblings(scope,previous):
+    """Include unfiltered siblings, in the same default order as the topic tree."""
+    listing=lib.listing({})
+    check(not listing['bad'],'部分资料无法读取，未更改顺序。')
+    folders={}
+    items=[]
+    prefix=scope+' / ' if scope else ''
+    def include(path):
+        if path.startswith(prefix):
+            folders['d:'+path[len(prefix):].split(' / ',1)[0]]=None
+    for f in shelf.folders():include(f['path'])
+    for row in listing['rows']:
+        for path in shelf.paths(row):
+            if path==scope:items.append('i:'+row['id'])
+            else:include(path)
+    keys=[*folders,*items]
+    rank={k:i for i,k in enumerate(previous)}
+    return sorted(keys,key=lambda k:rank.get(k,len(rank)))
+
+
+def reorder(d):
+    scope=d['folder']
+    check(scope=='' or shelf.path(scope)==scope,'请在同一目录内调整顺序。')
+    data=orders()
+    previous=data.get(scope,[])
+    check(d['previous']==previous,'目录顺序已变化，请刷新后重试。')
+    current=siblings(scope,previous)
+    if 'restore' in d:
+        updated=d['restore']
+        validate_orders({scope:updated})
+        check(set(updated)<=set(current) and current==previous,'目录内容已变化，无法撤销此次排序。')
+    else:
+        keys,anchor,side=d['keys'],d['anchor'],d['side']
+        check(isinstance(keys,list) and keys and all(isinstance(k,str) for k in keys)
+              and side in ('before','after') and anchor in current and anchor not in keys,
+              '请选择同一目录下的其他项目作为排序位置。')
+        picked=set(keys)
+        check(len(keys)==len(picked) and picked<=set(current),'目录项目已变化，请刷新后重新排序。')
+        updated=[k for k in current if k not in picked]
+        at=updated.index(anchor)+int(side=='after')
+        # A multi-selection moves as one block, independent of checkbox click order.
+        updated[at:at]=[k for k in current if k in picked]
+        if updated==current:return dict(order=previous,unchanged=True)
+    if updated:data[scope]=updated
+    else:data.pop(scope,None)
+    lib.write(lib.base()/'order.json',validate_orders(data))
+    live=set(current)
+    return dict(order=updated,undo=[k for k in previous if k in live])
+
+
+def relocate_orders(moves,direct,files):
+    source=orders()
+    if not source:return
+    result={}
+    for scope,keys in source.items():
+        # An earlier, deleted folder at the destination must not displace the incoming tree.
+        if any(removal.under(scope,new) for new in moves.values()):continue
+        target=rebase(scope,moves)
+        kept=[]
+        for key in keys:
+            if key.startswith('i:'):
+                if scope in direct.get(key[2:],()):continue
+            else:
+                path=(scope+' / ' if scope else '')+key[2:]
+                if path in moves:
+                    if parent(moves[path])!=scope:continue
+                    key='d:'+leaf(moves[path])
+                elif path in moves.values():continue
+            kept.append(key)
+        if kept:result[target]=kept
+    if result!=source:files['order.json']=validate_orders(result)
 
 
 def prepare(d):
@@ -135,6 +225,7 @@ def apply(d):
     check(len(set(map(lib.fold,relocated)))==len(relocated),'目标位置存在同名目录。')
     files={}
     if moves:sidecars(moves,files)
+    relocate_orders(moves,direct,files)
     for f in index:f['path']=rebase(f['path'],moves)
     kept=removal.ensure_folders(index,preserve|set(moves.values()))
     if kept!=shelf.folders():files['folders.json']=kept

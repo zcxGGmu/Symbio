@@ -137,6 +137,7 @@ const KnowledgeRemoval=(()=>{
    document.addEventListener('visibilitychange',closeMenu)
    function close(){
      organize.stop()
+     $('koUndo')?.remove()
      document.removeEventListener('pointerdown',outside,true)
      document.removeEventListener('focusin',outside,true)
      document.removeEventListener('visibilitychange',closeMenu)

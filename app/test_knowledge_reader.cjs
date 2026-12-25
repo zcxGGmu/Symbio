@@ -29,6 +29,55 @@ vm.runInContext(fs.readFileSync(require.resolve('./knowledge_removal.js'),'utf8'
 const reader=vm.runInContext(fs.readFileSync(require.resolve('./knowledge.js'),'utf8')+'\nKnowledge',env)
 function click(kn,value='',folder=''){events.click({target:{closest:()=>({dataset:{kn,value,folder},closest:()=>$('knItems')})}})}
 function count(key){return ($(key).innerHTML.match(/data-kn="read"/g)||[]).length}
+async function dragShelf(org){
+ const x={tab:'主题',tree:new Set(),order:new Map(),orderEpoch:0}
+ const cl={add(){},remove(){}},log=[]
+ const src={dataset:{kn:'read'},classList:cl,closest(){return this}}
+ const head={getBoundingClientRect:()=>({top:20,height:36}),querySelector:()=>({textContent:'课程'})}
+ const unit={dataset:{koParent:'课程库',koKey:'d:课程'},firstElementChild:head,classList:cl,
+   getBoundingClientRect:()=>({bottom:56})}
+ const hit={closest:q=>q==='.ko-unit'?unit:q.includes('branch')?{dataset:{value:'课程库 / 课程'},classList:cl}:null}
+ const pane=$('knItems')
+ const before={...env}
+ pane.getBoundingClientRect=()=>({left:0,right:210,top:1,bottom:500})
+ $('knShelf').classList=cl
+ let undo
+ $('notice').append=b=>{undo=b}
+ document.elementFromPoint=()=>hit
+ document.createElement=()=>({style:{},remove(){}})
+ document.body.append=()=>{}
+ Object.assign(env,{window:{addEventListener(){},removeEventListener(){}},innerWidth:1024,innerHeight:800,
+    requestAnimationFrame(){},cancelAnimationFrame(){},toast(){}})
+ const handler=org.connect(x,{active:()=>true,shelf(){},from:()=>({folder:'课程库',id:'b'}),
+   selection:t=>[t],closeMenu(){},call:async(x,op,req)=>{
+     log.push([op,req])
+     return {order:req.restore||['i:b','d:课程'],undo:[]}
+   }})
+ const e={pointerId:2,isPrimary:true,button:0,clientX:50,clientY:120,target:src,preventDefault(){}}
+ const drag=y=>{
+   pane.onpointerdown(e)
+   events.pointermove({...e,clientY:y})
+ }
+ drag(22)
+ handler.cancel()
+ assert.equal(events.pointerup,undefined)
+ assert.equal(log.length,0)
+ drag(22)
+ events.pointerup({...e,clientY:22})
+ assert.equal(await org.flush(),true)
+ const [op,req]=log[0]
+ assert.equal(op,'Reorder')
+ assert.equal(req.folder,'课程库')
+ assert.deepEqual([...req.keys],['i:b'])
+ assert.equal(req.anchor,'d:课程')
+ assert.equal(req.side,'before')
+ assert.deepEqual(x.order.get('课程库'),['i:b','d:课程'])
+ undo.onclick()
+ await org.flush()
+ assert.deepEqual(x.order.get('课程库'),[])
+ handler.stop()
+ Object.assign(env,before)
+}
 async function repository(){
  const repo=vm.runInContext('KnowledgeRepo',env)
  const fakeImg=()=>({classList:{add(){},remove(){}},isConnected:true})
@@ -283,7 +332,27 @@ async function verify(){
  assert.equal($('knGroupHead').hidden,false)
  assert.doesNotMatch($('knItems').innerHTML,/role="checkbox"/)
  const org=vm.runInContext('KnowledgeOrganize',env)
+ const deskTree=vm.runInContext('KnowledgeDesk.tree',env)
+ const items=[{id:'shared',subject:'A',also:['B']},{id:'repo',repoVersion:1,subject:'A'},
+              {id:'new',subject:'A'},{id:'other',subject:'B'}]
+ const model={folders:[{path:'A / 子'},{path:'B'}],tree:new Set(['A','B']),
+   order:new Map([['',['d:B','d:A']],['A',['i:shared','d:子','i:repo']],['B',['i:other','i:shared']]])}
+ const renderTree=rows=>[...deskTree(model,rows,r=>r.id).matchAll(/data-ko-key="([^"]+)"/g)].map(m=>m[1])
+ assert.deepEqual(renderTree(items),['d:B','i:other','i:shared','d:A','i:shared','d:子','i:repo','i:new'])
+ assert.deepEqual(renderTree(items.slice(1)),['d:B','i:other','d:A','d:子','i:repo','i:new'])
+ assert.equal(org.edge(false,8,40,32),'before')
+ assert.equal(org.edge(false,29,40,11),'after')
+ assert.equal(org.edge(true,5,36,131),'before')
+ assert.equal(org.edge(true,18,36,118),null)
+ assert.equal(org.edge(true,32,36,104),'after')
+ assert.equal(org.edge(true,80,36,56),null)
+ assert.equal(org.edge(true,133,36,3),'after')
+ const group=org.sortable([{folder:'A / 子'},{folder:'A',id:'repo'}])
+ assert.equal(group.folder,'A')
+ assert.deepEqual([...group.keys],['d:子','i:repo'])
+ assert.equal(org.sortable([{folder:'A'},{folder:'B'}]).folder,'')
  const selected=[{folder:'课程'},{folder:'笔记',id:'a'}]
+ assert.equal(org.sortable(selected),undefined)
  assert.match(org.blocked(selected,''),/仅文件夹/)
  assert.match(org.blocked(selected,'课程 / 子目录'),/不能移入/)
  assert.equal(org.blocked(selected,'课程二'),'')
@@ -340,8 +409,9 @@ async function verify(){
  events.keydown({target:input,key:'ArrowDown',preventDefault(){}})
  assert.equal(document.activeElement,first)
  reader.close()
+ await dragShelf(org)
  regions()
  await follow()
- console.log('OK: selection, session binding, clear/pause, repository folders, chapter links, Markdown, nonblocking research and reading, save consent, paging, scroll position, recent items, IME search and keyboard navigation')
+ console.log('OK: mixed shelf order, drop zones, selection, session binding, clear/pause, repository folders, chapter links, Markdown, nonblocking research and reading, save consent, paging, scroll position, recent items, IME search and keyboard navigation')
 }
 verify().catch(err=>{console.error(err);process.exitCode=1})

@@ -1,4 +1,6 @@
 from unittest.mock import patch
+import desk
+import restore_backup
 import knowledge as lib
 import knowledge_library as shelf
 import knowledge_feeds as feeds
@@ -103,3 +105,95 @@ class Organize(Store):
         self.assertEqual(shelf.folders(),previous)
         self.assertEqual(feeds.config()['tracks'],{'教程':'guide'})
         for row in (a,b):self.assertEqual(lib.read(row['id']),row)
+
+    def sort(self,folder,keys,anchor,side='before',**kwargs):
+        previous=self.call('List')['order'].get(folder,[])
+        return self.call('Reorder',folder=folder,keys=keys,anchor=anchor,side=side,previous=previous,**kwargs)
+
+    def test_mixed_siblings_shared_item_and_backup(self):
+        self.call('Folder',path='甲/课程/子目录')
+        a=self.call('Add',body='共享资料',subject='甲')
+        b=self.call('Add',body='论文',subject='甲')
+        self.call('Add',body='共享资料',subject='乙')
+        c=self.call('Add',body='实验',subject='乙')
+        ka,kb,kc=['i:'+r['id'] for r in (a,b,c)]
+        original=lib.read(a['id'])
+        self.sort('乙',[kc],ka)
+        first=self.sort('甲',[kb],'d:课程')
+        expected=[kb,'d:课程',ka]
+        self.assertEqual(first['order'],expected)
+        self.assertEqual(lib.read(a['id']),original)
+        self.assertEqual(lib.read(b['id']),b)
+        self.assertFalse(self.call('List',practice=True)['order'])
+        self.assertEqual(self.call('List',q='论文')['order'],{'甲':expected,'乙':[kc,ka]})
+        self.update(b,star=True)
+        restored=restore_backup.restore(desk.backup()['path'],desk.DATA/'restore')
+        with patch.object(desk,'DATA',restored):
+            self.assertEqual(self.call('List')['order'],{'甲':expected,'乙':[kc,ka]})
+        next_order=self.sort('甲',[ka,kb],'d:课程','after')
+        self.assertEqual(next_order['order'],['d:课程',kb,ka])
+        self.call('Reorder',folder='甲',restore=next_order['undo'],previous=next_order['order'])
+        self.assertEqual(self.call('List')['order']['甲'],expected)
+        self.call('Reorder',folder='甲',restore=first['undo'],previous=expected)
+        self.assertEqual(self.call('List')['order'],{'乙':[kc,ka]})
+
+    def test_order_survives_rename_reparent_and_shared_move(self):
+        self.call('Folder',path='指南/第一章/子目录')
+        self.call('Folder',path='归档')
+        row=self.call('Add',subject='指南 / 第一章',body='条目')
+        key='i:'+row['id']
+        self.sort('',['d:归档'],'d:指南')
+        self.sort('指南 / 第一章',[key],'d:子目录')
+        self.organize(dict(folder='指南'),name='新指南')
+        self.assertEqual(self.call('List')['order'],{'':['d:归档','d:新指南'],'新指南 / 第一章':[key,'d:子目录']})
+        self.organize(dict(folder='新指南'),destination='归档')
+        self.assertEqual(self.call('List')['order'],{'':['d:归档'],'归档 / 新指南 / 第一章':[key,'d:子目录']})
+        fresh=lib.read(row['id'])
+        self.organize(ref(fresh),name='改名')
+        self.assertEqual(self.call('List')['order']['归档 / 新指南 / 第一章'][0],key)
+        self.organize(ref(lib.read(row['id'])),destination='归档')
+        self.assertEqual(self.call('List')['order']['归档 / 新指南 / 第一章'],['d:子目录'])
+
+    def test_implicit_and_hidden_siblings_remain_when_sorting_or_restoring(self):
+        a=self.call('Add',subject='资料',body='条目')
+        hidden=self.call('Add',subject='资料',body='隐藏')
+        self.update(hidden,state='已忽略')
+        self.call('Add',subject='资料 / 子 / 章节',body='教材')
+        ka,kh=['i:'+r['id'] for r in (a,hidden)]
+        first=self.sort('资料',[ka],'d:子')
+        self.assertEqual(first['order'],[ka,'d:子',kh])
+        plan=self.call('DeletePlan',targets=[ref(a)])
+        self.call('Delete',targets=[ref(a)],token=plan['token'])
+        self.call('Restore',**self.call('Trash')[0])
+        self.assertEqual(self.call('List')['order']['资料'],first['order'])
+        self.call('Add',subject='资料',body='新文章')
+        with self.assertRaises(ValueError):
+            self.call('Reorder',folder='资料',restore=first['undo'],previous=first['order'])
+        self.assertEqual(self.call('List')['order']['资料'],first['order'])
+
+    def test_stale_invalid_and_failed_reorder_are_non_destructive(self):
+        for name in ('甲','乙','丙','甲/丁'):self.call('Folder',path=name)
+        current=self.sort('',['d:乙'],'d:甲')['order']
+        self.assertEqual(current,['d:乙','d:甲','d:丙'])
+        for keys,anchor,side in ((['d:丁'],'d:乙','after'),(['d:甲'],'d:丁','before'),(['d:乙'],'d:乙','before'),
+                                (['d:甲','d:甲'],'d:乙','after'),(['d:甲'],'d:乙','into'),([], 'd:丙','before')):
+            with self.assertRaises(ValueError):self.sort('',keys,anchor,side)
+        with self.assertRaises(ValueError):
+            self.call('Reorder',folder='',keys=['d:甲'],anchor='d:乙',previous=[],side='before')
+        with self.assertRaises(ValueError):
+            self.call('Reorder',folder='',restore=['d:伪造'],previous=current)
+        with patch.object(lib,'write',side_effect=OSError),self.assertRaises(OSError):
+            self.sort('',['d:丙'],'d:甲')
+        self.assertEqual(self.call('List')['order'][''],current)
+        self.assertTrue(self.sort('',['d:甲'],'d:乙','after')['unchanged'])
+
+    def test_malformed_order_file_does_not_hide_articles(self):
+        self.call('Add',body='正文',subject='甲')
+        p=lib.base()/'order.json'
+        lib.write(p,{'甲':['i:invalid']})
+        before=p.read_bytes()
+        data=self.call('List')
+        self.assertTrue(data['orderError'])
+        self.assertEqual(len(data['rows']),1)
+        with self.assertRaises(ValueError):self.call('Reorder',folder='甲',previous=[],restore=[])
+        self.assertEqual(p.read_bytes(),before)

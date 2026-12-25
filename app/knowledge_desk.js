@@ -22,12 +22,17 @@ const KnowledgeDesk=(()=>{
    for(const f of x.folders)file(f.path)
    for(const r of rows)for(const path of paths(r))file(path,r)
    function display(node,prefix){
-     return [...node.children].map(([name,child])=>{
+     const entries=[...[...node.children].map(([name,child])=>({key:'d:'+name,name,child})),
+       ...(node.files||[]).map(file=>({key:'i:'+file.id,file}))]
+     const rank=new Map((x.order?.get(prefix)||[]).map((key,i)=>[key,i]))
+     if(rank.size)entries.sort((a,b)=>(rank.get(a.key)??rank.size)-(rank.get(b.key)??rank.size))
+     return entries.map(({key,name,child,file})=>{
+       const unit=body=>'<div class="ko-unit" data-ko-key="'+html(key)+'" data-ko-parent="'+html(prefix)+'">'+body+'</div>'
+       if(file)return unit(row(x,file,prefix))
        const path=prefix?prefix+' / '+name:name,open=x.tree.has(path)
        const branch='<button class="kn-branch '+(path===x.folder?'chosen':'')+'" data-kn="branch" data-value="'+html(path)+'" aria-expanded="'+open+'"><i>'+ (open?'⌄':'›')+'</i>'+Review.ico('folder')+'<span>'+html(name)+'</span><small>'+child.ids.size+'</small></button>'
        const item=x.removal?x.removal.wrap(branch,path):branch
-       if(!open)return item
-       return item+'<div class="kn-group">'+display(child,path)+child.files.map(r=>row(x,r,path)).join('')+'</div>'
+       return unit(open?item+'<div class="kn-group">'+display(child,path)+'</div>':item)
      }).join('')
    }
    return display(root,'')

@@ -35,7 +35,7 @@ const Knowledge=(()=>{
  function open(zone,actions){
    if(current?.zone===zone&&$('kn'))return
    close()
-   const x=current={actions,zone,folders:[],folder:'',rows:[],q:'',filter:'全部',kind:'全部类型',tree:new Set(),tab:'主题',
+   const x=current={actions,zone,order:new Map(),orderEpoch:0,folders:[],folder:'',rows:[],q:'',filter:'全部',kind:'全部类型',tree:new Set(),tab:'主题',
      theme:'系统',size:17,width:217,pos:0,focus:false,side:true,drawer:false,seq:0,request:0}
    let saved={}
    try{saved=JSON.parse(localStorage.getItem(key(x)))||{}}catch{}
@@ -113,9 +113,11 @@ const Knowledge=(()=>{
    desktopState()
  }
  async function list(x){
-   const seq=++x.seq
+   const seq=++x.seq,epoch=x.orderEpoch
    const result=await call(x,'List',{q:x.q})
    if(x!==current||x.seq!==seq)return
+   if(result.orderError)toast('书架排序文件无法读取，暂按默认顺序展示。')
+   if(epoch===x.orderEpoch)x.order=new Map(Object.entries(result.order||{}))
    x.rows=result.rows;x.bad=result.bad;x.folders=result.folders||[]
    shelf(x)
    if(!x.doc)page(x)
@@ -409,6 +411,7 @@ const Knowledge=(()=>{
  }
  async function refresh(x,res,background=false){
    if(x!==current)return
+   if(res.reloadOrder)return list(x)
    if(res.organized){
      const rebase=(folder,id)=>KnowledgeOrganize.location(folder,res,id)
      const doc=x.doc,version=x.v,pos=$('knPage').scrollTop,repoNode=x.repo.node()

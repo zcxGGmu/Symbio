@@ -667,7 +667,7 @@ function desktopState(){
 window.SymbioDesktop={
  async closeState(){
    if(busy||pending||Chat.running())return 'busy'
-   if(!await Review.prepareExit())return 'saving'
+   if(!await KnowledgeOrganize.flush()||!await Review.prepareExit())return 'saving'
    const board=await Board.prepareExit()
    if(board==='saving')return board
    if(dirty||Chat.hasDraft()||board==='draft'||($('pop').open&&$('content').querySelector('input,textarea,select')))return 'draft'

@@ -122,6 +122,21 @@ const KnowledgeOrganize=(()=>{
      if(ok.disabled)input.focus();else ok.focus()
    }else input.focus()
  }
+ // The middle of a folder remains a drop target for moving into it.
+ function edge(folder,offset,height,toEnd){
+   if(offset>height)return toEnd<=5?'after':null
+   if(!folder)return offset<height/2?'before':'after'
+   const band=Math.min(12,height*.3)
+   return offset<=band?'before':offset>=height-band?'after':null
+ }
+ const owner=t=>t.id?t.folder:parent(t.folder)
+ function sortable(targets){
+   const folder=owner(targets[0])
+   if(targets.every(t=>owner(t)===folder)){
+     return {folder,keys:targets.map(t=>t.id?'i:'+t.id:'d:'+t.folder.split(' / ').at(-1))}
+   }
+ }
+ let saving=null
  function connect(x,{active,call,shelf,refresh,from,selection,closeMenu,end}){
    const pane=$('knItems')
    let drag=null,pending=false,suppress=false
@@ -144,19 +159,65 @@ const KnowledgeOrganize=(()=>{
        else move(plan,preset,save)
      }finally{pending=false}
    }
+   function saveOrder(request){
+     if(!active()||saving)return
+     saving=call(x,'Reorder',request).then(result=>{
+       if(!active()||result.unchanged)return true
+       x.orderEpoch++
+       x.order.set(request.folder,result.order)
+       const top=pane.scrollTop
+       shelf(x)
+       pane.scrollTop=top
+       rememberOrder(result,request)
+       return true
+     }).catch(async err=>{
+       if(active()){
+         toast('排序未保存。'+err.message)
+         await refresh({reloadOrder:true}).catch(()=>{})
+       }
+       return false
+     }).finally(()=>{saving=null})
+   }
+   function rememberOrder(result,request){
+     if(request.restore){toast('已撤销排序');return}
+     toast('已保存目录顺序')
+     const undo=document.createElement('button')
+     undo.id='koUndo';undo.textContent='撤销'
+     undo.onclick=()=>saveOrder({folder:request.folder,previous:result.order,restore:result.undo})
+     $('notice').append(undo)
+   }
+   function insertion(el,y){
+     if(!drag.sort)return
+     const {folder,keys}=drag.sort
+     let unit=el?.closest('.ko-unit')
+     // A folder and its expanded subtree have a single position among their siblings.
+     while(unit&&unit.dataset.koParent!==folder)unit=unit.parentElement.closest('.ko-unit')
+     if(!unit)return
+     const anchor=unit.dataset.koKey
+     if(keys.includes(anchor))return
+     const rect=unit.firstElementChild.getBoundingClientRect()
+     const bottom=unit.getBoundingClientRect().bottom
+     const side=edge(anchor.startsWith('d:'),y-rect.top,rect.height,bottom-y)
+     if(side)return {unit,side,request:{folder,keys,anchor,side,previous:drag.sort.previous}}
+   }
+   function clearMark(){
+     clearTimeout(drag.timer)
+     drag.node?.classList.remove('ko-over','ko-invalid','ko-before','ko-after')
+   }
    function locate(){
      const {px,py,targets,badge}=drag
      const el=document.elementFromPoint(px,py)
+     const slot=insertion(el,py)
      const top=el?.closest('#knGroupHead,#knBatch')
-     const node=top||el?.closest('#knItems [data-kn="branch"],#knItems .km-row:has(.kn-branch)')
-     const dest=node?(top?'':(node.dataset.value||node.querySelector('.kn-branch')?.dataset.value)):undefined
+     const node=slot?.unit||top||el?.closest('#knItems [data-kn="branch"],#knItems .km-row:has(.kn-branch)')
+     const dest=slot||!node?undefined:top?'':node.dataset.value||node.querySelector('.kn-branch')?.dataset.value
      const reason=dest===undefined?'':blocked(targets,dest)
-     if(node!==drag.node){
-       drag.node?.classList.remove('ko-over','ko-invalid')
-       clearTimeout(drag.timer)
-       drag.node=node
-       node?.classList.add(reason?'ko-invalid':'ko-over')
-       if(dest&&!x.tree.has(dest)){
+     const mark=slot?'ko-'+slot.side:reason?'ko-invalid':'ko-over'
+     if(node!==drag.node||mark!==drag.mark){
+       clearMark()
+       drag.node=node;drag.mark=mark
+       node?.classList.add(mark)
+       if(dest&&!reason&&!x.tree.has(dest)){
          const current=drag
          drag.timer=setTimeout(()=>{
            if(current!==drag||!active())return
@@ -164,8 +225,13 @@ const KnowledgeOrganize=(()=>{
          },550)
        }
      }
+     drag.order=slot?.request
      drag.to=reason?undefined:dest
-     badge.textContent=reason||(dest===undefined?'拖到目标文件夹':'移至　'+(dest||'知识目录（顶层）'))
+     if(slot){
+       const head=node.firstElementChild
+       const name=head.querySelector('span')?.textContent||''
+       badge.textContent=(slot.side==='before'?'排在前面':'排在后面')+'　·　'+name
+     }else badge.textContent=reason||(dest===undefined?(drag.sort?'拖到同级条目排序，或移入文件夹':'拖到目标文件夹'):'移至　'+(dest||'知识目录（顶层）'))
      badge.style.left=Math.max(4,Math.min(px+12,innerWidth-badge.offsetWidth-8))+'px'
      badge.style.top=Math.max(4,Math.min(py+16,innerHeight-badge.offsetHeight-8))+'px'
    }
@@ -195,11 +261,10 @@ const KnowledgeOrganize=(()=>{
    }
    function stop(){
      if(!drag)return
-     clearTimeout(drag.timer)
+     clearMark()
      if(drag.badge){
        cancelAnimationFrame(drag.frame)
        drag.badge.remove()
-       drag.node?.classList.remove('ko-over','ko-invalid')
        drag.source.classList.remove('ko-source')
        $('knShelf')?.classList.remove('ko-dragging')
      }
@@ -212,19 +277,23 @@ const KnowledgeOrganize=(()=>{
    function release(e){
      if(!drag||e.pointerId!==drag.pointer)return
      if(drag.badge)moving(e)
-     const {to,targets}=drag
+     const {to,targets,order}=drag
      stop()
-     if(to!==undefined)open('move',targets,to).catch(err=>toast(err.message))
+     if(order)saveOrder(order)
+     else if(to!==undefined)open('move',targets,to).catch(err=>toast(err.message))
    }
    pane.onpointerdown=e=>{
      suppress=false
-     if(!active()||busy||!e.isPrimary||e.button!==0||e.ctrlKey||e.pointerType==='touch')return
+     if(!active()||busy||saving||!e.isPrimary||e.button!==0||e.ctrlKey||e.pointerType==='touch')return
      const source=e.target.closest('button[data-kn]')
      if(!source||source.disabled||source.dataset.kn==='pick')return
      const t=from(source)
      if(!t)return
      stop();closeMenu()
-     drag={source,pointer:e.pointerId,x:e.clientX,y:e.clientY,targets:selection(t)}
+     const targets=selection(t)
+     const sort=x.tab==='主题'?sortable(targets):null
+     if(sort)sort.previous=x.order.get(sort.folder)||[]
+     drag={source,pointer:e.pointerId,x:e.clientX,y:e.clientY,targets,sort}
      document.addEventListener('pointermove',moving,true)
      document.addEventListener('pointerup',release,true)
      document.addEventListener('pointercancel',stop,true)
@@ -233,5 +302,5 @@ const KnowledgeOrganize=(()=>{
    pane.onclick=e=>{if(suppress&&e.detail){e.preventDefault();e.stopPropagation();suppress=false}}
    return {open,stop,cancel(){if(!drag?.badge)return false;stop();return true}}
  }
- return {connect,location,blocked,choices}
+ return {connect,location,blocked,choices,sortable,edge,flush:()=>saving||true}
 })()
