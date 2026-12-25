@@ -8,6 +8,8 @@ import desk
 import invest_disclosure as disclosure
 import invest_filings as f
 import invest_store as m
+import invest_reading as reading
+from ai_mock import mock_text
 import restore_backup
 from test_invest_store import NOW, tx
 
@@ -127,3 +129,44 @@ class Filings(unittest.TestCase):
             for x in chunks:
                 self.assertTrue(text.startswith(x['text'],x['offset']))
         self.assertEqual(reader.numbers('同比-10.5％，1,000'),{'-10.5%','1000'})
+
+    def test_numeric_claims_cannot_mix_periods_units_or_columns(self):
+        sources=[dict(id='P1',code=CODE,text='2025年营收100万元。归母净利润为−10.5％。表格 10 20'),
+                 dict(id='P2',code=CODE,text='2024年营收80亿元。2025年营收100万港元。')]
+        def check(fact,refs=('P1','P2')):
+            item=dict(fact=fact,refs=refs,why='需要复核',question='是否有季节性影响？')
+            return reading.parse(json.dumps(dict(findings=[item])),sources)
+        self.assertEqual(check('2025 年营收 100 万元。')[1],0)
+        self.assertEqual(check('归母净利润为-10.5%')[1],0)
+        for bad in ['2024年营收100万元','2025年营收100亿元','2025年营收100万美元',
+                    '归母净利润为10.5%','归母净利润为-10.5','表格1020','营收增长25%',
+                    '00700.HK 营收100万元','经营现金流有所下降','2025年营收100万元，净利润100万元']:
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                check(bad)
+        with self.assertRaises(ValueError):
+            check('2025年营收100万港元',['P1'])
+        self.assertEqual(reading.parse('{"findings":[]}',sources),([],0))
+        with self.assertRaises(ValueError):
+            reading.parse(json.dumps(dict(findings=[dict(fact='现金流增长',why='待查',question='原因',refs=['P1'])])),
+                          [dict(id='P1',code=CODE,text='经营现金流同比下降。')])
+
+    def test_pdf_replacement_during_generation_and_historical_reopen(self):
+        old=f.collect(CODE,UID)
+        args=dict(op='investReadingPreview',id=old['id'])
+        reply=json.dumps(dict(findings=[dict(fact='现金流同比下降',why='原因待核',question='为何下降',refs=['P1'])]))
+        def replace(*args,**kwargs):
+            with patch.object(f,'download',return_value=PDF+b'v2'):
+                f.collect(CODE,UID,True)
+            return reply
+        with mock_text(reply) as send:
+            preview=desk.action(args)
+            send.side_effect=replace
+            with self.assertRaisesRegex(ValueError,'原件或公告已变更'):
+                desk.action(dict(args,op='investReadingGenerate',ticket=preview['ticket']))
+            self.assertFalse(reading.history(old))
+            send.side_effect=None
+            ticket=desk.action(args)['ticket']
+            saved=desk.action(dict(args,op='investReadingGenerate',ticket=ticket))
+        self.assertTrue(reading.audited(saved))
+        self.assertEqual(saved['items'][0]['digest'],old['digest'])
+        self.assertEqual(saved['items'][0]['file'],old['id'])

@@ -56,13 +56,14 @@ const InvestAI=(()=>{
    return `<section class="proof scroll">
     <header>${btn('page',c.badge(s)+'<strong>'+html(s.name)+'</strong><small>'+s.code+'</small>','盯盘')}<i></i><strong>${c.fmt(price.close)}</strong><small>${s.currency}</small>${c.colored(pct(price.close,bars.at(-2)?.close))}</header>
     ${trend(c)}<div class="askline">${suggestion}</div>
+    ${r.invalidHistory?`<p class="accent">已隔离 ${Number(r.invalidHistory)} 份与证据快照不符的研判，请核对备份。</p>`:''}
     <header><b>本轮证据</b><small>${r.items.length} 条</small><i></i>${btn('pdfList','原文库','','active')}${btn('discloseSync',c.v.reading?'同步中…':'同步披露 ↻','','accent')}</header>
     ${r.items.map(x=>btn('aiSource',`<span>${html(x.id)}</span><div><b>${html(x.title)}</b>　<small>${html(x.date)}　·　${html(x.source)}</small><p>${html(x.text)}</p></div>↗`,x.id,'proofitem')).join('')}
     </section>`
  }
  function response(c,h){
    const {btn}=c
-   return `<div class="answer"><small>${html(h.created.slice(0,16).replace('T',' '))}　·　${html(h.model)}　·　待核验</small>
+   return `<div class="answer"><small>${html(h.created.slice(0,16).replace('T',' '))}　·　${html(h.model)}　·　${h.audit?'已核引用与数字原句，推断待核验':'旧记录 · 请重新核对引用'}</small>
      <p>${html(h.question)}</p>
      ${Object.entries(labels).map(([key,label])=>{
        const block=h.result[key]
@@ -116,6 +117,7 @@ const InvestAI=(()=>{
    delete v.confirm;c.pop.close();v.reviewBusy=s.code;form.error='';c.render()
    try{
      const h=await api('investReviewGenerate',{...p.body,ticket:p.ticket},c.zone)
+     if(h.empty){if(c.active())toast('证据不足，本轮没有形成新研判。');return}
      v.db.agenda=null
      r.history.unshift(h);r.changed=false;form.selected=h.id
      if(!v.pool.includes(s)&&v.live){
@@ -147,6 +149,7 @@ const InvestAI=(()=>{
      const data=await api('investStore',{},c.zone)
      if(!c.active()||!v.live||data.agenda?.created!==result.created)return
      v.db.agenda=data.agenda
+     if(!result.agenda.length){toast('本轮没有证据充分的优先问题，保留本地扫描。');return}
      if(v.page==='AI 投研'){v.code=result.agenda[0].code;v.offset=0}
      toast('研究议程已生成，选择带 ✦ 的股票查看问题与依据。')
    }finally{v.reviewBusy='';if(c.active())c.render()}
@@ -191,7 +194,10 @@ const InvestAI=(()=>{
    case 'aiRef':{
      const item=previous.items.find(x=>x.id===k)
      if(original(c,item))break
-     c.dialog('当时的证据 · '+html(k),`<p>${html(item.date)}　${html(item.source)}</p><h3>${html(item.title)}</h3><p>${html(item.text)}</p>${c.btn('close','已核对','','primary')}`)
+     const formula=item.calculation
+     c.dialog('当时的证据 · '+html(k),`<p>${html(item.date)}　${html(item.source)}　${html(item.version?.slice(0,12)||'旧版本')}</p><h3>${html(item.title)}</h3><p>${html(item.text)}</p>
+       ${formula?`<details><summary>核对计算输入</summary><p>${html(formula.formula)}</p>${formula.values.map(x=>`<p>${html(x)}</p>`).join('')}</details>`:''}
+       ${c.btn('close','已核对','','primary')}`)
      break
    }
    case 'aiFollow':form.task='跟踪假设';form.question=previous.result.ask;c.render();c.q('#aiQuestion').focus();break

@@ -7,6 +7,7 @@ import engine
 import invest_brief as brief
 import invest_reading as reader
 import test_invest_filings as fixture
+from ai_mock import mock_text
 from test_invest_filings import CODE, m, tx
 from test_invest_store import BARS
 
@@ -81,6 +82,26 @@ class Brief(unittest.TestCase):
         obj['findings'][0]['refs'].append('M1')
         with self.assertRaisesRegex(ValueError,'跨标的'):
             reader.parse(json.dumps(obj),items,daily=True)
+
+    def test_stale_filing_removed_from_queue_while_brief_stays_frozen(self):
+        brief.prepare()
+        with mock_text(reply()):
+            out=self.send(self.preview()['ticket'])
+        self.assertTrue(reader.audited(out))
+        self.assertIn('lead',m.snapshot()['stocks'][0]['research'])
+        with patch.object(fixture.f,'download',return_value=fixture.PDF+b'v2'):
+            fixture.f.collect(CODE,fixture.UID,True)
+        self.assertNotIn('lead',m.snapshot()['stocks'][0]['research'])
+        self.assertEqual(out,desk.action(dict(op='investBriefOpen',id=out['id'])))
+
+    def test_partial_rejection_only_keeps_verifiable_findings(self):
+        brief.prepare()
+        obj=json.loads(reply())
+        obj['findings'].append(dict(obj['findings'][0],fact='2024年现金流下降 12 亿元'))
+        with mock_text(json.dumps(obj)):
+            out=self.send(self.preview()['ticket'])
+        self.assertEqual((len(out['findings']),out['rejected']),(1,1))
+        self.assertEqual(out['items'][0]['file'],out['files'][0]['id'])
 
     def test_opt_in_once_and_skip_unchanged(self):
         from datetime import timedelta

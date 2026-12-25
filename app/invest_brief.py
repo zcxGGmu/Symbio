@@ -123,18 +123,23 @@ def generate(prepared, ticket, automatic=False):
     bundle, prompt, ctx = prepared
     trace = {}
     reply = engine.generate(prompt, ticket=ticket, context=ctx, trace=trace)
-    rows, rejected = reading.parse(reply, bundle['items'], maximum=5, daily=True)
-    cited = {k for row in rows for k in row['refs']}
-    compact = [x for x in bundle['items'] if x['id'] in cited]
-    doc = dict(bundle, model=trace.get('model','DSH'), findings=rows, items=compact, rejected=rejected,
-               automatic=automatic, incomplete=ctx.get('incomplete',[]), snapshot=ctx['snapshot'])
-    ident, created = desk.uid(), store.clock().isoformat()
     with store.connect() as db:
         db.execute('BEGIN IMMEDIATE')
         desk.check(fingerprint(packet(store.snapshot()))==ctx['snapshot'],
                    '行情、原件或候选范围发生变化，已放弃过期简报。请重新预览。')
-        db.execute('INSERT INTO notes VALUES(?,?,?,?,?,?)',
-                   (ident,bundle['items'][0]['code'],doc['day'],created,'brief',json.dumps(doc,ensure_ascii=False)))
+        return save(db,bundle,reply,ctx,trace,automatic)
+
+
+def save(db,bundle,reply,ctx,trace,automatic):
+    rows, rejected = reading.parse(reply, bundle['items'], maximum=5, daily=True)
+    cited = {k for row in rows for k in row['refs']}
+    compact = [x for x in bundle['items'] if x['id'] in cited]
+    doc = dict(bundle, model=trace.get('model','DSH'), findings=rows, items=compact, rejected=rejected,
+               automatic=automatic, incomplete=ctx.get('incomplete',[]), snapshot=ctx['snapshot'],
+               audit=reading.audit(compact,rows))
+    ident, created = desk.uid(), store.clock().isoformat()
+    db.execute('INSERT INTO notes VALUES(?,?,?,?,?,?)',
+               (ident,bundle['items'][0]['code'],doc['day'],created,'brief',json.dumps(doc,ensure_ascii=False)))
     return dict(doc, id=ident, created=created)
 
 
@@ -145,7 +150,9 @@ def action(d):
         with store.connect() as db:
             r = db.execute("SELECT * FROM notes WHERE kind='brief' AND id=?", (desk.ident(d.get('id')),)).fetchone()
         desk.check(r,'找不到该期简报。')
-        return dict(json.loads(r['payload']),id=r['id'],created=r['created'])
+        doc = dict(json.loads(r['payload']),id=r['id'],created=r['created'])
+        desk.check('audit' not in doc or reading.audited(doc),'简报证据或发现记录已变化，请核对备份。')
+        return doc
     prepared = compose(store.snapshot())
     if d['op']=='investBriefPreview':
         bundle, prompt, ctx = prepared

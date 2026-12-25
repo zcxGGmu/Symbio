@@ -119,6 +119,23 @@ assert.ok(!JSON.stringify(past).includes('18:'))
 assert.equal(calendar.freshness(db,stale,'2026-05-01').day,'')
 console.log('OK: per-symbol freshness, missing logs, fallback, empty and replay states')
 
+{
+  // Exercise the same registered historical citation action as the Shadow DOM button.
+  const pages=new Map(),vm=require('node:vm'),fs=require('node:fs')
+  vm.runInNewContext(fs.readFileSync(require.resolve('./invest_ai.js'),'utf8'),
+    {InvestMarket:M,Invest:{register:(name,mod)=>pages.set(name,mod)},html:String})
+  const item={id:'E1',title:'累计同比',text:'变动 +30.00%',date:'2026-05-19',source:'原始数据',
+    version:'0123456789abcdef',calculation:{formula:'本期与同期',values:['130 亿元','100 亿元']}}
+  const s={code:'600519.SH',research:{items:[{...item,text:'最新值'}],history:[{id:'old',items:[item]}]}}
+  let content
+  const ctx={s,v:{live:true,work:{}},dialog:(_,body)=>content=body,btn:()=>''}
+  pages.get('AI 投研').action(ctx,'aiRef','E1')
+  assert.match(content,/0123456789ab/)
+  assert.match(content,/本期与同期.*130 亿元.*100 亿元/)
+  assert.doesNotMatch(content,/最新值/)
+  console.log('OK: the historical research citation opens its frozen formula and both inputs')
+}
+
 async function checkRefresh(){
   global.html=String
   global.InvestMarket=M

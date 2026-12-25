@@ -33,7 +33,7 @@ const InvestBrief=(()=>{
       ${btn('briefRef','核对依据 ↗',i+'/'+x.refs[0],'accent')} ${btn('briefTask','转复查任务',i)}
      </div>`
    }).join('')||'<p>本轮没有充分依据提出新的发现。</p>'}
-   ${d.rejected?`<p>已拦截 ${Number(d.rejected)} 项引用中缺少对应数字的内容。</p>`:''}
+   <p>${d.audit?'已核引用归属与数字原句。表格、OCR 和推断请核原页。':'旧记录，引用口径请复核。'}${d.rejected?'已拦截 '+Number(d.rejected)+' 项与引用原文不符的内容。':''}</p>
    <details><summary>送读范围　·　${d.files.length} 份原件　·　跳过 ${d.missing.length} 份</summary>${scope(d)}</details>`
  }
  function scope(d){
