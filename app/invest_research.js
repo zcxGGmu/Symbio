@@ -27,9 +27,31 @@ const InvestResearch=(()=>{
    return store.get(s.code)
  }
  function events(c){
-   const limit=c.v.cut?c.v.cut+' '+closeTime(c.s):''
+   const limit=c.v.cut?M.closeAt(c.s,c.v.cut):''
    const key=x=>x.date+' '+x.time
-   return records(c).filter(x=>!limit||key(x)<=limit).sort((a,b)=>key(b).localeCompare(key(a)))
+   return records(c).map(x=>{
+     if(!limit)return x
+     if(!c.v.live)return key(x)<=limit.slice(0,16).replace('T',' ')?x:null
+     const known=y=>y.evidence?.visible&&y.evidence.visible<=limit
+     return known(x)?x:x.earlier?.findLast(known)
+   }).filter(Boolean).sort((a,b)=>key(b).localeCompare(key(a)))
+ }
+ function release(e){
+   if(!e.evidence)return e.date+' '+e.time
+   return e.evidence.published?.replace('T',' ')||'发布时点未知'
+ }
+ function provenance(e){
+   const m=e.evidence
+   if(!m)return ''
+   return '版本 '+m.revision+' · '+m.version.slice(0,10)+' · '+
+     (m.acquired?'本机取得 '+m.acquired.slice(0,19).replace('T',' '):'旧资料，收录时间未知，回放不采用')
+ }
+ function revisions(e,cut){
+   if(!e.evidence)return ''
+   const earlier=cut?[]:e.earlier||[]
+   return `<p><small>${html(provenance(e))} · UTC+8</small></p>`+
+     (!earlier.length?'':`<details><summary class="accent">查看此前 ${earlier.length} 个版本</summary>${earlier.slice().reverse().map(x=>
+       `<p><small>${html(provenance(x))}</small><br>${html(release(x)+' · '+x.source+' · '+x.title)}<br>${html(x.text)}</p>`).join('')}</details>`)
  }
  function financials(c){
    const reports=events(c).filter(x=>x.data).sort((a,b)=>a.term.localeCompare(b.term))
@@ -40,7 +62,7 @@ const InvestResearch=(()=>{
    return {all,e,prior}
  }
  function evidence({fmt},e){
-   return e.date+' '+e.time+' UTC+8 · '+e.source+' · '+e.title+'\n'+e.text+
+   return release(e)+' UTC+8 · '+e.source+' · '+e.title+'\n'+provenance(e)+'\n'+e.text+
     (e.data&&!e.start?'\n单季 · 亿 '+e.unit+' · '+money.map((label,i)=>label+' '+fmt(e.data[i])).join('，'):'')
  }
  function memo(c){
@@ -133,7 +155,7 @@ const InvestResearch=(()=>{
     <p>归母净利润同比　${colored(growth(1))}<br>经营现金流同比　${colored(growth(2))}</p>
     <h4>本期对照</h4><p>经营现金流 ${fmt(cash)} 亿，归母净利润 ${fmt(profit)} 亿，两者相差 ${fmt(cash-profit)} 亿 ${e.unit}。${profit>0?'现金流与利润比为 '+ratio(cash,profit)+'。':'利润非正，暂不计算比值。'}</p>
     <h4>反证与待核项</h4><p>核对回款节奏、预收变化与一次性收益。本期差额不足以判断盈利质量。${prior?'':'缺少同币种上年同期数据。'}</p>
-    <h4>数据来源</h4><p>${html(e.source)}　${btn('disclosure','查看材料 ↗',e.term,'accent')} ${v.live&&!v.cut?btn('pdfList','财报原文 ↗','reports','accent'):''}</p>
+    <h4>数据来源</h4>${revisions(e,v.cut)}<p>${html(e.source)}　${btn('disclosure','查看材料 ↗',e.term,'accent')} ${v.live&&!v.cut?btn('pdfList','财报原文 ↗','reports','accent'):''}</p>
     ${v.live&&!v.cut?btn('page','✦　AI 投研','AI 投研','primary'):btn('draft','✦　用 DSH 复核','','primary')} ${btn('tasks','研究任务')}</article></aside>
     </div></main>`
  }
@@ -166,7 +188,7 @@ const InvestResearch=(()=>{
    if(i<1||bars[i].date>e.date&&Date.parse(bars[i].date)-Date.parse(e.date)>7*86400000)return null
    const a=bars.slice(Math.max(0,i-22),i+23),base=bars[i-1].close
    const peer=v.pool.find(x=>x.code!==s.code&&currency(x.code)===currency(s.code)&&x.adjust===s.adjust)
-   const byDate=new Map(peer?.bars.map(b=>[b.date,b.close]))
+   const byDate=new Map(peer?M.historyAt(peer,v.cut).map(b=>[b.date,b.close]):[])
    const other=byDate.get(bars[i-1].date)
    const values=a.map(b=>pct(b.close,base)),ref=other&&a.every(b=>byDate.has(b.date))?a.map(b=>pct(byDate.get(b.date),other)):[]
    return {a,values,ref,peer,index:a.indexOf(bars[i])}
@@ -187,12 +209,12 @@ const InvestResearch=(()=>{
    const {btn,tabs,v,s}=c,{list,e}=active(c)
    return `<main class="news"><section><header><strong>资讯与事件</strong><i></i>${syncButton(c)}${btn('rss','订阅读取 ↗','','accent')}${btn('addEvent','＋ 录入')}</header>
    <div class="tabs">${tabs('filter',['全部','财报','公司','行业','订阅'],v.work.filter||'全部')}</div>
-   <div class="scroll">${list.map(x=>btn('event',`<small>${x.start?x.term+'　·　累计':x.date+'　'+x.time}　·　${x.kind}</small><strong>${html(x.title)}</strong><small>${html(x.source)}</small>`,events(c).indexOf(x),'story '+(x===e?'chosen':''))).join('')||'<div class="empty">当前分类暂无材料</div>'}</div></section>
+   <div class="scroll">${list.map(x=>btn('event',`<small>${x.start?x.term+'　·　累计':html(release(x))}　·　${x.kind}</small><strong>${html(x.title)}</strong><small>${html(x.source)}</small>`,events(c).indexOf(x),'story '+(x===e?'chosen':''))).join('')||'<div class="empty">当前分类暂无材料</div>'}</div></section>
    <section><header>${btn('search',c.badge(s)+html(s.name)+'　'+s.code+'　⌄')}<i></i><small>事件时间 · UTC+8</small></header>
-    ${e?`<article><small class="accent">${e.kind}${e.start?' · 收录时点':''}　/　${e.date}　${e.time}　·　${html(e.source)}</small><h2>${html(e.title)}</h2><p>${html(e.text||'请查看来源原文')}</p>${e.url?`<a href="${html(e.url)}" target="_blank" rel="noopener noreferrer">阅读原文 ↗</a>`:''} ${v.live&&!v.cut&&s.library.some(x=>x.uid===e.uid)?btn('pdfCollect','读取 PDF',e.uid,'active'):''}</article>
+    ${e?`<article><small class="accent">${e.kind}　/　${html(release(e))}　·　${html(e.source)}</small><h2>${html(e.title)}</h2>${revisions(e,v.cut)}<p>${html(e.text||'请查看来源原文')}</p>${e.url?`<a href="${html(e.url)}" target="_blank" rel="noopener noreferrer">阅读原文 ↗</a>`:''} ${v.live&&!v.cut&&s.library.some(x=>x.uid===e.uid)?btn('pdfCollect','读取 PDF',e.uid,'active'):''}</article>
     ${eventPlot(c,e)}
     <article><h4>后续核验</h4><p>对照首次披露与后续修订，检查事件窗口内是否有其他公告、行业波动或除权影响。</p>
-    ${btn('draft','建立跟踪任务','','primary')} ${e.data?btn('quarter','查看财报 ↗',e.term,'accent'):btn('page','个股研究 ↗','研究','accent')} ${v.demo||e.uid&&!e.uid.startsWith('manual-')?'':btn('removeEvent','移除材料')}</article>`:'<div class="empty">从订阅选择一条资讯，或手动录入公告。</div>'}</section></main>`
+    ${btn('draft','建立跟踪任务','','primary')} ${e.data?btn('quarter','查看财报 ↗',e.term,'accent'):btn('page','个股研究 ↗','研究','accent')} ${v.demo||v.cut||e.uid&&!e.uid.startsWith('manual-')?'':btn('removeEvent','移除材料')}</article>`:'<div class="empty">从订阅选择一条资讯，或手动录入公告。</div>'}</section></main>`
  }
  function rss(c){
    if(c.v.cut){toast('请先退出回放，再获取最新资讯。');return}

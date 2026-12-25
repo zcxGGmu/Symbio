@@ -1,6 +1,6 @@
 'use strict'
 const InvestData=(()=>{
- const {last,pct}=typeof module!=='undefined'?require('./invest_market.js'):InvestMarket
+ const {last,pct,historyAt}=typeof module!=='undefined'?require('./invest_market.js'):InvestMarket
  const pref=(c,k)=>'invest.collect.'+(c.zone?'practice.':'main.')+k
  function get(c,key){
    try{return localStorage.getItem(pref(c,key))}catch{return null}
@@ -80,7 +80,7 @@ const InvestData=(()=>{
  }
  // The newest-first log covers all symbols. A missing row proves nothing.
  function freshness(db,s,cut=''){
-   const bars=s.bars||[],bar=cut?last(bars.filter(b=>b.date<=cut)):last(bars)
+   const bar=last(s.bars?historyAt(s,cut):[])
    const day=bar?.date||'',provider=bar?.provider||(!cut&&s.provider)||'来源未知'
    if(cut)return {day,provider,state:day?'历史回放':'暂无行情',alert:false}
    const log=db.runs?.find(x=>x.code===s.code)
@@ -94,7 +94,7 @@ const InvestData=(()=>{
  }
  function stamp(c){
    const {v,s,btn}=c,x=freshness(v.db,s,v.cut)
-   const label=v.cut?'回放':v.syncCode===s.code?'同步中':x.alert?x.state:'日线'
+   const label=v.cut?'回放 · 日线重建':v.syncCode===s.code?'同步中':x.alert?x.state:'日线'
    const title=v.cut?'查看回放时点':x.provider+' · 最近成功 '+x.success+' · 最近尝试 '+x.attempt+' (UTC+8) '+x.reason
    return btn('database',`<small>截至 ${html(x.day||'未知')}</small>${html(label)}`,'',
      'asof'+(x.alert?' accent':''),title)

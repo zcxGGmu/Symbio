@@ -6,7 +6,7 @@ const InvestFilings=(()=>{
    v.pdfFilter=filter||'all'
    const items=filter==='local'?s.filings:s.library.filter(x=>filter!=='reports'||x.report)
    const rows=items.map(x=>{
-     const old=x.id?x:s.filings.find(y=>y.uid===x.uid&&y.url===x.url&&y.title===x.title)
+     const old=x.id?x:s.filings.find(y=>y.uid===x.uid&&y.url===x.url&&y.title===x.title&&y.listingVersion===x.listingVersion)
      return btn(old?'pdfOpen':'pdfCollect',`<div><small>${html(x.date)}　·　${html(x.source)}${x.report?'　·　财报与业绩':''}</small>
        <b>${html(x.title)}</b></div><span>${old?old.pages+' 页　↗':'读取 PDF　↓'}</span>`,old?.id||x.uid,'filingRow')
    })

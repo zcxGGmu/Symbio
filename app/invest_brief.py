@@ -46,7 +46,7 @@ def plan(stocks, day, used):
             age = (date.fromisoformat(day)-date.fromisoformat(x['date'])).days
             if not 0 <= age <= (120 if x['report'] else 14):
                 continue
-            doc = next((d for d in s['filings'] if all(d[k]==v for k,v in x.items())),None)
+            doc = next((d for d in s['filings'] if all(d.get(k)==v for k,v in x.items())),None)
             seen = doc and doc['id'] in used
             tag = '业绩披露' if x['report'] else '重点事项' if IMPACT.search(x['title']) else '近期公告'
             score = (100 if age<=3 else 0)+(40 if x['report'] else 18 if tag=='重点事项' else 0)

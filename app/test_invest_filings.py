@@ -44,6 +44,18 @@ class Filings(unittest.TestCase):
                 f.collect(CODE, uid)
         self.download.assert_not_called()
 
+    def test_revised_listing_cannot_reuse_a_superseded_pdf(self):
+        first=f.collect(CODE,UID)
+        for title in ['修订标题',self.release[2]]:
+            notice=(*self.release[:2],title,*self.release[3:])
+            with patch.object(disclosure,'notices',return_value=[notice]), patch.object(disclosure,'accounts',return_value={}):
+                disclosure.sync(CODE)
+        self.assertFalse(m.snapshot()['daily']['picks'][0]['file'])
+        with patch.object(f,'download',return_value=PDF+b'-v2'):
+            second=f.collect(CODE,UID)
+        self.assertNotEqual(second['digest'],first['digest'])
+        self.assertEqual(f.read(first['id']),first)
+
     def test_versions_and_backup(self):
         doc = desk.action(dict(op='investFilingCollect',code=CODE,uid=UID))
         self.assertTrue(doc['report'])

@@ -1,3 +1,44 @@
-"""New invest* handlers. Existing operations keep their original desk routes."""
+"""Investment evidence identity and time rules. Existing operations keep their desk routes."""
+from datetime import datetime, timedelta, timezone
+import hashlib
+import json
+
+CN = timezone(timedelta(hours=8))
+
+
+def fingerprint(value):
+    raw = json.dumps(value, ensure_ascii=False, sort_keys=True, allow_nan=False, separators=(',', ':'))
+    return hashlib.sha256(raw.encode()).hexdigest()
+
+
+def observation(code, uid, doc, acquired=None, *, precision='minute', earlier=()):
+    """Record the supplied publication precision separately from the local replay boundary."""
+    released = doc['date']+'T'+doc['time']
+    published = {'date': doc['date'], 'minute': released, 'unknown': None}[precision]
+    seen = acquired.astimezone(CN) if acquired else None
+    if seen and published:
+        boundary = datetime.fromisoformat(published).replace(tzinfo=CN)
+        if precision == 'date':
+            boundary += timedelta(days=1)
+        visible = max(boundary, seen)
+    else:
+        visible = seen
+    meta = dict(published=published, precision=precision,
+                acquired=seen.isoformat() if seen else None,
+                visible=visible.isoformat() if visible else None, revision=len(earlier)+1)
+    # Source and security are part of the identity, even when two issuers use identical text.
+    meta['version'] = fingerprint([code, uid, doc, meta])
+    return dict(doc, uid=uid, evidence=meta)
+
+
+def as_of(versions, cutoff):
+    """Versions are in ingestion order. Material with unknown provenance is current-only."""
+    if cutoff.tzinfo is None:
+        raise ValueError('查询时间需要时区。')
+    for entry in reversed(versions):
+        since = entry['evidence']['visible']
+        if since and datetime.fromisoformat(since) <= cutoff:
+            return entry
+    return None
 
 ACTIONS = {}

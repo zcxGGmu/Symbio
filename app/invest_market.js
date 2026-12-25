@@ -101,6 +101,17 @@ const InvestMarket=(()=>{
      return {...b,ma,dif,signal,macd:2*(dif-signal)}
    })
  }
- return {demo,parse,sample,aggregate,indicators,round,pct,last,currency,dateOK,random}
+ const closeAt=(s,cut)=>cut+(currency(s.code)==='HKD'?'T16:00:00':'T15:00:00')+'+08:00'
+ function historyAt(s,cut){
+   if(!cut)return s.bars
+   const limit=closeAt(s,cut)
+   return s.bars.filter(b=>b.date<=cut).map(b=>{
+     if(!b.earlier?.length)return b
+     // Daily charts reconstruct pre-collection dates from the earliest available observation.
+     // Never replace it with a later correction during replay.
+     return b.acquired<=limit?b:b.earlier.findLast(x=>x.acquired<=limit)||b.earlier[0]
+   })
+ }
+ return {demo,parse,sample,aggregate,indicators,round,pct,last,currency,dateOK,random,closeAt,historyAt}
 })()
 if(typeof module!=='undefined')module.exports=InvestMarket

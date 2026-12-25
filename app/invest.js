@@ -29,8 +29,8 @@ const Invest=(()=>{
  const compact=n=>n>=1e8?fmt(n/1e8)+'亿':n>=1e4?fmt(n/1e4)+'万':fmt(n,0)
  const badge=s=>`<b class="mark ${s.mark.length>1?'sm':''}" style="--brand:${s.color}">${html(s.mark)}</b>`
  const stock=()=>v.pool.find(s=>s.code===v.code)
- const history=s=>v.cut?s.bars.filter(b=>b.date<=v.cut):s.bars
- const source=()=>v.live?'行情库 · '+InvestData.freshness(v.db,stock(),v.cut).provider:v.demo?'模拟数据':'本地 CSV'
+ const history=s=>M.historyAt(s,v.cut)
+ const source=()=>v.live?(v.cut?'回放 · 日线重建 · ':'行情库 · ')+InvestData.freshness(v.db,stock(),v.cut).provider:v.demo?'模拟数据':'本地 CSV'
  const prefs=()=>['invest',practice?'practice':'main'].join('.')
  function persist(){
    const {layout,theme,hidden,ma,macd,volume}=v
@@ -196,7 +196,7 @@ const Invest=(()=>{
  }
  function dock(){
    const {question,r}=facts(),s=stock(),links=pages.get('研究')
-   const notes=S.tasks.filter(t=>t.scene==='invest'&&t.title.includes(s.code))
+   const notes=v.cut?[]:S.tasks.filter(t=>t.scene==='invest'&&t.title.includes(s.code))
    const body=v.dock==='研究笔记'?notes.map(t=>btn('note',html(t.title),t.id,'note')).join('')+btn('draft','＋ 新建研究笔记','','accent'):
     v.dock==='相关公告'&&links?links.feed(context()):
     v.live&&!v.cut?`<h3>${html(s.research.label)}</h3><p>${html(s.research.question)}</p>${btn('page','✦ 进入 AI 投研 ↗','AI 投研','accent')} ${btn('page','核对财报','研究')}`:
@@ -212,7 +212,9 @@ const Invest=(()=>{
  }
  function replay(){
    const bars=stock().bars
-   dialog('按交易日回放',`<p>用左右方向键逐日回放。切换标的保留截止日，盘后公告在下一交易日可见。量化与组合使用独立的完整样本，进入时退出回放。</p><input type="date" value="${v.cut||last(bars).date}" min="${bars[0].date}" max="${last(bars).date}"><p class="up" role="alert"></p>${btn('cut','定位到当日收盘','','primary')}`)
+   dialog('按交易日回放',`<p>左右键逐日回放。切换标的保留截止日。量化与组合使用独立的完整样本，进入时退出回放。</p>
+     ${v.live?'<p>日线按收盘重建，采集前的日期取最早留存版本。披露仅显示当时本机已取得且可见的版本。未知收录时间的旧材料不参与回放。</p>':''}
+     <input type="date" value="${v.cut||last(bars).date}" min="${bars[0].date}" max="${last(bars).date}"><p class="up" role="alert"></p>${btn('cut','定位到当日收盘','','primary')}`)
  }
  function advance(dir){
    const bars=stock().bars

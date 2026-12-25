@@ -38,6 +38,20 @@ assert.equal(graph.values[graph.index-1],0)
 assert.equal(R.windowData(c,{date:'2026-10-24',time:'17:00'}),null)
 assert.deepEqual(R.events({...c,v:{work:{},demo:false}}),[])
 console.log('OK: publication cutoff, quarterly comparison and first post-event close')
+const firstReport={kind:'财报',date:'2026-04-20',time:'23:59',data:[100,20,10],term:'2026-03-31',
+  evidence:{visible:'2026-04-21T14:00:00+08:00'}}
+const revision={...firstReport,data:[130,20,10],earlier:[firstReport],evidence:{visible:'2026-05-08T15:01:00+08:00'}}
+const archiveStock={code:'600519.SH',events:[revision,{...firstReport,evidence:{visible:null}}],bars:[
+  {date:'2026-04-20',close:11,acquired:'2026-05-08T15:01:00+08:00',
+    earlier:[{date:'2026-04-20',close:10,acquired:'2026-04-22T16:30:00+08:00'}]}]}
+const asOf=cut=>R.events({s:archiveStock,v:{work:{},live:true,cut}})
+assert.deepEqual(asOf('2026-04-20'),[])
+assert.deepEqual(asOf('2026-05-08'),[firstReport])
+assert.deepEqual(asOf('2026-05-11'),[revision])
+assert.equal(M.historyAt(archiveStock,'2026-04-20')[0].close,10)
+assert.equal(M.historyAt(archiveStock,'2026-05-08')[0].close,10)
+assert.equal(M.historyAt(archiveStock,'2026-05-11')[0].close,11)
+console.log('OK: research and chart replay select the versions known at the historical close')
 const Q=require('./invest_quant.js')
 const opt=Q.defaults('HKD'),r=Q.run(demo,opt)
 const eq=(a,b)=>assert.ok(Math.abs(a-b)<1e-6,a+' != '+b)

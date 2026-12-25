@@ -11,6 +11,7 @@ import threading
 from urllib.parse import urlencode
 
 import desk
+import investment
 
 CN = timezone(timedelta(hours=8))
 DEFAULTS = ('00700.HK', '300750.SZ', '00981.HK', '002594.SZ', '01810.HK', '600519.SH',
@@ -107,6 +108,10 @@ def restore(base, raw):
             validate(row['day'], row['open'], row['high'], row['low'], row['close'], row['volume'])
         for row in db.execute('SELECT payload FROM events UNION ALL SELECT payload FROM notes'):
             desk.check(isinstance(json.loads(row[0]), dict), '投资材料无效。')
+        for row in db.execute('SELECT * FROM events'):
+            event_versions(row['code'], row['ident'], json.loads(row['payload']))
+        for row in db.execute("SELECT * FROM notes WHERE kind='price-revision'"):
+            price_revision(row)
 
 
 def fetch(url):
@@ -184,6 +189,34 @@ def log(db, code, at, source, count, warning):
     db.execute('DELETE FROM updates WHERE id <= (SELECT max(id) FROM updates)-1000')
 
 
+def price_revision(row):
+    value = json.loads(row['payload'])
+    validate(row['asof'], *(value[k] for k in ('open','high','low','close','volume')))
+    desk.check(value['date']==row['asof'] and isinstance(value['provider'], str) and
+               datetime.fromisoformat(value['acquired']).tzinfo is not None and
+               row['id']==investment.fingerprint([row['code'], value]), '历史行情版本不匹配。')
+    return value
+
+
+def write_prices(db, code, bars, source, at):
+    # Keep the first observation time on identical refreshes. Only changes incur history rows.
+    prior = {r['date']: dict(r) for r in db.execute("""SELECT day AS date,open,high,low,close,
+             volume,provider,fetched AS acquired FROM prices WHERE code=? AND day BETWEEN ? AND ?""",
+             (code,bars[0][0],bars[-1][0]))}
+    changes = []
+    for bar in bars:
+        old = prior.get(bar[0])
+        if old:
+            if (*bar,source)==tuple(old[k] for k in ('date','open','high','low','close','volume','provider')):
+                continue
+            desk.check(old['acquired']<=at, '本机时间早于已有行情版本，请校对时钟。')
+            db.execute('INSERT OR IGNORE INTO notes VALUES(?,?,?,?,?,?)',
+                       (investment.fingerprint([code,old]),code,bar[0],at,'price-revision',
+                        json.dumps(old, ensure_ascii=False)))
+        changes.append((code,*bar,source,at))
+    db.executemany('INSERT OR REPLACE INTO prices VALUES(?,?,?,?,?,?,?,?,?)', changes)
+
+
 def refresh(code, full=False, tracked=False):
     num, market = symbol(code)
     now = clock()
@@ -226,13 +259,11 @@ def refresh(code, full=False, tracked=False):
                        ON CONFLICT(code) DO UPDATE SET name=excluded.name, provider=excluded.provider,
                        fetched=excluded.fetched, active=1""",
                        (code, name, 'HKD' if market == 'HK' else 'CNY', kind, source, at))
-            db.executemany('INSERT OR REPLACE INTO prices VALUES(?,?,?,?,?,?,?,?,?)',
-                           [(code, *row, source, at) for row in bars])
+            write_prices(db,code,bars,source,clock().isoformat())
             for day, action in actions:
                 doc = dict(date=day, time='00:00', title='除权除息 · '+action, kind='公司',
                            label='息', source=source, text='日期为除权除息日。日线采用不复权价格，跨日变化可能包含分配影响。')
-                db.execute('INSERT OR REPLACE INTO events VALUES(?,?,?,?,?)',
-                           (code, 'ex-'+day, day, source, json.dumps(doc, ensure_ascii=False)))
+                write_event(db,code,'ex-'+day,doc,'date')
             log(db, code, at, source, len(bars), '，'.join(warnings))
         return dict(code=code, ok=True, provider=source, day=bars[-1][0], count=len(bars),
                     warning='，'.join(warnings))
@@ -245,10 +276,15 @@ def snapshot():
         for row in db.execute('SELECT * FROM instruments WHERE active=1 ORDER BY rowid'):
             code = row['code']
             size = 65 if code in INDEX else 1500
-            bars = [dict(x) for x in db.execute("""SELECT day AS date,open,high,low,close,volume,provider
+            bars = [dict(x) for x in db.execute("""SELECT day AS date,open,high,low,close,volume,provider,fetched AS acquired
                     FROM prices WHERE code=? ORDER BY day DESC LIMIT ?""", (code, size))][::-1]
             if not bars:
                 continue
+            by_day = {b['date']:b for b in bars}
+            for past in db.execute("""SELECT * FROM notes WHERE kind='price-revision'
+                                   AND code=? AND asof>=? ORDER BY rowid""", (code,bars[0]['date'])):
+                if past['asof'] in by_day:
+                    by_day[past['asof']].setdefault('earlier',[]).append(price_revision(past))
             item = dict(row, bars=bars, adjust='不复权')
             if code in INDEX:
                 indices.append(item)
@@ -269,9 +305,57 @@ def snapshot():
                 defaults=DEFAULTS, benchmarks=INDEX, now=clock().isoformat())
 
 
-def materials(db, code):
-    return [dict(event_payload(json.loads(r[1])), uid=r[0]) for r in db.execute(
-        'SELECT ident,payload FROM events WHERE code=? ORDER BY published DESC LIMIT 300', (code,))]
+def event_versions(code, uid, payload):
+    versions = []
+    for raw in [*payload.get('earlier', []), payload]:
+        doc = event_payload(raw)
+        meta = raw.get('evidence')
+        if not meta:
+            entry = investment.observation(code,uid,doc,precision='unknown')
+        else:
+            at = datetime.fromisoformat(meta['acquired']) if meta['acquired'] else None
+            desk.check(not at or at.tzinfo is not None, '材料时点缺少时区。')
+            desk.check(meta.get('precision') in ('minute','date','unknown'), '材料时间精度无效。')
+            entry = investment.observation(code,uid,doc,at,precision=meta['precision'],earlier=versions)
+            desk.check(meta==entry['evidence'], '投资材料与版本指纹不符。')
+        versions.append(entry)
+    return versions
+
+
+def write_event(db, code, uid, raw, precision='minute'):
+    doc = event_payload(raw)
+    previous = db.execute('SELECT payload FROM events WHERE code=? AND ident=?',(code,uid)).fetchone()
+    versions = event_versions(code,uid,json.loads(previous[0])) if previous else []
+    if versions:
+        old = versions[-1]
+        # HK cumulative feeds use collection time in place of a publication timestamp.
+        same = all(old.get(k)==v for k,v in doc.items()
+                   if not (precision=='unknown' and k in ('date','time')))
+        if same and old['evidence']['acquired']:
+            return dict(old, earlier=versions[:-1])
+    now = clock()
+    if versions and versions[-1]['evidence']['acquired']:
+        desk.check(now.isoformat()>=versions[-1]['evidence']['acquired'], '本机时间早于已有材料版本。')
+    current = investment.observation(code,uid,doc,now,precision=precision,earlier=versions)
+    current['earlier'] = versions
+    db.execute('INSERT OR REPLACE INTO events VALUES(?,?,?,?,?)',
+               (code,uid,doc['date']+' '+doc['time'],doc['source'],json.dumps(current,ensure_ascii=False)))
+    return current
+
+
+def materials(db, code, cutoff=None):
+    result = []
+    for row in db.execute('SELECT ident,payload FROM events WHERE code=? ORDER BY published DESC',(code,)):
+        versions = event_versions(code,row[0],json.loads(row[1]))
+        if cutoff is None:
+            result.append(dict(versions[-1],earlier=versions[:-1]))
+            if len(result)==300:
+                break
+        else:
+            selected = investment.as_of(versions,cutoff)
+            if selected:
+                result.append(selected)
+    return sorted(result,key=lambda x:(x['date'],x['time']),reverse=True)
 
 
 def action(d):
@@ -349,6 +433,4 @@ def save_event(code, data):
             if doc.get('url') and other.get('url') == doc['url']:
                 return other
         uid = 'manual-'+desk.uid()
-        db.execute('INSERT INTO events VALUES(?,?,?,?,?)',
-                   (code,uid,doc['date']+' '+doc['time'],doc['source'],json.dumps(doc,ensure_ascii=False)))
-        return dict(doc,uid=uid)
+        return write_event(db,code,uid,doc)

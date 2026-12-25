@@ -1,11 +1,14 @@
 import tempfile
+import json
 import unittest
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 from unittest.mock import patch
 
 import desk
 import invest_store as m
+import invest_disclosure as disclosure
+import investment
 import restore_backup
 
 NOW = datetime(2026, 5, 19, 18, tzinfo=m.CN)
@@ -66,6 +69,84 @@ class InvestmentStore(unittest.TestCase):
     def test_archive_is_not_sql(self):
         with self.assertRaises(ValueError):
             m.restore(desk.DATA, b'{"other":[]}')
+
+    def test_cumulative_revision_cutoffs_and_archived_lineage(self):
+        code='600519.SH'
+        with patch.object(m,'fetch',return_value=tx()):
+            m.refresh(code)
+        report=dict(kind='财报',source='摘要',title='一季度',date='2026-04-25',time='23:59',
+                    term='2026-03-31',start='2026-01-01',unit='CNY',data=[100,20,10],text='营收 100')
+        def ingest(at,doc):
+            with patch.object(m,'clock',return_value=at), patch.object(disclosure,'notices',return_value=[]), \
+                    patch.object(disclosure,'accounts',return_value={'period-2026-03-31':doc}):
+                self.assertEqual(disclosure.sync(code)['accounts'],1)
+        revised=NOW+timedelta(days=2)
+        ingest(NOW,report)
+        ingest(NOW+timedelta(days=1),report)
+        ingest(revised,dict(report,data=[130,20,10],text='营收 130'))
+        with m.connect() as db:
+            self.assertFalse(m.materials(db,code,NOW-timedelta(seconds=1)))
+            first=m.materials(db,code,revised-timedelta(seconds=1))[0]
+            self.assertEqual(first['data'][0],100)
+            self.assertEqual(first['evidence']['published'],'2026-04-25')
+            self.assertEqual(first['evidence']['acquired'],NOW.isoformat())
+            self.assertNotIn('earlier',first)
+            latest=m.materials(db,code,revised)[0]
+            self.assertEqual(latest['data'][0],130)
+            self.assertEqual(latest['evidence']['revision'],2)
+            self.assertNotEqual(first['evidence']['version'],latest['evidence']['version'])
+        raw=m.archive(desk.DATA)
+        restored=desk.DATA/'restored'
+        m.restore(restored,raw)
+        with m.connect(restored) as db:
+            self.assertEqual(m.materials(db,code)[0]['earlier'],[first])
+        corrupt=json.loads(raw)
+        payload=json.loads(corrupt['events'][0][-1])
+        payload['earlier'][0]['data'][0]=200
+        corrupt['events'][0][-1]=json.dumps(payload)
+        with self.assertRaisesRegex(ValueError,'版本指纹'):
+            m.restore(desk.DATA/'corrupt',json.dumps(corrupt))
+
+    def test_publication_precision_and_unverified_legacy(self):
+        code='00700.HK'
+        doc=dict(date='2026-05-19',time='23:59',kind='公司',title='公告',source='披露',text='原文')
+        day=investment.observation(code,'a',doc,NOW,precision='date')
+        self.assertIsNone(investment.as_of([day],NOW))
+        self.assertEqual(investment.as_of([day],NOW+timedelta(hours=6)),day)
+        seen=investment.observation(code,'a',doc,NOW,precision='unknown')
+        self.assertIsNone(seen['evidence']['published'])
+        self.assertEqual(investment.as_of([seen],NOW),seen)
+        with patch.object(m,'fetch',return_value=tx('hk00700')):
+            m.refresh(code)
+        with m.connect() as db:
+            db.execute('INSERT INTO events VALUES(?,?,?,?,?)',(code,'hk-1',doc['date'],'披露',json.dumps(doc)))
+            self.assertFalse(m.materials(db,code,NOW+timedelta(days=2)))
+            self.assertIsNone(m.materials(db,code)[0]['evidence']['acquired'])
+            current=m.write_event(db,code,'hk-1',doc,'unknown')
+            self.assertEqual(current['evidence']['revision'],2)
+            same=m.write_event(db,code,'hk-1',dict(doc,time='12:00'),'unknown')
+            self.assertEqual(same,current)
+
+    def test_daily_correction_keeps_first_observation_and_backup(self):
+        code='600519.SH'
+        with patch.object(m,'fetch',return_value=tx()):
+            m.refresh(code)
+            with patch.object(m,'clock',return_value=NOW+timedelta(days=1)):
+                m.refresh(code,True)
+        changed=[BARS[0],[*BARS[1][:-1],'499']]
+        with patch.object(m,'fetch',return_value=tx(bars=changed)), \
+                patch.object(m,'clock',return_value=NOW+timedelta(days=2)):
+            m.refresh(code,True)
+        bars=m.snapshot()['stocks'][0]['bars']
+        self.assertNotIn('earlier',bars[0])
+        self.assertEqual(len(bars[1]['earlier']),1)
+        self.assertEqual(bars[1]['earlier'][0]['volume'],35500)
+        self.assertEqual(bars[1]['earlier'][0]['acquired'],NOW.isoformat())
+        self.assertEqual(bars[1]['volume'],49900)
+        restored=desk.DATA/'restored'
+        m.restore(restored,m.archive(desk.DATA))
+        with patch.object(desk,'DATA',restored):
+            self.assertEqual(m.snapshot()['stocks'][0]['bars'],bars)
 
     def test_manual_disclosure(self):
         with patch.object(m, 'fetch', return_value=tx()):

@@ -132,14 +132,7 @@ def sync(code):
         with store.connect() as db:
             db.execute('BEGIN IMMEDIATE')
             for uid, doc in rows.items():
-                previous = db.execute('SELECT payload FROM events WHERE code=? AND ident=?',(code,uid)).fetchone()
-                if previous and key=='accounts':
-                    old = json.loads(previous[0])
-                    if all(doc[k]==old.get(k) for k in ('start','data','unit')):
-                        continue
-                    # Do not backdate a revision to the period's original release.
-                    doc.update(date=str(store.clock().date()),time=store.clock().strftime('%H:%M'))
-                db.execute('INSERT OR REPLACE INTO events VALUES(?,?,?,?,?)',
-                           (code,uid,doc['date']+' '+doc['time'],doc['source'],json.dumps(doc,ensure_ascii=False)))
+                precision = 'minute' if key=='notices' else 'unknown' if code.endswith('.HK') else 'date'
+                store.write_event(db,code,uid,doc,precision)
             result[key] = len(rows)
     return result
