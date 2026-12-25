@@ -16,10 +16,16 @@ function install(scene){
    if(event==='SYMBIO_PIN')pins.push(id)
    if(event==='SYMBIO_CONTEXT'){
      requests.push([agent,id])
-     answers.set(path.join('test-channel','reading-'+nonce+'.json'),JSON.stringify(id==='empty'?null:{selection:id}))
+     answers.set(path.join('test-channel','reading-'+nonce+'.json'),JSON.stringify(id==='empty'?null:id==='art'?{region:{caption:'图 2'},imageRequest:'private'}:{selection:id}))
    }
  }}}
- const env={module:{},__dirname,require:n=>n==='node:fs'?virtualFS:require(n),process,setInterval,clearInterval}
+ const vision={request:async(args,exec)=>{
+   assert.equal(exec.agent.id,'primary')
+   assert.equal(args.action,'_region')
+   assert.equal(args.token,'private')
+   return JSON.stringify({observation:{local:'encoder'}})
+ }}
+ const env={module:{},__dirname,require:n=>n==='node:fs'?virtualFS:n==='./knowledge-tool.cjs'?vision:require(n),process,setInterval,clearInterval}
  vm.runInNewContext(bridge,env)
  const dispose=env.module.exports.apply(ctx,{scene,focus:'primary'})
  return {events,dispose}
@@ -50,7 +56,10 @@ async function verify(){
  assert.match((await step([user('empty')])).messages[1].content[0].text,/无关联/)
  assert.equal(answers.size,0)
  assert.deepEqual(requests,[['primary','one'],['primary','two'],['primary','empty']])
+ const figure=(await step([user('art')])).messages[1].content[0].text
+ assert.match(figure,/encoder/)
+ assert.doesNotMatch(figure,/private|imageRequest|base64/)
  dispose()
- console.log('OK: DSH user-only context, queued questions, isolated sessions, cleared selection and channel cleanup')
+ console.log('OK: DSH visual observation and user-only context, queued questions, isolated sessions, cleared selection and channel cleanup')
 }
 verify().catch(err=>{console.error(err);process.exitCode=1})

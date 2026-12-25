@@ -23,7 +23,7 @@ ASSETS={
     '/knowledge_study.js':('knowledge_study.js','application/javascript'),
     '/knowledge_desk.js':('knowledge_desk.js','application/javascript'),
     **{'/'+file:(file,'application/javascript') for file in (
-        'vendor/marked.min.js','vendor/highlight.min.js','knowledge_repository.js','knowledge_reading.js')},
+        'vendor/marked.min.js','vendor/highlight.min.js','knowledge_repository.js','knowledge_reading.js','knowledge_region.js')},
     '/knowledge.js':('knowledge.js','application/javascript'),
     '/knowledge.css':('knowledge.css','text/css'),
     '/review.js':('review.js','application/javascript'),
@@ -124,7 +124,7 @@ class Local(BaseHTTPRequestHandler):
             if key:body=body.replace('<html lang="zh-CN">','<html lang="zh-CN" class="desktop">')
         self.send(body,kind)
     def do_POST(self):
-        if self.path not in ('/api','/maker-file') or self.headers.get('Host')!=self.origin() or self.headers.get('Origin')!='http://'+self.origin() or not secrets.compare_digest(self.headers.get('X-Local',''),TOKEN):
+        if self.path not in ('/api','/maker-file','/knowledge-region') or self.headers.get('Host')!=self.origin() or self.headers.get('Origin')!='http://'+self.origin() or not secrets.compare_digest(self.headers.get('X-Local',''),TOKEN):
             return self.send({'error':'请从本机控制台重新打开。'},code=403)
         try:
             n=int(self.headers.get('Content-Length',0))
@@ -133,8 +133,10 @@ class Local(BaseHTTPRequestHandler):
                 args={k:self.headers.get('X-Maker-'+k,'') for k in ('practice','id','rev','version','slot','ext')}
                 args['size']=n
                 return self.send(production.upload(args,self.rfile))
-            if not 0<n<=512000:raise ValueError('请求大小超出限制。')
+            region=self.path=='/knowledge-region'
+            if not 0<n<=(5100000 if region else 512000):raise ValueError('请求大小超出限制。')
             data=json.loads(self.rfile.read(n))
+            if region and data.get('op')!='knowledgeReading':raise ValueError('仅支持阅读选区。')
             if isinstance(data,dict) and data.get('op')=='shutdown':
                 if getattr(self.server,'desktop_key',None):
                     return self.send({'error':'请从共生菜单退出。'},code=403)

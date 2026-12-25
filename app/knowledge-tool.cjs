@@ -33,6 +33,7 @@ async function request(args,exec){
  }
 }
 module.exports={
+ request,
  name:'symbio-knowledge',inject:['tools'],
  apply(ctx){
    ctx.tools.register({

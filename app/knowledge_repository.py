@@ -209,11 +209,44 @@ def cited(bundle,loc):
     return piece(bundle,int(m[1]),int(m[2]))
 
 
+def artwork(d,v,origin):
+    import knowledge_web as web
+    from urllib.parse import urljoin
+    if origin.get('reader')=='HTML':
+        pictures=origin.get('illustrations')
+        if pictures is None:
+            # A legacy snapshot stored only text. Do not silently pair it with a revised article.
+            fresh=web.original(v['url'])
+            check(fresh['origin']['digest']==origin['digest'] and fresh['body']==v['body'],
+                  '原站内容已变化，无法与旧版配图对应，请重新收录。')
+            pictures=fresh['origin'].get('illustrations',[])
+        if 'index' not in d:return dict(pictures=pictures)
+        i=d['index']
+        check(type(i) is int and 0<=i<len(pictures),'请重新选择网页配图。')
+        url=pictures[i]['url']
+    else:
+        check(not origin.get('archive') and not origin.get('pages'),'请从当前章节打开图片。')
+        src=d['src']
+        check(isinstance(src,str) and 0<len(src)<=1500 and src in html.unescape(v['body']),
+              '当前文章未引用这张配图。')
+        base=v['url']
+        if origin.get('sha') and base.startswith('https://github.com/'):
+            base='https://raw.githubusercontent.com/'+base[19:]+'/'+origin['sha']+'/'+origin['path']
+        url=urljoin(base,src)
+    raw,_,_=web.request(web.public(url),limit=5*1024*1024)
+    image=image_data(raw)
+    check(image,'来源未返回支持的图片。')
+    return dict(image=image)
+
+
 def action(d):
     row=lib.read(d['id'])
     n=d['version']
     check(type(n) is int and 1<=n<=len(row['versions']),'请选择仓库版本。')
     origin=row['versions'][n-1].get('origin',{})
+    if d['op']=='knowledgeArtwork':
+        check(not row.get('trashed') and row['state'] not in ('已忽略','已撤回'),'此材料已停用。')
+        return artwork(d,row['versions'][n-1],origin)
     with open_archive(origin) as bundle:
         if d['op']=='knowledgeRepoIndex':
             # Keep file numbers identical to the DSH inventory and report locators.

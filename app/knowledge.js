@@ -72,7 +72,7 @@ const Knowledge=(()=>{
    $('knItems').oninput=e=>{
      if(e.target.hasAttribute('data-kr-filter'))x.repo.filter(e.target)
    }
-   x.reading=KnowledgeReading.connect(x,{call,active:()=>x===current})
+   x.reading=KnowledgeReading.connect(x,{call,active:()=>x===current,layout})
    KnowledgeDesk.connect(x,{call,button,active:()=>x===current,remember,
      refresh:(res,background)=>refresh(x,res,background)})
    layout(x)
@@ -176,20 +176,31 @@ const Knowledge=(()=>{
  async function sheet(x,key){
    const [id,version,page]=key.split(':')
    const v=Number(version),n=Number(page)
-   const doc=x.doc?.id===id?x.doc:await call(x,'Read',{id})
-   if(x!==current)return
-   const source=doc.versions[v-1],total=source.origin.pages
+   if(x.doc?.id!==id||x.v!==v||!$('kdPreview').hidden){
+     await action(x,'source',id+':'+v)
+     if(x!==current||x.doc?.id!==id||x.v!==v)return
+   }
+   const doc=x.doc,source=doc.versions[v-1],total=source.origin.pages
    const to=i=>id+':'+v+':'+i
-   modal('<div class="kd-sheet"><header>'+(n>1?button('sheet','上一页','',to(n-1)):'')+
+   const body=$('knBody')
+   if(!body.dataset.page)x.textTop=$('knPage').scrollTop
+   body.dataset.page=n
+   body.innerHTML='<div class="kd-sheet"><header>'+button('transcript','返回正文','back')+(n>1?button('sheet','上一页','',to(n-1)):'')+
      '<span>'+n+' / '+total+'　·　本地 v'+v+'</span>'+(n<total?button('sheet','下一页','',to(n+1)):'')+
-     (v===doc.version&&!['已撤回','已忽略'].includes(doc.state)?button('vision','让 DSH 读图','',to(n),'kn-primary'):'')+button('magnify','切换原尺寸')+'</header><div id="kdRaster">正在渲染原件…</div></div>')
+     (v===doc.version&&!['已撤回','已忽略'].includes(doc.state)?button('vision','让 DSH 读图','',to(n),'kn-primary'):'')+button('magnify','切换原尺寸')+'</header><div class="kd-drag-note">在原页上拖动框选，直接向右侧 DSH 提问</div><div id="kdRaster">正在渲染原件…</div></div>'
+   x.reading.sync()
+   body.scrollIntoView({block:'start'})
    const el=$('kdRaster')
    try{
      const result=await call(x,'Page',{id,version:v,page:n})
      const img=new Image()
      img.alt=source.title+' · 第 '+n+' 页'
+     img.dataset.page=n
      img.src=result.image
+     await img.decode()
+     if(!el.isConnected)return
      el.replaceChildren(img)
+     body.scrollIntoView({block:'start'})
    }catch(e){el.textContent=e.message}
  }
  function jump(n){
@@ -243,6 +254,8 @@ const Knowledge=(()=>{
    if(archive)x.repo.show()
    else x.reading.sync()
    if(v.origin?.pages)$('kdJump').onchange=e=>jump(e.target.value)
+   if(!archive&&!v.origin?.pages&&!v.sources)KnowledgeRegion.illustrations($('knBody'),v,
+     params=>call(x,'Artwork',{id:r.id,version:x.v,...params}))
    KnowledgeDesk.citations($('knBody'),v.sources,v.anchors,x)
    $('knSources').innerHTML=`<div class="kn-linehead"><b>依据与版本</b>${button('side','收起依据','close','','only')}</div>
      <small>资料范围</small><p>${html(v.coverage)}　·　${v.body.length} 字</p>
@@ -442,13 +455,17 @@ const Knowledge=(()=>{
        await refresh(x,await call(x,'Restore',{...ptr(item),folder:item.folder}))
      })
    }
+   if(a==='transcript'){render(x,x.textTop||0);return}
    if(a==='sheet')return sheet(x,k)
-   if(a==='magnify')return $('kdRaster')?.classList.toggle('zoom')
+   if(a==='magnify'){
+     $('kdRaster')?.classList.toggle('zoom')
+     x.reading.locate()
+     return
+   }
    if(a==='vision'){
      const [id,v,n]=k.split(':')
      const doc=x.doc?.id===id?x.doc:await call(x,'Read',{id})
      if(current!==x||doc.version!==Number(v))return
-     $('pop').close()
      x.focus=false;x.actions.chat(true);layout(x)
      Board.insertReview('请用 vision 研读「'+KnowledgeDesk.paths(doc)[0]+'」中《'+doc.versions[v-1].title+'》第 '+n+' 页原图（材料 '+id+'，版本 v'+v+'）。对照原文核实图例、结构、数字与局限，先不写报告。')
      return

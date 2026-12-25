@@ -45,7 +45,7 @@ class SymbioInterface(unittest.TestCase):
         self.assertIn(server.TOKEN,page)
         self.assertEqual(headers['Cache-Control'],'no-store')
         assets=set(re.findall(r'(?:src|href)="([^"]+)"',page))
-        self.assertEqual(assets,{'/style.css','/symbio.svg','/visuals.js','/app.js','/chat.js','/chat.css','/grid.js','/board.js','/board.css','/review.js','/knowledge.js','/knowledge_desk.js','/knowledge_study.js','/knowledge_repository.js','/knowledge_reading.js','/vendor/marked.min.js','/vendor/highlight.min.js','/knowledge.css','/review-art.js','/review.css','/source_manager.js','/daily.js','/daily.css','/maker.js'})
+        self.assertEqual(assets,{'/style.css','/symbio.svg','/visuals.js','/app.js','/chat.js','/chat.css','/grid.js','/board.js','/board.css','/review.js','/knowledge.js','/knowledge_desk.js','/knowledge_study.js','/knowledge_repository.js','/knowledge_reading.js','/knowledge_region.js','/vendor/marked.min.js','/vendor/highlight.min.js','/knowledge.css','/review-art.js','/review.css','/source_manager.js','/daily.js','/daily.css','/maker.js'})
         self.assertLess(page.index('/knowledge_desk.js'),page.index('/knowledge.js'))
         for private in ('/knowledge-tool.cjs','/knowledge_session.py','/symbio-web.cjs'):
             self.assertEqual(self.get(private)[0],404)
@@ -99,6 +99,20 @@ class SymbioInterface(unittest.TestCase):
                     self.assertTrue(dest.is_dir() if target.endswith('/') else dest.is_file(),f'{p.name} → {target}')
         for url in ('/desk.py','/../desk.py','/server.py','/api'):
             self.assertEqual(self.get(url)[0],404)
+
+    def test_region_transport_only_accepts_local_reading_context(self):
+        def post(op,token=server.TOKEN):
+            con=http.client.HTTPConnection('127.0.0.1',self.port,timeout=4)
+            try:
+                headers={'X-Local':token,'Origin':'http://127.0.0.1:'+str(self.port)}
+                body=json.dumps(dict(op=op,scene='review',reading=None,frames=['v'*520000]))
+                con.request('POST','/knowledge-region',body,headers)
+                return con.getresponse().status
+            finally:con.close()
+        with patch('native_host.WORKERS',{}):
+            self.assertEqual(post('knowledgeReading'),200)
+            self.assertEqual(post('knowledgeDecide'),400)
+            self.assertEqual(post('shutdown'),400)
 
     def test_state_through_local_service(self):
         s=desk.SCENES['read']

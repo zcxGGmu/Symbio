@@ -122,6 +122,7 @@ const KnowledgeDesk=(()=>{
        const w=img.naturalWidth,h=img.naturalHeight
        canvas.width=w;canvas.height=Math.round(h*(b-a))
        canvas.getContext('2d').drawImage(img,0,h*a,w,h*(b-a),0,0,w,canvas.height)
+       KnowledgeRegion.bind(canvas,{img,band:[a,b],page:f.page,label:f.label,source:ref.id,version:ref.version})
        hint.remove()
      }catch(e){hint.textContent='原图无法显示 · '+e.message}
    }

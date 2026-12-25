@@ -223,7 +223,6 @@ body.kn-mode.kn-dark {--ink:#dfe9e8;--muted:#9aadae;--paper:#172023;--wash:#121a
 #kn .kd-pdf section{margin:20px 0;scroll-margin:24px}
 #kn .kd-pdf section button{font-size:12px;color:var(--accent);letter-spacing:.05em}
 #kn .kd-transcript{font-size:.92em;white-space:pre-wrap;line-height:1.62;overflow-wrap:anywhere}
-#pop:has(.kd-sheet){width:min(1080px,94vw);max-width:94vw}
 .kd-sheet header{display:flex;gap:12px;align-items:center;justify-content:center;margin-bottom:10px;font-size:13px}
 #kdRaster{overflow:auto;max-height:71vh;text-align:center}
 #kdRaster img{display:block;margin:auto;max-width:100%}
@@ -343,3 +342,19 @@ body.kn-mode.kn-dark {--ink:#dfe9e8;--muted:#9aadae;--paper:#172023;--wash:#121a
 #kdReading #kdClear{font-size:16px;padding:2px 5px;color:var(--accent);margin-left:-5px}
 #kdReading #kdFollow{margin-left:auto}
 #kdReading button:hover{background:var(--wash);color:var(--accent)}
+
+/* The outline tracks the original image through reflow and nested PDF scrolling. */
+#knBody :is(img,canvas){cursor:crosshair;-webkit-user-drag:none;-webkit-user-select:none;user-select:none;touch-action:none}
+#kn .kd-region{position:fixed;z-index:9;pointer-events:none;box-sizing:border-box;border-radius:3px;border:2px solid #d91a72;background:rgba(217,26,114,.07);box-shadow:inset 0 0 0 1px white}
+#kdReading #kdThumb{padding:1px;height:30px;min-width:34px;max-width:48px;overflow:hidden;border:1px solid var(--line);background:white}
+#kdThumb img{display:block;max-width:44px;max-height:26px;object-fit:contain;margin:auto}
+#kdReading #kdThumb:hover{border-color:var(--accent)}
+#kn .kd-sheet header{background:var(--paper);color:var(--ink);border:0;gap:5px;font-size:12px;justify-content:start;margin-bottom:4px}
+#kn .kd-sheet header button{white-space:nowrap;font-size:12px;color:var(--accent);padding:5px 7px}
+#kn .kd-sheet header button.kn-primary{color:white}
+#kn .kd-drag-note{font-size:12px;color:var(--muted);margin-bottom:10px}
+#kn #kdRaster{max-height:calc(100vh - 280px);overscroll-behavior:contain;overflow:auto;position:relative}
+#kn #kdRaster img{height:auto;cursor:crosshair}
+#kn #knBody[data-page]{scroll-margin-top:12px}
+#kn .kd-inline-art{display:block;margin:14px auto 20px;max-width:100%;height:auto}
+#kn .kd-art-load{margin:8px 0;font-size:12px;color:var(--accent);background:var(--tint);border-radius:6px}

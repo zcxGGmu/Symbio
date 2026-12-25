@@ -69,6 +69,29 @@ class Gate(sessions.SessionBase):
             self.assertNotIn('body',self.call('List')['rows'][0])
             with self.assertRaises(ValueError):self.update(row,body='改写',coverage='节选')
 
+    def test_article_images_stay_out_of_text_and_require_a_public_source(self):
+        markup=PAGE.replace('<p>研究结果','<img src="/fig.png" alt="示意"><img src="http://127.0.0.1/private"><img src="/px" width="1"><p>研究结果')
+        def snapshot(html):
+            with patch.object(web,'request',return_value=(html.encode(),'text/html',URL)) as fetch:
+                result=web.original(URL)
+                fetch.assert_called_once()
+                return result
+        page=snapshot(markup)
+        self.assertEqual(page['body'],snapshot(PAGE)['body'])
+        self.assertEqual(page['origin']['illustrations'],[dict(url='https://labs.example.org/fig.png',alt='示意',unit=2)])
+        with lib.writing():
+            key=lib.capture(dict(page,subject='测试'),original=True)['id']
+        with patch.object(web,'request',return_value=(b'\xff\xd8\xffimage','image/jpeg',URL)) as fetch:
+            self.assertIn('jpeg',self.call('Artwork',id=key,version=1,index=0)['image'])
+            self.assertEqual(fetch.call_args.args[0],'https://labs.example.org/fig.png')
+            with self.assertRaises(ValueError):self.call('Artwork',id=key,version=1,index=9)
+            fetch.assert_called_once()
+        note=self.call('Add',body='![图](https://labs.example.org/photo.png)')
+        with patch.object(web,'request') as fetch:
+            with self.assertRaises(ValueError):
+                self.call('Artwork',id=note['id'],version=1,src='https://not-in-note.org/photo.png')
+            fetch.assert_not_called()
+
     def test_public_search_runs_without_an_approval_or_write(self):
         def search(q,engine):
             state=self.call('Poll',session=self.sid)

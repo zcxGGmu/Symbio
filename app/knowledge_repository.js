@@ -152,6 +152,11 @@ const KnowledgeRepo=(()=>{
        const target=lookup(src.getAttribute(tag==='img'?'src':'href'))
        if(tag==='img'){
          el.alt=src.getAttribute('alt')||'配图'
+         if(target?.node?.id>0)el.dataset.file=target.node.id
+         const reference=src.getAttribute('src')
+         const at=reference?raw.indexOf(reference):-1
+         if(at>=0&&raw.indexOf(reference,at+1)<0)el.dataset.part=Math.floor(Array.from(raw.slice(0,at)).length/12000)+1
+         el.title='拖动框选局部，直接向 DSH 提问'
          el.decoding='async'
          const w=src.getAttribute('width')?.replace(/px$/i,''),h=src.getAttribute('height')?.replace(/px$/i,'')
          if(/^\d{1,4}%?$/.test(w||''))el.style.width=w.endsWith('%')?w:w+'px'
@@ -395,7 +400,7 @@ const KnowledgeRepo=(()=>{
          body.replaceChildren()
          if(data.image){
            const img=document.createElement('img')
-           img.alt=doc.name;img.src=data.image;body.append(img)
+           img.alt=doc.name;img.dataset.file=doc.id;img.title='拖动框选局部，直接向 DSH 提问';img.src=data.image;body.append(img)
          }else if(!data.text){body.textContent='空文件'}
          else if(sel.unit){
            const unit=sel.unit,source=unit.startsWith('r')?data.text:v.body

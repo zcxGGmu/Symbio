@@ -3,7 +3,7 @@
 const assert=require('node:assert/strict')
 const fs=require('node:fs'),vm=require('node:vm')
 const events={},elements={},requests=[]
-const document={querySelector:$,body:{classList:{add(){},remove(){},toggle(){}}},addEventListener(name,fn){events[name]=fn},removeEventListener(name){delete events[name]}}
+const document={querySelector:$,body:{classList:{add(){},remove(){},toggle(){}}},addEventListener(name,fn){if(name!=='click'||!events.click)events[name]=fn},removeEventListener(name){delete events[name]}}
 function $(id){
  return elements[id]??={id,clientWidth:1120,style:{setProperty(){}},classList:{toggle(){}},scrollTop:0,
   remove(){},insertAdjacentHTML(){},replaceChildren(){},querySelector(key){return $(id+key)},setAttribute(){},closest(){},focus(){document.activeElement=this}}
@@ -22,6 +22,7 @@ const env=vm.createContext({document,$,URL,busy:false,matchMedia:()=>({matches:f
  }})
 vm.runInContext(fs.readFileSync(require.resolve('./knowledge_desk.js'),'utf8'),env)
 vm.runInContext(fs.readFileSync(require.resolve('./knowledge_repository.js'),'utf8'),env)
+vm.runInContext(fs.readFileSync(require.resolve('./knowledge_region.js'),'utf8'),env)
 vm.runInContext(fs.readFileSync(require.resolve('./knowledge_reading.js'),'utf8'),env)
 const reader=vm.runInContext(fs.readFileSync(require.resolve('./knowledge.js'),'utf8')+'\nKnowledge',env)
 function click(kn,value=''){events.click({target:{closest:()=>({dataset:{kn,value}})}})}
@@ -72,6 +73,39 @@ async function repository(){
  assert.match(result,/<table>[\s\S]*<strong>图像<\/strong>/)
  assert.match(result,/language-python[^>]*>def run\(x\):\n\n    return x/)
  assert.match(code.highlight('def run(x): pass',{language:'python'}).value,/hljs-keyword/)
+}
+function regions(){
+ const region=vm.runInContext('KnowledgeRegion',env)
+ const rect={left:20,top:30,width:400,height:200,right:420,bottom:230}
+ const bounds=(a,b,band)=>Array.from(region.box(rect,a,b,band))
+ assert.deepEqual(bounds({x:320,y:130},{x:120,y:80}),[.25,.25,.75,.5])
+ assert.deepEqual(bounds({x:-50,y:-10},{x:650,y:500},[.25,.75]),[0,.25,1,.75])
+ const draw=[],control={},src={naturalWidth:1600,naturalHeight:1200,alt:'图'}
+ const canvas={isConnected:true,dataset:{},getBoundingClientRect:()=>rect,matches:()=>true,closest:()=>null,setPointerCapture(){}}
+ region.bind(canvas,{img:src,source:'ref',version:1,page:4,band:[.25,.75]})
+ env.crypto={randomUUID:()=> 'a'.repeat(36)}
+ env.window={addEventListener(){},removeEventListener(){}}
+ env.ResizeObserver=class{observe(){}disconnect(){}}
+ document.createElement=name=>name==='canvas'?{getContext:()=>({fillRect(){},strokeRect(){},drawImage(...args){draw.push(args)}}),
+   toDataURL:()=> 'data:image/jpeg;base64,AA=='}:{style:{},remove(){}}
+ document.getSelection=()=>null
+ $('knPage').getBoundingClientRect=()=>rect
+ $('kn').append=()=>{}
+ const area=region.create({choose:p=>control.result=p,available:()=>true})
+ const at=(x,y)=>({target:canvas,pointerId:2,button:0,clientX:x,clientY:y,preventDefault(){}})
+ area.begin(at(320,130));area.finish(at(120,80))
+ assert.equal(draw.length,2)
+ assert.deepEqual(draw[0].slice(0,5),[src,0,0,1600,1200])
+ assert.deepEqual(draw[1].slice(0,5),[src,400,450,800,150])
+ assert.equal(control.result.region.page,4)
+ assert.equal(control.result.region.source,'ref')
+ assert.equal(control.result.frames.length,2)
+ let prevented=false
+ area.click({target:canvas,preventDefault(){prevented=true},stopImmediatePropagation(){}})
+ assert.ok(prevented)
+ area.clear()
+ area.begin(at(100,100));area.finish(at(101,102))
+ assert.equal(draw.length,2)
 }
 async function follow(){
  const reading=vm.runInContext('KnowledgeReading',env)
@@ -245,6 +279,7 @@ async function verify(){
  events.keydown({target:input,key:'ArrowDown',preventDefault(){}})
  assert.equal(document.activeElement,first)
  reader.close()
+ regions()
  await follow()
  console.log('OK: selection, session binding, clear/pause, repository folders, chapter links, Markdown, nonblocking research and reading, save consent, paging, scroll position, recent items, IME search and keyboard navigation')
 }

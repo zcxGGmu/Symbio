@@ -291,7 +291,7 @@ def action(d):
     if op in ('knowledgeEnter','knowledgeConfigure','knowledgeRefresh','knowledgeStatus','knowledgeInbox','knowledgeAccept'):
         import knowledge_feeds
         return knowledge_feeds.action(d)
-    if op in ('knowledgeRepoFiles','knowledgeRepoFile','knowledgeRepoReveal','knowledgeRepoIndex',
+    if op in ('knowledgeArtwork','knowledgeRepoFiles','knowledgeRepoFile','knowledgeRepoReveal','knowledgeRepoIndex',
               'knowledgeRepoChapter','knowledgeRepoImages','knowledgeRepoExternal'):
         import knowledge_repository
         return knowledge_repository.action(d)

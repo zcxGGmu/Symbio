@@ -5,7 +5,7 @@ from html.parser import HTMLParser
 import json
 import re
 import subprocess
-from urllib.parse import quote, unquote, urlencode, urlsplit
+from urllib.parse import quote, unquote, urlencode, urlsplit, urljoin
 import xml.etree.ElementTree as ET
 
 import knowledge as lib
@@ -144,6 +144,7 @@ class Article(HTMLParser):
         self.title=''
         self.buf=[]
         self.links=[]
+        self.pictures=[]
 
     def flush(self):
         if not self.buf:return
@@ -161,6 +162,12 @@ class Article(HTMLParser):
         if not hidden:
             if tag=='meta':self.meta[a.get('property') or a.get('name')]=a.get('content') or ''
             if tag=='a':self.links.append(a.get('href') or '')
+            if tag=='img' and len(self.pictures)<80:
+                src=a.get('data-src') or a.get('src') or ''
+                tiny=any(re.fullmatch(r'0*[012](?:px)?',a.get(n) or '') for n in ('width','height'))
+                if src and not tiny and not src.startswith('data:'):
+                    level=2 if any(t=='article' for t,_ in self.stack) else int(any(t=='main' for t,_ in self.stack))
+                    self.pictures.append((level,len(self.rows),src,space(a.get('alt') or '')[:140]))
             if tag in ('br','td','th'):self.buf.append(' ')
         if tag in self.void:return
         if tag in self.blocks or tag=='title':self.flush()
@@ -194,7 +201,25 @@ class Article(HTMLParser):
         check(len(text)>=250 and len(lines)>=2 and not re.search(
             r'captcha|verify you are human|access denied|just a moment|安全验证|登录后阅读',self.title+' '+text[:250],re.I),
             '未找到可信的静态文章正文，可能需要登录、脚本或人工验证。请更换公开原始来源。')
+        self.level=level
         return text
+
+    def illustrations(self,url,body):
+        # Preserve citation numbering: images are metadata, not synthetic paragraphs.
+        units={s:i for i,s in enumerate(body.split('\n\n'),1)}
+        pictures=[]
+        seen=set()
+        for level,index,src,alt in self.pictures:
+            if level<self.level or len(pictures)>=32:continue
+            try:target=public(urljoin(url,src))
+            except ValueError:continue
+            if not target or target in seen:continue
+            unit=next((units[s] for _,s in self.rows[index:index+8] if s in units),None)
+            if not unit:unit=next((units[s] for _,s in reversed(self.rows[max(0,index-8):index]) if s in units),None)
+            if unit:
+                pictures.append(dict(url=target,alt=alt,unit=unit))
+                seen.add(target)
+        return pictures
 
 
 def project(url):
@@ -256,4 +281,5 @@ def original(url,*,readme_only=False,ref='HEAD'):
                 author=host,kind='文章',coverage='网页正文',body=body,
                 locator=(meta.get('article:published_time','')[:10]+' · '+str(len(body.split('\n\n')))+' 段').strip(' ·'),
                 origin=dict(digest=hashlib.sha256(data).hexdigest(),projects=projects(article.links),
-                            reader='HTML',byline=meta.get('author','')[:120]))
+                            reader='HTML',byline=meta.get('author','')[:120],
+                            illustrations=article.illustrations(final,body)))

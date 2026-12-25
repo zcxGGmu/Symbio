@@ -9,7 +9,7 @@ module.exports={
    let ids=[]
    ctx.tools.register({
      name:'symbio_pages',host:'independent',
-     description:'一次加载本次研读指定的论文原页图像，按附件顺序阅读。不接收参数。只调用一次。',
+     description:'一次加载本次研读指定的图像附件，按附件顺序阅读。不接收参数。只调用一次。',
      parameters:{type:'object',properties:{},additionalProperties:false},
      output:{schema:{type:'string'},render:(_,value)=>JSON.parse(value).flatMap((attachment,i)=>[
        {type:'text',text:'附件 '+(i+1)},{type:'image',attachment}

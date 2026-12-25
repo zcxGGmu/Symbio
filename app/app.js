@@ -7,7 +7,7 @@ $('engine').insertAdjacentHTML('afterbegin',icon('shield',15))
 let practice=false, S,scene='',current=null,dirty=false,busy=false,timer,view='home',filter='',keyword=''
 function toast(text){$('notice').textContent=text;clearTimeout(timer);timer=setTimeout(()=>$('notice').textContent='',4600)}
 async function api(op,body={},zone=practice){
- const r=await fetch('/api',{method:'POST',headers:{'Content-Type':'application/json','X-Local':document.querySelector('meta[name=local-key]').content},body:JSON.stringify({...body,op,practice:zone})})
+ const r=await fetch(op==='knowledgeReading'&&body.frames?'/knowledge-region':'/api',{method:'POST',headers:{'Content-Type':'application/json','X-Local':document.querySelector('meta[name=local-key]').content},body:JSON.stringify({...body,op,practice:zone})})
  const v=await r.json(); if(!r.ok)throw Error(v.error||'本机操作失败');return v
 }
 async function sync(){
