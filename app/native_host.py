@@ -72,7 +72,9 @@ def make_route(scene,store,documents,origin,focus,notice):
         ui-agent-preset ui-plugin-manager ui-connector-account tool-session-control mcp-account
         ui-account-notifications ui-schedule ui-agent-team ui-jobs ui-workflow-run ui-settings-models""".split()
     if scene=='knowledge':
-        disabled+=['tool-bash','tool-pwsh','tool-fs','tool-fs-search','tool-web','tool-skill',
+        # A user vault may be nested under the source checkout. Never attribute
+        # unrelated changes from that repository to a knowledge conversation.
+        disabled+=['workspace-changes','tool-bash','tool-pwsh','tool-fs','tool-fs-search','tool-web','tool-skill',
                    'tool-subagent','tool-subagent-control','tool-agent-team','tool-jobs','agent-instructions']
     patch.extend(dict(id=k,disabled=True) for k in disabled)
     if notice and NOTICE.fullmatch(notice):
@@ -221,6 +223,7 @@ class Web:
         env.update({k:os.environ[k] for k in engine.NETWORK if k in os.environ})
         if self.scene=='knowledge':
             env['SYMBIO_CHANNEL']=str(self.tmp)
+            env['GIT_CEILING_DIRECTORIES']=str(docs.parent.resolve())
             threading.Thread(target=self.channel.serve,daemon=True).start()
         cmd=[str(engine.dsh_route.DSH),'web','--patch',str(cfg),'--no-open','--host','127.0.0.1','--port',str(self.port)]
         self.proc=subprocess.Popen(cmd,env=env,cwd=dialogue.workspace(),stdin=subprocess.DEVNULL,

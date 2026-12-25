@@ -97,6 +97,15 @@ class Boards(unittest.TestCase):
             self.assertNotIn('tool-bash',json.dumps(selected['preset-standard']))
             self.assertTrue(selected['llm-deepseek-account']['disabled'])
 
+    def test_knowledge_profile_has_no_repository_recorder(self):
+        for scene in ('knowledge','review'):
+            w=self.worker(scene)
+            _,patches=host.make_route(scene,w.store,w.tmp,w.origin,'','')
+            disabled={p['id'] for p in patches if p.get('disabled')}
+            self.assertEqual('workspace-changes' in disabled,scene=='knowledge')
+            if scene=='knowledge':
+                self.assertTrue({'tool-fs','tool-bash','tool-web','agent-instructions'}<=disabled)
+
     def test_single_use_launch_and_expiration(self):
         w=self.worker()
         w.ready=True
