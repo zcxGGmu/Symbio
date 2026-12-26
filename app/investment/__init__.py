@@ -97,6 +97,11 @@ def multiples(d):
     return valuation.action(d)
 
 
+def sample(d):
+    from . import samples
+    return samples.action(d)
+
+
 def periodic(d):
     from . import retrospective as reports
     return reports.action(d)
@@ -121,6 +126,9 @@ def alert(d):
 
 
 ACTIONS = {'investCapacity':capacity,'investSources':market,'investDirectory':market,'investQuotes':market,
+           'investSample':sample,'investSampleFreeze':sample,'investSampleRead':sample,
+           'investSampleList':sample,'investSamplePlan':sample,'investSamplePreview':sample,
+           'investSampleImport':sample,
            'investWire':news,'investWireSync':news,'investWireLink':news,
            'investEventWindow':news,
            'investStatements':statement,'investStatementSync':statement,'investStatementLocate':statement,

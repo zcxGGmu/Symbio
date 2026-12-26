@@ -922,3 +922,41 @@ dialog:has(.finProof,.finPreview,.finOriginal){width:min(830px,95vw)}
  .rrRail button{flex:none;width:206px;padding:7px 12px;gap:3px}
  .rrRail>small,.rrRail p{min-width:220px;padding:7px}
 }
+
+/* Historical cross-sections and source checks in the quant workspace */
+dialog:has(.sampleDesk){width:min(1120px,96vw);max-height:94vh}
+dialog:has(.sampleDesk)>section{padding:0}
+.sampleDesk{display:flex;flex-direction:column;height:min(730px,84vh);background:var(--bg)}
+.sampleControls,.sampleBar,.sampleHead{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:10px 20px;border-bottom:1px solid var(--edge);background:var(--panel)}
+.sampleControls{align-items:end;padding-block:15px}
+.sampleControls label{display:grid;gap:5px;color:var(--dim);font-size:.91em;flex:1 1 75px}
+.sampleControls label:nth-child(2){flex:2 1 100px}
+.sampleControls label:nth-child(3){flex:3 1 230px}
+.sampleControls :is(input,select){color:var(--fg);height:36px;width:100%}
+.sampleBar{padding-block:7px;gap:8px}
+.sampleDesk [role=status]:not(:empty){color:var(--a);padding:10px 20px}
+.sampleHead{padding:20px;gap:clamp(14px,2.5vw,40px);background:linear-gradient(100deg,var(--high),var(--panel))}
+.sampleHead>div:not(:first-child){color:var(--dim);font-size:.9em}
+.sampleHead>div:not(:first-child) strong{display:block;font-size:1.65em;color:var(--a)}
+.sampleDesk :is(.sampleHead,.sampleHint,.sampleSource,td) small{display:block;margin-top:5px}
+.sampleDesk code{font:12px ui-monospace,monospace;color:var(--ref)}
+.sampleBody{flex:1}
+.sampleBody .sampleHint{padding:14px 20px;color:var(--fg);line-height:1.55}
+.sampleSource{padding:10px 20px;text-align:left;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+.sampleTable{max-width:100%;overflow:auto}
+.sampleTable td .sampleSource{border:0;padding:0;white-space:normal;min-width:290px}
+.sampleTable :is(td,th){padding:10px 16px}
+.sampleTable :is(td,th):last-child{text-align:left}
+.sampleProof,.sampleImport,.sampleHistory{padding:18px 20px}
+.sampleProof .sampleSource{padding-inline:0}
+.sampleDesk summary{cursor:pointer;color:var(--a)}
+.sampleSource details{margin-top:6px}
+@media(max-width:1010px){
+ .backtest .quantRange{display:none}
+ .backtest header{gap:6px;padding-inline:10px}
+}
+.sampleImport .sampleBar{margin:12px 0;padding-inline:10px}
+.sampleImport input[type=file]{width:auto;flex:1}
+.sampleImport input[type=number]{width:86px}
+.sampleImport textarea{font:13px/1.65 ui-monospace,monospace;white-space:pre}
+.sampleHistory button{width:100%;justify-content:start;padding:12px;border-bottom:1px solid var(--line);white-space:normal}

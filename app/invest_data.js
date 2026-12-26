@@ -78,7 +78,7 @@ const InvestData=(()=>{
    if(!v.empty)return loading
    return `<main class="empty onboard"><small>SYMBIO　 /　 MARKETS</small><h2>${c.zone?'练习区 · ':''}建立你的投资数据库</h2>
     <p>${html(v.dbError||'将 A 股、港股日线和市场指数保存到本机。可从默认股票池开始，也可以按代码添加。')}</p>
-    <div>${v.ready?btn('directory','搜索证券','','primary')+btn('database','打开行情库')+btn('bkEnter','个人账户'):btn('retryStore','重新读取','','primary')} ${btn('demo','浏览模拟终端')} ${btn('import','导入临时 CSV')} ${btn('desktop','返回主工作台','home')}</div></main>`
+    <div>${v.ready?btn('directory','搜索证券','','primary')+btn('database','打开行情库')+btn('sampleOpen','历史样本')+btn('bkEnter','个人账户'):btn('retryStore','重新读取','','primary')} ${btn('demo','浏览模拟终端')} ${btn('import','导入临时 CSV')} ${btn('desktop','返回主工作台','home')}</div></main>`
  }
  // The newest-first log covers all symbols. A missing row proves nothing.
  function freshness(db,s,cut=''){
