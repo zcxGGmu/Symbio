@@ -351,6 +351,38 @@ def chapter(d):
                                          heading=section['heading'], contents=index, **extra)
 
 
+def full_search(d):
+    """Bound response size; return exact codepoint coordinates, not a chapter dump."""
+    term = _text(d, 'term', 80, True)
+    offset = d.get('offset', 0)
+    _check(type(offset) is int and 0 <= offset <= BYTE_LIMIT, '请核对查找位置。')
+    with _database(d) as db:
+        item, sections = _read(db, d.get('book'), d.get('version'))
+    _check(type(d.get('editionRev')) is int and item['rev'] == d.get('editionRev'))
+    hits = []
+    total = 0
+    for section in sections:
+        source = _chapter(item, section)
+        for ordinal, (block, text) in enumerate(source.blocks, 1):
+            count = text.count(term)
+            if count and total + count > offset and len(hits) < 20:
+                start = 0
+                for index in range(count):
+                    start = text.index(term, start)
+                    end = start + len(term)
+                    if total + index >= offset:
+                        anchor = dict(source.identity(), block=block, start=start, end=end)
+                        hits.append(dict(anchor=anchor, ordinal=ordinal, heading=section['heading'],
+                                         before=text[max(0, start-24):start], after=text[end:end+32]))
+                        if len(hits) == 20:
+                            break
+                    start = end
+            total += count
+    return dict(book=item['book'], version=item['version'], term=term, offset=offset,
+                total=total, hits=hits)
+
+
+
 def relocate(d):
     """A suggestion only. Never inherit a page or silently attach ambiguous text."""
     from . import _resolve

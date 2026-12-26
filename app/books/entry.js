@@ -1013,6 +1013,7 @@ const BookReader=(()=>{
    const reading=!w.review&&w.view==='source'
    if(!reading)return ''
    return `<div class="pageTools">
+    ${btn('fullText',icon('search',17),'pane','全书查找',pressed(!!w.showResults))}
     ${btn('font','Aa','pane','阅读排版',pressed(!!w.font))}
     ${btn('focusMode',icon(w.focus?'close':'book',16)+'<span>'+(w.focus?'退出专注':'专注')+'</span>','pane',w.focus?'退出专注':'专注阅读',pressed(!!w.focus))}
     ${btn('showMarks',icon('note',16)+'<span>摘记</span> '+w.book.marks.length,'pane markCount','我的摘记',pressed(!!w.showMarks))}
@@ -1057,6 +1058,26 @@ const BookReader=(()=>{
        ${i+1<b.contents.length?btn('section-'+(i+1),'下一节 '+icon('forward',15),'link'):'<span></span>'}</div>
    </div>`
  }
+ function bookFinder(w){
+   const r=w.results
+   return `<div class="inkPanel bookFinder">
+     <div class="libRow"><h2>全书查找</h2>${btn('fullText',icon('close'),'pane','关闭查找')}</div>
+     <div class="lookup"><input type="search" maxlength="80" autocomplete="off" data-field="term" aria-label="本版全文查找"
+       placeholder="查找词句…" value="${escape(w.term||'')}">${btn('runFind',icon('search',16),'go','查找')}</div>
+     <div class="searchResults">
+     ${!r?'<p class="libNotice">在本机查找这一版的所有章节。选中结果可核对原句，或带着对应段落继续共读。</p>':
+       `<small>${r.total?'找到 '+r.total+' 处 · 显示 '+(r.offset+1)+'–'+(r.offset+r.hits.length):'未找到相同文字，试试更短的词句。'}</small>
+       ${r.hits.map((h,i)=>`<section class="foundPassage">
+         ${btn('hit-'+i,`<small>${escape(h.heading)}　·　第 ${h.ordinal} 段</small>
+         <span>${escape(h.before)}<mark>${escape(r.term)}</mark>${escape(h.after)}</span>`,'readHit')}
+         <div class="libRow">${btn('hit-'+i,'回原句 '+icon('arrow',14),'link')}
+           ${btn('useHit-'+i,icon('star',15)+' 共读此段','link')}</div></section>`).join('')}
+       <div class="libRow">${r.offset?btn('findPage-'+(r.offset-20),'上一页','link'):''}
+        ${r.total>r.offset+20?btn('findPage-'+(r.offset+20),'下一页','link'):''}</div>`}
+     </div></div>`
+ }
+
+
  function readingPrompt(w){
    const t=w.book.item,retelling=t.format==='retelling'
    const rows=materialRows(w)
@@ -1084,7 +1105,7 @@ const BookReader=(()=>{
    const right=review?`<div class="mentor"><div class="brand">${symbol()} 发送前核对</div>
      <div class="turn"><h2>${escape(w.book.heading)}</h2><p>${sourceLabel(w.book.item)}</p>
       <p>${w.book.item.format==='retelling'?'这些文字是读者转述。只生成待查问题，不会当成引文。':'仅使用勾选的材料生成一张地图。可回到对应段落核对引文。'}</p></div></div>`:
-     map?atlasSide(w):w.showMarks?marksPanel(w):w.clip?clipPanel(w):readingPrompt(w)
+     map?atlasSide(w):w.showResults?bookFinder(w):w.showMarks?marksPanel(w):w.clip?clipPanel(w):readingPrompt(w)
    return `<div class="localSpread ${w.focus&&!map&&!review?'focused':''} ${w.panel?'panelOpen':''} ${w.toc?'tocOpen':''} ${review?'reviewing':''}">
      ${localIndex(l)}<div class="readingColumn"><main tabindex="0">${middle}</main>${!map&&!review?resumeStrip(w):''}</div><aside class="right">${right}</aside>
      </div>`
@@ -1121,7 +1142,7 @@ const BookReader=(()=>{
    function drawLocal(style,focus){
      if(local.read?.clip?.edit&&host.clientWidth<=850)local.read.panel=true
      const main=root.querySelector('main'),side=root.querySelector('.right')
-     const keep=!focus||focus==='font'||focus==='paint'||focus==='thoughtField'||focus==='question'||focus.startsWith('mark-')||focus==='panel'||focus==='doubt'||focus.startsWith('point-')
+     const keep=!focus||focus==='term'||focus==='font'||focus==='paint'||focus==='thoughtField'||focus==='question'||focus.startsWith('mark-')||focus==='panel'||focus==='doubt'||focus.startsWith('point-')
      const scroll=keep?main?.scrollTop:0,scrollSide=keep?side?.scrollTop:0
      const scrollForm=root.querySelector('.libBody')?.scrollTop
      wiring.disconnect()
@@ -1129,7 +1150,7 @@ const BookReader=(()=>{
      const w=local.read
      if(w)followScroll(w)
      if(w&&scroll)root.querySelector('main').scrollTop=scroll
-     if(w&&scrollSide)root.querySelector('.right').scrollTop=scrollSide
+     if(w&&scrollSide&&focus!=='term')root.querySelector('.right').scrollTop=scrollSide
      if(!focus&&scrollForm&&root.querySelector('.libBody'))root.querySelector('.libBody').scrollTop=scrollForm
      if(pending)root.querySelectorAll?.('button:not([data-do=cancel]), input, textarea, select').forEach(el=>el.disabled=true)
      const box=root.querySelector('.constellation')
@@ -1138,7 +1159,8 @@ const BookReader=(()=>{
        floatingTools(w)
        root.querySelector('main').onscroll=()=>floatingTools(w)
      }
-     if(focus==='thoughtField')root.querySelector('[data-field=thought]')?.focus()
+     if(focus==='term'){const term=root.querySelector('[data-field=term]');term?.focus();term?.select()}
+     else if(focus==='thoughtField')root.querySelector('[data-field=thought]')?.focus()
      else if(focus==='position')root.querySelector('#line'+w.source)?.scrollIntoView({block:'center'})
      else if(focus==='question')root.querySelector('#readerQuestion')?.focus()
      else if(focus)q(focus)?.focus({preventScroll:true})
@@ -1181,6 +1203,7 @@ const BookReader=(()=>{
          check(matches(row,move.anchor,move.text))
          w.source=move.ordinal;w.highlight=move.anchor
        }
+       if(move?.results)afterHit(w,move)
        updateEdition(data.item)
        local={...local,form:null,preview:null,read:w,archive:false}
        if(!w.peek&&!move?.resume)remember(w,id)
@@ -1252,6 +1275,35 @@ const BookReader=(()=>{
        return 'position'
      })
    }
+   function searchBook(w,offset){
+     const term=w.term?.trim()
+     if(!term){failure='请输入要查找的词句。';return draw('term')}
+     const {book,version,item}=w.book
+     return send('bookFullSearch',{book,version,term,offset,editionRev:item.rev},data=>{
+       check(data.book===book&&data.version===version&&data.term===term&&data.offset===offset&&Array.isArray(data.hits))
+       w.results=data
+       return 'term'
+     })
+   }
+   function openHit(w,index,include){
+     const result=w.results,h=result.hits[index]
+     const move={...h,text:result.term,results:result,include,question:w.question}
+     if(h.anchor.chapter!==w.book.chapter)return readLocal(w.book.item,h.anchor.chapter,move)
+     check(matches(rowAt(w,h.ordinal),h.anchor,result.term))
+     w.peek=true;w.highlight=h.anchor;w.source=h.ordinal
+     afterHit(w,move)
+     draw('position')
+   }
+   function afterHit(w,move){
+     w.term=move.results.term;w.results=move.results
+     w.showResults=false;w.panel=false;w.toc=false;w.focus=false
+     if(move.include){
+       w.question=move.question||'这段文字如何解释'+w.term+'？'
+       w.parts={};w.picked=[move.ordinal];w.atlas=null;w.panel=host.clientWidth<=850
+     }
+   }
+
+
    function findText(w){
      const question=w.question.trim()
      if(!question){failure='先写下想在本节查找的问题。';return draw('question')}
@@ -1347,7 +1399,7 @@ const BookReader=(()=>{
      const p=local.positions[w.book.version]||w.book.progress
      if(p&&p.anchor.chapter!==w.book.chapter)return readLocal(w.book.item,p.anchor.chapter,{resume:p.ordinal})
      w.peek=false;w.source=w.readAt=p?.ordinal||w.readAt||1
-     w.clip=null;w.highlight=null;w.panel=false;w.showMarks=false;w.moved=null
+     w.clip=null;w.highlight=null;w.panel=false;w.showMarks=false;w.moved=null;w.showResults=false
      draw('position')
    }
    function changePage(w,cmd,id){
@@ -1376,7 +1428,7 @@ const BookReader=(()=>{
        failure='一次最多选择 6 段、4,000 字，请缩小选区。'
        return
      }
-     w.focus=false;w.font=false
+     w.focus=false;w.font=false;w.showResults=false
      w.clip={color:'amber',thought:'',...mark,anchors,tools,draft:mark?.thought||''}
      w.source=spanId(w,anchors[0]);w.highlight=null;w.showMarks=false;w.toc=false
      w.panel=!tools&&host.clientWidth<=850
@@ -1525,7 +1577,14 @@ const BookReader=(()=>{
        w.peek=false;remember(w,w.source);return draw()
      }
      if(cmd==='bookmark')return bookmark(w,id)
-     if(key==='showMarks')w.focus=false
+     if(key==='showMarks'){w.focus=false;w.showResults=false}
+     if(key==='fullText'){
+       w.showResults=!w.showResults;w.clip=null;w.showMarks=false;w.focus=false;w.toc=false
+       w.panel=w.showResults&&host.clientWidth<=850
+       return draw(w.showResults?'term':'fullText')
+     }
+     if(key==='runFind'||cmd==='findPage')return searchBook(w,id||0)
+     if(cmd==='hit'||cmd==='useHit')return openHit(w,id,cmd==='useHit')
      if(['showMarks','saved','ink','pencil','closeClip','paint','color','thought','dropThought','saveThought','eraseClip',
        'keepClip','confirmErase','lens','focusClip','askClip','includeClip'].includes(cmd))return inkAction(w,key,cmd,num)
      if(w.clip?.tools)w.clip.tools=false
@@ -1539,7 +1598,7 @@ const BookReader=(()=>{
        if(picks.length>6||picks.reduce((n,i)=>n+(w.parts[i]?w.parts[i].end-w.parts[i].start:rowAt(w,i).anchor.end),0)>4000){
          failure='每轮最多 6 段、4,000 字。请先移除一段。'
        }else{
-         delete w.parts[id];w.clip=null;w.showMarks=false
+         delete w.parts[id];w.clip=null;w.showMarks=false;w.showResults=false
          w.picked=picks;w.source=id;w.highlight=null;w.atlas=null;w.moved=null
        }
        return draw(key)
@@ -2046,7 +2105,9 @@ const BookReader=(()=>{
    },{signal})
    root.addEventListener('keydown',e=>{
      if(local){
-       if(e.key==='Escape'&&local.read?.font){e.preventDefault();act('font')}
+       if(e.key==='Enter'&&!e.isComposing&&e.target.dataset.field==='term'){e.preventDefault();act('runFind')}
+       else if(e.key==='Escape'&&local.read?.showResults){e.preventDefault();act('fullText')}
+       else if(e.key==='Escape'&&local.read?.font){e.preventDefault();act('font')}
        else if(e.key==='Escape'&&local.read?.focus){e.preventDefault();act('focusMode')}
        else if(e.key==='Escape'&&local.read?.review){e.preventDefault();act('cancel')}
        else if(e.key==='Escape'&&local.read?.clip){e.preventDefault();act(local.read.clip.edit?'dropThought':'closeClip')}
@@ -2064,7 +2125,10 @@ const BookReader=(()=>{
        const key=e.target.dataset.field
        if(!key||pending)return
        ++serial
-       if(local.read&&key==='question'){
+       if(local.read&&key==='term'){
+         local.read.term=e.target.value;local.read.results=null
+         root.querySelector('.searchResults')?.replaceChildren()
+       }else if(local.read&&key==='question'){
          resetHits(local.read)
          local.read.question=e.target.value.replace(/[\r\n]+/g,' ')
          root.querySelectorAll?.('.lenses button').forEach(el=>el.setAttribute('aria-pressed','false'))
@@ -2981,6 +3045,13 @@ const BookReader=(()=>{
  }
 
 
+ .inkPanel.bookFinder{display:block;padding:24px}
+ .lookup{display:flex;gap:8px;margin:18px 0 12px}
+ .lookup input{min-width:0;flex:1;border-radius:9px;background:var(--side);color:var(--text);border:1px solid var(--rule);font:inherit;padding:8px 12px}
+ .foundPassage{padding:18px 0;border-bottom:1px solid var(--rule)}
+ .readHit{display:block;text-align:left;width:100%}
+ .readHit span{display:block;font:calc(17px + var(--fd))/1.7 var(--serif);margin:6px 0}
+ .readHit mark{background:var(--warm);color:var(--ocher);border-bottom:1px solid var(--goldline)}
  .readingColumn{display:flex;flex-direction:column;flex:1;min-width:0;min-height:0}
  .readingColumn main{min-height:0}
  .localSpread.focused aside{display:none}

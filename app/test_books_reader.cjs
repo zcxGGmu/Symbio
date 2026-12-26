@@ -570,6 +570,17 @@ async function checkLibrary(){
   shown(/回到续读处/)
   assert.equal(calls.filter(x=>x.op==='bookProgressSave').length,1)
   await click('resume')
+  await click('fullText')
+  input('term','钟楼')
+  await click('runFind')
+  shown(/找到 2 处/)
+  await click('useHit-0')
+  shown(/第二天，我回到/)
+  shown(/<mark>钟楼<\/mark>/)
+  shown(/1 \/ 6 段/)
+  assert.equal(calls.filter(x=>x.op==='bookProgressSave').length,1)
+  await click('resume')
+  shown(/清晨的潮线/)
   // A WebKit shadow host can look collapsed while the composed range is not.
   const para={textContent:'老船长说，今天的潮水来得比昨天晚。可是昨天的本子上，只有一行天气。',dataset:{prose:'4'}}
   const node={nodeType:3,parentElement:{closest:()=>para}}

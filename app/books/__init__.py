@@ -486,6 +486,7 @@ ACTIONS = {
     'bookMarkSave': lambda d: _library().reading(d),
     'bookMarkRemove': lambda d: _library().reading(d),
     'bookProgressSave': lambda d: _library().reading(d),
+    'bookFullSearch': lambda d: _library().full_search(d),
     'bookLibrary': lambda d: _library().shelf(d),
     'bookImportPreview': lambda d: _library().ingest(d),
     'bookImport': lambda d: _library().ingest(d),

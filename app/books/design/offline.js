@@ -84,6 +84,17 @@ const BookSample=(()=>{
    }
    if(op==='bookDeletePreview')return {item:tideItem,remaining:0,confirmation:'tour',impact:{highlights:marks.filter(m=>m.kind==='highlight').length,thoughts:marks.filter(m=>m.thought).length,bookmarks:marks.filter(m=>m.kind==='bookmark').length,progress:!!progress}}
    if(op==='bookDelete'){tideItem=null;chapters=[];marks=[];progress=null;return {deleted:d.version}}
+   if(op==='bookFullSearch'){
+     const hits=[],term=d.term.trim(),offset=d.offset||0
+     for(const c of chapters)for(const p of c.paragraphs){
+       for(let i=p.text.indexOf(term);term&&i>=0;i=p.text.indexOf(term,i+term.length)){
+         const start=Array.from(p.text.slice(0,i)).length
+         hits.push({anchor:{...p.anchor,start,end:start+Array.from(term).length},ordinal:p.ordinal,heading:c.heading,
+           before:p.text.slice(Math.max(0,i-24),i),after:p.text.slice(i+term.length,i+term.length+32)})
+       }
+     }
+     return {book:d.book,version:d.version,term,offset,hits:hits.slice(offset,offset+20),total:hits.length}
+   }
    const c=chapters.find(i=>i.chapter===d.chapter)
    if(op==='bookProgressSave'){
      const ordinal=Number(d.anchor.block.slice(1))

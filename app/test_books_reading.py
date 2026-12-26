@@ -122,3 +122,23 @@ class Reading(unittest.TestCase):
         with sqlite3.connect(self.path) as db:
             self.assertEqual(db.execute('PRAGMA user_version').fetchone()[0], 2)
         self.assertEqual(self.call('bookOpen', **self.address)['paragraphs'][1], self.row)
+
+    def test_literal_search_across_chapters_and_repeated_occurrences(self):
+        item = dict(book=self.item['book'], version=self.item['version'], editionRev=1)
+        self.save(thought='想法不自动搜')
+        result = self.call('bookFullSearch', term='水位上升', **item)
+        self.assertEqual(result['total'], 3)
+        self.assertEqual([h['anchor']['start'] for h in result['hits']], [1, 10, 0])
+        self.assertEqual([h['heading'] for h in result['hits']], ['清晨', '清晨', '暮色'])
+        self.assertEqual(result['hits'][1]['anchor'], self.second)
+        self.assertEqual(self.call('bookFullSearch', term='想法', **item)['total'], 0)
+        for change in (dict(practice=True), dict(offset=-1), dict(editionRev=2), dict(offset=True)):
+            with self.assertRaises(ValueError):
+                self.call('bookFullSearch', term='水位', **{**item, **change})
+        data = dict(title='岸线', edition='第二版', format='txt', synthetic=True, text='海🌊'*59)
+        preview = self.call('bookImportPreview', **data)
+        new = self.call('bookImport', confirmation=preview['confirmation'], **data)['item']
+        page = self.call('bookFullSearch', term='🌊', offset=40, editionRev=1,
+                         book=new['book'], version=new['version'])
+        self.assertEqual((page['total'], len(page['hits']), page['hits'][0]['anchor']['start']), (59,19,81))
+        self.assertEqual(self.call('bookLibrary')['positions'], {})
