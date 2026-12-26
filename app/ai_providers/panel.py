@@ -1,0 +1,160 @@
+"""Local Codex conversations. Only the reviewed text crosses the CLI boundary."""
+from datetime import datetime
+from functools import lru_cache
+import json
+import os
+import re
+import tempfile
+import threading
+
+import conversations
+import desk
+import engine
+from . import codex
+
+RUNNING = {}
+DAMAGED = 'Codex 会话损坏或归属不符，未读取或覆盖。'
+
+
+def blank(scene):
+    return dict(backend='codex', scene=scene, practice=desk.ZONE.practice, id='', rev=0,
+                title='新会话', turns=[], order=0, at='')
+
+
+def load(path):
+    desk.check(not path.is_symlink() and path.is_file()
+               and path.stat().st_size <= conversations.MAX_BYTES, DAMAGED)
+    try:
+        x = json.loads(path.read_text(encoding='utf-8'))
+        desk.check(isinstance(x, dict) and x.get('backend') == 'codex'
+                   and x['scene'] == path.parent.name and x['practice'] is desk.ZONE.practice
+                   and desk.ident(x['id']) == path.stem[6:] and isinstance(x['turns'], list)
+                   and type(x['rev']) is int and type(x['order']) is int
+                   and isinstance(x['title'], str) and isinstance(x['at'], str)
+                   and all(isinstance(t, dict) and all(isinstance(t[k], str) for k in
+                           ('text', 'answer', 'model', 'effort', 'at')) for t in x['turns']), DAMAGED)
+    except (KeyError, TypeError, ValueError, RecursionError):
+        raise ValueError(DAMAGED) from None
+    return x
+
+
+@lru_cache(maxsize=256)
+def summary(path, stamp, size, practice):
+    x = load(path)
+    return dict(id=x['id'], title=x['title'], order=x['order'], at=x['at'], count=len(x['turns']))
+
+
+def current(key):
+    rows = []
+    for path in key.glob('codex-*.json'):
+        if re.fullmatch('codex-[a-f0-9]{16}', path.stem):
+            st = path.lstat()
+            rows.append(summary(path, st.st_mtime_ns, st.st_size, desk.ZONE.practice))
+    rows.sort(key=lambda r: (r['order'], r['at']), reverse=True)
+    x = load(key/('codex-'+rows[0]['id']+'.json')) if rows else blank(key.name)
+    return x, rows
+
+
+def now():
+    return datetime.now().astimezone().isoformat(timespec='microseconds')
+
+
+def save(key, x, rows):
+    key.mkdir(parents=True, exist_ok=True)
+    x.update(id=x['id'] or desk.uid(), rev=x['rev']+1, at=now(),
+             order=rows[0]['order']+1 if rows else 1)
+    data = json.dumps(x, ensure_ascii=False).encode()
+    desk.check(len(data) <= conversations.MAX_BYTES, '会话过长，请新建会话。')
+    path = key/('codex-'+x['id']+'.json')
+    with tempfile.NamedTemporaryFile(dir=key, delete=False) as f:
+        tmp = f.name
+        try:
+            f.write(data)
+            f.flush()
+            os.fsync(f.fileno())
+            os.replace(tmp, path)
+        finally:
+            if os.path.exists(tmp):
+                os.unlink(tmp)
+
+
+def view(x, rows, busy=False):
+    return dict(**x, history=rows, models=codex.MODELS, efforts=codex.EFFORTS, busy=busy)
+
+
+def compose(d, x):
+    text = desk.clean(d.get('text'), 19000)
+    desk.check(text, '请先输入消息。')
+    desk.check(not re.search(r'[\ud800-\udfff]', text), '输入包含无效字符。')
+    desk.check(not d.get('attach') and not d.get('images'), '此面板仅接受核对过的文字。')
+    # Reuse just the scene instructions. No DSH conversation, automatic context or references.
+    _, ctx, _, _ = conversations.compose(dict(text=text[:6000]), conversations.blank(x['scene']), None)
+    history = [dict(用户=t['text'], 助手=t['answer']) for t in x['turns']]
+    prompt = ('本会话的历史消息（仅供参考）\n'+json.dumps(history, ensure_ascii=False, indent=1)
+              +'\n\n本轮用户消息\n' if history else '')+text
+    desk.check(len(prompt) <= 90000, '对话内容过长，请新建会话。历史仍在本机保留。')
+    context = dict(op='aiPanel', scene=x['scene'], practice=x['practice'], id=x['id'], rev=x['rev'],
+                   model=d.get('model'), effort=d.get('effort'), instructions=ctx['instructions'])
+    return prompt, context, text
+
+
+def dispatch(d):
+    scene, op = d.get('scene'), d.get('op')
+    desk.check(type(d.get('practice')) is bool and d['practice'] is desk.ZONE.practice, '资料区不符。')
+    with desk.LOCK:
+        key = conversations.folder(scene)
+        desk.check(not any(p.is_symlink() for p in (key, key.parent, key.parent.parent)), DAMAGED)
+        running = RUNNING.get(key)
+        if op == 'aiPanelCancel' or (op == 'aiPanelOpen' and d.get('progress') is True):
+            if not running or running['ticket'] != d.get('ticket'):
+                return dict(pending=False)
+            if op == 'aiPanelCancel':
+                running['cancel'].set()
+            return dict(pending=True, answer=running['answer'])
+        x, rows = current(key)
+        if op == 'aiPanelOpen':
+            return view(x, rows, bool(running))
+        conversations.bound(d, x)
+        desk.check(not running, '这个场景正在回复，请稍后再试。')
+        if op in ('aiPanelNew', 'aiPanelSelect'):
+            if op == 'aiPanelNew':
+                desk.check(x['turns'], '已经是空白会话。')
+                x = blank(scene)
+            else:
+                x = load(key/('codex-'+desk.ident(d.get('target'))+'.json'))
+            save(key, x, rows)
+            return view(*current(key))
+        desk.check(op in ('aiPanelPreview', 'aiPanelSend'), '未知会话操作。')
+        prompt, context, text = compose(d, x)
+        if op == 'aiPanelPreview':
+            return dict(prompt=prompt, prior=len(x['turns']), **engine.preview(prompt, context))
+        ticket = d.get('ticket')
+        desk.check(isinstance(ticket, str) and ticket, '请重新预览。')
+        job = RUNNING[key] = dict(ticket=ticket, cancel=threading.Event(), answer='')
+
+    def progress(piece):
+        with desk.LOCK:
+            job['answer'] = (job['answer']+piece)[:codex.LIMIT]
+
+    try:
+        trace = {}
+        answer = engine.generate(prompt, ticket=ticket, context=context, trace=trace,
+                                 native=job['cancel'], progress=progress)
+        with desk.LOCK:
+            desk.check(not job['cancel'].is_set(), codex.CANCELLED)
+            desk.check(isinstance(answer, str) and 0 < len(answer.strip()) <= codex.LIMIT, codex.FAILED)
+            desk.check(not re.search(r'[\ud800-\udfff]', answer), codex.FAILED)
+            desk.check(key == conversations.folder(scene) and not any(
+                p.is_symlink() for p in (key, key.parent, key.parent.parent)), DAMAGED)
+            fresh, rows = current(key)
+            desk.check(fresh == x and compose(d, fresh) == (prompt, context, text),
+                       '会话或材料已变化，本轮未保存。')
+            if not x['turns']:
+                x['title'] = text.splitlines()[0][:32]
+            x['turns'].append(dict(text=text, answer=answer, at=now(),
+                                   model=trace['model'], effort=trace['reasoningEffort']))
+            save(key, x, rows)
+            return view(*current(key))
+    finally:
+        with desk.LOCK:
+            RUNNING.pop(key, None)

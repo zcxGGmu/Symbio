@@ -3,7 +3,7 @@ const Board=(()=>{
  const compact=matchMedia('(max-width: 899px)')
  const records=new Map(),frames=new Map()
  const catalog={
-  native:['DSH 原生会话','直接使用 DeepSeek Harness 的历史、模型选择和输入框。','M5 4h14a2 2 0 012 2v10a2 2 0 01-2 2H9l-6 4V6a2 2 0 012-2ZM7 9h10M7 13h6'],
+  native:['AI 会话','在 DSH 原生会话和 Codex 之间切换，分别保留历史和草稿。','M5 4h14a2 2 0 012 2v10a2 2 0 01-2 2H9l-6 4V6a2 2 0 012-2ZM7 9h10M7 13h6'],
   work:['工作区','任务、材料、起草、验收与工作流。','M4 5h16v15H4zM8 3v4M16 3v4M8 11l2 2 5-4M8 16h8'],
   note:['便笺','随手记录素材和想法，本机自动保存。','M4 3h16v12l-6 6H4zM14 21v-6h6M8 8h8M8 12h5'],
   steps:['场景清单','从本场景的流程开始，也可添加自己的步骤。','M3 6l2 2 4-5M12 6h9M3 14l2 2 4-5M12 14h9M12 20h9'],
@@ -27,6 +27,9 @@ const Board=(()=>{
  const size=()=>compact.matches?'small':'wide'
  const keyTitle=k=>k==='work'?({home:'工作区',edit:'任务编辑',rules:'长期记忆',mail:'协作箱',grow:'成长记录'}[view]||'工作区'):catalog[k][0]
  const enabled=k=>!!rec?.b.wide.some(r=>r[0]===k)
+ let mounted=null
+ const isCodex=()=>!!(mounted?.codex&&mounted.key===nativeKey()&&!research())
+ const backendName=()=>isCodex()?'Codex':'DSH'
  let rec=null,serial=0,full='',drag=null,editing=false
  function mark(r){
    if(r!==rec||!$('boardStatus'))return
@@ -72,7 +75,7 @@ const Board=(()=>{
    document.body.classList.toggle('arranged',on)
    $('studio').className=on?'canvas':''
    $('studio').querySelectorAll('.widget').forEach(el=>el.hidden=on||el.id!=='p-work')
-   for(const f of frames.values()){if(!f.el.hidden)f.last=Date.now();f.el.hidden=true}
+   hidePanel()
    if(!on){Chat.follow(where,false);return}
    $('sceneRail').innerHTML='<button data-act="home" aria-label="全部场景">'+icon('grid',17)+'<span>全部</span></button>'+
     Object.entries(S.scenes).map(([k,s])=>'<button data-act="scene" data-key="'+k+'" aria-pressed="'+(k===scene)+'" style="--shade:'+sceneArt[k][2]+';--tint:'+sceneArt[k][3]+'">'+illustration(k)+'<span>'+html(s.name)+'</span></button>').join('')
@@ -134,19 +137,20 @@ const Board=(()=>{
  function header(k){
    const el=panel(k),wide=full===k
    let extras=''
-   if(k==='native')extras=control('quote','','引用')+control('extract','','摘取')+control('reload','','重新连接 DSH','reload','only')
    if(k==='native'&&research()){
      el.firstElementChild.innerHTML='<div class="rv-dsh-head">'+glyph('native',17)+'<b>DSH · 知识收集</b><i id="nativeLamp"></i><span id="kdLookup" role="status"></span></div><div class="panelTools">'+control('reload','','重新连接 DSH','reload','only')+control('expand',k,wide?'还原会话':'展开会话',wide?'fold':'expand','only')+'<button class="bc only" title="收起会话" aria-label="收起会话" data-rv="chat">'+glyph('cross')+'</button></div>'
      return
    }
+   const name=k==='native'?(isCodex()?'Codex':'DSH 原生会话'):keyTitle(k)
+   const light=k==='native'&&!isCodex()?'<i id="nativeLamp" title="DSH Web"></i>':''
+   if(k==='native')extras=control('quote','','引用')+(isCodex()?'':control('extract','','摘取')+control('reload','','重新连接 DSH','reload','only'))
    if(k==='native'&&Review.active()){
-     el.firstElementChild.innerHTML='<div class="rv-dsh-head">'+glyph('native',17)+'<b>DSH 原生会话</b><i id="nativeLamp"></i></div><div class="panelTools">'+extras+control('expand',k,wide?'还原会话':'展开会话',wide?'fold':'expand','only')+'<button class="bc only" aria-label="关闭会话面板" title="关闭会话面板" data-rv="chat">'+glyph('cross')+'</button></div>'
+     el.firstElementChild.innerHTML='<div class="rv-dsh-head">'+glyph('native',17)+'<b>'+name+'</b>'+light+'</div><div class="panelTools">'+extras+control('expand',k,wide?'还原会话':'展开会话',wide?'fold':'expand','only')+'<button class="bc only" aria-label="关闭会话面板" title="关闭会话面板" data-rv="chat">'+glyph('cross')+'</button></div>'
      return
    }
    if(k==='work'&&view!=='home')extras=control('return','','返回场景')
    if(k.startsWith('note'))extras='<small class="noteLength">'+(rec.b.notes[k]||'').length+' 字</small>'
-   const name=keyTitle(k)
-   el.firstElementChild.innerHTML='<div class="moveZone" title="拖动组件"><span class="grip"></span>'+glyph(k,17)+'<b>'+name+'</b>'+(k==='native'?'<i id="nativeLamp" title="DSH Web"></i>':'')+'</div><div class="panelTools">'+
+   el.firstElementChild.innerHTML='<div class="moveZone" title="拖动组件"><span class="grip"></span>'+glyph(k,17)+'<b>'+name+'</b>'+light+'</div><div class="panelTools">'+
     (editing&&!wide?control('remove',k,'移除'+name,'cross','only'):extras)+
     control('expand',k,(wide?'还原':'展开')+name,wide?'fold':'expand','only')+
     control('tune',k,name+'设置','menu','only')+'</div>'
@@ -163,11 +167,13 @@ const Board=(()=>{
    }
    $('studio').classList.toggle('locked',rec.b.locked)
    $('studio').classList.toggle('editing',editing)
+   if(!enabled('native'))hidePanel()
    for(const k of Object.keys(catalog)){
      if(!enabled(k)){if(panel(k))panel(k).hidden=true;continue}
-     const el=build(k);el.hidden=false;header(k)
-     if(k==='native')mount()
-     else if(!['work','classic'].includes(k))fill(k)
+     const el=build(k);el.hidden=false
+     if(k==='native'){mount();continue}
+     header(k)
+     if(!['work','classic'].includes(k))fill(k)
    }
    Chat.follow(view,enabled('classic'))
    position(rec.b[size()])
@@ -181,19 +187,19 @@ const Board=(()=>{
    if(!Invest.active())return
    $('studio').hidden=!show
    panel('native').hidden=!show
-   if(!show){
-     for(const f of frames.values())f.el.hidden=true
-     return
-   }
+   if(!show){hidePanel();return}
+   mount()
+ }
+ function investHeader(){
    const head=build('native').firstElementChild
-   head.innerHTML='<b>✦　DSH　<i id="nativeLamp"></i></b><div class="panelTools"><button class="bc" id="investQuote">引用当前页</button>'+control('reload','','重新连接 DSH','reload','only')+'<button class="bc only" id="investClose" aria-label="关闭投资会话">'+glyph('cross')+'</button></div>'
+   const tools=isCodex()?'':control('reload','','重新连接 DSH','reload','only')
+   head.innerHTML='<b>✦　'+backendName()+(isCodex()?'':'　<i id="nativeLamp"></i>')+'</b><div class="panelTools"><button class="bc" id="investQuote">引用当前页</button>'+tools+'<button class="bc only" id="investClose" aria-label="关闭投资会话">'+glyph('cross')+'</button></div>'
    $('investQuote').onclick=()=>Invest.preview()
    $('investClose').onclick=()=>investChat(false)
-   mount()
  }
  function insertInvest(text){
    if(!Invest.active()||!nativeVisible())throw Error('请先打开投资会话。')
-   post(frames.get(nativeKey()),'insert',{text})
+   insertText(text,true)
  }
  function showReviewChat(){
    const restore=Daily.bookmark()
@@ -202,8 +208,8 @@ const Board=(()=>{
    panel('native').hidden=!visible
    $('studio').classList.toggle('rv-split',visible)
    if(visible){
-     build('native');header('native');mount()
-   }else for(const f of frames.values())f.el.hidden=true
+     build('native');mount()
+   }else hidePanel()
    if(research())Knowledge.syncReading()
    restore()
  }
@@ -236,7 +242,7 @@ const Board=(()=>{
    if(k==='memory'||k==='goals'){
      const goals=k==='goals',rows=scoped(S.memories).filter(m=>goals?m.kind==='目标':true)
      box.innerHTML='<div class="line">'+link('rules','查看全部 · '+rows.length)+link('addmem',goals?'＋ 记录目标':'＋ 记录记忆',goals?'目标':'')+'</div>'+
-      rows.map(m=>'<div class="miniEntry">'+tag(m.effective,m.active?'quiet':'warm')+' '+html(m.topic)+'<p>'+html(m.rule)+'</p>'+(m.active?control('citeMemory',m.id,'引用到 DSH'):'')+'</div>').join('')+
+      rows.map(m=>'<div class="miniEntry">'+tag(m.effective,m.active?'quiet':'warm')+' '+html(m.topic)+'<p>'+html(m.rule)+'</p>'+(m.active?control('citeMemory',m.id,'引用到会话'):'')+'</div>').join('')+
       (!rows.length?empty(goals?'写下希望看到的变化和判断标准。':'你批准的经验可以在这里引用。'):'')
      return
    }
@@ -247,13 +253,66 @@ const Board=(()=>{
  }
 
  function lamp(f){
-   if(f.key!==nativeKey()||!$('nativeLamp'))return
+   if(f.el.hidden||f.key!==nativeKey()||!$('nativeLamp'))return
    $('nativeLamp').className=f.online?'online':''
    $('nativeLamp').title=f.online?(f.runtime?.model?'面板默认 · '+f.runtime.model:'DSH')+' · '+(f.id?f.id.slice(-8):'新会话'):'未连接'
  }
+ function hidePanel(){
+   mounted=null
+   AiPanel.hide()
+   for(const f of frames.values()){
+     if(!f.el.hidden)f.last=Date.now()
+     f.el.hidden=true;f.extractUntil=0
+   }
+ }
+ // Pin asynchronous callbacks to this visit, even when the same scene is reopened.
+ function live(s){
+   return !!s&&mounted===s&&s.key===nativeKey()&&nativeVisible()&&!panel('native').hidden
+ }
+ function insertText(text,dshLabel=false){
+   if(!live(mounted)||(!research()&&isCodex()!==AiPanel.active(scene,practice)))throw Error('会话已切换，请重新选择。')
+   if(isCodex()){
+     if(dshLabel&&!confirm('当前后端是 Codex。确认只填入 Codex 草稿，暂不发送？'))throw Error('已取消填入。')
+     if(AiPanel.insert(scene,practice,text)===false)throw Error('无法填入 Codex 草稿，请检查当前会话。')
+     return
+   }
+   const f=frames.get(nativeKey())
+   if(!f||f.el.hidden)throw Error('请先打开 DSH 原生会话。')
+   post(f,'insert',{text})
+ }
+ function backendMenu(f,anchor){
+   const s=mounted
+   if(!live(s)||s.codex||research()||busy||frames.get(s.key)!==f||f.el.hidden)return
+   AiPanel.backendMenu(f.el,anchor,'dsh',()=>toCodex(s,f).catch(e=>toast(e.message)),restore=>{
+     if(f.online&&f.hasPicker)post(f,'backendClosed',{restore:restore&&live(s)})
+   })
+ }
+ async function toCodex(s,f){
+   if(!live(s)||s.codex||research()||busy||frames.get(s.key)!==f||f.el.hidden)return
+   const status=await api('nativeStatus',{scene:f.scene},f.practice)
+   if(!live(s)||busy||frames.get(s.key)!==f||f.el.hidden)return
+   if(status.busy||status.warning)throw Error('请等待 DSH 回复并同步完成后再切换。')
+   if(f.draft&&!confirm('未发送的内容将留在当前 DSH 面板，不会转交给 Codex。确认切换？'))return
+   if(AiPanel.select(scene,practice,'codex'))mount()
+ }
  function mount(){
    const key=nativeKey()
-   for(const [id,f] of frames)if(id!==key)f.el.hidden=true
+   if(!isCodex()||!AiPanel.active(scene,practice)){
+     const s=mounted={key,codex:false}
+     if(!research())s.codex=AiPanel.mount({box:$('nativeBox'),scene,practice,
+       onSwitch:()=>{
+         if(!live(s)||!s.codex||!AiPanel.select(scene,practice,'dsh'))return false
+         mounted=null;mount();return true
+       },
+       onExtract:text=>{
+         if(live(s)&&s.codex&&AiPanel.active(scene,practice))capture({text,id:'',backend:'codex'})
+       }
+     })
+     if(!s.codex)AiPanel.hide()
+   }
+   if(Invest.active())investHeader();else header('native')
+   for(const [id,f] of frames)if(id!==key||isCodex()){f.el.hidden=true;f.extractUntil=0}
+   if(isCodex())return
    if(frames.has(key)){
      const f=frames.get(key)
      f.el.hidden=false;f.last=Date.now();lamp(f)
@@ -265,10 +324,18 @@ const Board=(()=>{
    const f={key,scene:research()?'knowledge':scene,practice,el,last:Date.now(),online:false}
    frames.set(key,f)
    el.innerHTML='<div class="startup"><span class="pulse"></span>正在打开 '+html(nativeTitle(f.scene))+' 的 DSH 原生会话…</div>'
+   // Preserve access to Codex during DSH startup, on failure or on older Web clients.
+   if(f.scene!=='knowledge'){
+     el.insertAdjacentHTML('beforeend','<div class="cx-fallback">'+AiPanel.switcher('dsh')+'</div>')
+     const fallback=el.querySelector('.cx-fallback button')
+     fallback.onclick=()=>{if(!f.hasPicker)backendMenu(f,fallback)}
+   }
    const fail=err=>{
      if(!el.isConnected)return
      f.online=false;lamp(f)
-     el.innerHTML='<div class="startup">'+html(err.message)+'<br>'+control('reload','','重新连接','reload')+'</div>'
+     f.frame?.remove()
+     f.frame=null
+     el.querySelector('.startup').innerHTML=html(err.message)+'<br>'+control('reload','','重新连接','reload')
    }
    api('nativeOpen',{scene:f.scene},practice).then(x=>{
      if(!el.isConnected||x.scene!==f.scene||x.practice!==f.practice)return
@@ -304,12 +371,24 @@ const Board=(()=>{
      if(f.scene==='knowledge'&&f.key===nativeKey())Knowledge.syncReading()
      return
    }
-   if(f.key!==nativeKey()||!nativeVisible())return
+   if(v.event==='backendAttached'&&f.online&&f.scene!=='knowledge'&&typeof v.attached==='boolean'){
+     f.hasPicker=v.attached
+     f.el.classList.toggle('has-picker',f.hasPicker)
+     return
+   }
+   if(f.el.hidden||f.key!==nativeKey()||!nativeVisible())return
+   if(v.event==='backendMenu'&&f.online&&f.hasPicker&&f.scene!=='knowledge'){
+     const a=v.anchor
+     if(a&&[a.left,a.top,a.bottom].every(Number.isFinite)&&a.left>=0&&a.top>=0&&
+        a.left<f.el.clientWidth&&a.bottom>a.top&&a.bottom<=f.el.clientHeight+1)
+       backendMenu(f,{left:a.left,top:a.top,bottom:a.bottom})
+     return
+   }
    if(v.event==='error')toast(v.message)
    if(v.event==='inserted')toast('已放入 DSH 输入框，请核对后再发送。')
    if(v.event==='extract'&&f.extractUntil>Date.now()){
      f.extractUntil=0
-     capture(v)
+     capture({text:v.text,id:v.id})
    }
  })
  setInterval(async()=>{
@@ -317,17 +396,19 @@ const Board=(()=>{
      if(!f.online)continue
      try{
        const status=await api('nativeStatus',{scene:f.scene},f.practice)
+       if(frames.get(f.key)!==f)continue
        if(f.el.hidden||f.key!==nativeKey()||!nativeVisible()){
-         if(!status.busy&&!status.warning&&f.draft===false&&Date.now()-f.last>240000){
+         if(mounted?.key!==f.key&&!status.busy&&!status.warning&&f.draft===false&&Date.now()-f.last>240000){
            f.el.remove();frames.delete(f.key);continue
          }
        }else f.last=Date.now()
        if(!status.online){
-         f.online=false
+         f.online=false;f.hasPicker=false
+         f.el.classList.remove('has-picker')
          f.el.insertAdjacentHTML('beforeend','<div class="startup">DSH 服务已退出。'+control('reload','','重新连接')+'</div>')
        }
        if(status.warning)toast('原生会话同步失败，请检查本机磁盘。')
-       else if(status.changed&&nativeKey()===f.key&&!f.notified){
+       else if(status.changed&&!f.el.hidden&&nativeKey()===f.key&&!f.notified){
          f.notified=true
          toast('模型配置已更新，点面板右上角的刷新按钮重新连接 DSH。')
        }else if(!status.changed)f.notified=false
@@ -336,13 +417,14 @@ const Board=(()=>{
    }
  },14000)
  function capture(v){
-   if(!v.text){toast('请在 DSH 内选中想保留的文字，再点「摘取」。');return}
-   const from='共生 · '+sc(scene)+' · 原生 DSH '+String(v.id||'').slice(-8)
+   if(!v.text){toast('请先选中想保留的文字，再点「摘取」。');return}
+   const origin=mounted,from='共生 · '+sc(scene)+' · '+(v.backend==='codex'?'Codex':'原生 DSH '+String(v.id||'').slice(-8))
    modal('<div class="stack"><h2>摘取到'+html(sc(scene))+'</h2><small>'+html(from)+' · 请核对内容后保存</small>'+
-    select('saveKind','保存为',[...(scene==='review'?['复盘笔记']:[]),'任务草稿','记忆候选','追加到便笺'],scene==='review'?'复盘笔记':'任务草稿')+
+    select('saveKind','保存为',[...(scene==='review'?['复盘笔记']:[]),'任务草稿','记忆候选',...(rec?['追加到便笺']:[])],scene==='review'?'复盘笔记':'任务草稿')+
     (scene==='review'?Review.topicSelect('rvCapture'):'')+
     field('capTitle','主题',v.text.split('\n')[0].slice(0,56),0,'','text',65)+
     field('capText','摘取的文字',v.text,9,'','text',40000)+'</div>','下一步',async()=>{
+      if(!live(origin))throw Error('会话已切换，请重新摘取。')
       const text=val('capText').trim(),title=val('capTitle').trim(),kind=val('saveKind')
       if(!text)throw Error('请保留要摘取的内容。')
       if(kind==='复盘笔记'){
@@ -372,26 +454,28 @@ const Board=(()=>{
    const allowed=t=>scene!=='review'||(t.scope||'')===Review.scope()
    const tasks=scoped(S.tasks).filter(t=>allowed(t)&&!t.blocked&&!t.handoff&&!t.grants?.length)
    const mem=scoped(S.memories).filter(m=>allowed(m)&&m.active)
-   modal('<div class="stack"><h2>引用到 DSH · '+html(sc(scene))+(scene==='review'?' · '+Review.scopeName(Review.scope()):'')+'</h2><p>只将你确认的内容放进输入框。原生对话保留已发送的正文，资料更新不会撤回历史。带授权的协作请使用经典对话。</p>'+
+   modal('<div class="stack"><h2>引用到 '+backendName()+' · '+html(sc(scene))+(scene==='review'?' · '+Review.scopeName(Review.scope()):'')+'</h2><p>只将你确认的内容放进输入框。对话保留已发送的正文，资料更新不会撤回历史。带授权的协作请使用经典对话。</p>'+
     tasks.map(t=>control('citeTask',t.id,'任务 · '+t.title)).join('')+
     mem.map(m=>control('citeMemory',m.id,'记忆 · '+m.topic)).join('')+
     (!tasks.length&&!mem.length?empty('当前还没有可引用的已存任务或生效记忆。'):'')+'</div>')
  }
  async function quote(t,kind){
-   const f=frames.get(nativeKey())
    if(!enabled('native')&&!Review.active()){
      if(enabled('classic')&&kind==='task'&&current?.id===t.id){jump('classic');return Chat.quote()}
-     throw Error('请先从「添加组件」加入 DSH 原生会话。')
+     throw Error('请先从「添加组件」加入 AI 会话。')
    }
+   const s=mounted,topic=Review.scope()
+   if(!live(s))throw Error('请先打开会话面板。')
    if(!t||t.scene!==scene)throw Error('资料已更新，请重新选择。')
    if(scene==='review'&&(t.scope||'')!==Review.scope())throw Error('仅限「'+Review.scopeName(t.scope)+'」，请先返回该专题。')
    const ref={...ptr(t),kind}
-   const request=()=>api('nativeQuote',{scene,ref,scope:Review.scope()})
+   const request=()=>api('nativeQuote',{scene,ref,scope:topic})
    const q=await request()
-   if(f?.key!==nativeKey())return
-   modal('<div class="stack"><h2>核对引用 · '+html(sc(scene))+'</h2><p>只填入原生输入框，由你在 DSH 中发送。发送的正文可能留在后续对话中，原始材料位置不自动附上。</p><pre>'+html(q.prompt)+'</pre>'+control('copyRef','','复制文字')+'</div>','填入 DSH',async()=>{
-     if(f.key!==nativeKey()||(await request()).prompt!==q.prompt)throw Error('场景或内容变化，请重新选择。')
-     post(f,'insert',{text:q.prompt});jump('native')
+   const valid=()=>live(s)&&Review.scope()===topic
+   if(!valid())return
+   modal('<div class="stack"><h2>核对引用 · '+html(sc(scene))+'</h2><p>只填入输入框，由你在 '+backendName()+' 中发送。发送的正文可能留在后续对话中，原始材料位置不自动附上。</p><pre>'+html(q.prompt)+'</pre>'+control('copyRef','','复制文字')+'</div>','填入 '+backendName(),async()=>{
+     if(!valid()||(await request()).prompt!==q.prompt||!valid())throw Error('会话、专题或内容变化，请重新选择。')
+     insertText(q.prompt);jump('native')
    })
  }
  function expand(k){
@@ -456,11 +540,12 @@ const Board=(()=>{
    return !!(f?.online&&!f.el.hidden&&f.revision!==revision)
  }
  async function reconnect(){
-   const key=nativeKey(),f=frames.get(key)
+   const s=mounted,key=nativeKey(),f=frames.get(key)
+   if(!live(s)||s.codex)return false
    if(f?.online){
      const status=await api('nativeStatus',{scene:f.scene},f.practice)
      if(status.busy||status.warning)throw Error('请等待 DSH 回复并同步完成后再重新连接。')
-     if(key!==nativeKey()||frames.get(key)!==f)return false
+     if(!live(s)||frames.get(key)!==f)return false
      if(!confirm('将重新连接当前 DSH 面板，保留历史对话。请先保存未发送的文字和附件。'))return false
    }
    f?.el.remove();frames.delete(key);mount();return true
@@ -478,7 +563,7 @@ const Board=(()=>{
    case 'expand':expand(full===k?'':k);return
    case 'jump':close();jump(k);return
    case 'tune':tune(k);return
-   case 'quote':{const at=scope();await sync();if(at===scope())picker();return}
+   case 'quote':{const s=mounted;await sync();if(live(s))picker();return}
    case 'copyRef':await navigator.clipboard.writeText($('content').querySelector('pre').innerText);toast('已复制');return
    case 'quoteCurrent':
      if(dirty)throw Error('请先保存本次编辑。')
@@ -490,7 +575,7 @@ const Board=(()=>{
    case 'citeTask':return quote(getTask(k),'task')
    case 'citeMemory':return quote(getMemory(k),'memory')
    case 'extract':{
-     const f=frames.get(nativeKey());if(!f?.online)throw Error('DSH 还未就绪。')
+     const f=frames.get(nativeKey());if(!live(mounted)||!f?.online||f.el.hidden)throw Error('DSH 还未就绪。')
      f.extractUntil=Date.now()+3000;post(f,'extract');return
    }
    case 'reload':await reconnect();return
@@ -597,19 +682,19 @@ const Board=(()=>{
  compact.addEventListener('change',()=>{if(rec&&!Review.active()){endDrag(null,true);toolbar();position(rec.b[size()])}})
  addEventListener('beforeunload',e=>{
    const pending=[...records.values()].filter(r=>r.pending||r.saving)
-   if(pending.length){pending.forEach(flush);e.preventDefault();e.returnValue=''}
+   if(pending.length||AiPanel.running()||AiPanel.hasDraft()){pending.forEach(flush);e.preventDefault();e.returnValue=''}
  })
  async function prepareExit(){
    const all=[...records.values()]
    await Promise.all(all.filter(r=>r.pending&&!r.error).map(flush))
    for(let n=0;n<50&&all.some(r=>r.saving);n++)await new Promise(done=>setTimeout(done,60))
-   if(all.some(r=>r.error||r.pending||r.saving))return 'saving'
-   if([...frames.values()].some(f=>f.draft&&f.online))return 'draft'
+   if(AiPanel.running()||all.some(r=>r.error||r.pending||r.saving))return 'saving'
+   if(AiPanel.hasDraft()||[...frames.values()].some(f=>f.draft&&f.online))return 'draft'
    return 'ready'
  }
  function insertReview(text){
    if(!Review.active()||!Review.chatOpen()||rec?.key!==scope())throw Error('请先打开复盘会话。')
-   post(frames.get(nativeKey()),'insert',{text})
+   insertText(text,true)
  }
  return {follow,jump,investChat,insertInvest,modelsChanged,reconnect,prepareExit,showReviewChat,insertReview,
    knowledgeLive:()=>!!(research()&&Review.chatOpen()&&frames.get(nativeKey())?.online),

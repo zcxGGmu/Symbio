@@ -1,0 +1,235 @@
+'use strict'
+// Run the real board against in-memory panes and provider stubs, without a server.
+const assert=require('node:assert/strict')
+const {readFileSync}=require('node:fs')
+const vm=require('node:vm')
+const tick=()=>new Promise(setImmediate)
+const handlers={},nodes={},opens=[],posts=[],slots=[],drafts=[],alerts=[]
+const events={addEventListener:(name,fn)=>{handlers[name]=fn}}
+const element=()=>({
+ ...events,hidden:false,isConnected:true,firstElementChild:{},dataset:{},style:{},clientWidth:640,clientHeight:400,
+ classList:{toggle(){},add(){},remove(){}},contentWindow:{postMessage:m=>posts.push(m)},
+ setAttribute(){},querySelector(q){if(q==='.cx-fallback button')return this.fallback??={}},
+ querySelectorAll:()=>[],scrollIntoView(){},insertAdjacentHTML(){},
+ prepend(frame){this.frame=frame},append(slot){slots.push(slot)},remove(){this.isConnected=false}
+})
+const $=id=>nodes[id]??=element()
+const head=()=>$('p-native').firstElementChild.innerHTML
+const selected=new Set()
+let panel,status={},confirm=true,topic='',draft=false,running=false,popup,prompt='核对内容',menu
+const AiPanel={
+ switcher:id=>{assert.equal(id,'dsh');return '<button>DSH</button>'},
+ backendMenu:(host,anchor,id,change,close)=>{assert.equal(id,'dsh');menu={host,anchor,change,close}},
+ active:(scene,zone)=>selected.has(scene+'/'+zone),
+ mount(ctx){assert.equal(ctx.box,$('nativeBox'));panel=ctx;return this.active(ctx.scene,ctx.practice)},
+ select(scene,zone,backend){
+   if(running)return false
+   if(backend==='codex')selected.add(scene+'/'+zone)
+   else selected.delete(scene+'/'+zone)
+   return true
+ },
+ insert:(scene,zone,text)=>{drafts.push([scene,zone,text]);return true},
+ hide(){panel=null},hasDraft:()=>draft,running:()=>running
+}
+const env=vm.createContext({
+ ...events,$,AiPanel,window:events,document:{...events,body:element(),getElementById:$,
+   createElement:element,querySelectorAll:()=>[]},
+ setInterval(){},setTimeout(){},clearTimeout(){},matchMedia:()=>events,
+ S:{scenes:{}},scene:'read',practice:false,view:'home',busy:false,
+ icon(){},html:String,sc:String,toast:m=>alerts.push(m),confirm:()=>confirm,
+ modal:(body,label,save)=>{popup={body,label,save}},field:()=>'',select:()=>'',ptr:t=>({id:t.id}),
+ getTask:id=>({scene:env.scene,id}),Appearance:{current:()=>({})},Chat:{follow(){}},
+ Review:{route(){},active:()=>env.scene==='review',scope:()=>topic,chatOpen:()=>true,toolbar(){},render(){}},
+ Daily:{bookmark:()=>()=>{}},Knowledge:{syncReading(){}},
+ Invest:{route(){},active:()=>env.scene==='invest',open(){}},
+ BookDesk:{route(){},active:()=>false,available:()=>false},Maker:{route(){},active:()=>false},
+ async api(op,{scene},practice){
+   if(op==='boardOpen')return {wide:[['native',0,0,7,10]]}
+   if(op==='nativeStatus')return status
+   if(op==='nativeQuote')return {prompt}
+   if(op!=='nativeOpen')throw Error(op)
+   opens.push([scene,practice])
+   return {scene,practice,origin:'local',path:'fake'}
+ }
+})
+const board=vm.runInContext(readFileSync(require.resolve('./board.js'),'utf8')+'\nBoard',env)
+async function click(board,k=''){
+ handlers.click({target:{closest:()=>({dataset:{board,k}})}})
+ await tick()
+}
+function emit(slot,scene,event,data={}){
+ handlers.message({origin:'local',source:slot.frame.contentWindow,data:{type:'symbio-native',scene,event,...data}})
+}
+const anchor={left:300,top:330,bottom:360}
+// Exercise the injected script separately. DSH can replace its entire toolbar
+// while hydrating or opening a conversation, even if the iframe stays mounted.
+function verifyComposer(scene){
+ const sent=[],listeners={},parent={postMessage:(m,to)=>{assert.equal(to,'local');sent.push(m)}}
+ let row=null,trigger,count=0,insertions=0,poll
+ const input={textContent:'',closest:sel=>{
+   assert.equal(sel,'[data-composer-card]')
+   return {querySelector:()=>row}
+ }}
+ const document={querySelector:()=>input,createElement(tag){
+   assert.equal(tag,'button');count++
+   return {style:{},setAttribute(k,v){this[k]=v},getBoundingClientRect:()=>anchor,
+     addEventListener(k,fn){this[k]=fn},remove(){this.parentNode=null;this.isConnected=false}}
+ }}
+ const env={config:{origin:'local',scene,existing:[]},document,window:{parent},parent,
+   localStorage:{getItem:()=>null},addEventListener:(k,fn)=>{listeners[k]=fn},setInterval:fn=>{poll=fn}}
+ vm.runInNewContext(readFileSync(require.resolve('./frame-bridge.js'),'utf8')+'\nsymbioFrame(config)',env)
+ listeners.DOMContentLoaded()
+ const toolbar=()=>({prepend(b){insertions++;trigger=b;b.parentNode=this;b.isConnected=true}})
+ row=toolbar();poll();poll()
+ if(scene==='knowledge'){
+   assert.equal(count,0)
+   assert(!sent.some(m=>m.event.startsWith('backend')))
+   return
+ }
+ assert.equal(insertions,1)
+ assert.equal(trigger['aria-label'],'切换后端，当前 DSH')
+ row=toolbar();poll()
+ assert.equal(count,1)
+ assert.equal(insertions,2)
+ input.textContent='未发送的私有草稿'
+ trigger.click({preventDefault(){},stopPropagation(){}})
+ assert.equal(sent.at(-2).draft,true)
+ assert.equal(sent.at(-1).event,'backendMenu')
+ assert.equal(sent.at(-1).anchor.top,330)
+ assert(!JSON.stringify(sent).includes(input.textContent))
+ const message={source:parent,origin:'local',data:{type:'symbio-panel',event:'backendClosed',scene}}
+ listeners.message({...message,origin:'wrong'})
+ assert.equal(trigger['aria-expanded'],'true')
+ listeners.message(message)
+ assert.equal(trigger['aria-expanded'],'false')
+ row=null;poll()
+ assert.deepEqual(sent.filter(x=>x.event==='backendAttached').map(x=>x.attached),[false,true,false])
+}
+async function chooseCodex(slot,scene='read'){
+ menu=null
+ emit(slot,scene,'backendMenu',{anchor})
+ assert.equal(menu.host,slot)
+ assert.equal(menu.anchor.left,anchor.left)
+ menu.close(true)
+ menu.change()
+ menu=null
+ await tick()
+}
+async function verify(){
+ verifyComposer('read');verifyComposer('knowledge')
+ board.follow('home');await tick()
+ assert.deepEqual(opens,[['read',false]])
+ const first=slots[0]
+ emit(first,'read','ready')
+ assert.doesNotMatch(head(),/toCodex|切到 Codex/)
+ emit(first,'read','backendAttached',{attached:true})
+ for(const a of [null,{...anchor,left:-1},{...anchor,top:Infinity},{...anchor,bottom:700}]){
+   emit(first,'read','backendMenu',{anchor:a})
+   assert.equal(menu,undefined)
+ }
+ const data={type:'symbio-native',scene:'read',event:'backendMenu',anchor}
+ handlers.message({origin:'wrong',source:first.frame.contentWindow,data})
+ handlers.message({origin:'local',source:{},data})
+ emit(first,'invest','backendMenu',{anchor})
+ assert.equal(menu,undefined)
+ for(status of [{busy:true},{warning:true}]){
+   await chooseCodex(first)
+   assert.match(alerts.pop(),/同步/)
+   assert.equal(first.hidden,false)
+ }
+ status={online:true}
+ emit(first,'read','draft',{draft:true})
+ confirm=false;await chooseCodex(first)
+ assert.equal(first.hidden,false)
+ confirm=true;await chooseCodex(first)
+ assert.equal(first.hidden,true)
+ emit(first,'read','backendMenu',{anchor})
+ assert.equal(menu,null)
+ assert.doesNotMatch(head(),/toCodex|extract|reload/)
+ assert.match(head(),/expand/)
+ assert.equal(await board.prepareExit(),'draft')
+ emit(first,'read','draft',{draft:false})
+ const current=panel
+ current.onExtract('文字')
+ assert.match(popup.body,/read · Codex/)
+ await click('citeTask','item')
+ assert.equal(popup.label,'填入 Codex')
+ prompt='已变化'
+ await assert.rejects(popup.save(),/重新选择/)
+ assert.equal(drafts.length,0)
+ await click('citeTask','item');await popup.save()
+ assert.deepEqual(drafts,[['read',false,'已变化']])
+ assert(!posts.some(m=>m.event==='insert'))
+ assert.equal(await board.reconnect(),false)
+ running=true
+ assert.equal(current.onSwitch(),false)
+ assert.equal(await board.prepareExit(),'saving')
+ running=false;draft=true
+ assert.equal(await board.prepareExit(),'draft')
+ draft=false
+ assert.equal(current.onSwitch(),true)
+ assert.equal(first.hidden,false)
+ assert.equal(slots.length,1)
+ assert.equal(await board.prepareExit(),'ready')
+ await assert.rejects(popup.save(),/重新选择/)
+ assert.equal(current.onSwitch(),false)
+ const before=popup
+ current.onExtract('已关闭的会话')
+ assert.equal(popup,before)
+ await click('citeTask','item');await popup.save()
+ assert.equal(posts.at(-1).event,'insert')
+ assert.equal(posts.at(-1).text,'已变化')
+
+ let finish
+ status=new Promise(done=>{finish=done})
+ await chooseCodex(first)
+ env.practice=true;board.follow('home');await tick()
+ finish({online:true});await tick()
+ assert.equal(selected.size,0)
+ assert.deepEqual(opens.at(-1),['read',true])
+ AiPanel.select('invest',true,'codex')
+ env.scene='invest';board.follow('home');board.investChat(true)
+ assert.equal(opens.length,2)
+ assert.match(head(),/investClose/)
+ assert.equal(panel.onSwitch(),true)
+ await tick()
+ assert.deepEqual(opens.at(-1),['invest',true])
+ assert.doesNotMatch(head(),/toCodex|切到 Codex/)
+ status={online:false}
+ slots.at(-1).fallback.onclick()
+ assert.equal(menu.host,slots.at(-1))
+ menu.change();menu=null;await tick()
+ assert.equal(slots.at(-1).hidden,true)
+ confirm=false
+ assert.throws(()=>board.insertInvest('材料'),/取消/)
+ confirm=true;board.insertInvest('材料')
+ assert.deepEqual(drafts.at(-1),['invest',true,'材料'])
+ const closed=panel
+ board.investChat(false)
+ assert.equal(panel,null)
+ assert.equal(closed.onSwitch(),false)
+ assert.throws(()=>board.insertInvest('材料'),/先打开/)
+
+ AiPanel.select('review',true,'codex')
+ env.scene='review';board.follow('home');await tick()
+ const review=panel
+ assert.equal(opens.length,3)
+ board.insertReview('复盘')
+ assert.deepEqual(drafts.at(-1),['review',true,'复盘'])
+ topic='knowledge';board.showReviewChat();await tick()
+ assert.equal(panel,null)
+ assert.equal(review.onSwitch(),false)
+ assert.doesNotMatch(head(),/toCodex/)
+ assert.deepEqual(opens.at(-1),['knowledge',true])
+ emit(slots.at(-1),'knowledge','ready')
+ emit(slots.at(-1),'knowledge','backendAttached',{attached:true})
+ emit(slots.at(-1),'knowledge','backendMenu',{anchor})
+ assert.equal(menu,null)
+ assert.equal(slots.at(-1).fallback,undefined)
+ board.insertReview('知识')
+ assert.equal(posts.at(-1).scene,'knowledge')
+ assert.equal(posts.at(-1).text,'知识')
+ assert.equal(drafts.length,3)
+ console.log('OK: DSH reuse, switching, drafts, quotes, zones, investment, review and knowledge')
+}
+verify().catch(e=>{console.error(e);process.exitCode=1})

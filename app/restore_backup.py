@@ -8,6 +8,7 @@ import invest_filings,invest_store,boards,native_host,engine,daily,production,kn
 from scenes import SCENES
 
 CHAT_SCENES='|'.join(map(re.escape,SCENES))
+CODEX_CHAT=re.compile(r'会话/('+CHAT_SCENES+r')/codex-([a-f0-9]{16})\.json')
 ENTRY=re.compile(r'(?:review/[a-f0-9]{16}\.json|(?:任务|经验|评价)/[a-f0-9]{16}/[0-9]{6}\.json|会话/(?:'+CHAT_SCENES+r')/[a-f0-9]{16}\.json|导出/[a-z]+/[a-f0-9]{16}-v[1-9][0-9]*\.md)')
 
 def restore(file,output):
@@ -29,7 +30,7 @@ def restore(file,output):
             art=knowledge_assets.ARCHIVE.fullmatch(name)
             limit=knowledge_assets.LIMIT if art and rel.suffix=='.img' else knowledge_repository.LIMIT if repo else 52428800 if knowledge.PAPER.fullmatch(name) else 512000000 if native else 14000000 if name.startswith('会话/') else 2000000
             if re.fullmatch(r'review/knowledge/[a-f0-9]{16}\.json',name):limit=knowledge.MARKDOWN_LIMIT
-            if str(rel)!=name or not (ENTRY.fullmatch(name) or production.DOC.fullmatch(name) or native or layout or daily.archive_path(rel) or knowledge.ARCHIVE.fullmatch(name) or knowledge.PAPER.fullmatch(name) or repo or art) or archive.getinfo(name).file_size>limit:
+            if str(rel)!=name or not (ENTRY.fullmatch(name) or CODEX_CHAT.fullmatch(name) or production.DOC.fullmatch(name) or native or layout or daily.archive_path(rel) or knowledge.ARCHIVE.fullmatch(name) or knowledge.PAPER.fullmatch(name) or repo or art) or archive.getinfo(name).file_size>limit:
                 raise ValueError('发现不是共生 · Symbio 记录的文件，已停止恢复。')
         folder.mkdir(mode=0o700,exist_ok=False,parents=True)
         try:
@@ -74,7 +75,15 @@ def restore(file,output):
                     elif name.startswith('原生会话/'):
                         if not isinstance(obj,dict):raise ValueError('DSH 登记信息格式错误。')
                     elif name.startswith('会话/'):
-                        if obj['id']!=Path(name).stem or obj['scene']!=Path(name).parent.name or not isinstance(obj['turns'],list):
+                        codex=CODEX_CHAT.fullmatch(name)
+                        if codex:
+                            if (not isinstance(obj,dict) or obj.get('backend')!='codex' or
+                                    obj.get('scene')!=codex[1] or obj.get('id')!=codex[2] or
+                                    type(obj.get('practice')) is not bool or not isinstance(obj.get('turns'),list)
+                                    or obj.get('native') is not None):
+                                raise ValueError('Codex 会话绑定信息不正确。')
+                        elif (not isinstance(obj,dict) or obj.get('backend')=='codex' or obj.get('id')!=Path(name).stem
+                              or obj.get('scene')!=Path(name).parent.name or not isinstance(obj.get('turns'),list)):
                             raise ValueError('会话绑定信息不正确。')
                     elif obj['id']!=Path(name).parent.name or obj['rev']!=int(Path(name).stem):
                         raise ValueError('记录编号或版本错误。')

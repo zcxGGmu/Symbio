@@ -556,6 +556,9 @@ def action(d):
     ZONE.practice=d.get('practice') is True
     try:
         op=d['op']
+        if op in ('aiPanelOpen','aiPanelPreview','aiPanelSend','aiPanelCancel','aiPanelNew','aiPanelSelect'):
+            from ai_providers import panel
+            return panel.dispatch(d)
         if op in ('chatOpen','chatPreview','chatSend','chatNew','chatSelect'):
             import conversations
             return conversations.dispatch(d)
