@@ -59,7 +59,7 @@ const BookSample=(()=>{
  // The R05 file tour accepts just the built-in example. No disk access.
  let tideItem=null,chapters=[],marks=[],progress=null
  function tour(op,d){
-   if(op==='bookLibrary')return {items:tideItem?[tideItem]:[]}
+   if(op==='bookLibrary')return {items:tideItem?[tideItem]:[],positions:progress?{[progress.version]:progress}:{}}
    if(op==='bookImportPreview'||op==='bookImport'){
      if(tideItem)return {duplicate:tideItem}
      const {title,author,edition,format,text}=d
@@ -85,6 +85,12 @@ const BookSample=(()=>{
    if(op==='bookDeletePreview')return {item:tideItem,remaining:0,confirmation:'tour',impact:{highlights:marks.filter(m=>m.kind==='highlight').length,thoughts:marks.filter(m=>m.thought).length,bookmarks:marks.filter(m=>m.kind==='bookmark').length,progress:!!progress}}
    if(op==='bookDelete'){tideItem=null;chapters=[];marks=[];progress=null;return {deleted:d.version}}
    const c=chapters.find(i=>i.chapter===d.chapter)
+   if(op==='bookProgressSave'){
+     const ordinal=Number(d.anchor.block.slice(1))
+     const position=ordinal+chapters.slice(0,chapters.indexOf(c)).reduce((n,s)=>n+s.paragraphs.length,0)
+     progress={version:d.version,anchor:d.anchor,ordinal,position,rev:d.rev+1,updated:Date.now()*1000}
+     return {...c,progress}
+   }
    if(op==='bookMarkSave'){
      const {kind,chapter,version,anchors,thought='',color='amber'}=d
      const a=anchors[0],row=c.paragraphs.find(p=>p.anchor.block===a.block)

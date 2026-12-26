@@ -996,6 +996,38 @@ const BookReader=(()=>{
         'chapter'+(c.chapter===b.chapter?' current':''),'',pressed(c.chapter===b.chapter))).join('')}</div>
      </aside>`
  }
+ const bookmarkIcon=(on)=>`<svg aria-hidden="true" width="17" height="19" viewBox="0 0 20 22" fill="${on?'currentColor':'none'}" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M4 2h12v18l-6-4-6 4z"/></svg>`
+ const bookmarkAt=(w,id)=>w.book.marks.find(m=>m.kind==='bookmark'&&sameSpan(m.anchors[0],rowAt(w,id)?.anchor))
+ const defaultType=()=>({face:0,size:20,leading:1,measure:1})
+ function typePanel(w){
+   const opt=(name,values)=>`<div class="switch">${values.map((v,i)=>btn(name+'-'+i,v,'','',pressed(w.type[name]===i))).join('')}</div>`
+   return `<div class="typePanel" role="dialog" aria-label="阅读排版">
+     <div class="libRow"><b>阅读排版</b>${btn('fontDefault','恢复默认','link')+btn('font',icon('close',16),'pane','收起排版')}</div>
+     <div class="libRow">字体 ${opt('face',['宋体','黑体','楷体'])}</div>
+     <div class="libRow">字号<div class="switch">${btn('size-0','A−','','减小字号')}<b>${w.type.size}</b>${btn('size-1','A+','','增大字号')}</div></div>
+     <div class="libRow">行距 ${opt('leading',['紧凑','舒适','宽松'])}</div>
+     <div class="libRow">版心 ${opt('measure',['窄','中','宽'])}</div>
+   </div>`
+ }
+ function pageTools(w){
+   const reading=!w.review&&w.view==='source'
+   if(!reading)return ''
+   return `<div class="pageTools">
+    ${btn('font','Aa','pane','阅读排版',pressed(!!w.font))}
+    ${btn('focusMode',icon(w.focus?'close':'book',16)+'<span>'+(w.focus?'退出专注':'专注')+'</span>','pane',w.focus?'退出专注':'专注阅读',pressed(!!w.focus))}
+    ${btn('showMarks',icon('note',16)+'<span>摘记</span> '+w.book.marks.length,'pane markCount','我的摘记',pressed(!!w.showMarks))}
+   </div>`
+ }
+ function resumeStrip(w){
+   const p=w.book.progress,at=p?Math.round(100*p.position/w.book.item.paragraphCount):0
+   return `<div class="resumeStrip">
+     ${w.peek?btn('resume',icon('back',14)+' 回到续读处','link')+btn('resumeHere','从这里续读','link'):
+       `<span>${w.failed?'位置未保存':p?'续读　'+label(p.ordinal):'本地阅读'}</span>`}
+     <div><i style="width:${at}%"></i></div><small>${at}%</small>
+     ${w.failed?btn('resumeHere','重试','link'):''}</div>`
+ }
+
+
  function folio(w){
    const b=w.book,t=b.item
    const i=b.contents.findIndex(c=>c.chapter===b.chapter)
@@ -1003,9 +1035,10 @@ const BookReader=(()=>{
    const titleLine=heading&&!(w.source===1&&w.highlight)&&!w.parts[1]&&!penMarks(w).some(m=>m.anchors[0].block==='p1')
    const suggestion=w.moved==='manual'?'需要重新定位。未找到唯一对应的原句，请在本版重新选段。':
      w.moved==='unique'?'在本版找到一处相同文字。请核对高亮处再选材。':''
-   return `<div class="folio">
+   const type=w.type
+   return `<div class="folio face${type.face}" style="--fSize:${type.size}px;--fLine:${[1.62,1.95,2.24][type.leading]};--measure:${[630,815,980][type.measure]}px">
      <div class="libRow"><span class="where">${icon('book',16)} ${sourceLabel(t)}</span>
-     <small>${two(i)} / ${String(b.contents.length).padStart(2,'0')}</small></div>
+     <small>${two(i)} / ${String(b.contents.length).padStart(2,'0')}　${btn('bookmark-1',bookmarkIcon(bookmarkAt(w,1)),'ribbon','章节书签',pressed(!!bookmarkAt(w,1)))}</small></div>
      <h1 class="folioTitle ${titleLine&&w.picked.includes(1)?'chosen':''}" ${titleLine?'id="line1"':''}>
        ${titleLine?btn('mark-1',w.picked.includes(1)?icon('check',15):'01','markPara','选取标题行',pressed(w.picked.includes(1))):''}
        <span>${escape(b.heading)}</span></h1>
@@ -1016,7 +1049,8 @@ const BookReader=(()=>{
        if(j===0&&titleLine)return ''
        return `<div class="textLine ${picked?'chosen':''} ${marked?'located':''} ${heading&&!j?'headingLine':''}" id="line${id}">
          ${btn('mark-'+id,picked?icon('check',15):two(id-1),'markPara','选取第 '+id+' 段',pressed(picked))}
-         <p data-prose="${id}">${inkText(w,{ordinal:id,text,anchor},marked)}</p>${btn('pencil-'+id,icon('note',15),'pencil','划线或提问，第 '+id+' 段')}</div>`
+         <p data-prose="${id}">${inkText(w,{ordinal:id,text,anchor},marked)}</p><div class="lineButtons">${btn('pencil-'+id,icon('note',15),'pencil','划线或提问，第 '+id+' 段')}
+         ${btn('bookmark-'+id,bookmarkIcon(bookmarkAt(w,id)),'ribbon','第 '+id+' 段书签',pressed(!!bookmarkAt(w,id)))}</div></div>`
      }).join('')}</div>
      <div class="libRow endPage">${i?btn('section-'+(i-1),icon('back',15)+' 上一节','link'):'<span></span>'}
        <small>本节共 ${b.paragraphs.length} 段</small>
@@ -1051,8 +1085,8 @@ const BookReader=(()=>{
      <div class="turn"><h2>${escape(w.book.heading)}</h2><p>${sourceLabel(w.book.item)}</p>
       <p>${w.book.item.format==='retelling'?'这些文字是读者转述。只生成待查问题，不会当成引文。':'仅使用勾选的材料生成一张地图。可回到对应段落核对引文。'}</p></div></div>`:
      map?atlasSide(w):w.showMarks?marksPanel(w):w.clip?clipPanel(w):readingPrompt(w)
-   return `<div class="localSpread ${w.panel?'panelOpen':''} ${w.toc?'tocOpen':''} ${review?'reviewing':''}">
-     ${localIndex(l)}<main>${middle}</main><aside class="right">${right}</aside>
+   return `<div class="localSpread ${w.focus&&!map&&!review?'focused':''} ${w.panel?'panelOpen':''} ${w.toc?'tocOpen':''} ${review?'reviewing':''}">
+     ${localIndex(l)}<div class="readingColumn"><main tabindex="0">${middle}</main>${!map&&!review?resumeStrip(w):''}</div><aside class="right">${right}</aside>
      </div>`
  }
  function localDesk(l,pending,failure){
@@ -1062,11 +1096,12 @@ const BookReader=(()=>{
    return `<div class="desk lib">
     <header class="libBar">${btn(sub?'backShelf':'exitLibrary',icon('back',16)+(sub?' 书库':' 返回共读'),'link')}
      ${w?`${btn('toc',icon('list',17)+' 目录','pane miniToc','',pressed(w.toc))}<strong>${escape(w.book.title)}</strong>
-       ${!w.review&&w.view==='source'?btn('showMarks',icon('note',16)+'<span>摘记</span> '+w.book.marks.length,'pane markCount','我的摘记',pressed(!!w.showMarks)):''}
+       ${pageTools(w)}
        ${w.atlas&&!w.review?btn(w.view==='map'?'source':'map',w.view==='map'?'读材料':'返回地图','soft'):''}
        ${w.review?'':btn('panel',icon('star',16)+(w.panel?' 读材料':w.view==='map'?' 伴读解析':' AI 共读 · '+w.picked.length),'ask miniPanel')}`:
        `<strong>${l.practice?'练习区':'正式区'}　/　书籍阅读</strong><small>${l.offline?'离线示例':'本机试用'}</small>`}
     </header>
+    ${w?.font?typePanel(w):''}
     ${failure&&!w?.review?`<div class="alert" role="alert">${escape(failure)} ${btn('dismissError','知道了','link')}</div>`:''}
     ${pending&&!w?.review?'<div role="status" class="libProgress">正在本机核对…</div>':''}
     ${w?body:`<div class="libBody">${body}</div>`}${w&&!w.review&&w.view==='source'?penTools(w):''}</div>`
@@ -1086,12 +1121,13 @@ const BookReader=(()=>{
    function drawLocal(style,focus){
      if(local.read?.clip?.edit&&host.clientWidth<=850)local.read.panel=true
      const main=root.querySelector('main'),side=root.querySelector('.right')
-     const keep=!focus||focus==='paint'||focus==='thoughtField'||focus==='question'||focus.startsWith('mark-')||focus==='panel'||focus==='doubt'||focus.startsWith('point-')
+     const keep=!focus||focus==='font'||focus==='paint'||focus==='thoughtField'||focus==='question'||focus.startsWith('mark-')||focus==='panel'||focus==='doubt'||focus.startsWith('point-')
      const scroll=keep?main?.scrollTop:0,scrollSide=keep?side?.scrollTop:0
      const scrollForm=root.querySelector('.libBody')?.scrollTop
      wiring.disconnect()
      root.innerHTML=style+localDesk(local,pending,failure)
      const w=local.read
+     if(w)followScroll(w)
      if(w&&scroll)root.querySelector('main').scrollTop=scroll
      if(w&&scrollSide)root.querySelector('.right').scrollTop=scrollSide
      if(!focus&&scrollForm&&root.querySelector('.libBody'))root.querySelector('.libBody').scrollTop=scrollForm
@@ -1109,10 +1145,13 @@ const BookReader=(()=>{
    }
    function localShelf(refresh=false){
      const archive=local?.archive||false,items=local?.items||[]
-     local={practice,offline:offlineFile,archive,items}
+     local={practice,offline:offlineFile,archive,items,positions:local?.positions||{}}
      if(refresh)return send('bookLibrary',{},data=>{
        check(Array.isArray(data.items))
        local.items=data.items
+       const seen=local.positions
+       local.positions=data.positions||{}
+       for(const [key,p] of Object.entries(seen))if(local.items.some(i=>i.version===key)&&p.rev>(local.positions[key]?.rev||0))local.positions[key]=p
        return offlineFile?'example':'add'
      })
      draw(offlineFile?'example':'add')
@@ -1123,13 +1162,19 @@ const BookReader=(()=>{
      else local.items[i]=item
    }
    const address=({book,version,chapter})=>({book,version,chapter})
-   function readLocal(item,chapter='c1',move){
+   function readLocal(item,chapter,move){
+     const resume=!chapter&&local.positions[item.version]
+     chapter=chapter||resume?.anchor.chapter||'c1'
+     const wasFocused=!!local.read?.focus
      const key={book:item.book,version:item.version,chapter}
      return send('bookOpen',key,data=>{
        const book=readChapter(data,key)
        const w=makeSession(book)
        book.marks??=[]
-       Object.assign(w,{view:'source',source:1,question:'',picked:[],parts:{},moved:move?.status})
+       const id=move?.resume||(resume&&book.progress?.ordinal)||1
+       Object.assign(w,{view:'source',source:id,readAt:id,question:'',picked:[],parts:{},type:typePrefs,focus:wasFocused,
+         peek:!!(move?.mark||move?.anchor||move?.status),moved:move?.status})
+       if(book.progress&&!(local.positions[book.version]?.rev>book.progress.rev))local.positions[book.version]=book.progress
        if(move?.mark)openSaved(w,move.mark)
        if(move?.anchor){
          const row=rowAt(w,move.ordinal)
@@ -1138,7 +1183,8 @@ const BookReader=(()=>{
        }
        updateEdition(data.item)
        local={...local,form:null,preview:null,read:w,archive:false}
-       return move?.anchor||move?.mark?'position':'toc'
+       if(!w.peek&&!move?.resume)remember(w,id)
+       return move?.anchor||move?.mark||id!==1?'position':'toc'
      })
    }
    function switchVersion(target){
@@ -1202,7 +1248,7 @@ const BookReader=(()=>{
      return send('bookLocate',{...bookPayload(w),anchor},result=>{
        check(result.ordinal===id&&matches(rowAt(w,id),result.anchor,result.text)&&
          result.anchor.start===anchor.start&&result.anchor.end===anchor.end)
-       w.source=id;w.highlight=result.anchor;w.view='source';w.panel=false;w.toc=false;w.moved=null
+       w.peek=true;w.source=id;w.highlight=result.anchor;w.view='source';w.panel=false;w.toc=false;w.moved=null
        return 'position'
      })
    }
@@ -1216,7 +1262,7 @@ const BookReader=(()=>{
        const first=result.hits[0]
        w.findMessage=first?'本节找到 '+result.total+' 段。已高亮首处，点段号加入本轮。':'本节未找到匹配文字。可以换词或直接选段。'
        w.hits=result.hits
-       if(first){w.source=first.ordinal;w.highlight=first.anchor;w.panel=false;return 'position'}
+       if(first){w.peek=true;w.source=first.ordinal;w.highlight=first.anchor;w.panel=false;return 'position'}
      })
    }
    function resetHits(w){
@@ -1224,6 +1270,102 @@ const BookReader=(()=>{
      w.findMessage='';w.hits=[]
      root.querySelector('.foundLines')?.remove()
    }
+   const typePrefs=defaultType(),positionRequests=new Map()
+   function bookmark(w,id){
+     const prior=bookmarkAt(w,id)
+     if(prior)return removeInk(w,prior)
+     return send('bookMarkSave',{...editRef(w),kind:'bookmark',anchors:[rowAt(w,id).anchor]},data=>{
+       checkLocal(w,data)
+       w.book.marks.unshift(data.mark)
+     })
+   }
+   function positionStrip(w){
+     if(signal.aborted||w!==local?.read)return
+     const strip=root.querySelector('.resumeStrip')
+     if(strip)strip.outerHTML=resumeStrip(w)
+   }
+   // Position writes are independent of generation and edits. Serialize per
+   // edition so a late response cannot move a newer reading position backwards.
+   function remember(w,id){
+     if(w.peek||!rowAt(w,id)||signal.aborted)return
+     w.readAt=id
+     const key=w.book.version,anchor=rowAt(w,id).anchor
+     const previous=positionRequests.get(key)
+     const task=(async()=>{
+       if(previous)await previous
+       if(signal.aborted)return
+       const stored=local?.positions?.[key]
+       const prior=(stored?.rev||0)>(w.book.progress?.rev||0)?stored:w.book.progress
+       try{
+         const result=await request('bookProgressSave',{...editRef(w),rev:prior?.rev||0,anchor,scene:'read'},practice)
+         if(signal.aborted||!local)return
+         checkLocal(w,result)
+         check(sameSpan(anchor,result.progress?.anchor))
+         local.positions[key]=result.progress
+         w.book.progress=result.progress
+         w.failed=false
+       }catch{
+         w.failed=true
+       }
+       positionStrip(w)
+     })()
+     positionRequests.set(key,task)
+     task.then(()=>{if(positionRequests.get(key)===task)positionRequests.delete(key)})
+   }
+   function visibleLine(main){
+     const top=main.getBoundingClientRect().top+24
+     const lines=Array.from(main.querySelectorAll('.textLine,.folioTitle[id]'))
+     const visible=lines.find(el=>el.getBoundingClientRect().bottom>top)
+     return visible&&Number(visible.id.slice(4))
+   }
+   function followScroll(w){
+     const main=root.querySelector('main')
+     if(!main||w.view!=='source'||w.review)return
+     let userUntil=0,timer
+     const intent=()=>{userUntil=Date.now()+1200}
+     main.addEventListener('wheel',intent,{passive:true})
+     main.addEventListener('touchmove',intent,{passive:true})
+     main.addEventListener('keydown',e=>{if(['PageDown','PageUp','ArrowDown','ArrowUp','Home','End',' '].includes(e.key))intent()})
+     main.addEventListener('pointerdown',e=>{if(e.target===main)intent()})
+     main.addEventListener('scroll',()=>{
+       if(w.peek||Date.now()>userUntil)return
+       const id=visibleLine(main)
+       if(!id)return
+       w.scrolled=id
+       clearTimeout(timer)
+       timer=setTimeout(()=>{
+         if(signal.aborted||local?.read!==w||!w.scrolled)return
+         commitScroll(w)
+       },320)
+     },{passive:true})
+   }
+   function commitScroll(w){
+     if(w?.scrolled&&w.scrolled!==w.readAt&&!w.peek)remember(w,w.scrolled)
+     if(w)w.scrolled=null
+   }
+   function returnToBook(w){
+     const p=local.positions[w.book.version]||w.book.progress
+     if(p&&p.anchor.chapter!==w.book.chapter)return readLocal(w.book.item,p.anchor.chapter,{resume:p.ordinal})
+     w.peek=false;w.source=w.readAt=p?.ordinal||w.readAt||1
+     w.clip=null;w.highlight=null;w.panel=false;w.showMarks=false;w.moved=null
+     draw('position')
+   }
+   function changePage(w,cmd,id){
+     const main=root.querySelector('main')
+     const near=w.clip||w.peek?w.source:main&&visibleLine(main)
+     if(cmd==='font')w.font=!w.font
+     if(cmd==='focusMode'){
+       w.focus=!w.focus;w.font=false;w.panel=false;w.toc=false
+     }
+     if(cmd==='fontDefault')Object.assign(typePrefs,defaultType())
+     if(cmd==='size')typePrefs.size=Math.max(15,Math.min(30,typePrefs.size+(id?1:-1)))
+     if(['leading','face','measure'].includes(cmd))typePrefs[cmd]=id
+     if(w.clip)w.clip.tools=false
+     draw(cmd==='font'?'font':'')
+     if(near&&cmd!=='font')root.querySelector('#line'+near)?.scrollIntoView({block:'nearest'})
+   }
+
+
    function editRef(w,mark){
      return {...address(w.book),revision:w.book.revision,editionRev:w.book.item.rev,
        rev:mark?.rev||0,...(mark?.id?{id:mark.id}:{})}
@@ -1234,6 +1376,7 @@ const BookReader=(()=>{
        failure='一次最多选择 6 段、4,000 字，请缩小选区。'
        return
      }
+     w.focus=false;w.font=false
      w.clip={color:'amber',thought:'',...mark,anchors,tools,draft:mark?.thought||''}
      w.source=spanId(w,anchors[0]);w.highlight=null;w.showMarks=false;w.toc=false
      w.panel=!tools&&host.clientWidth<=850
@@ -1310,7 +1453,7 @@ const BookReader=(()=>{
    }
    function openSaved(w,m){
      const a=m.anchors[0]
-     w.highlight=a;w.source=spanId(w,a);w.toc=false;w.panel=false;w.showMarks=false
+     w.peek=true;w.highlight=a;w.source=spanId(w,a);w.toc=false;w.panel=false;w.showMarks=false
      if(m.kind==='highlight'){
        showClip(w,m.anchors,false,m)
        w.panel=false
@@ -1334,7 +1477,7 @@ const BookReader=(()=>{
      if(!w||pending||w.review||w.view!=='source'||w.clip?.edit)return
      const spans=captureLines(root,w)
      if(!spans.length)return
-     invalidate()
+     commitScroll(w);invalidate()
      showClip(w,spans,true)
      draw()
    }
@@ -1375,6 +1518,14 @@ const BookReader=(()=>{
    }
    function readerAction(key,w){
      const [cmd,num]=key.split('-'),id=Number(num)
+     if(['font','fontDefault','face','leading','measure','size','focusMode'].includes(cmd))return changePage(w,cmd,id)
+     w.font=false
+     if(key==='resume')return returnToBook(w)
+     if(key==='resumeHere'){
+       w.peek=false;remember(w,w.source);return draw()
+     }
+     if(cmd==='bookmark')return bookmark(w,id)
+     if(key==='showMarks')w.focus=false
      if(['showMarks','saved','ink','pencil','closeClip','paint','color','thought','dropThought','saveThought','eraseClip',
        'keepClip','confirmErase','lens','focusClip','askClip','includeClip'].includes(cmd))return inkAction(w,key,cmd,num)
      if(w.clip?.tools)w.clip.tools=false
@@ -1433,6 +1584,7 @@ const BookReader=(()=>{
        failure='请先保存或取消正在编辑的想法。'
        return draw('thoughtField')
      }
+     commitScroll(l.read)
      if(key==='backShelf')return localShelf(true)
      if(key==='exitLibrary'){local=null;return practice&&!s?openChapter():draw('library')}
      if(l.read)return readerAction(key,l.read)
@@ -1894,7 +2046,9 @@ const BookReader=(()=>{
    },{signal})
    root.addEventListener('keydown',e=>{
      if(local){
-       if(e.key==='Escape'&&local.read?.review){e.preventDefault();act('cancel')}
+       if(e.key==='Escape'&&local.read?.font){e.preventDefault();act('font')}
+       else if(e.key==='Escape'&&local.read?.focus){e.preventDefault();act('focusMode')}
+       else if(e.key==='Escape'&&local.read?.review){e.preventDefault();act('cancel')}
        else if(e.key==='Escape'&&local.read?.clip){e.preventDefault();act(local.read.clip.edit?'dropThought':'closeClip')}
        else if(['Enter',' '].includes(e.key)&&e.target.classList?.contains('stroke')){e.preventDefault();act(e.target.dataset.do)}
        return
@@ -2726,7 +2880,7 @@ const BookReader=(()=>{
    .miniToc{display:inline-flex}
    .localSpread .left{display:none}
    .localSpread.tocOpen .left{display:flex;width:100%}
-   .localSpread.tocOpen main,.localSpread.tocOpen .right{display:none}
+   .localSpread.tocOpen .readingColumn,.localSpread.tocOpen .right{display:none}
    .tocOpen .binding{display:none}.tocOpen .indexPane{padding:22px}
    .seaHero>svg{width:46%}
  }
@@ -2734,7 +2888,7 @@ const BookReader=(()=>{
    .miniPanel,.lib .live [data-do=explain]{display:inline-flex}
    .localSpread .right{display:none}
    .localSpread.panelOpen .right{display:flex;width:100%}
-   .localSpread.panelOpen main{display:none}
+   .localSpread.panelOpen .readingColumn{display:none}
    .libBar{padding:8px 14px;gap:8px}
    .seaHero>svg{opacity:.42}
    .libItem{gap:14px;flex-wrap:wrap}
@@ -2824,6 +2978,48 @@ const BookReader=(()=>{
  }
  @container book-surface (max-width:480px){
    .penTools button{padding:6px 5px}
+ }
+
+
+ .readingColumn{display:flex;flex-direction:column;flex:1;min-width:0;min-height:0}
+ .readingColumn main{min-height:0}
+ .localSpread.focused aside{display:none}
+ .localSpread.focused.tocOpen .left{display:flex}
+ .localSpread.focused.panelOpen .right{display:flex}
+ .pageTools,.resumeStrip,.lineButtons{display:flex;align-items:center;gap:5px}
+ .pageTools{flex:none}
+ .pageTools .pane{font-size:14px}
+ .pageTools .pane[aria-pressed=true]{background:var(--mist);color:var(--pine)}
+ .libBar strong{flex:1}
+ .typePanel{position:absolute;top:52px;right:16px;background:var(--ground);border:1px solid var(--rule);border-radius:14px;
+   padding:14px 20px 20px;z-index:5;width:min(325px,94%);box-shadow:0 10px 35px #0f30252e}
+ .typePanel .libRow+.libRow{margin-top:12px}
+ .typePanel .link{margin-left:auto}
+ .typePanel .switch b{padding:0 10px}
+ .folio{max-width:var(--measure)}
+ .textLine:not(.headingLine) p{font-size:calc(var(--fSize) + var(--fd));line-height:var(--fLine)}
+ .face1 .textLine p{font-family:-apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif}
+ .face2 .textLine p{font-family:"Kaiti SC","STKaiti",KaiTi,var(--serif)}
+ .lineButtons{position:absolute;flex-direction:column;right:-15px;top:10px;gap:0}
+ .lineButtons .pencil,.ribbon{position:static;padding:4px;border:0;background:transparent;color:var(--muted)}
+ .lineButtons .ribbon{opacity:0}
+ .ribbon:hover,.pencil:hover{background:var(--mist);color:var(--pine)}
+ .ribbon[aria-pressed=true],.textLine:hover .ribbon,.ribbon:focus-visible{opacity:1}
+ .ribbon[aria-pressed=true]{color:var(--ocher)}
+ .resumeStrip{gap:16px;padding:8px 5%;min-height:37px;border-top:1px solid var(--rule);background:var(--paper);
+   color:var(--muted);font-size:calc(12px + var(--fd))}
+ .resumeStrip>div{height:3px;background:var(--rule);border-radius:2px;flex:1}
+ .resumeStrip i{height:100%;background:var(--jade);border-radius:2px;display:block}
+ @container book-surface (max-width:850px){
+   .pageTools span{display:none}
+   .pageTools,.libBar{gap:3px}
+   .libBar button{padding-inline:6px}
+   .lineButtons{right:-11px}
+ }
+ @container book-surface (max-width:470px){
+   .libBar{flex-wrap:wrap;justify-content:flex-start;padding:5px 7px}
+   .libBar .pane{font-size:13px}
+   .lineButtons{right:-14px}
  }
 
 
