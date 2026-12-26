@@ -22,7 +22,7 @@ const host={...element(),clientWidth:1340,getBoundingClientRect:()=>({top:0})}
 const document={documentElement:element(),createElement:element,getElementById:()=>host,
  addEventListener(key,handler){listeners[key]=handler}}
 const env=vm.createContext({document,AbortController,MutationObserver:class {observe(){}disconnect(){}},ResizeObserver:class {observe(){}disconnect(){}},
- window:{scrollY:0},scene:'read',practice:true,busy:false,leave:()=>true,home:()=>open()})
+ window:{scrollY:0,confirm:()=>true},scene:'read',practice:true,busy:false,leave:()=>true,home:()=>open()})
 vm.runInContext(fs.readFileSync(require.resolve('./books/design/offline.js'),'utf8'),env)
 const sample=vm.runInContext('BookSample.request',env)
 const requests=[]
@@ -62,6 +62,13 @@ function open(){
  desk.route('home')
  if(desk.active())desk.open()
  return views.at(-1)
+}
+function decline(action,pattern){
+  const prompts=[]
+  env.window.confirm=msg=>{prompts.push(msg);return false}
+  try{action()}finally{env.window.confirm=()=>true}
+  assert.equal(prompts.length,1)
+  assert.match(prompts[0],pattern)
 }
 const tick=()=>new Promise(resolve=>setImmediate(resolve))
 async function checkReader(){
@@ -130,7 +137,11 @@ async function checkReader(){
   shown(/返回摘记/)
   shown(/<mark>老客来/)
   click('notes')
+  assert.equal(desk.closeState(),'draft')
+  decline(()=>click('board'),/未保存/)
+  assert(desk.active())
   click('board')
+  assert.equal(desk.closeState(),'ready')
   assert(!desk.active())
   desk.back()
   assert(desk.active())
@@ -465,6 +476,7 @@ async function checkLesson(){
   click('commitStudy')
   click('commitStudy')
   assert.equal(requests.length,before+1)
+  assert.equal(desk.closeState(),'saving')
   assert.equal(requests.at(-1).body.anchors[0].block,'p2')
   delayed.finish()
   delayed=null
@@ -479,6 +491,8 @@ async function checkLesson(){
   click('reflect')
   absent(/data-do="initial"/)
   type('conclusion','修正后仍缺成本')
+  decline(()=>click('map'),/研读修正/)
+  assert.equal(desk.closeState(),'draft')
   click('commitStudy')
   await tick()
   show(/第 2 版/)
@@ -522,7 +536,7 @@ async function checkLibrary(){
   const controller=new AbortController()
   // The actual desktop uses desk.action. Feed the preview's synthetic replies
   // here and verify the real renderer sends the captured zone and scoped IDs.
-  bookReader.mount({host,practice:false,signal:controller.signal,request:(op,body,zone)=>{
+  const reader=bookReader.mount({host,practice:false,signal:controller.signal,request:(op,body,zone)=>{
     assert.equal(zone,false)
     assert.equal(body.scene,'read')
     assert.notEqual(body.book,'shop-diary')
@@ -564,7 +578,10 @@ async function checkLibrary(){
   shown(/备份与恢复/)
   await click('backups')
   shown(/还没有本区备份/)
-  await click('backupNow')
+  page.fire('click','backupNow')
+  assert.equal(reader.closeState(),'saving')
+  await tick()
+  assert.equal(reader.closeState(),'ready')
   shown(/备份已校验/)
   await click('verify-0')
   shown(/恢复为独立副本/)
@@ -585,6 +602,9 @@ async function checkLibrary(){
   await click('inspectImport')
   shown(/请先确认/)
   assert.equal(calls.length,beforeIntake)
+  assert.equal(reader.closeState(),'draft')
+  decline(()=>page.fire('click','backShelf'),/材料/)
+  decline(()=>page.fire('click','example'),/材料/)
   await click('backShelf')
   await click('example')
   shown(/核对书目与分段/)
@@ -639,9 +659,13 @@ async function checkLibrary(){
   shown(/已划线/)
   await click('thought')
   input('thought','私密的判断')
+  assert.equal(reader.closeState(),'draft')
+  decline(()=>page.fire('click','dropThought'),/想法/)
+  assert.equal(reader.closeState(),'draft')
   await click('backShelf')
   shown(/请先保存/)
   await click('saveThought')
+  assert.equal(reader.closeState(),'ready')
   await click('lens-1')
   await click('askClip')
   assert.deepEqual(Array.from(calls.at(-1).body.anchors,a=>[a.start,a.end]),[[5,16]])
@@ -650,7 +674,10 @@ async function checkLibrary(){
   await click('generate')
   shown(/回到划线处/)
   shown(/保存共读/)
+  assert.equal(reader.closeState(),'draft')
+  for(const key of ['backShelf','follow','adjust','section-1'])decline(()=>page.fire('click',key),/共读地图/)
   await click('keepMap')
+  assert.equal(reader.closeState(),'ready')
   shown(/已存入摘记/)
   await click('source')
   await click('showMarks')
@@ -731,7 +758,8 @@ async function checkLibrary(){
   release()
   await tick()
   assert.equal(page.innerHTML,before)
-  console.log('OK: local library import, duplicate, escaped form, map, versioned sources, archive and stale responses')
+  assert.equal(reader.closeState(),'ready')
+  console.log('OK: library import, maps, sources, archive, backup, restore, draft guards and stale responses')
 }
 
 

@@ -2,7 +2,7 @@
 // An unregistered reader keeps the existing task board and native session.
 const BookDesk=(()=>{
  const host=document.getElementById('books')
- let mount,controller,shown=false,custom=false
+ let mount,controller,reader,shown=false,custom=false
  function register(render){
    if(mount||typeof render!=='function')throw Error('阅读工作台注册无效或重复。')
    mount=render
@@ -11,6 +11,7 @@ const BookDesk=(()=>{
    if(controller){
      controller.abort()
      controller=null
+     reader=null
      host.replaceChildren()
    }
    const reading=scene==='read'&&where==='home'
@@ -21,11 +22,17 @@ const BookDesk=(()=>{
  function open(){
    controller=new AbortController()
    const {signal}=controller
-   mount({host,practice,signal,components:()=>{if(!signal.aborted)components()}})
+   reader=mount({host,practice,signal,components:()=>{if(!signal.aborted)components()}})
  }
- function components(){if(shown&&!busy&&leave()){custom=true;home()}}
+ function closeState(){return reader?.closeState?.()||'ready'}
+ function components(){
+   if(!shown||busy||!leave())return
+   const state=closeState()
+   if(state==='saving'||state==='draft'&&!window.confirm('阅读中还有未保存的内容，确定离开并打开组件画布？'))return
+   custom=true;home()
+ }
  function back(){if(scene==='read'&&!busy&&leave()){custom=false;home()}}
- return {register,route,open,components,back,active:()=>shown,available:()=>!!mount}
+ return {register,route,open,components,back,closeState,active:()=>shown,available:()=>!!mount}
 })()
 
 // One offline chapter. Only the practice zone mounts its sample data.
@@ -514,7 +521,7 @@ const BookReader=(()=>{
      ${studyRows(s,l).map(p=>{const on=l.anchors.some(a=>a.block===p.anchor.block)
        return btn('basis-'+p.ordinal,(on?icon('check',14):'')+label(p.ordinal),'option','',pressed(on))}).join('')}</div></div>
      ${field(l,'missing','还缺哪些材料（可选）','写下仍想查证的材料',400)}
-     <div class="lessonEnd"><small>${offlineFile?'离线预览仅本页保留，刷新后清空。':'只保存到本机练习区，暂不包含在备份中。'}</small>
+     <div class="lessonEnd"><small>${offlineFile?'离线预览仅本页保留，刷新后清空。':'保存后，可随练习区书库一起备份。'}</small>
        ${btn('commitStudy',pending?'保存中…':l.rev?'保存新版本':'保存研读','go')}</div>
     </fieldset>`
  }
@@ -532,7 +539,7 @@ const BookReader=(()=>{
  }
  function records(s,pending,offlineFile){
    return `<h1>我的研读记录</h1>
-     <p class="lead">仅显示本轮允许范围内的记录。${offlineFile?'离线演示，刷新后清空。':'练习记录暂不包含在备份中。'}</p>
+     <p class="lead">仅显示本轮允许范围内的记录。${offlineFile?'离线演示，刷新后清空。':'已保存的研读包含在练习区书库专用备份中。'}</p>
      ${pending?'正在读取…':s.records?.length?s.records.map((item,i)=>btn('recall-'+i,
        `<div><small>${escape(item.at.slice(0,10))}　·　第 ${item.rev} 版</small>
        <h3>${escape(item.question)}</h3><p>${escape(item.conclusion)}</p></div>${icon('arrow',18)}`,'record')).join(''):
@@ -1285,6 +1292,22 @@ const BookReader=(()=>{
    // never inherits text, model tickets or selected paragraphs from another zone.
    let local=null
    const filters={term:'',state:'',order:'recent',grid:true,scroll:0}
+   const unsavedMap=w=>!!w?.atlas?.saveKey
+   const replaceMap=w=>!unsavedMap(w)||window.confirm('共读地图还没有保存。继续会丢失这张地图，确定继续？')
+   const changedThought=c=>c?.edit&&c.draft!==c.thought
+   const changedForm=()=>local?.form&&local.formEdited
+   const changedPractice=()=>s&&(unsavedMap(s)||Object.values(s.drafts).some(t=>t.trim())||
+     s.lesson?.edited||[...s.exercises.values()].some(l=>l.edited))
+   function closeState(){
+     if(signal.aborted)return 'ready'
+     const w=local?.read
+     commitScroll(w)
+     if(positionRequests.size||/^(book(Backup|Restore|Import|Archive|Delete)|book\w+(Save|Remove))$/.test(pending))return 'saving'
+     return changedForm()||changedThought(w?.clip)||unsavedMap(w)||changedPractice()?'draft':'ready'
+   }
+   window.addEventListener?.('beforeunload',event=>{
+     if(closeState()!=='ready'){event.preventDefault();event.returnValue=''}
+   },{signal})
    function drawLocal(style,focus){
      if(local.read?.clip?.edit&&host.clientWidth<=850)local.read.panel=true
      const main=root.querySelector('main'),side=root.querySelector('.right')
@@ -1332,6 +1355,7 @@ const BookReader=(()=>{
    }
    const address=({book,version,chapter})=>({book,version,chapter})
    function readLocal(item,chapter,move){
+     if(!replaceMap(local.read))return draw()
      const resume=!chapter&&local.positions[item.version]
      chapter=chapter||resume?.anchor.chapter||'c1'
      const wasFocused=!!local.read?.focus
@@ -1401,6 +1425,7 @@ const BookReader=(()=>{
    }
    async function readFile(file){
      if(!file||!local.form||pending||offlineFile)return
+     if(changedForm()&&local.form.text&&!window.confirm('用文件内容替换已输入的正文？'))return
      const token=++serial
      try{
        if(!/\.(txt|md|markdown)$/i.test(file.name)||file.size>224*1024)throw Error('请选择 224 KiB 以内的 TXT 或 Markdown 文件。')
@@ -1409,6 +1434,7 @@ const BookReader=(()=>{
        const text=new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(bytes)
        if(!text.trim()||text.includes('\0'))throw Error('没有可读文本，请检查文件。')
        const f=local.form
+       local.formEdited=true
        f.text=text;f.format=/\.txt$/i.test(file.name)?'txt':'md'
        if(!f.title)f.title=Array.from(file.name.replace(/\.[^.]+$/,'')).slice(0,100).join('')
        failure=''
@@ -1446,6 +1472,7 @@ const BookReader=(()=>{
      const result=w.results,h=result.hits[index]
      const move={...h,text:result.term,results:result,include,question:w.question}
      if(h.anchor.chapter!==w.book.chapter)return readLocal(w.book.item,h.anchor.chapter,move)
+     if(include&&!replaceMap(w))return
      check(matches(rowAt(w,h.ordinal),h.anchor,result.term))
      w.peek=true;w.highlight=h.anchor;w.source=h.ordinal
      afterHit(w,move)
@@ -1620,6 +1647,7 @@ const BookReader=(()=>{
        return n+a.end-a.start
      },0)
      if(picks.size>6||chars>4000){failure='本轮最多 6 段、4,000 字。请先减少材料。';return draw()}
+     if(!replaceMap(w))return
      w.picked=[...picks];w.parts=parts;w.clip=null;w.atlas=null
      if(only)return localPreview(w)
      w.panel=host.clientWidth<=850
@@ -1650,7 +1678,10 @@ const BookReader=(()=>{
      }else if(key==='thought'){
        c.edit=true;c.tools=false;w.panel=host.clientWidth<=850
        return draw('thoughtField')
-     }else if(key==='dropThought'){c.draft=c.thought;c.edit=false}
+     }else if(key==='dropThought'){
+       if(changedThought(c)&&!window.confirm('确定放弃这次修改的想法？'))return
+       c.draft=c.thought;c.edit=false
+     }
      else if(key==='saveThought')return saveInk(w,c.color,c.draft)
      else if(key==='eraseClip')c.deleting=true
      else if(key==='keepClip')c.deleting=false
@@ -1779,6 +1810,7 @@ const BookReader=(()=>{
          readLocal(w.book.item,data.chapter,{record:data})
          return
        }
+       if(!replaceMap(w))return
        restoreMap(w,data)
        return 'point-'+w.atlas.active
      })
@@ -1814,6 +1846,7 @@ const BookReader=(()=>{
        if(picks.length>6||picks.reduce((n,i)=>n+(w.parts[i]?w.parts[i].end-w.parts[i].start:rowAt(w,i).anchor.end),0)>4000){
          failure='每轮最多 6 段、4,000 字。请先移除一段。'
        }else{
+         if(!replaceMap(w))return
          delete w.parts[id];w.clip=null;w.showMarks=false;w.showResults=false
          w.picked=picks;w.source=id;w.highlight=null;w.atlas=null;w.moved=null
        }
@@ -1828,8 +1861,9 @@ const BookReader=(()=>{
      }
      if(key==='findText')return findText(w)
      if(key==='localPreview'||key==='preview')return localPreview(w)
-     if(key==='generate')return localGenerate(w)
+     if(key==='generate')return replaceMap(w)&&localGenerate(w)
      if(key==='adjust'||key==='follow'){
+       if(!replaceMap(w))return
        if(key==='follow'){resetHits(w);w.question=currentNode(w).ask}
        w.review=null;w.view='source';w.panel=key==='follow'&&host.clientWidth<=850;w.toc=false;w.atlas=null
        return draw('question')
@@ -1860,7 +1894,8 @@ const BookReader=(()=>{
        return draw('thoughtField')
      }
      commitScroll(l.read)
-     if(key==='backShelf')return localShelf(true)
+     if(['backShelf','example'].includes(key)&&changedForm()&&!window.confirm('材料还没有登记，确定放弃本次输入？'))return
+     if(key==='backShelf')return replaceMap(l.read)&&localShelf(true)
      if(!offlineFile&&!l.read){
        const [action,arg]=key.split('-')
        if(key==='backups'||action==='copies')return send('bookBackups',{offset:Number(arg||0)},data=>{
@@ -1883,6 +1918,7 @@ const BookReader=(()=>{
          })
        }
        if(b?.preview&&action==='recover'&&b.preview.confirmations[arg]){
+         if(arg==='empty'&&changedPractice()&&!window.confirm('恢复后将重新载入练习书，未保存的内容会丢失。确定继续？'))return
          const {name,confirmations}=b.preview
          return send('bookRestore',{name,target:arg,confirmation:confirmations[arg]},data=>{
            check(data.target===arg&&data.directory&&data.counts)
@@ -1901,6 +1937,7 @@ const BookReader=(()=>{
      if(cmd==='open')return readLocal(item)
      if(key==='example'){
        const editing=!!l.form
+       l.formEdited=false
        l.form={...tide(),synthetic:!editing}
        if(!editing)return parseImport()
        return draw('inspectImport')
@@ -2039,12 +2076,15 @@ const BookReader=(()=>{
        check(data.item.question===question&&data.item.rev===rev+1&&(!rev||data.item.id===l.id))
        if(l.key)s.exercises.delete(l.key)
        Object.assign(l,data.item)
+       l.original=data.item
+       delete l.edited
        s.stage='saved'
        return 'map'
      })
    }
    function setRate(value){
      if(!Number.isInteger(value)||value<0||value>100)return
+     if(s.lesson.rate!==value)s.lesson.edited=true
      s.lesson.rate=value
      const range=q('rate')
      if(!range)return draw()
@@ -2077,13 +2117,14 @@ const BookReader=(()=>{
      if(cmd==='basis'){
        const row=studyRows(s,l).find(p=>p.ordinal===id)
        if(!row)return
+       l.edited=true
        const rest=l.anchors.filter(a=>a.block!==row.anchor.block)
        l.anchors=rest.length===l.anchors.length?[...rest,row.anchor]:rest
        return draw('basis-'+id)
      }
      if(cmd==='commitStudy')return saveStudy()
      if(cmd==='recall'&&s.records?.[id]){
-       s.lesson={...s.records[id]}
+       s.lesson={...s.records[id],original:s.records[id]}
        s.stage='saved'
        return draw('map')
      }
@@ -2226,7 +2267,13 @@ const BookReader=(()=>{
        return draw(drawer?'close':key)
      }
      if(['bookStudySave','bookNoteSave','bookRecordSave','bookRecordRemove'].includes(pending))return
-     if(key==='generate')return generate()
+     if(key==='generate')return replaceMap(s)&&generate()
+     if(['adjust','reset','search'].includes(key)&&!replaceMap(s))return
+     if(s.lesson?.rev&&s.lesson.edited&&['demo','studies','map','adjust','search'].includes(key)){
+       if(!window.confirm('这次研读修正还没有保存。确定放弃修改？'))return
+       s.lesson={...s.lesson,...s.lesson.original,edited:false}
+       s.stage='saved'
+     }
      if(key==='preview'&&(pending||s.view!=='map'))return
      invalidate()
      const [cmd,index]=key.split('-'),id=Number(index)
@@ -2400,14 +2447,20 @@ const BookReader=(()=>{
          local.read.question=e.target.value.replace(/[\r\n]+/g,' ')
          root.querySelectorAll?.('.lenses button').forEach(el=>el.setAttribute('aria-pressed','false'))
        }else if(local.read?.clip&&key==='thought')local.read.clip.draft=e.target.value
-       else if(local.form&&!local.preview)local.form[key]=key==='synthetic'?e.target.checked:e.target.value
+       else if(local.form&&!local.preview){
+         if(key!=='synthetic')local.formEdited=true
+         local.form[key]=key==='synthetic'?e.target.checked:e.target.value
+       }
        return
      }
      if(!s)return
      if(s.view==='lesson'){
        const field=e.target.dataset.do
        if(field==='rate')setRate(Number(e.target.value))
-       else if(['initial','conclusion','missing'].includes(field))s.lesson[field]=e.target.value
+       else if(['initial','conclusion','missing'].includes(field)){
+         s.lesson.edited=true
+         s.lesson[field]=e.target.value
+       }
        return
      }
      if(e.target.dataset.do==='draft')s.drafts[selected(s)]=e.target.value
@@ -2438,6 +2491,7 @@ const BookReader=(()=>{
      }
      const id=Number(e.target.value)
      if(!s||!['range','searchRange'].includes(e.target.dataset.do)||![0,1,2,3].includes(id))return
+     if(!replaceMap(s)){e.target.value=String(s.range);return}
      invalidate()
      review=null;s.atlas=null
      const finding=s.view==='search'
@@ -2466,6 +2520,7 @@ const BookReader=(()=>{
      readLocal(item,'c1',{demoInk:true})
    }else if(offlineFile&&startLibrary)localShelf(true)
    else if(practice)openChapter()
+   return {closeState}
  }
 
  const css=`
