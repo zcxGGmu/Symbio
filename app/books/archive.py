@@ -198,6 +198,8 @@ def _chapters(meta, members, paths):
     needed = {(row['version'], row['chapter']) for key in ('marks', 'records')
               for row in meta.get(key, []) if row['version'] is not None}
     needed.update((row['version'], row['anchor']['chapter']) for row in meta['positions'])
+    for row in meta.get('records', []):
+        needed.update((row['version'], a['chapter']) for a in row['payload'].get('anchors', []))
     editions, titles, fingerprints = {}, {}, set()
     for item in meta['editions']:
         _check(isinstance(item, dict) and set(item) == set(_TABLES['editions']))
@@ -278,7 +280,11 @@ def _validate(members, practice):
             source = SAMPLE
         else:
             source, _ = editions[row['version']][row['chapter']]
-        records.validate(source, row['payload'])
+        chapters = {}
+        if row['version'] is not None:
+            chapters = {a['chapter']:editions[row['version']][a['chapter']][0]
+                        for a in row['payload'].get('anchors', [])}
+        records.validate(source, row['payload'], chapters=chapters)
         if 'text' in row['payload']:
             notes += 1
         else:

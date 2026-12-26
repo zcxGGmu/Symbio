@@ -8,6 +8,7 @@ import zipfile
 from unittest.mock import patch
 
 import desk
+from ai_mock import mock_text
 from books import archive as arc, epub
 from test_books_archive import Fixture
 
@@ -115,3 +116,87 @@ class Epub(EpubFixture):
         self.assertEqual((len(a['lines']),len(b['lines'])),(48,2))
         self.assertEqual(a['lines'][0],'A <img> B')
         self.assertEqual(b['layout'][0]['ordinal'],1)
+
+
+class AcrossChapters(EpubFixture):
+    def setUp(self):
+        super().setUp()
+        self.import_epub()
+        self.scope = dict(self.key, chapter='c1',revision=self.first['revision'],scope=['c1/p2','c2/p2'])
+        self.selection = dict(question='两次观察的差异是什么？',anchors=[
+            dict(c['paragraphs'][1]['anchor'],start=2,end=6) for c in (self.first,self.second)])
+        self.guide = dict(schema=1,view='map',nodes=[
+            dict(id='n1',kind='observation',text='起初有水',detail='水痕仍在。',ask='在何处？',
+                 refs=[dict(source='s1',quote='有水痕')]),
+            dict(id='n2',kind='inference',text='后来干了',detail='同一物体的变化。',ask='经过多长时间？',
+                 refs=[dict(source='s2',quote='已经干')])],
+            edges=[{'from':'n1','to':'n2','kind':'contrast'}],missing=['天气记录'])
+        for name, obj in [('books._pending',{}),('books.records._drafts',{})]:
+            override = patch(name,obj)
+            override.start()
+            self.addCleanup(override.stop)
+
+    def preview(self):
+        return self.call('bookGuidePreview', **self.scope, **self.selection)
+
+    def generate(self, p):
+        return self.call('bookGuideGenerate', **self.scope, ticket=p['ticket'],snapshot=p['snapshot'])
+
+    def test_scope_prompt_exact_citations_and_history_after_restore(self):
+        with mock_text(json.dumps(self.guide)) as send:
+            p = self.preview()
+            send.assert_not_called()
+            self.assertTrue(p['cross'])
+            for private in ('石阶','未选私密','昨日下雨','data:image',self.key['version']):
+                self.assertNotIn(private,p['prompt'])
+            materials = json.loads(p['prompt'].splitlines()[-1])['passages']
+            self.assertEqual([d['chapter'] for d in materials], [1,2])
+            result = self.generate(p)
+            send.assert_called_once()
+            with self.assertRaises(ValueError):
+                self.generate(p)
+        refs = [n['refs'][0] for n in result['guide']['nodes']]
+        self.assertEqual([(r['anchor']['chapter'],r['ordinal'],r['anchor']['start']) for r in refs],
+                         [('c1',2,3),('c2',2,2)])
+        fields = dict(self.scope, saveKey=result['saveKey'],doubts=['n2'])
+        with self.assertRaises(ValueError):
+            self.call('bookRecordSave', **dict(fields,scope=['p2']))
+        saved = self.call('bookRecordSave', **fields)['item']
+        snap = self.snap()
+        altered = json.loads(snap[arc.INDEX])
+        altered['records'][0]['payload']['anchors'][1]['chapter'] = 'c1'
+        with self.assertRaises(ValueError):
+            self.restore(dict(snap,**{arc.INDEX:arc._encode(altered)}))
+        self.assertEqual(self.restore(self.zipread(snap))['maps'],1)
+        with patch.object(desk,'DATA',self.out), mock_text('') as send:
+            self.assertEqual(self.call('bookOpen',**self.key,chapter='c2',history=True)['maps'],[saved])
+            data = self.call('bookRecordOpen', **self.scope,id=saved['id'])
+            self.assertEqual(data['guide'],result['guide'])
+            self.assertEqual(data['doubts'],['n2'])
+            self.call('bookRecordRemove', **self.scope,id=saved['id'])
+            send.assert_not_called()
+
+    def test_wrong_zone_version_revision_duplicate_and_reordered(self):
+        anchors = self.selection['anchors']
+        other = self.add('不允许混用的版本')['version']
+        with mock_text('') as send:
+            for change in (dict(anchors=[anchors[0],dict(anchors[1],version=other)]),
+                           dict(anchors=[anchors[0],dict(anchors[1],revision='invalid')]),
+                           dict(anchors=[*anchors,anchors[1]],scope=['c1/p2','c2/p2','c2/p2']),
+                           dict(anchors=anchors[::-1],scope=['c2/p2','c1/p2']),
+                           dict(scope=['p2']),dict(practice=True)):
+                with self.assertRaises(ValueError):
+                    self.call('bookGuidePreview', **{**self.selection,**self.scope,**change})
+            p = self.preview()
+            self.call('bookArchive', **self.key, rev=1,archived=True)
+            self.call('bookArchive', **self.key, rev=2,archived=False)
+            with self.assertRaises(ValueError):
+                self.generate(p)
+            send.assert_not_called()
+
+    def test_map_must_cite_every_chapter_exactly(self):
+        for ref in [dict(source='s1',quote='有水痕'),dict(source='s2',quote='伪造引文')]:
+            self.guide['nodes'][1]['refs'] = [ref]
+            with mock_text(json.dumps(self.guide)), self.assertRaises(ValueError):
+                self.generate(self.preview())
+        self.assertEqual(self.call('bookOpen',**self.key,chapter='c2',history=True)['maps'],[])

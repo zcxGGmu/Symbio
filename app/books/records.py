@@ -5,7 +5,7 @@ import threading
 import time
 
 import desk
-from . import (SAMPLE, _blocks, _map, _require, _sample, _selected, _unique_fields)
+from . import (SAMPLE, _blocks, _cross_scope, _cross_selected, _map, _require, _sample, _selected, _unique_fields)
 from . import library as lib
 
 _lock = threading.Lock()
@@ -44,7 +44,7 @@ def _scope(source, d):
     return list(source.rows(_blocks(source, d)))
 
 
-def validate(source, payload, rows=None):
+def validate(source, payload, rows=None, chapters=None):
     """Rebuild citation coordinates from validated text, including after restore."""
     if rows is None:
         rows = list(source.rows([k for k,_ in source.blocks]))
@@ -59,7 +59,11 @@ def validate(source, payload, rows=None):
         return dict(payload, ref=row['ordinal'])
     _require(set(payload) == {'question','anchors','guide','demo','doubts'}
              and type(payload['demo']) is bool)
-    selection = _selected(source, rows, payload)
+    if _cross_scope(payload['anchors']):
+        _require(chapters)
+        selection = _cross_selected(source, chapters, payload)
+    else:
+        selection = _selected(source, rows, payload)
     _require(selection['question'] == payload['question']
              and payload['anchors'] == [p['anchor'] for p in selection['paragraphs']])
     guide = _map(json.dumps(payload['guide'], ensure_ascii=False, separators=(',', ':')), selection)
@@ -125,7 +129,14 @@ def action(d):
             section = next((s for s in sections if s['chapter'] == d['chapter']), None)
             _require(section, _EXPIRED)
             source, version = lib._chapter(item, section), item['version']
-        rows = _scope(source, d)
+        def checked_record(data):
+            scope = _cross_scope(data['anchors']) if 'anchors' in data else None
+            if scope:
+                _require(not sample and scope == d['scope'] and source.revision == d['revision'], _EXPIRED)
+                chapters = lib.selected_chapters(item, sections, data['anchors'])
+                return validate(source, data, chapters=chapters)
+            return validate(source, data, _scope(source, d))
+
         if op in ('bookRecordOpen','bookRecordRemove'):
             key = desk.ident(d['id'])
             row = lib._records_ready(db) and db.execute(
@@ -133,14 +144,14 @@ def action(d):
                 (key, version, source.chapter)).fetchone()
             _require(row, '找不到这一条共读记录。')
             payload = json.loads(row['payload'], object_pairs_hook=_unique_fields)
-            result = validate(source, payload, rows)
+            result = checked_record(payload)
             if op == 'bookRecordOpen':
                 return {**source.identity(), **result, 'id':key}
             db.execute('DELETE FROM records WHERE id=?', (key,))
             return dict(source.identity(), removed=key)
         if not sample:
             _require(draft[2] == source.rev, _EXPIRED)
-            checked = validate(source, payload, rows)
+            checked = checked_record(payload)
         ensure(db)
         # Stable ID per generated draft prevents a retried save from duplicating a map.
         rid = desk.uid() if op == 'bookNoteSave' else lib._digest(key.encode())[:16]

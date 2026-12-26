@@ -368,6 +368,11 @@ def _chapter(item, section):
                    item['format'], item['rev'])
 
 
+def selected_chapters(item, sections, anchors):
+    ids = {a['chapter'] for a in anchors}
+    return {s['chapter']:_chapter(item,s) for s in sections if s['chapter'] in ids}
+
+
 def chapter(d):
     with _database(d) as db:
         item, sections = _read(db, d.get('book'), d.get('version'))

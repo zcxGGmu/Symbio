@@ -186,7 +186,49 @@ def _search(d):
                 hits=[hit for _, hit in matches[:MAX_ROWS]], total=len(matches))
 
 
+def _cross_scope(anchors):
+    if not isinstance(anchors, list) or not 1 <= len(anchors) <= MAX_ROWS:
+        raise ValueError('请选择 1 至 6 段原文。')
+    for a in anchors:
+        if not isinstance(a, dict) or not all(isinstance(a.get(k), str) for k in ('chapter','block')):
+            raise ValueError('缺少原文位置。')
+    if len({a['chapter'] for a in anchors}) > 1:
+        return [a['chapter']+'/'+a['block'] for a in anchors]
+
+
+def _cross_selected(source, chapters, d):
+    """Resolve one edition in spine order, even when different chapters both use p2."""
+    error = '跨章材料已改变，请重新选取同一版电子书的原文。'
+    anchors = d['anchors']
+    _require(source.kind == 'epub' and source.chapter == anchors[0]['chapter'], error)
+    paragraphs, previous = [], (0, 0)
+    for anchor in anchors:
+        c = chapters.get(anchor['chapter'])
+        _require(c and c.version == source.version and c.book == source.book and c.rev == source.rev, error)
+        rows = list(c.rows([anchor['block']]))
+        selection = _selected(c, rows, dict(d, anchors=[anchor]))
+        row = selection['paragraphs'][0]
+        order = (int(c.chapter[1:]), row['ordinal'])
+        _require(order > previous, '请按目录顺序选材，同一段只保留一个区间。')
+        previous = order
+        paragraphs.append(row)
+    characters = sum(len(p['text']) for p in paragraphs)
+    _require(characters <= MAX_CHARS, '本轮超过 4,000 字，请减少段落。')
+    return dict(source.identity(), question=_question(d), paragraphs=paragraphs, characters=characters,
+                format='epub', editionRev=source.rev, cross=True)
+
+
 def _selection(d):
+    scope = _cross_scope(d.get('anchors'))
+    if scope:
+        _require(d.get('scope') == scope and d.get('book') != SAMPLE.book, '请确认跨章选段范围。')
+        lib = _library()
+        with lib._database(d) as db:
+            item, sections = lib._read(db, d.get('book'), d.get('version'))
+        chapters = lib.selected_chapters(item, sections, d['anchors'])
+        first = chapters.get(d.get('chapter')) if isinstance(d.get('chapter'), str) else None
+        _require(first and first.revision == d.get('revision'), '跨章材料的起始章节已变化。')
+        return _cross_selected(first, chapters, d)
     source, rows = _scope(d)
     return _selected(source, rows, d)
 
@@ -238,7 +280,13 @@ def _guide_request(selection, snapshot, practice):
     materials = [dict(source=f's{i}', text=row['text'])
                  for i, row in enumerate(selection['paragraphs'], 1)]
     guide = _GUIDE
-    if selection.get('format') == 'retelling':
+    if selection.get('cross'):
+        for material, row in zip(materials, selection['paragraphs']):
+            material['chapter'] = int(row['anchor']['chapter'][1:])
+        guide = guide.replace('本轮资料', '跨章对读。chapter 是目录顺序。围绕读者的问题比较各章证据，'
+                              '标出呼应、转折或相互矛盾之处。每个入选章节至少一处逐字引用，'
+                              '所有节点连成一张图。不要把章节先后当作因果，也不要推测未提供的图片或上下文。\n本轮资料')
+    elif selection.get('format') == 'retelling':
         guide = guide.replace('本轮资料', '以下全部是读者转述，未经原书核对。只允许 question 节点，refs 必须为空。'
                               '只提出待核问题，不得转引、添加引号或推断页码。\n本轮资料')
     elif selection.get('format') == 'excerpt':
@@ -264,7 +312,7 @@ def _preview(d):
     if 'editionRev' in selection:
         frozen['editionRev'] = selection['editionRev']
     frozen.update(scene='read', practice=d['practice'], anchors=[dict(a) for a in context['anchors']],
-                  scope=[a['block'] for a in context['anchors']])
+                  scope=_cross_scope(context['anchors']) or [a['block'] for a in context['anchors']])
     with _guard:
         for key, (expires, _, _) in list(_pending.items()):
             if expires <= now:
@@ -347,6 +395,16 @@ def _map(raw, selection):
                      'supports', 'contrast', 'possible_explanation', 'raises'))
         pairs.add((a, b))
     _require(len(nodes) == 1 or {v for pair in pairs for v in pair} == ids)
+    if selection.get('cross'):
+        cited = {r['anchor']['chapter'] for n in nodes for r in n['refs']}
+        _require(cited == {p['anchor']['chapter'] for p in selection['paragraphs']},
+                 '地图未引用每个入选章节，请重新预览后再试。')
+        connected = {'n1'}
+        for _ in nodes:
+            for a, b in pairs:
+                if a in connected or b in connected:
+                    connected.update((a,b))
+        _require(connected == ids, '跨章地图缺少节点之间的关联。')
     data['missing'] = [_plain(text, 40) for text in missing]
     if selection.get('format') == 'retelling':
         prose = data['missing'] + [n[key] for n in nodes for key in ('text', 'detail', 'ask')]
