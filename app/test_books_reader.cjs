@@ -546,8 +546,21 @@ def reply(route, prompt):
 with tempfile.TemporaryDirectory() as tmp, mock_text('') as send:
     desk.DATA=Path(tmp)/'data'
     send.side_effect=reply
+    # Second specimen has a separate cover and a note in the chapter heading.
+    opened=False
     for line in sys.stdin:
-        print(json.dumps(desk.action(json.loads(line)),ensure_ascii=False))
+        req=json.loads(line)
+        if req['op']=='bookEpubExample' and opened:
+            from test_books_epub import b64, package, page
+            text=b64(package({
+                'O/b.xhtml':page('<img alt="封面描述" src="../I/beach%20view.png"/>'),
+                'O/a.xhtml':page('<h1>潮线<a epub:type="noteref" href="#n">1</a></h1><p>潮水退去。</p>'
+                                 '<aside id="n" epub:type="footnote">标题脚注。</aside>')}))
+            data=dict(desk.action(dict(req,op='bookEpubInspect',text=text)),text=text)
+        else:
+            data=desk.action(req)
+        opened=opened or req['op']=='bookEpubExample'
+        print(json.dumps(data,ensure_ascii=False))
 `],{cwd:__dirname,stdio:['pipe','pipe','inherit']})
   const complete=new Promise(resolve=>server.once('exit',resolve))
   const lines=require('node:readline').createInterface({input:server.stdout})[Symbol.asyncIterator]()
@@ -652,6 +665,15 @@ with tempfile.TemporaryDirectory() as tmp, mock_text('') as send:
     await click('traceChapter-1')
     await click('cite-0')
     shown('海水留下的刻度')
+    await click('backShelf')
+    await click('epubExample')
+    await click('import')
+    shown('标题脚注。')
+    shown('本节共 2 段')
+    const html=page.innerHTML
+    const cover=html.indexOf('alt="封面描述"'),title=html.indexOf('class="folioTitle')
+    assert(cover>=0&&cover<title&&title<html.indexOf('潮水退去。'))
+    assert.equal((html.match(/id="line1"/g)||[]).length,1)
     console.log('OK: EPUB illustrations, notes, reading position, chapter selections, map, citations, persistence and local clues')
   }finally{
     controller.abort()

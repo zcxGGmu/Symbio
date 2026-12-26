@@ -238,16 +238,24 @@ def _package(files):
                 _need(content and len(content) <= 4000 and key not in notes, '请检查脚注标识和长度。')
                 notes[key] = content
     sections, image = [], _images(files, media)
+    pending_images = []
     count = chars = images = volume = 0
     for path in order:
         flow = _flow(docs[path], path, notes, image)
         if not flow:
             continue
+        pictures = [b for b in flow if b['role'] == 'image']
+        images += len(pictures)
+        volume += sum(len(b['src']) for b in pictures)
+        _need(images <= 128 and volume <= 6*1024**2, '电子书配图超出试用范围。')
+        # Keep covers and plates in spine order without inventing citable prose.
+        if len(pictures) == len(flow):
+            pending_images.extend(pictures)
+            continue
         heading = nav.get(path) or next((b['text'] for b in flow if b['role']=='heading'), '')[:100]
         heading = heading or '第 '+str(len(sections)+1)+' 节'
-        if not any('text' in b for b in flow):
-            flow.append(dict(role='caption', text=next((b['alt'] for b in flow if b['alt']), heading)))
-        layout, lines, part = [], [], 1
+        layout, lines, part = pending_images, [], 1
+        pending_images = []
         def finish():
             sections.append(dict(chapter='c'+str(len(sections)+1), heading=heading if part==1 else
                                  f'{heading} · {part}', lines=lines, layout=layout))
@@ -260,14 +268,11 @@ def _package(files):
                 count += 1
                 chars += len(lines[-1])
                 block['ordinal'] = len(lines)
-            else:
-                images += 1
-                volume += len(block['src'])
-            _need(count <= 15000 and len(sections) < 640 and images <= 128 and volume <= 6*1024**2,
-                  '电子书图文数量超出试用范围。')
+            _need(count <= 15000 and len(sections) < 640, '电子书图文数量超出试用范围。')
             layout.append(block)
         finish()
-    _need(sections and count)
+    _need(sections and count, '未找到可核对的文字正文，暂不支持纯图片 EPUB。')
+    sections[-1]['layout'].extend(pending_images)
     return dict(title=fields.get('title','')[:100], author=fields.get('creator','')[:60],
                 images=images, notes=sum(len(b.get('notes',[])) for s in sections for b in s['layout']),
                 characters=chars, sections=sections)

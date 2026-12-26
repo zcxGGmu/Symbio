@@ -125,6 +125,20 @@ class Epub(EpubFixture):
                 self.call('bookEpubInspect',text=b64(raw))
         self.assertFalse(self.data.exists())
 
+    def test_illustrated_covers_are_never_source_text(self):
+        cover = page('<img alt="封面描述" src="../I/beach%20view.png"/>')
+        text = page('<h1>潮线</h1><p>正文只在这里。</p>')
+        for first, last, where in [(cover,text,0),(text,cover,-1)]:
+            raw = package({'O/b.xhtml':first, 'O/a.xhtml':last})
+            parsed = epub.parse(raw)
+            self.assertEqual(parsed['images'],1)
+            section, = parsed['sections']
+            self.assertEqual(section['layout'][where]['alt'],'封面描述')
+            self.assertEqual(section['lines'],['潮线','正文只在这里。'])
+            self.assertEqual([b['ordinal'] for b in section['layout'] if 'ordinal' in b],[1,2])
+        with self.assertRaisesRegex(ValueError,'纯图片'):
+            epub.parse(package({'O/b.xhtml':cover, 'O/a.xhtml':cover}))
+
     def test_split_large_section_and_no_nested_markup(self):
         data=epub.parse(package({'O/b.xhtml':page('<p>A &lt;img&gt; <b>B</b></p>'*50)}))
         a,b,_=data['sections']

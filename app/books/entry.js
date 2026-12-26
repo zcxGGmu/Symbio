@@ -1254,13 +1254,16 @@ const BookReader=(()=>{
      ${btn('mark-'+id,picked?icon('check',15):two(id-1),'markPara','选取第 '+id+' 段',pressed(picked))}
      <p data-prose="${id}">${inkText(w,{ordinal:id,text,anchor},marked)}</p><div class="lineButtons">${btn('pencil-'+id,icon('note',15),'pencil','划线或提问，第 '+id+' 段')}
      ${btn('bookmark-'+id,bookmarkIcon(bookmarkAt(w,id)),'ribbon','第 '+id+' 段书签',pressed(!!bookmarkAt(w,id)))}</div></div>
-     ${notes.map(n=>`<details class="epubNote"><summary>注 ${escape(n.label)}　<span>查看脚注</span></summary>
-        <div>${escape(n.text)}</div></details>`).join('')}`
+     ${epubNotes(notes)}`
  }
- function epubFlow(w,titleLine){
+ function epubNotes(notes=[]){
+   return notes.map(n=>`<details class="epubNote"><summary>注 ${escape(n.label)}　<span>查看脚注</span></summary>
+        <div>${escape(n.text)}</div></details>`).join('')
+ }
+ function epubFlow(w,title){
    return w.book.layout.map((block,i)=>{
      if(block.role==='image')return epubArt(block,i)
-     if(titleLine&&block.ordinal===1)return ''
+     if(title&&block.ordinal===1)return title+epubNotes(block.notes)
      return pageLine(w,rowAt(w,block.ordinal),block.role,block.notes)
    }).join('')
  }
@@ -1268,20 +1271,22 @@ const BookReader=(()=>{
    const b=w.book,t=b.item
    const i=b.contents.findIndex(c=>c.chapter===b.chapter)
    const heading=b.paragraphs[0].text.replace(/^ {0,3}#{1,6}\s+/,'').trim()===b.heading
-   const titleLine=heading&&(!isEpub(w)||b.layout[0].role==='heading')&&!(w.source===1&&w.highlight)&&!w.parts[1]&&!penMarks(w).some(m=>m.anchors[0].block==='p1')
+   const inlineTitle=isEpub(w)&&heading&&b.layout.find(block=>block.ordinal===1)?.role==='heading'
+   const titleLine=heading&&(!isEpub(w)||inlineTitle)&&!(w.source===1&&w.highlight)&&!w.parts[1]&&!penMarks(w).some(m=>m.anchors[0].block==='p1')
    const suggestion=w.moved==='manual'?'需要重新定位。未找到唯一对应的原句，请在本版重新选段。':
      w.moved==='unique'?'在本版找到一处相同文字。请核对高亮处再选材。':''
    const type=w.type
+   const title=`<h1 class="folioTitle ${titleLine&&w.picked.includes(1)?'chosen':''}" ${titleLine?'id="line1"':''}>
+       ${titleLine?btn('mark-1',w.picked.includes(1)?icon('check',15):'01','markPara','选取标题行',pressed(w.picked.includes(1))):''}
+       <span>${escape(b.heading)}</span></h1>
+     <div class="bookRule"><i></i></div>`
    return `<div class="folio face${type.face} ${isEpub(w)?'epubSheet':''}" style="--fSize:${type.size}px;--fLine:${[1.62,1.95,2.24][type.leading]};--measure:${[630,815,980][type.measure]}px">
      <div class="libRow"><span class="where">${isEpub(w)?`<i></i> EPUB　·　${escape(t.author||t.title)}`:icon('book',16)+' '+sourceLabel(t)}</span>
      <small>${two(i)} / ${String(b.contents.length).padStart(2,'0')}　${btn('bookmark-1',bookmarkIcon(bookmarkAt(w,1)),'ribbon','章节书签',pressed(!!bookmarkAt(w,1)))}</small></div>
      ${isEpub(w)?`<div class="epubNumber">第 ${i+1} 节</div>`:''}
-     <h1 class="folioTitle ${titleLine&&w.picked.includes(1)?'chosen':''}" ${titleLine?'id="line1"':''}>
-       ${titleLine?btn('mark-1',w.picked.includes(1)?icon('check',15):'01','markPara','选取标题行',pressed(w.picked.includes(1))):''}
-       <span>${escape(b.heading)}</span></h1>
-     <div class="bookRule"><i></i></div>
+     ${inlineTitle?'':title}
      ${suggestion?`<div class="caution">${suggestion}</div>`:''}
-     <div class="lines">${isEpub(w)?epubFlow(w,titleLine):
+     <div class="lines">${isEpub(w)?epubFlow(w,titleLine&&title):
        b.paragraphs.map((p,j)=>!j&&titleLine?'':pageLine(w,p,heading&&!j?'heading':'body')).join('')}</div>
      <div class="libRow endPage">${i?btn('section-'+(i-1),icon('back',15)+' 上一节','link'):'<span></span>'}
        <small>本节共 ${b.paragraphs.length} 段</small>
