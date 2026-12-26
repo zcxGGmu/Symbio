@@ -25,6 +25,7 @@ const BookSample=(()=>{
  // a network call. There is no sample provider in the desktop application.
  const runtime={configured:true,provider:'sample',model:'小店日记 · 离线示例'}
  let pending,serial=0
+ const studies=[] // Explicit saves live only while this preview page is open.
  function sampleMap(rows,question){
    const nodes=[],edges=[]
    function add(kind,text,detail,ask,quotes=[]){
@@ -79,6 +80,18 @@ const BookSample=(()=>{
    if(op==='bookSelection'){
      const picked=rows.filter(p=>body.anchors.some(a=>a.block===p.anchor.block))
      return {...identity,question,paragraphs:picked,characters:picked.reduce((n,p)=>n+Array.from(p.text).length,0)}
+   }
+   if(op==='bookStudies')return {...identity,items:studies.filter(s=>s.scope.every(k=>body.scope.includes(k)))}
+   if(op==='bookStudySave'){
+     const {question,scope,anchors,initial,conclusion,missing,rate,rev}=body
+     const id=body.id||'practice-'+(++serial)
+     const index=studies.findIndex(item=>item.id===id)
+     if(rev!==(studies[index]?.rev||0))throw Error('研读记录已变化，请重新打开。')
+     const item={id,question,scope,anchors,initial:initial.trim(),conclusion:conclusion.trim(),missing:missing.trim(),
+       rate,rev:rev+1,at:new Date().toISOString()}
+     if(index>=0)studies.splice(index,1)
+     studies.unshift(item)
+     return {...identity,item}
    }
    if(op==='bookGuidePreview'){
      const selection=request('bookSelection',body,practice)

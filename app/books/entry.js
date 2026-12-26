@@ -78,7 +78,7 @@ const BookReader=(()=>{
  }
  const newSearch=(question='')=>({question,result:null,picked:[],manual:false})
  const makeSession=book=>({book,view:'map',id:3,last:3,range:0,source:3,list:false,answers:{},
-   checked:new Set(),notes:[],drafts:{},find:newSearch(),study:null,returnTo:'map',highlight:null})
+   checked:new Set(),notes:[],drafts:{},exercises:new Map(),find:newSearch(),study:null,returnTo:'map',highlight:null})
  let session
  const rowAt=(s,id)=>s.book.paragraphs.find(p=>p.ordinal===id)
  const allowed=s=>s.book.paragraphs.filter(p=>!s.range||p.ordinal===s.range)
@@ -203,7 +203,7 @@ const BookReader=(()=>{
       ${[...refs(s),4].map(i=>node(s,i)).join('')}
      </div>
     </div>
-    <div class="legend"><i></i>原文线索<i></i>推测或待核</div>
+    <div class="legend"><i></i>原文线索<i></i>推测或待核 ${demoButton()}</div>
     <div aria-live="polite">${evidence(s)}</div></div>`
  }
  const searchButton=()=>btn('search',icon('search',15)+'提问选段','ask')
@@ -284,7 +284,7 @@ const BookReader=(()=>{
      <div class="where">${icon('star',17)} 我的共读问题</div><h1>${escape(s.study.question)}</h1>
      <small>${escape(s.book.edition)}　·　第三章　·　${s.study.paragraphs.length} 段原文</small>
     </div>
-    <div class="generateRow">${previewButton()}<small>先核对模型与发送内容</small></div>
+    <div class="generateRow">${previewButton()}${demoButton()}</div>
     <div class="pathway">
     ${s.study.paragraphs.map((row,i)=>`<section class="stop ${s.id===row.ordinal?'active':''}">
       ${btn('node-'+row.ordinal,`<small>0${i+1}</small><div><b>${label(row.ordinal)}</b>
@@ -297,7 +297,7 @@ const BookReader=(()=>{
  }
  function readerNav(s){
    const back=s.view==='source'?s.returnTo:'map'
-   const title=back==='search'?'返回选材':back==='notes'?'返回摘记':s.study&&!s.atlas?'返回共读问题':'返回阅读地图'
+   const title=back==='lesson'?'返回研读':back==='search'?'返回选材':back==='notes'?'返回摘记':s.study&&!s.atlas?'返回共读问题':'返回阅读地图'
    return `<div class="mapTop">${btn(back,icon('back',16)+title,'link')}
      ${back==='search'?'':searchButton()}</div>`
  }
@@ -317,7 +317,7 @@ const BookReader=(()=>{
      refs(s).includes(n.ref)&&matches(rowAt(s,n.ref),n.anchor,rowAt(s,n.ref).text,true))
    return `<div class="reader">
      ${readerNav(s)}
-     <article class="journal"><div class="eyebrow">小店日记　 /　 第三章</div><h1>我的摘记</h1>
+     <article class="journal"><div class="mapTop"><div class="eyebrow">小店日记　 /　 第三章</div>${recordsButton()}</div><h1>我的摘记</h1>
      <div class="hint">练习摘记仅在本次窗口中保留，刷新或关闭后清空。</div>
      ${notes.length?notes.map(([key,note])=>`<section>
       ${btn('note-'+key,label(note.ref)+' · 原文 '+icon('arrow',15),'link')}
@@ -374,6 +374,184 @@ const BookReader=(()=>{
     <slot></slot></div>${art}</div>
     <div class="foot"><span>切换到练习区后，选择「书籍阅读」体验离线共读。</span>
       ${btn('board',icon('board',17)+' 打开组件画布','soft')}</div></div>`
+ }
+
+ // R04. One controlled illustration, never a model-supplied formula.
+ const demoButton=(cls='link')=>btn('demo',icon('idea',17)+' 用一笔买卖演示',cls)
+ const recordsButton=()=>btn('studies',icon('note',16)+' 研读记录','link')
+ const studyRows=(s,l)=>s.book.paragraphs.filter(p=>l.scope.includes(p.anchor.block))
+ function scenario(rate){
+   const sale=10000
+   const received=Math.round(sale*rate/100)
+   return {sale:sale/100,paid:received/100,due:(sale-received)/100}
+ }
+ function lessonDraft(s){
+   const scope=refs(s).map(i=>rowAt(s,i).anchor.block)
+   const question=s.study?.question||baseQuestion(s)
+   const node=s.atlas?currentNode(s):null
+   const key=JSON.stringify([scope,question,node?.id||s.id])
+   const prompt=node?{topic:node.text,ask:node.ask,refs:node.refs,
+     origin:offline(s.atlas.runtime)?'离线示例':'地图追问'}:null
+   const stored=s.exercises.get(key)
+   if(stored){
+     stored.prompt=prompt
+     return stored
+   }
+   const anchors=prompt?prompt.refs.map(r=>rowAt(s,r.ordinal).anchor):s.id===4?[]:[rowAt(s,selected(s)).anchor]
+   const l={key,scope,question,anchors,prompt,initial:'',conclusion:'',missing:'',rate:60,rev:0}
+   s.exercises.set(key,l)
+   return l
+ }
+ function marketStreet(){
+   // Parallel hatching, distant hills and the same storefront as the book cover.
+   return svg('0 0 262 166',`<g stroke-width="1">
+     <circle cx="187" cy="31" r="20" fill="currentColor" stroke="none" opacity=".22"/>
+     ${repeat(9,i=>`<path d="M0 ${55+i*3}Q30 ${15+i*4} 54 ${28+i*3}T110 ${20+i*4}Q130 ${3+i*3} 157 ${37+i*2}T211 ${48+i*2}Q236 ${31+i*3} 262 ${49+i*2}" opacity=".35"/>`)}
+     <g stroke-width="1.35" opacity=".82"><path d="M176 94l28-23 9 5 12-10 31 24h-80m9 2v35h63V90M206 126V99h20v27m8-25h8v12h-8z"/>
+     ${repeat(6,i=>`<path d="M${193+i*4} 90l12-11m${i*2} 11 12-13"/>`)}</g>
+     ${repeat(7,i=>`<path d="M${4+i*8} ${130+i*5}h${237-i*16}m-29 2h-23" opacity=".5"/>`)}
+     <g fill="currentColor" stroke="none">
+     ${[19,34,240,254].map((x,i)=>`<path transform="translate(${x} 119) scale(${i%2?.74:.9})" d="M-2 5v-18h-15l10-15h-8l10-16h-7l13-28 11 28H6l9 16H7l11 15H2V5Z"/>`).join('')}</g>
+     <path fill="var(--paper)" stroke="none" d="M34 65h147v76H34z"/>
+     <g transform="translate(23 20)">${shop().replace('<svg ','<svg width="174" height="133" ')}</g></g>`)
+ }
+ function lessonSource(s,l){
+   const rows=studyRows(s,l)
+   return `<section class="leaves" aria-label="本轮原文">
+    <div class="where">${icon('book',17)} 原书对照 <small>练习版 v1 · ${rows.length} 段</small></div>
+    <div class="chapterHead"><div><div class="eyebrow">第三章</div><h2>赊账的熟客</h2></div>${marketStreet()}</div>
+    <div class="leavesText">${rows.map(p=>{
+      const id=p.ordinal,ref=l.prompt?.refs.find(r=>r.ordinal===id)
+      return btn('leaf-'+id,`<small>${id}</small><span><span class="leafLine">${highlight(p,ref?.anchor).replace('，','，<br class="clause">')}</span></span>${icon('arrow',15)}`,
+        'leaf leaf'+id+(l.look===id?' looked':''),'定位'+label(id)+'原文')
+    }).join('')}</div>
+    <div class="focusNote"><div class="where">${symbol()} ${l.prompt?'AI 伴读 · '+l.prompt.origin:'共读问题'}</div>
+      ${l.prompt?`<h3>${escape(l.prompt.topic)}</h3><p>${escape(l.prompt.ask)}</p>`:`<p>${escape(l.question)}</p>`}
+    </div>
+    <div class="leafFoot">${icon('shield',15)} 只展示本轮选材，演示金额另设。</div>
+   </section>`
+ }
+ function illustration(l){
+   const {sale,paid,due}=scenario(l.rate)
+   const compare=id=>l.scope.includes('p'+id)?btn('leaf-'+id,id,'crossRef',
+     '对照第 '+id+' 段的'+(id===2?'钱箱':'记账')+'描述，金额为假设'):''
+   return `<section class="trade" aria-label="另设的一笔交易">
+    <div class="tradeCaption">${icon('star',17)} 另设的一笔交易 <span>假设金额 · 非原文</span></div>
+    <div class="streams">
+      <div class="stall">${marketStreet()}<div>卖出 <b>${sale}</b> 元</div></div>
+      <svg class="forks" aria-hidden="true" viewBox="0 0 112 182" preserveAspectRatio="none" fill="none" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M2 91C57 91 50 37 105 37m-9-6 10 6-10 6" stroke="#87e9bf"/>
+        <path d="M2 91C57 91 50 145 105 145m-9-6 10 6-10 6" stroke="#f0c87c"/>
+      </svg>
+      <div class="streamsOut" aria-live="polite" aria-atomic="true">
+        <div class="collected">${compare(2)}<span>已收 <b data-amount="paid">${paid}</b> 元</span>${cash()}</div>
+        <div class="owed">${compare(3)}<span>未收 <b data-amount="due">${due}</b> 元</span>${ledger()}</div>
+      </div>
+    </div>
+    <div class="controlRow">
+      <label for="payment">回款比例</label>
+      <input id="payment" data-do="rate" style="--collected:${l.rate}%" type="range" min="0" max="100" step="1" value="${l.rate}" aria-valuetext="${l.rate}%">
+      <output for="payment">${l.rate}%</output>
+      <div class="presets">${[0,60,100].map(p=>btn('rateTo-'+p,p+'%','','回款比例 '+p+'%',pressed(p===l.rate))).join('')}</div>
+    </div>
+   </section>`
+ }
+ function followUp(s,l){
+   const calc=l.branch==='cost'
+   if(!calc&&l.branch!=='find')return ''
+   const correct=calc?l.result===1:l.result===0
+   const feedback=calc?
+     (correct?'甲赚 20 元，乙亏 10 元。同样收了 100 元，成本不同，结果就不同。':'试着分别用 100 元减去两笔成本。乙的成本比卖价还高。'):
+     (correct?'这次选材里找不到成本记录。可以把缺口写下来，暂时保留判断。':
+       '这段没有给出成本金额。点原文再核对一次，或选择「都没给出」。')
+   return `<div class="follow" aria-live="polite">
+      <h3>${calc?'两笔都收齐了 100 元，结果一样吗？':'本轮哪一段给出了成本？'}</h3>
+      ${calc?`<p>再做两个假设，只考虑这一笔的收入与成本。</p>
+        <div class="contrastCases"><div>甲 · 成本 80 元<b>100 − 80 = ${correct?'20':'?'} 元</b></div>
+        <div>乙 · 成本 110 元<b>100 − 110 = ${correct?'−10':'?'} 元</b></div></div>`:''}
+      <div class="choices">${(calc?[[0,'都赚了 100 元'],[1,'甲赚 20 元，乙亏 10 元']]:
+       [...studyRows(s,l).map(p=>[p.ordinal,label(p.ordinal)]),[0,'都没给出']]).map(([k,t])=>
+        btn('reason-'+k,t,'option','',pressed(l.result===k))).join('')}</div>
+      ${l.result===undefined?'':`<p class="response">${feedback}</p>`}
+      ${calc?'':btn('adjust','调整选材，继续查找 '+icon('arrow',14),'link')}
+    </div>`
+ }
+ function field(l,name,labelText,placeholder,limit,rows=2){
+   return `<label class="thought"><b>${labelText}</b>
+     <textarea data-do="${name}" rows="${rows}" placeholder="${placeholder}" maxlength="${limit}">${escape(l[name])}</textarea></label>`
+ }
+ function play(s,l){
+   return `<div class="where lessonBadge">${icon('star',18)} 互动讲解 <span>回款与利润</span></div>
+    <h1>卖出去了，钱就到手了吗？</h1>
+    <p class="lead">拖动滑块，看同一笔生意有多少钱进了钱箱，多少还没收回。</p>
+    ${illustration(l)}
+    <p class="footnote">${icon('idea',16)} ${l.scope.includes('p3')?'回款比例是独立假设，不能从书里的“一半”换算。':
+      '本轮原文没有给出金额和回款记录，无法算出欠款。图中数值只是假设。'}</p>
+    <section class="challenge">
+      <div class="where">${icon('star',16)} 伴读追问 <small>本机练习</small>
+        ${btn('reflect','跳过，直接写判断','link')}</div>
+      <h2>假如全部收回，能断定赚了 100 元吗？</h2>
+      <div class="choices">
+        ${btn('cost','能，100 元都收到了','option','',pressed(l.branch==='cost'))}
+        ${btn('find','还不能，还缺成本','option','',pressed(l.branch==='find'))}
+      </div>
+      ${followUp(s,l)}
+    </section>
+    <div class="lessonEnd">${l.rev?'':field(l,'initial','我原来的想法（可选）','记下自己最初的判断…',600)}
+      ${btn('reflect',icon('note',16)+' 写下我的判断','go')}</div>`
+ }
+ function editStudy(s,l,pending,offlineFile){
+   return `<div class="mapTop">${btn('play',icon('back',16)+' 返回演示','link')}
+    <span class="local">假设回款 ${l.rate}%</span></div>
+    <h1>用自己的话，写下判断</h1><p class="lead">${escape(l.question)}</p>
+    <fieldset class="writing" ${pending?'disabled':''}>
+     ${l.rev?`<div class="first"><b>原想法</b><p>${escape(l.initial||'未填写')}</p></div>`:
+       field(l,'initial','原想法（可选）','可以保留最初的想法，也可以留空',600)}
+     ${field(l,'conclusion','现在的判断','什么能从原文确认？还有什么只是推测？',1200,3)}
+     <div class="proofPicker"><b>原文依据</b><div class="choices">
+     ${studyRows(s,l).map(p=>{const on=l.anchors.some(a=>a.block===p.anchor.block)
+       return btn('basis-'+p.ordinal,(on?icon('check',14):'')+label(p.ordinal),'option','',pressed(on))}).join('')}</div></div>
+     ${field(l,'missing','还缺哪些材料（可选）','写下仍想查证的材料',400)}
+     <div class="lessonEnd"><small>${offlineFile?'离线预览仅本页保留，刷新后清空。':'只保存到本机练习区，暂不包含在备份中。'}</small>
+       ${btn('commitStudy',pending?'保存中…':l.rev?'保存新版本':'保存研读','go')}</div>
+    </fieldset>`
+ }
+ function summaryPage(s,l,offlineFile){
+   return `<div class="where">${icon('check',17)} ${offlineFile?'本页已保存 · 刷新后清空':'已存到本机练习区'}　·　第 ${l.rev} 版</div>
+    <h1>${escape(l.question)}</h1>
+    <div class="comparison"><div><b>原想法</b><p>${escape(l.initial||'未填写')}</p></div>
+     <div><b>现在的判断</b><p>${escape(l.conclusion)}</p></div></div>
+    <div class="first"><b>还缺哪些材料</b><p>${escape(l.missing||'未填写')}</p></div>
+    <div class="where">${icon('book',17)} 我的原文依据</div>
+    ${l.anchors.map(a=>{const p=s.book.paragraphs.find(row=>row.anchor.block===a.block)
+      return btn('leaf-'+p.ordinal,`<small>${label(p.ordinal)}</small><span>${escape(p.text)}</span>${icon('arrow',15)}`,'savedQuote')}).join('')}
+    <div class="lessonEnd">${btn('play','重看演示 · 假设回款 '+l.rate+'%','link')}
+      ${btn('reflect',icon('note',16)+' 编辑修正','go')}</div>`
+ }
+ function records(s,pending,offlineFile){
+   return `<h1>我的研读记录</h1>
+     <p class="lead">仅显示本轮允许范围内的记录。${offlineFile?'离线演示，刷新后清空。':'练习记录暂不包含在备份中。'}</p>
+     ${pending?'正在读取…':s.records?.length?s.records.map((item,i)=>btn('recall-'+i,
+       `<div><small>${escape(item.at.slice(0,10))}　·　第 ${item.rev} 版</small>
+       <h3>${escape(item.question)}</h3><p>${escape(item.conclusion)}</p></div>${icon('arrow',18)}`,'record')).join(''):
+       `<p class="empty">暂无可显示的记录。可以在互动讲解中写下并保存自己的判断。</p>`}
+     ${btn('demo','回到互动讲解 '+icon('forward',16),'link')}`
+ }
+ function lesson(s,pending,failure,offlineFile){
+   const l=s.lesson,stage=s.stage
+   const page=stage==='records'?records(s,pending,offlineFile):stage==='saved'?summaryPage(s,l,offlineFile):
+     stage==='edit'?editStudy(s,l,pending,offlineFile):play(s,l)
+   return `<div class="desk lab">
+     <div class="bar"><div>${btn('map',icon('back',17)+' 阅读地图','link')}</div>
+       <strong>小店日记　/　第三章</strong><div>${recordsButton()}</div></div>
+     <div class="spread">
+       ${lessonSource(s,l)}
+       <main class="experiment"><div class="experimentBody">
+        ${failure?`<div class="problem" role="alert">${escape(failure)}</div>`:''}
+        ${page}
+       </div></main>
+     </div>
+    </div>`
  }
 
  // R03. Text and relationships come from the checked guide, never executable markup.
@@ -515,7 +693,7 @@ const BookReader=(()=>{
        <svg aria-hidden="true" class="wires"></svg>
        ${rows.map(row=>`<div class="tier">${row.map(item=>card(a,item)).join('')}</div>`).join('')}
       </div>`}
-    <div class="underMap"><span>${icon('shield',15)} ${n.refs.length?'引文已逐字核对':'需要更多依据'}</span>
+    <div class="underMap">${demoButton('soft fromMap')}<span>${icon('shield',15)} ${n.refs.length?'引文已逐字核对':'需要更多依据'}</span>
       ${n.refs.length?btn('doubt',n.doubt?'撤销存疑':'依据不支持？','link doubt','',pressed(!!n.doubt)):''}
       ${btn('explain','伴读解析 '+icon('right',16),'link')}
       ${btn('source','阅读原书 '+icon('forward',15),'link')}</div>
@@ -536,7 +714,7 @@ const BookReader=(()=>{
       <h2>${escape(n.text)}</h2><p>${escape(n.detail)}</p>
       ${n.refs.map((r,i)=>btn('cite-'+i,'核对第 '+r.ordinal+' 段 '+icon('arrow',14),'link')).join('')}
     </div>
-    <div class="inquiry"><div class="where">${icon('idea',18)} 想一想</div><h3>${escape(n.ask)}</h3></div>
+    <div class="inquiry"><div class="where">${icon('idea',18)} 想一想</div><h3>${escape(n.ask)}</h3>${demoButton()}</div>
     ${a.edges.length?`<div class="chain"><div class="where">${icon('map',16)} 关联节点</div>${connections(a,n)}</div>`:''}
     ${a.missing.length?`<div class="missing"><b>还缺哪些材料</b><p>${a.missing.map(escape).join('、')}</p></div>`:''}
     </div>${n.refs.length||s.view!=='map'?memo(selected(s),s):
@@ -575,7 +753,7 @@ const BookReader=(()=>{
      `<text x="${t.x}" y="${t.y+4}" text-anchor="middle">${t.text}</text>`).join('')
  }
 
- function mount({host,practice,signal,components,request}){
+ function mount({host,practice,signal,components,request,offlineFile=false}){
    if(signal.aborted)return
    const shell=document.createElement('div')
    const root=shell.attachShadow({mode:'open'})
@@ -592,7 +770,11 @@ const BookReader=(()=>{
      if(op!=='bookLocate')draw()
      try{
        const body={...edition,scene:'read',...data}
-       if(s)Object.assign(body,{revision:s.book.revision,scope:refs(s).map(id=>rowAt(s,id).anchor.block)})
+       if(s){
+         const scope=refs(s).map(id=>rowAt(s,id).anchor.block)
+         if(data.scope)check(data.scope.every(k=>scope.includes(k)))
+         Object.assign(body,{revision:s.book.revision,scope:data.scope||scope})
+       }
        const result=await request(op,body,practice)
        if(signal.aborted||token!==serial)return
        pending=''
@@ -624,6 +806,7 @@ const BookReader=(()=>{
        check(found.ordinal===dest&&matches(row,found.anchor,found.text)&&
          found.anchor.start===wanted.start&&found.anchor.end===wanted.end)
        if(s.view!=='source')s.returnTo=s.view
+       if(s.view==='lesson')s.lesson.returnPoint={active:s.atlas?.active,id:s.id,last:s.last}
        if(s.atlas&&forParagraph(s,dest)>=0)s.atlas.active=forParagraph(s,dest)
        if(dest!==selected(s))s.id=s.last=dest
        s.view='source';s.source=dest;s.highlight=found.anchor;s.checked.add(dest)
@@ -658,6 +841,82 @@ const BookReader=(()=>{
        return 'node-'+s.id
      })
    }
+   function validRecord(item){
+     check(item&&typeof item.id==='string'&&Number.isInteger(item.rev)&&item.rev>0&&
+       typeof item.at==='string'&&Array.isArray(item.scope)&&item.scope.length&&
+       item.scope.every(k=>refs(s).some(i=>rowAt(s,i).anchor.block===k))&&
+       Number.isInteger(item.rate)&&item.rate>=0&&item.rate<=100&&
+       ['initial','conclusion','missing','question'].every(k=>typeof item[k]==='string')&&
+       item.anchors?.length&&item.anchors.every(a=>studyRows(s,item).some(row=>matches(row,a,row.text,true))))
+   }
+   function saveStudy(){
+     const l=s.lesson
+     if(s.stage!=='edit'||pending)return
+     if(!l.conclusion.trim()||!l.anchors.length){
+       failure=!l.conclusion.trim()?'请先写下现在的判断。':'请至少选择一段原文。'
+       return draw(!l.conclusion.trim()?'conclusion':'basis-'+studyRows(s,l)[0].ordinal)
+     }
+     const {anchors,initial,question,conclusion,missing,rate,rev,scope}=l
+     return send('bookStudySave',{anchors,initial,question,conclusion,missing,rate,rev,scope,
+       ...(rev?{id:l.id}:{})},data=>{
+       validRecord(data.item)
+       check(data.item.question===question&&data.item.rev===rev+1&&(!rev||data.item.id===l.id))
+       if(l.key)s.exercises.delete(l.key)
+       Object.assign(l,data.item)
+       s.stage='saved'
+       return 'map'
+     })
+   }
+   function setRate(value){
+     if(!Number.isInteger(value)||value<0||value>100)return
+     s.lesson.rate=value
+     const range=q('rate')
+     if(!range)return draw()
+     const amounts=scenario(value)
+     range.value=String(value)
+     range.setAttribute('aria-valuetext',value+'%')
+     range.style.setProperty('--collected',value+'%')
+     root.querySelector('.trade output').textContent=value+'%'
+     for(const key of ['paid','due'])root.querySelector(`[data-amount="${key}"]`).textContent=amounts[key]
+     for(const rate of [0,60,100])q('rateTo-'+rate).setAttribute('aria-pressed',String(value===rate))
+   }
+   function lessonAction(cmd,id){
+     const l=s.lesson
+     if(cmd==='leaf'){
+       const row=studyRows(s,l).find(p=>p.ordinal===id)
+       if(!row)return
+       l.look=id
+       return locate(id,l.prompt?.refs.find(r=>r.ordinal===id)?.anchor)
+     }
+     if(cmd==='rateTo')return setRate(id)
+     if(cmd==='cost'||cmd==='find'){
+       l.branch=cmd
+       delete l.result
+       return draw(cmd)
+     }
+     if(cmd==='reason'){
+       l.result=id
+       return draw('reason-'+id)
+     }
+     if(cmd==='basis'){
+       const row=studyRows(s,l).find(p=>p.ordinal===id)
+       if(!row)return
+       const rest=l.anchors.filter(a=>a.block!==row.anchor.block)
+       l.anchors=rest.length===l.anchors.length?[...rest,row.anchor]:rest
+       return draw('basis-'+id)
+     }
+     if(cmd==='commitStudy')return saveStudy()
+     if(cmd==='recall'&&s.records?.[id]){
+       s.lesson={...s.records[id]}
+       s.stage='saved'
+       return draw('map')
+     }
+     if(cmd==='reflect'||cmd==='play'){
+       s.stage=cmd==='reflect'?'edit':'play'
+       return draw(cmd==='reflect'?'conclusion':'rate')
+     }
+   }
+
    function selectPoint(index){
      s.atlas.active=index
      const ref=currentNode(s).refs[0]
@@ -712,6 +971,19 @@ const BookReader=(()=>{
      if(!s){
        root.innerHTML=style+`<div class="loading" role="status">${failure?escape(failure):'正在打开练习书…'}
         ${failure?btn('retry','重新打开','soft')+btn('board','组件画布','link'):''}</div>`
+       return
+     }
+     if(s.view==='lesson'){
+       wiring.disconnect()
+       const keep=focus==='cost'||focus==='find'||focus?.startsWith('reason-')||focus?.startsWith('basis-')
+       const prior=keep&&root.querySelector('.experiment')
+       const scroll=prior?.scrollTop||0
+       const sheet=keep&&root.querySelector('.spread')?.scrollTop||0
+       root.innerHTML=style+lesson(s,pending,failure,offlineFile)
+       if(scroll)root.querySelector('.experiment').scrollTop=scroll
+       if(sheet)root.querySelector('.spread').scrollTop=sheet
+       if(focus)q(focus)?.focus({preventScroll:true})
+       if(keep&&!failure)root.querySelector('.follow')?.scrollIntoView({block:'nearest'})
        return
      }
      const previous=root.querySelector('main')
@@ -774,14 +1046,37 @@ const BookReader=(()=>{
        else rightOff=!rightOff
        return draw(drawer?'close':key)
      }
+     if(pending==='bookStudySave')return
      if(key==='generate')return generate()
      if(key==='preview'&&(pending||s.view!=='map'))return
      invalidate()
      const [cmd,index]=key.split('-'),id=Number(index)
      let focus=key
+     if(key==='demo'||key==='studies'||key==='lesson'){
+       review=null;drawer=''
+       if(key!=='lesson'&&(key!=='studies'||s.view!=='lesson'))s.lesson=lessonDraft(s)
+       else if(s.lesson.returnPoint){
+         const {active,id,last}=s.lesson.returnPoint
+         if(s.atlas&&active!==undefined)s.atlas.active=active
+         s.id=id;s.last=last
+       }
+       s.view='lesson'
+       if(key==='studies'){
+         s.stage='records';s.records=null
+         return send('bookStudies',{},data=>{
+           check(Array.isArray(data.items))
+           data.items.forEach(validRecord)
+           s.records=data.items
+           return 'map'
+         })
+       }
+       if(key==='demo')s.stage='play'
+       return draw('map')
+     }
+     if(s.view==='lesson'&&key!=='map'&&key!=='adjust')return lessonAction(cmd,id)
      if(key==='preview')return preview()
      if(key==='adjust'){
-       const input=review||s.study
+       const input=review||(s.view==='lesson'?{question:s.lesson.question,paragraphs:studyRows(s,s.lesson)}:s.study)
        review=null;drawer='';s.atlas=null;s.study=null;s.view='search'
        if(input&&(s.find.result?.question!==input.question||
            input.paragraphs.map(p=>p.ordinal).join()!==s.find.picked.slice().sort().join())){
@@ -881,7 +1176,7 @@ const BookReader=(()=>{
    }
    root.addEventListener('click',e=>{
      const button=e.target.closest('[data-do]')
-     if(button&&!['draft','range','searchRange','query'].includes(button.dataset.do))act(button.dataset.do)
+     if(button&&!['draft','range','searchRange','query','rate','initial','conclusion','missing'].includes(button.dataset.do))act(button.dataset.do)
    },{signal})
    root.addEventListener('keydown',e=>{
      if(e.key==='Enter'&&!e.isComposing&&e.target.dataset.do==='query'){
@@ -892,6 +1187,12 @@ const BookReader=(()=>{
    },{signal})
    root.addEventListener('input',e=>{
      if(!s)return
+     if(s.view==='lesson'){
+       const field=e.target.dataset.do
+       if(field==='rate')setRate(Number(e.target.value))
+       else if(['initial','conclusion','missing'].includes(field))s.lesson[field]=e.target.value
+       return
+     }
      if(e.target.dataset.do==='draft')s.drafts[selected(s)]=e.target.value
      if(e.target.dataset.do==='query'){
        invalidate()
@@ -925,7 +1226,7 @@ const BookReader=(()=>{
      if(!signal.aborted&&s?.atlas)connect(root.querySelector('.constellation'),s.atlas)
    })
    const observer=new ResizeObserver(layout)
-   signal.addEventListener('abort',()=>{observer.disconnect();themeObserver.disconnect();wiring.disconnect();review=null;if(s)s.atlas=null},{once:true})
+   signal.addEventListener('abort',()=>{observer.disconnect();themeObserver.disconnect();wiring.disconnect();review=null;if(s){s.atlas=null;if(s.lesson)s.lesson.prompt=null;for(const l of s.exercises.values())l.prompt=null}},{once:true})
    layout()
    observer.observe(host)
    if(practice)openChapter()
@@ -1052,6 +1353,9 @@ const BookReader=(()=>{
  .linear .caption{display:flex;align-items:center;justify-content:space-between;flex:1}
  .linear .caption small{margin:0}
  .linear+.legend{display:none}.legend{font-size:calc(12px + var(--fd));color:var(--muted);gap:7px;margin:2px 0 14px}
+ .legend .link{margin-left:auto}
+ .inquiry .link{margin-top:10px}.underMap{flex-wrap:wrap}
+ .fromMap{font-size:calc(13px + var(--fd));padding:7px 10px;font-weight:600}
  .legend i{width:24px;border-bottom:2px solid var(--jade)}
  .legend i+i{border-bottom:2px dotted var(--ocher);margin-left:14px}
  .quote{padding:13px 20px 17px;background:var(--light);border-radius:12px;border:1px solid var(--rule);box-shadow:inset 3px 0 var(--jade)}
@@ -1380,6 +1684,181 @@ const BookReader=(()=>{
    @keyframes ink{from{stroke-dashoffset:12}to{stroke-dashoffset:0}}
  }
 
+ /* A reading spread. Keep the reference text still while the lesson scrolls. */
+ .lab .bar{padding-inline:clamp(18px,2.6vw,42px)}
+ .lab .bar strong{font-size:calc(17px + var(--fd));text-align:center}
+ .lab .bar .link{font-size:calc(14px + var(--fd))}
+ .spread{display:grid;grid-template-columns:36% minmax(0,1fr);min-height:0;flex:1}
+ .leaves{overflow:auto;border-right:1px solid var(--rule);padding:clamp(23px,3vw,47px);display:flex;flex-direction:column;
+   background:linear-gradient(110deg,var(--paper),color-mix(in srgb,var(--warm) 26%,var(--paper)));
+   box-shadow:inset -12px 0 24px -24px #51371135}
+ .leaves .where,.lessonBadge{font-size:calc(15px + var(--fd))}
+ .leaves .where small,.lessonBadge span,.challenge small{margin-left:auto;color:var(--muted);font-size:calc(13px + var(--fd));font-weight:400}
+ .chapterHead,.lessonEnd,.leafFoot,.tradeCaption,.streams,.streamsOut>div,.controlRow,.choices,.savedQuote,.record{display:flex;align-items:center}
+ .chapterHead{justify-content:space-between;margin:clamp(22px,4.5vh,54px) 0 12px;padding:0 0 22px;border-bottom:1px solid var(--rule)}
+ .chapterHead h2{margin-top:9px;font-size:calc(clamp(22px,2.35vw,38px) + var(--fd));letter-spacing:.035em}
+ .chapterHead svg{width:44%;max-width:219px;color:color-mix(in srgb,var(--ocher),var(--shade))}
+ .leaf{position:relative;display:flex;width:100%;gap:12px;align-items:baseline;justify-content:flex-start;padding:14px 0;text-align:left;
+   font:500 calc(clamp(18px,1.52vw,23px) + var(--fd))/1.94 var(--serif);letter-spacing:.04em}
+ .leaf svg{color:var(--muted);margin-left:auto}
+ .leaf small{font:600 12px/21px -apple-system,sans-serif;display:inline-block;text-align:center;flex:0 0 21px;border-radius:50%;background:var(--side);color:var(--shade)}
+ .leaf2 small,.leaf3 small{background:var(--pine);color:var(--ground)}
+ .leaf3 small{background:var(--ocher)}
+ .leaf>span{min-width:0;text-wrap:balance}.leafLine{letter-spacing:.025em}
+ .leaf2 .leafLine,.leaf3 .leafLine{border:0;background:var(--mist);padding:3px 0;box-decoration-break:clone;-webkit-box-decoration-break:clone}
+ .leaf3 .leafLine{background:var(--warm)}
+ .leaf mark{background:none;color:var(--pine);border-bottom:1px solid var(--jade);padding:0}
+ .leaf3 mark{color:var(--ocher);border-color:var(--goldline)}
+ .leaf:hover .leafLine,.leaf.looked .leafLine{color:var(--pine)}
+ .focusNote{margin-top:clamp(20px,5vh,56px);padding:22px 0;border-top:1px solid var(--rule);overflow-wrap:anywhere}
+ .focusNote .where svg{width:32px;margin-right:3px}
+ .focusNote h3{font:700 calc(19px + var(--fd))/1.6 var(--serif);margin-top:10px}
+ .focusNote p{margin-top:10px;line-height:1.8;color:var(--shade);font-size:calc(16px + var(--fd))}
+ .leafFoot{margin-top:auto;gap:6px;color:var(--muted);font-size:calc(13px + var(--fd))}
+ .experiment{container-type:inline-size;min-height:0;scrollbar-gutter:stable}
+ .experimentBody{padding:clamp(21px,3.6vh,45px) clamp(24px,5cqw,60px) 32px;max-width:1020px;margin:auto;overflow-wrap:anywhere}
+ .lessonBadge{gap:9px}.lessonBadge span{margin-left:6px;padding-left:13px;border-left:1px solid var(--rule)}
+ .experiment h1{margin:13px 0 8px;font-size:calc(clamp(25px,4.1cqw,39px) + var(--fd));letter-spacing:.025em}
+ .lead{font-size:calc(16px + var(--fd));line-height:1.7;color:var(--shade);margin-bottom:19px}
+ .trade{--paper:#123f36;--mint:#96efc2;--wheat:#ffd798;position:relative;isolation:isolate;overflow:hidden;padding:19px clamp(20px,3.3cqw,36px) 21px;
+   background:radial-gradient(ellipse at 14% 8%,#185443,transparent 65%),linear-gradient(124deg,#0a362e,#082e29 82%,#103e35);
+   border-radius:19px;color:#fffaf0;box-shadow:0 8px 25px -16px #032c2473,inset 0 0 0 1px #ecffd626}
+ .trade:before{content:"";position:absolute;inset:0;opacity:.17;z-index:-1;
+   background:repeating-radial-gradient(ellipse 74% 120% at 108% -45%,transparent,transparent 9px,#83bd9e 10px,transparent 11px);
+   mask-image:linear-gradient(68deg,transparent 48%,#000)}
+ .tradeCaption{font-size:calc(14px + var(--fd));color:#d0f5dd;font-weight:550;letter-spacing:.08em;gap:8px}
+ .tradeCaption span{color:#d0e3d8;font-size:calc(12px + var(--fd));font-weight:400;letter-spacing:.025em;padding-left:12px;margin-left:6px;border-left:1px solid #d9ead54d}
+ .streams{padding-block:10px 14px;max-width:735px;margin:auto;justify-content:space-between}
+ .streams b,.trade output{font:600 calc(clamp(26px,4.5cqw,42px) + var(--fd))/1.15 Georgia,serif;font-variant-numeric:tabular-nums}
+ .stall,.streamsOut span{font:600 calc(clamp(18px,2.85cqw,26px) + var(--fd))/1.6 var(--serif);white-space:nowrap}
+ .stall{width:38%;text-align:center}.stall svg{width:100%;display:block;margin-bottom:4px;color:#f6e5ba}
+ .forks{width:15%;height:clamp(128px,22cqw,206px);flex-shrink:1;overflow:visible;margin:0 1.6% 3% -3%}
+ .streamsOut{width:46%}.streamsOut>div{gap:clamp(5px,1.1cqw,10px)}
+ .crossRef{flex:none;width:23px;height:23px;border-radius:50%;color:#123c30;background:var(--mint);font-size:13px;font-weight:650}
+ .owed .crossRef{background:var(--wheat)}.crossRef:hover,.crossRef:focus-visible{outline:2px solid #fff;outline-offset:2px}
+ .streamsOut>div>svg{margin-left:auto}
+ .streamsOut>div+div{margin-top:clamp(12px,2cqw,23px)}
+ .streamsOut svg{width:35%;max-width:130px;flex-shrink:1;min-width:0}
+ .collected svg,.collected b{color:var(--mint)}.owed svg,.owed b{color:var(--wheat)}
+ .controlRow{border-top:1px solid #e2fff039;gap:18px;padding:17px 0 0;flex-wrap:wrap}
+ .controlRow label{font-size:calc(15px + var(--fd));letter-spacing:.05em}
+ .controlRow input{flex:1;min-width:75px;margin:0;background:transparent;appearance:none;height:26px;cursor:pointer;accent-color:var(--mint)}
+ .controlRow input::-webkit-slider-runnable-track{background:linear-gradient(to right,var(--mint) var(--collected),var(--wheat) var(--collected));height:7px;border-radius:8px}
+ .controlRow input::-webkit-slider-thumb{appearance:none;width:20px;height:20px;margin-top:-6.5px;background:#79d4a9;border:3px solid #f9fff6;border-radius:50%;box-shadow:0 0 0 6px #a4fdda1c,0 0 13px #afffec66}
+ .controlRow input:focus-visible,.presets button:focus-visible{outline:2px solid #ddfff0;outline-offset:3px}
+ .trade output{font-size:calc(21px + var(--fd));min-width:54px;text-align:right}
+ .presets{display:flex;gap:4px;align-items:center}
+ .presets button{border-radius:7px;border:1px solid #d6ffe434;padding:5px 8px;color:#ddeee2;font-size:calc(12px + var(--fd))}
+ .presets button:hover,.presets button[aria-pressed=true]{background:#d3f9e51e;border-color:#bcf8d7ac;color:#fff}
+ .footnote{display:flex;gap:6px;align-items:center;color:var(--muted);font-size:calc(13px + var(--fd));margin:13px 0 22px}
+ .challenge .where{font-size:calc(14px + var(--fd));gap:7px}
+ .challenge small{margin:0;font-size:calc(12px + var(--fd))}
+ .challenge .where .link{margin-left:auto;color:var(--muted);font-weight:500}
+ .challenge h2{font-size:calc(clamp(20px,3cqw,26px) + var(--fd));margin:7px 0 14px}
+ .choices{gap:10px;flex-wrap:wrap}
+ .option{flex:1 1 auto;padding:12px 15px;border:1px solid var(--rule);border-radius:11px;font-size:calc(15px + var(--fd));color:var(--shade);background:var(--light)}
+ .option:hover,.option[aria-pressed=true]{border-color:var(--jade);background:var(--mist);color:var(--pine)}
+ .follow{margin-top:16px;padding:18px 20px;border:1px solid var(--rule);background:var(--light);border-radius:14px;scroll-margin:15px}
+ .follow h3,.record h3{font:700 calc(19px + var(--fd))/1.6 var(--serif)}
+ .follow p,.record p{color:var(--shade);margin-top:6px;font-size:calc(15px + var(--fd));line-height:1.65}
+ .follow .choices,.follow .link{margin-top:12px}.follow .response{margin-top:13px;color:var(--pine)}
+ .follow .option{font-size:calc(14px + var(--fd));padding:9px 12px;background:var(--ground)}
+ .follow .option[aria-pressed=true]{background:var(--mist)}
+ .contrastCases,.comparison{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:14px 0}
+ .contrastCases>div,.comparison>div,.first{border-radius:12px;padding:15px 18px;background:var(--side);font-size:calc(14px + var(--fd));color:var(--pine)}
+ .contrastCases>div{padding:12px 14px;background:var(--mist)}.contrastCases>div+div{background:var(--warm);color:var(--ocher)}
+ .contrastCases b{display:block;margin-top:4px;font:600 calc(19px + var(--fd))/1.5 Georgia,var(--serif)}
+ .lessonEnd{justify-content:space-between;gap:16px;margin-top:20px;flex-wrap:wrap}
+ .lessonEnd small{color:var(--muted);font-size:calc(13px + var(--fd))}
+ .lessonEnd .go{margin-left:auto;min-height:44px}
+ .lessonEnd .thought{flex:1;min-width:min(200px,100%)}
+ .thought{display:block}.thought b,.proofPicker b{color:var(--shade);font-weight:550}
+ .thought textarea{display:block;resize:vertical;min-height:55px;background:var(--light);color:var(--text);border:1px solid var(--rule);border-radius:11px;padding:10px 14px;margin-top:7px;height:auto}
+ .lessonEnd .thought textarea{height:46px;min-height:46px}
+ .thought textarea:focus{outline:2px solid var(--jade);outline-offset:1px}
+ .writing{min-width:0;border:0;padding:0;margin:0;display:grid;gap:16px}
+ .writing .choices{margin-top:9px}.writing .option{flex:0 1 auto;padding:8px 20px}
+ .writing .lessonEnd{margin-top:3px}
+ .first,.comparison{margin:20px 0}.writing .first{margin:0}
+ .comparison>div+div{background:var(--mist)}
+ .first p,.comparison p{margin-top:8px;text-wrap:balance;font:500 calc(18px + var(--fd))/1.8 var(--serif);color:var(--text);white-space:pre-wrap}
+ .savedQuote,.record{width:100%;text-align:left;justify-content:flex-start;gap:14px;border-bottom:1px solid var(--rule);border-radius:0;padding:18px 0}
+ .savedQuote svg,.record svg{margin-left:auto;color:var(--pine)}
+ .savedQuote small,.record small{color:var(--pine);white-space:nowrap}
+ .savedQuote span{font:calc(17px + var(--fd))/1.7 var(--serif)}
+ .record>div{min-width:0}.record h3{margin-top:6px}.record p{white-space:pre-wrap}
+ .savedQuote:hover,.record:hover{background:var(--side)}
+ .record+.link{margin-top:18px}
+ @container book-surface (max-width:940px){
+   .spread{display:flex;flex-direction:column;overflow:auto}
+   .leaves,.experiment{overflow:visible;flex:none;width:100%}
+   .leaves{padding:16px 22px;background:var(--paper);border:0;border-bottom:1px solid var(--rule)}
+   .leaves>.where,.leafFoot,.chapterHead,.clause{display:none}
+   .leavesText{display:flex;gap:12px;align-items:stretch}
+   .leaf{font-size:calc(15px + var(--fd));gap:6px;line-height:1.65;padding:0}
+   .leaf svg{display:none}.leaf small{line-height:18px;font-size:11px;flex-basis:18px}
+   .focusNote{padding:0;margin:11px 0 0;border:0;display:flex;align-items:baseline;gap:10px}
+   .focusNote .where{font-size:12px;flex:none}.focusNote h3,.focusNote svg{display:none}
+   .focusNote p{margin:0;font-size:calc(14px + var(--fd));line-height:1.6}
+   .lab .bar strong{display:block;font-size:15px}
+   .experimentBody{padding:19px 22px}
+   .streams{max-width:600px}
+ }
+ @container (max-width:630px){
+   .trade{padding:14px 18px}.controlRow{gap:10px;padding-top:11px}
+   .presets button{padding:4px 6px;font-size:11px}
+   .controlRow label{font-size:13px}.trade output{font-size:18px}
+   .streams{padding:6px 0 10px}.streamsOut svg{width:35%}
+   .lead{font-size:calc(14px + var(--fd));margin-bottom:14px}
+ }
+ @container (max-width:480px){
+   .streamsOut svg{display:none}.streamsOut{width:40%}.stall{width:40%}
+   .forks{height:104px}.streams b{font-size:22px}.streamsOut span,.stall{font-size:16px}
+   .tradeCaption span{font-size:11px}.tradeCaption{letter-spacing:0;gap:5px;font-size:12px}
+   .controlRow .presets{flex:1 0 100%;justify-content:center}
+   .contrastCases,.comparison{grid-template-columns:1fr}
+ }
+ @container book-surface (max-width:490px){
+   .leavesText{display:block}.leaf+.leaf{margin-top:7px}.focusNote{display:block}
+   .lab .bar{display:flex;justify-content:space-between}.lab .bar strong{display:none}
+   .legend{flex-wrap:wrap}
+ }
+ @media(max-height:900px){
+   .experimentBody{padding-block:19px 20px}.experiment h1{margin-block:8px 5px}
+   .lead{margin-bottom:13px}.streams{max-width:650px;padding-block:6px 9px}
+   .trade{padding-block:15px}.forks{max-height:164px}.controlRow{padding-top:13px}
+   .footnote{margin-block:10px 14px}.lessonEnd{margin-top:14px}
+   .leaves{padding-block:26px}.chapterHead{margin-top:22px}
+   .focusNote{margin-top:24px}.challenge h2{margin:6px 0 11px}
+ }
+ @media(max-height:750px){
+   .experimentBody{padding-block:15px 20px}.experiment h1{margin:6px 0}
+   .trade{padding-block:14px}.streams{max-width:600px;padding-block:7px}
+   .forks{max-height:152px}.streamsOut svg{max-width:92px}.controlRow{padding-top:10px}
+   .footnote{margin-block:8px 13px}.chapterHead{margin:14px 0 6px}.leaf{padding-block:8px}
+   .focusNote{margin-top:15px}.challenge h2{margin:4px 0 11px}
+ }
+
+ @media(max-height:650px){
+   @container book-surface (max-width:940px){
+     .lab .leaves{padding:11px 20px}
+     .lab .leaf{padding:0;min-width:0;align-items:center}
+     .lab .leaf>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+     .lab .focusNote{display:none}
+     .lab .experimentBody{padding:13px 20px}
+     .lab .streams{max-width:490px}
+     .lab .forks{height:123px}.lab .stall svg{max-height:99px}
+     .lab .streamsOut svg{max-height:60px}.lab .streamsOut>div+div{margin-top:10px}
+     .lab .lead{margin-bottom:10px}.lab .footnote{margin-bottom:8px}
+   }
+ }
+ @container (max-width:540px){
+    .crossRef{width:18px;height:18px;font-size:11px}
+    .streamsOut>div{gap:5px}
+ }
+ @container (max-width:370px){
+    .crossRef{display:none}
+ }
  @media(prefers-reduced-motion:reduce){button{transition:none}}
  `
  return {mount}

@@ -16,7 +16,7 @@
   function appearance(){document.documentElement.dataset.theme=theme.matches?'dark':'light'}
   theme.addEventListener('change',appearance)
   appearance()
-  BookReader.mount({host:document.getElementById('books'),practice:true,request:BookSample.request,signal:new AbortController().signal})
+  BookReader.mount({host:document.getElementById('books'),practice:true,offlineFile:true,request:BookSample.request,signal:new AbortController().signal})
 </script>
 </body>
 </html>
