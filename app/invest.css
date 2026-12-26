@@ -982,3 +982,31 @@ dialog:has(.sampleDesk)>section{padding:0}
  .matchTrade>summary{grid-template-columns:1fr 1.5fr;gap:5px}
  .matchFields{grid-template-columns:repeat(3,minmax(0,1fr))}
 }
+
+/* Frozen strategy experiments share the point-in-time sample dialog. */
+.stratFields,.stratPair,.stratSpec,.stratDates{display:grid;gap:12px}
+.stratFields,.stratPair,.stratDates,.stratChart{padding:14px 20px}
+.stratFields{grid-template-columns:repeat(4,minmax(0,1fr))}
+.stratPair{grid-template-columns:repeat(2,minmax(0,1fr));padding-block:0}
+.stratSpec{grid-template-columns:repeat(3,minmax(0,1fr));background:var(--panel);border:1px solid var(--edge);padding:12px}
+.stratSpec b{grid-column:1/-1}
+.stratSpec:last-child b,.stratDates label:has(:checked){color:var(--a)}
+.strategyDesk label{font-size:.91em;color:var(--dim)}
+.strategyDesk :is(input,select){display:block;margin-top:5px;width:100%;height:35px;color:var(--fg)}
+.stratDates{grid-template-columns:repeat(auto-fit,minmax(265px,1fr));max-height:140px;gap:6px 14px}
+.stratDates label{display:flex;align-items:center;gap:9px;cursor:pointer;padding:6px;background:var(--panel)}
+.stratDates input[type=checkbox]{width:15px;height:15px;margin:0}
+.stratNotes,.stratDay{border-top:1px solid var(--line);padding:0 20px}
+.strategyDesk :is(.stratNotes,.stratDay)>summary{padding:12px 0;overflow-wrap:anywhere}
+.stratNotes p{padding-bottom:10px;line-height:1.6;overflow-wrap:anywhere}
+.stratNotes small{display:block}
+.stratDay[open]{border-left:2px solid var(--a)}
+.stratDay .stratNotes{background:var(--panel)}
+.stratChart svg{width:100%;height:116px;display:block}
+.stratChart>div{display:flex;gap:12px;align-items:center}
+.stratChart span{color:var(--ref)}
+.stratDay .matchTrade>summary{padding-inline:8px}
+@media(max-width:880px){
+ .stratFields{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .stratPair{grid-template-columns:1fr}
+}

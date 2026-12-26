@@ -186,7 +186,7 @@ const InvestQuant=(()=>{
      ${version(s.digest)}<small>回看 ${html(s.span)} 个交易日　动量 ${html(s.weight)}%　低波 ${100-s.weight}%　${saved?'只读留档 · '+stamp(saved):'本机当时已知'}</small></div>
      <i></i><div>成分 / 应有<strong>${html(s.count)} / ${html(s.coverage?.value||'—')}</strong></div>
      <div>可计算<strong>${s.rows.filter(r=>r.signal).length}</strong></div>
-     ${saved?(s.ranked.length?button('match','模拟下一开盘','primary'):''):button('freeze','冻结留档','primary')}</div>
+     ${saved?(s.ranked.length?button('strategy','策略实验','accent')+button('match','模拟下一开盘','primary'):''):button('freeze','冻结留档','primary')}</div>
      <div class="sampleHint">${problems.length?`<b class="accent">暂停排名 · 存在幸存者偏差风险</b>　${html(problems.join('，'))}`:'成分数量与记录相符。仅对可计算的交易中标的排名。'}
        <small>来源完整性须另核，成分数量相符仍可能存在幸存者偏差。计划日历不含临时调整，缺失的公司行动可能影响信号。此截面不参与固定池回测。</small></div>
      <div class="sampleBar">${button('rows','历史成分',panel!=='calendar'?'active':'')}${button('calendar','交易日历',panel==='calendar'?'active':'')}
@@ -288,6 +288,144 @@ const InvestQuant=(()=>{
      ${r.orders.map(matchLine).join('')}
      <div class="sampleHint"><small>点开委托查看价格、费用与来源。现金为模拟记账余额，不表示可提现。未重建排队，参与率和佣金均为假设。</small></div></div>`
  }
+ const factors=['momentum','volatility','quality','value']
+ const percent=x=>x==null?'—':(Number(x)*100).toFixed(2)+'%'
+ const spread=x=>x==null?'—':(Number(x)*100).toFixed(2)+' pp'
+ const portfolios={base:'动量低波',trial:'实验策略'}
+ function dictionary(dict,limits){
+   return `<details class="stratNotes"><summary>因子字典与计算边界</summary>
+    ${table(['因子','方向','计算公式','数据依据'],factors.map(k=>{
+      const x=dict[k]
+      return `<tr><td>${html(x.name)}</td><td>${x.direction>0?'高优先':'低优先'}</td><td>${html(x.formula)}</td><td>${html(x.source)}</td></tr>`
+    }).join(''))}
+    ${limits.map(x=>`<p>${html(x)}</p>`).join('')}</details>`
+ }
+ function strategyForm(s,catalog,opts,preset){
+   const hk=s.market==='HK',o=preset||{},fees=o.fees||{}
+   const base=o.base||{hold:Math.min(opts.hold||3,20),cap:opts.cap||40,step:opts.step||10}
+   const trial=o.trial||base,w=trial.weights||{momentum:s.weight,volatility:100-s.weight,quality:0,value:0}
+   const field=(key,name,val,max,min=0,step=1)=>`<label>${html(name)}<input name="st_${key}" type="number" min="${min}" max="${max}" step="${step}" value="${html(val)}" required></label>`
+   const group=(id,x)=>`<div class="stratSpec"><b>${portfolios[id]}</b>
+      ${field(id+'hold','持股数',x.hold,20,1)}${field(id+'cap','单股上限 %',x.cap,100,1)}${field(id+'step','每 N 个交易日',x.step,250,1)}</div>`
+   const ids=o.samples||[s.digest],items=catalog.items
+   const missing=ids.filter(id=>!items.some(x=>x.id===id))
+   return `<div class="strategyDesk">
+    <div class="sampleBar">${button('rows','‹　冻结信号')}<strong>策略实验</strong><span class="tag">${marketName(s.market)} · ${html(s.pool)} · 回看 ${html(s.span)} 日</span><i></i>${button('strategyRun','运行对比','primary')}</div>
+    <div class="sampleHint">选择同一研究池的连续开市日，每日一份冻结版本。单日只核对排名，至少两日可模拟收益，三日起划分样本内外。
+     <small>最多 50 份。末日只估值和计算信号。调仓使用下一次开盘。只填虚拟本金，留档随行情库明文备份。</small></div>
+    <div class="sampleBar"><b>冻结截面</b><i></i>${button('strategyAll','全选','accent')}${button('strategyOne','仅本日')}</div>
+    <div class="stratDates scroll">${items.map(x=>`<label><input type="checkbox" value="${html(x.id)}" ${ids.includes(x.id)?'checked':''}>${stamp(x.signal)} ${version(x.id)}</label>`).join('')}</div>
+    ${missing.length?'<div class="sampleHint accent">原选区有截面已超出最近 50 份，请重新选定区间。旧版本仍可复算。</div>':''}
+    <div class="sampleBar"><b>实验权重 · 合计 100%</b><i></i>${button('strategyOriginal','复现动量低波')}${button('strategyMix','四因子等权','accent')}</div>
+    <div class="stratFields">${factors.map(k=>field(k,catalog.dictionary[k].name+' %',w[k],100)).join('')}</div>
+    ${dictionary(catalog.dictionary,catalog.limits)}
+    <div class="sampleHint">原策略按各日冻结权重排名，动量 ${html(s.weight)}%、低波 ${100-s.weight}%。两组独立记账，使用相同的交易日和成本假设。</div>
+    <div class="stratPair">${group('base',base)}${group('trial',trial)}</div>
+    <div class="stratFields">
+      <label>共同基准<select name="st_benchmark"><option value="equal">前日可排名池等权</option><option value="index" ${o.benchmark==='index'?'selected':''}>${hk?'恒生指数':'沪深 300'}</option></select></label>
+      ${field('capital',hk?'本金 HKD':'本金 CNY',o.capital??opts.capital??1000000,1e12,.01,.01)}
+      ${field('test','样本外 %',o.test??opts.test??25,99,1)}${field('seed','种子 · 无随机抽样',o.seed??0,2147483647)}
+      ${field('commission',hk?'佣金 bp':'含规费佣金 bp',fees.commission??(hk?8:3),100,0,.001)}
+      ${field('minimum','最低佣金',fees.minimum??(hk?0:5),10000,0,.01)}${field('slip','滑点成本 bp',fees.slip??0,500,0,.001)}
+      ${field('participation','竞价参与上限 %',fees.participation??10,100,1)}
+    </div></div>`
+ }
+ function strategyInput(root,field){
+   const get=k=>field('st_'+k),num=k=>{if(!get(k))throw Error('请完整填写策略参数。');return Number(get(k))}
+   const spec=k=>({hold:num(k+'hold'),cap:num(k+'cap'),step:num(k+'step')})
+   const samples=[...root.querySelectorAll('.stratDates input:checked')].map(x=>x.value)
+   if(!samples.length)throw Error('请至少选择一个冻结截面。')
+   const weights=Object.fromEntries(factors.map(k=>[k,num(k)]))
+   if(Object.values(weights).reduce((a,b)=>a+b,0)!==100)throw Error('实验策略因子权重须合计 100%。')
+   return {samples,base:spec('base'),trial:{...spec('trial'),weights},benchmark:get('benchmark'),capital:get('capital'),
+     test:num('test'),seed:num('seed'),fees:{commission:get('commission'),minimum:get('minimum'),slip:get('slip'),participation:num('participation')}}
+ }
+ function strategyChart(r){
+   const pts=r.points
+   if(pts.length<2)return ''
+   const lines=['base','trial'].map(k=>pts.map(p=>Number(p[k].equity)/Number(r.input.capital)))
+   const ref=[1]
+   if(r.periods.all.benchmark!=null){
+     for(const p of pts.slice(1))ref.push(last(ref)*p.reference.factor)
+     lines.push(ref)
+   }
+   const lo=Math.min(...lines.flat()),hi=Math.max(...lines.flat())
+   const X=i=>i*1000/(pts.length-1),Y=x=>12+97*((hi-x)/(hi-lo||1))
+   const cut=pts.findIndex(x=>x.day===r.cut)
+   return `<div class="stratChart"><div><b>收盘净值</b>　<span>动量低波</span>　<b class="accent">实验策略</b>　${lines.length===3?'<small>共同基准</small>':'<small>基准有缺口，未连线</small>'}<i></i><small>${lo.toFixed(4)} – ${hi.toFixed(4)}</small></div>
+     <svg viewBox="0 0 1000 120" preserveAspectRatio="none" role="img" aria-label="两组策略与同期基准的累计净值">
+     ${cut>0&&cut<pts.length-1?`<rect x="${X(cut)}" width="${1000-X(cut)}" height="120" fill="var(--ref)" opacity=".07"/>`:''}
+     <path d="M0 ${Y(1)}H1000" stroke="var(--edge)" stroke-dasharray="4 4"/>
+     ${lines.map((values,j)=>`<polyline points="${values.map((v,i)=>X(i)+','+Y(v)).join(' ')}" stroke="${['var(--ref)','var(--a)','var(--dim)'][j]}" stroke-width="${j===2?1.3:2}" stroke-dasharray="${j===2?'5 4':'none'}" fill="none" vector-effect="non-scaling-stroke"/>`).join('')}</svg>
+     <div><small>${html(pts[0].day)}</small><i></i>${r.periods.outside?`<small>${html(r.cut)} 收盘后为样本外</small>`:''}<i></i><small>${html(last(pts).day)}</small></div></div>`
+ }
+ function strategyMetrics(r){
+   return Object.entries(r.periods).map(([key,p])=>`<div class="sampleBar"><b>${({all:'共同有效区间',inside:'样本内',outside:'样本外'})[key]}</b>
+     <small>${html(p.start)} → ${html(p.end)} · ${Number(p.days)} 期</small><i></i>基准 ${percent(p.benchmark)}　实验减原策略 ${spread(p.difference)}</div>
+     ${table(['版本','毛收益','净收益','超基准','最大回撤','换手','成交率','总成本'],Object.keys(portfolios).map(k=>{
+       const m=p[k]
+       return `<tr><td>${portfolios[k]}</td><td>${percent(m.gross)}</td><td class="accent">${percent(m.net)}</td><td>${spread(m.excess)}</td>
+        <td>${percent(m.drawdown)}</td><td>${percent(m.turnover)}</td><td>${percent(m.fillRate)} · ${Number(m.filled)}/${Number(m.orders)}</td><td>${html(m.fees)}</td></tr>`
+     }).join(''))}`).join('')
+ }
+ function strategyProof(code,x){
+   const f=x.financial
+   const source=(label,a,value)=>a?`<p>${label}　${html(value)}　${html(a.source)}　${version(a.version)}
+       <small>生效 ${html(a.date)}　发布 ${html(a.published)}　收录 ${stamp(a.seen)}　修订 ${html(a.revision)}</small></p>`:''
+   return `<details class="stratNotes"><summary>${html(code)}　前收 ${html(x.close)}　${version(x.bar)}　${html(x.issue||'')}</summary>
+      <p>原始价、调整因子与回看窗口见本期冻结信号。${f?.term?'':'本行未采用财报。'}</p>
+      ${f?.term?`<p>年报 ${html(f.start)} 至 ${html(f.term)}　${html(f.unit)} · ${html(f.standard)}　${version(f.version)}
+        <small>披露或更新 ${html(f.published)}　收录 ${stamp(f.seen)}　修订 ${html(f.revision)}</small></p>
+        <p>${Object.values(f.fields).map(a=>html(a.column)+' '+html(a.value??'缺失')).join('　')}　${f.marketCap?'市值 '+html(f.marketCap)+' '+html(f.unit):''}</p>
+        ${source('业绩公告',f.release,f.release?.uid)}
+        ${source('股本',f.capital,(f.capital?.value||'')+' 股'+(f.capital?.page?' · 第 '+f.capital.page+' 页':''))}
+        ${source('汇率',f.fx,'HKD → '+f.unit+' · '+f.fx?.value)}`:''}</details>`
+ }
+ function strategyDay(step,point){
+   const r=step.ranks,rank=(k,c)=>r[k].indexOf(c)+1||'—'
+   const fills=Object.keys(portfolios).map(k=>{
+     const plan=step[k],x=point?.[k]
+     if(!plan)return ''
+     const book=x?`<small>期末现金 ${html(x.cash)}　权益 ${html(x.equity)}　持股 ${html(Object.entries(x.positions).map(([c,q])=>c+' × '+q).join('，')||'空仓')}</small>`:''
+     return `<div class="sampleHint"><b>${portfolios[k]}</b>　${plan.selected?'入选 '+html(plan.selected.join('、'))+'　单股目标 '+html(plan.target):'本期不调仓'}${book}
+       ${(plan.plans||[]).map(x=>`<small>${html(x.code)}　原持 ${html(x.prior)} 股　申报前可用 ${html(x.free)}　${x.terms?version(x.terms.version):''}　${html(x.skip||(x.order?'委托 #'+x.order:''))}</small>`).join('')}</div>
+       ${plan.match?`<div class="sampleBar">开盘撮合 ${version(plan.match.digest)}<i></i>成本 ${html(plan.match.fees)}</div>${plan.match.orders.map(matchLine).join('')}`:''}`
+   }).join('')
+   const ref=point?.reference
+   return `<details class="stratDay"><summary><b>${stamp(step.signal)}</b>　动量低波首位 ${html(r.base[0])}　实验首位 ${html(r.trial[0]||'待核')}　${step.submit?'下次申报 '+stamp(step.submit):'末日信号'}</summary>
+     <div class="sampleBar">冻结信号　${version(step.sample)}<i></i>${button('read:'+step.sample,'查看冻结原价与因子 ↗')}</div>
+     ${table(['代码','动量','日波动','归母利润率','盈利收益率','原分 / 排名','实验分 / 排名'],r.base.map(c=>{
+       const v=r.entries[c].values
+       return `<tr><td>${html(c)}</td>${factors.map(k=>'<td>'+percent(v[k])+'</td>').join('')}<td>${html(r.basePoints[c])} / ${rank('base',c)}</td><td>${html(r.trialPoints[c]??'—')} / ${rank('trial',c)}</td></tr>`
+     }).join(''))}
+     ${r.base.map(c=>strategyProof(c,r.entries[c])).join('')}
+     ${step.calendar?`<details class="matchPath"><summary>申报日历</summary>${step.calendar.map(evidence).join('')}</details>`:''}
+     ${fills}${ref?`<div class="sampleHint">基准本期　${percent(ref.factor==null?null:ref.factor-1)}　${html(ref.issue||ref.code||ref.count+' 只等权')}
+       ${(ref.points||[]).map(x=>`<small>${html(x.date)}　${html(x.close)}　${html(x.provider)}　收录 ${stamp(x.acquired)}　${version(x.version)}</small>`).join('')}</div>`:''}</details>`
+ }
+ function strategyView(r,saved){
+   const m=r.meta,o=r.input,all=r.periods.all
+   const bench=o.benchmark==='equal'?'前日可排名池等权':m.market==='HK'?'恒生指数':'沪深 300'
+   const issue=r.points.find(x=>x.reference?.issue)?.reference.issue
+   return `<div class="strategyDesk"><div class="sampleBar"><strong>策略对比</strong>${version(r.digest)}
+     <i></i>${button('strategyEdit','调整参数')}${saved?button('strategyReplay','原参数复算','primary'):button('strategySave','保存版本','primary')}</div>
+     <div class="sampleHead"><div><strong>${html(m.pool)} · ${marketName(m.market)}</strong>
+     <small>${saved?'只读留档 · '+stamp(saved):'本机预览 · 模拟资金'}　${html(bench)}</small></div><i></i>
+     <div>实验净收益<strong>${percent(all?.trial.net)}</strong></div><div>超基准<strong>${spread(all?.trial.excess)}</strong></div>
+     <div>样本外超额<strong>${spread(r.periods.outside?.trial.excess)}</strong></div></div>
+     ${r.error?`<div class="sampleHint"><b class="accent">共同区间已中断</b>　${html(r.error)}<small>中断期委托仅供核查，不计入两组收益。</small></div>`:''}
+     ${issue?`<div class="sampleHint">基准覆盖不全 · ${html(issue)}。该区间不计算超额。</div>`:''}
+     ${!r.error&&last(r.steps).ranks.issues.length?'<div class="sampleHint accent">末日因子待核 · '+html(last(r.steps).ranks.issues[0])+'</div>':''}
+     ${all?strategyChart(r)+strategyMetrics(r):'<div class="sampleHint">暂无完整收益区间。请展开下方信号核对排名和数据缺口。</div>'}
+     <details class="stratNotes"><summary>版本与参数　${html(m.model)}　代码 ${version(m.code)}　数据 ${version(r.data)}</summary>
+       <p>因子字典 ${version(m.dictionaryVersion)}　申报模型 ${html(m.rules)}　回看 ${html(m.span)} 日　截止 ${stamp(r.through)}　样本外 ${html(o.test)}%　种子 ${html(o.seed)}</p>
+       <p>本金 ${html(o.capital)} ${m.market==='CN'?'CNY':'HKD'}　佣金 ${html(o.fees.commission)} bp　最低 ${html(o.fees.minimum)}　滑点 ${html(o.fees.slip)} bp　参与率 ${html(o.fees.participation)}%</p>
+       ${Object.keys(portfolios).map(k=>`<p>${portfolios[k]}　${version(r.versions[k])}　持股 ${html(o[k].hold)}　单股上限 ${html(o[k].cap)}%　每 ${html(o[k].step)} 日
+        <small>${factors.map(f=>html(m.dictionary[f].name)+' '+html(r.weights[k][f])+'%').join('　')}</small></p>`).join('')}</details>
+     ${dictionary(m.dictionary,r.limits)}
+     <div class="sampleBar"><b>逐期信号与撮合依据</b><i></i><small>${r.steps.length} 份信号 · 展开查看排名、证据与逐笔记录</small></div>
+     ${r.steps.map((s,i)=>strategyDay(s,r.points[i+1])).join('')}</div>`
+ }
  function sampleOpen(c){
    const {v,pop}=c,par=c.q('#params')?.elements,work=v.work,page=v.page,stock=v.code
    const opt=work.quant?.opt||defaults('CNY')
@@ -300,14 +438,16 @@ const InvestQuant=(()=>{
      <label>回看期<input name="span" type="number" min="2" max="250" value="${num('span')}" required></label>
      <label>动量 %<input name="weight" type="number" min="0" max="100" value="${num('weight')}" required></label>
      ${button('build','查询截面','primary')}</div>
-     <div class="sampleBar">${button('input','导入记录','accent')}${button('list','冻结留档列表')}<i></i><small>仅用已生效、已公开且已收录的资料 · UTC+8</small></div>
+     <div class="sampleBar">${button('input','导入记录','accent')}${button('list','冻结留档列表')}${button('strategyList','策略留档')}<i></i><small>仅用已生效、已公开且已收录的资料 · UTC+8</small></div>
      <div role="status"></div><div class="sampleBody scroll"></div></div>`)
    const root=c.q('.sampleDesk'),get=s=>root.querySelector(s),body=get('.sampleBody'),notice=get('[role=status]')
    const field=k=>get('[name="'+k+'"]').value
    const active=()=>c.active()&&pop.open&&root.isConnected&&v.page===page&&v.work===work&&v.code===stock
-   let sample,saved,expected,report,busy=false
+   let sample,saved,expected,report,experiment,experimentSaved,busy=false
+   const showSample=key=>(experiment?'<div class="sampleBar">'+button('strategyBack','‹　返回策略对比','accent')+version(experiment.digest)+'</div>':'')+
+     sampleView(sample,saved,key)
    function invalidate(){
-     sample=saved=expected=report=null
+     sample=saved=expected=report=experiment=null
      body.innerHTML='';notice.textContent='参数已变，请重新查询或导入。'
    }
    root.oninput=e=>{
@@ -318,6 +458,19 @@ const InvestQuant=(()=>{
      if(busy||!active())return
      const scope={market:field('market'),pool:field('pool').trim()}
      const apiCall=(op,data={})=>api('investSample'+op,{scene:'invest',...data},c.zone)
+     if(key==='strategyBack'){
+       body.innerHTML=strategyView(experiment,experimentSaved);body.scrollTop=0;notice.textContent=''
+       return
+     }
+     if(key==='strategyAll'||key==='strategyOne'){
+       root.querySelectorAll('.stratDates input').forEach(x=>x.checked=key==='strategyAll'||x.value===sample.digest)
+       return
+     }
+     if(key==='strategyMix'||key==='strategyOriginal'){
+       const weights=key==='strategyMix'?[25,25,25,25]:[sample.weight,100-sample.weight,0,0]
+       factors.forEach((k,i)=>get('[name="st_'+k+'"]').value=weights[i])
+       return
+     }
      if(key==='input'){
        const area=get('textarea')
        if(area&&area.name!=='orders')return
@@ -326,14 +479,44 @@ const InvestQuant=(()=>{
        return
      }
      if(key==='rows'||key==='calendar'||key.startsWith('stock:')){
-       body.innerHTML=sampleView(sample,saved,key);body.scrollTop=0;return
+       body.innerHTML=showSample(key);body.scrollTop=0;return
      }
      if(key==='build'&&[...root.querySelectorAll('.sampleControls input')].some(x=>!x.reportValidity()))return
      busy=true;notice.textContent='正在核对本机记录…'
      const controls=root.querySelectorAll('button,input,select,textarea')
      controls.forEach(x=>x.disabled=true)
      try{
-       if(key.startsWith('match')){
+       if(key.startsWith('strategy')){
+         const send=(op,data={})=>api('investStrategy'+op,{scene:'invest',...data},c.zone)
+         if(key==='strategyList'){
+           const {items}=await send('List')
+           if(!active())return
+           body.innerHTML='<div class="sampleHistory"><p>最近 50 份策略版本 · 只读</p>'+items.map(x=>
+             button('strategyRead:'+x.id,x.asof+'　'+marketName(x.market)+' · '+x.pool+'　保存于 '+x.created.replace('T',' ')+'　'+x.id.slice(0,12))).join('')+(items.length?'':'尚未保存策略版本。')+'</div>'
+         }else if(key==='strategy'||key==='strategyEdit'){
+           const preset=key==='strategyEdit'?experiment.input:null
+           const id=preset?last(preset.samples):sample.digest
+           if(id!==sample?.digest){
+             const entry=await apiCall('Read',{id})
+             if(!active())return
+             sample=entry.sample;saved=entry.saved
+           }
+           const catalog=await send('Catalog',{sample:id})
+           if(!active())return
+           body.innerHTML=strategyForm(sample,catalog,opt,preset)
+         }else if(key==='strategyReplay'){
+           const result=await send('Replay',{id:experiment.digest})
+           if(active())notice.textContent=result.same?'复算一致 · '+result.digest.slice(0,16):'复算结果有变化，原留档已保留。'
+           return
+         }else{
+           const entry=key==='strategyRun'?{report:await send('Run',{config:strategyInput(root,field)})}:
+             key==='strategySave'?await send('Save',{config:experiment.input,expected:experiment.digest,confirm:true}):
+             await send('Read',{id:key.slice('strategyRead:'.length)})
+           if(!active())return
+           experiment=entry.report;experimentSaved=entry.saved
+           body.innerHTML=strategyView(experiment,experimentSaved)
+         }
+       }else if(key.startsWith('match')){
          const callMatch=(suffix,data)=>api('investMatch'+suffix,{scene:'invest',...data},c.zone)
          if(key==='matchList'){
            const {items}=await callMatch('List',{sample:sample.digest})
@@ -362,7 +545,7 @@ const InvestQuant=(()=>{
          const entry=key==='freeze'?await apiCall('Freeze',{market:sample.market,pool:sample.pool,until:sample.until,
            span:sample.span,weight:sample.weight,expected:sample.digest,confirm:true}):await apiCall('Read',{id:key.slice(5)})
          if(!active())return
-         sample=entry.sample;saved=entry.saved;body.innerHTML=sampleView(sample,saved)
+         sample=entry.sample;saved=entry.saved;body.innerHTML=showSample('rows')
        }else if(key==='list'){
          const {items}=await apiCall('List')
          if(!active())return

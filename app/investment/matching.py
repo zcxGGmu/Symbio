@@ -320,8 +320,9 @@ def cross(trade,frame,ev,used,exhausted):
     used[code] = trade['used']+qty
 
 
-def replay(db,sample,opts,now):
-    ev = Evidence(db,sample,now)
+def replay(db,sample,opts,now,*,evidence=None):
+    ev = evidence or Evidence(db,sample,now)
+    check(ev.db is db and ev.market==sample['market'] and ev.now==now.isoformat(),'交易证据范围不一致。')
     path,submit,blocked = ev.session(sample['until'])
     hk = sample['market']=='HK'
     frame = dict(sample=sample['digest'],market=sample['market'],unit='HKD' if hk else 'CNY',

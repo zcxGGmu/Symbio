@@ -363,12 +363,16 @@ def measure(db,code,member,facts,days,opens,cut,issues):
         for bar in row['bars']:
             bar.update(factor=None,adjusted=None)
     else:
-        closes = [b['adjusted'] for b in row['bars']]
-        returns = [b/a-1 for a,b in zip(closes,closes[1:])]
-        mean = sum(returns)/len(returns)
-        row['signal'] = dict(momentum=closes[-1]/closes[0]-1,
-                             volatility=math.sqrt(sum((x-mean)**2 for x in returns)/len(returns)))
+        row['signal'] = price_signal(row['bars'])
     return dict(row,reason=' · '.join(reasons[:3]),gaps=reasons)
+
+
+def price_signal(bars):
+    closes = [b['adjusted'] for b in bars]
+    returns = [b/a-1 for a,b in zip(closes,closes[1:])]
+    mean = sum(returns)/len(returns)
+    return dict(momentum=closes[-1]/closes[0]-1,
+                volatility=math.sqrt(sum((x-mean)**2 for x in returns)/len(returns)))
 
 
 def ranking(rows,weight):
