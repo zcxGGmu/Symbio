@@ -99,3 +99,56 @@ class Outcomes(Fixture):
         self.assertEqual(self.restore(self.snap())['outcomes'],1)
         with self.assertRaises(ValueError):
             self.call('bookOutcomeSave', **dict(data,anchors=anchors[::-1]))
+
+    feedback = dict(aligned='留意到了石阶的水痕',limit='仍缺测量时间',ask='下一次何时测量？',
+                    refs=[dict(source='s1', quote='石阶上')])
+
+    def test_opt_in_exact_feedback_then_save_restore(self):
+        key = self.start()
+        args = dict(key, answer='石阶记下了潮水。')
+        with mock_text(json.dumps(self.feedback)) as send:
+            preview = self.call('bookRecallPreview', **args)
+            send.assert_not_called()
+            prompt = preview['prompt']
+            self.assertIn(args['answer'],prompt)
+            self.assertIn('潮水留在石阶上。',prompt)
+            for hidden in ['昨日的','书名','上次判断','待核说明','其他材料','version']:
+                self.assertNotIn(hidden,prompt)
+            response = self.call('bookRecallGenerate', **args, ticket=preview['ticket'])
+            send.assert_called_once()
+            self.assertEqual(response['review'],dict(self.feedback,demo=True))
+            with self.assertRaises(ValueError):
+                self.call('bookRecallGenerate', **args, ticket=preview['ticket'])
+        save = dict(args, reviewKey=response['reviewKey'], judgment='再测',pending='测量时间',due='')
+        for change in [dict(answer='另一回答'),dict(reviewKey='wrong'),dict(review=self.feedback)]:
+            with self.assertRaises(ValueError):
+                self.call('bookRecallSave', **dict(save, **change))
+        result = self.call('bookRecallSave', **save)
+        self.assertEqual(result['history'][-1]['review'],response['review'])
+        members = self.snap()
+        self.assertNotIn(response['reviewKey'].encode(), members[arc.INDEX])
+        self.assertEqual(self.restore(members)['recalls'], 1)
+        meta = json.loads(members[arc.INDEX])
+        meta['outcomes'][0]['payload']['history'][1]['review']['refs'][0]['quote'] = '原文没有的句子'
+        with self.assertRaises(ValueError):
+            arc._validated(dict(members, **{arc.INDEX:arc._encode(meta)}),False)
+
+    def test_reject_changed_answer_fake_quote_and_concurrent_edit(self):
+        key = self.start()
+        data = dict(key,answer='潮位在上升')
+        with mock_text(json.dumps(dict(self.feedback,refs=[dict(source='s1',quote='其他材料')]))) as send:
+            ticket = self.call('bookRecallPreview', **data)['ticket']
+            with self.assertRaises(ValueError):
+                self.call('bookRecallGenerate', **dict(data,answer='改了'),ticket=ticket)
+            send.assert_not_called()
+            ticket = self.call('bookRecallPreview', **data)['ticket']
+            with self.assertRaisesRegex(ValueError,'依据'):
+                self.call('bookRecallGenerate', **data,ticket=ticket)
+            def change(*args):
+                self.call('bookOutcomeEdit', **key,judgment='新判断',pending='',due='')
+                return json.dumps(self.feedback)
+            send.side_effect = change
+            ticket = self.call('bookRecallPreview', **data)['ticket']
+            with self.assertRaisesRegex(ValueError,'已变'):
+                self.call('bookRecallGenerate', **data,ticket=ticket)
+        self.assertFalse(any('review' in h for h in self.call('bookOutcomeOpen', **dict(key,rev=2))['history']))
