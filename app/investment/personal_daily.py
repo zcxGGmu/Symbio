@@ -9,7 +9,7 @@ from desk import check
 import engine
 import invest_reading as reading
 import invest_store as store
-from . import as_of, fingerprint, ledger, relevance, theses, vault
+from . import as_of, fingerprint, ledger, relevance, theses, thesis_review, vault
 
 SOURCES = ('event','report','signal','news')
 DEFAULT = dict(limit=3,sources=list(SOURCES),topics=[])
@@ -18,7 +18,8 @@ TOPIC = {
     '经营现金流':'现金流|現金流|回款', '分红':'分红|分紅|派息|股息|股利',
     '回购':'回购|回購', '股权变动':'减持|減持|增持|股权|股權|配股|增发|增發',
     '债务':'债|債|违约|違約|担保|擔保', '诉讼':'诉讼|訴訟|仲裁',
-    '价格与成交量':'成交|收盘|收盤|价格|量价|报价', '其他':'公告|原文|资料|材料|信息'}
+    '价格与成交量':'成交|收盘|收盤|价格|量价|报价', '项目投产':'投产|投產|扩产|擴產|项目|項目',
+    '其他':'公告|原文|资料|材料|信息'}
 LOCK = threading.Lock()
 
 
@@ -158,7 +159,7 @@ def decorate(db,card,now,ideas,prefs,reviews,extract,records):
 
 
 def build(db,book):
-    result = relevance.scan(db,book)
+    result = relevance.scan(db,book,include_checks=True)
     prefs = book.get('dailyPrefs',DEFAULT)
     reads = book.get('dailyReads',{})
     day,now = result['day'],store.clock()
@@ -185,6 +186,8 @@ def build(db,book):
         if card['kind']=='idea':
             card['score'] += 55
         cards.append(card)
+    thesis_review.enrich_cards(cards,result['checks'])
+    thesis_review.attach(result['checks'],records)
     relevance.order(cards)
     batch,seen = [],set()
     reused = {c['key'] for c in cards if c.get('key') and (c.get('public') or c.get('analysis'))}
@@ -236,7 +239,7 @@ def build(db,book):
     return dict(result,items=cards,highlights=[c['id'] for c in top],counts=counts,used=used,
                 prefs=prefs,topics=theses.TOPICS,filtered=filtered,blocked=blocked,
                 status=status,history=history,batch=[c['id'] for c in batch],
-                snapshot=fingerprint([day,book['rev'],cards,prefs,history]))
+                snapshot=fingerprint([day,book['rev'],cards,prefs,history,result['checks']]))
 
 
 PROMPT = """为匿名资料安排核验顺序。只依据给出的材料类别与主题，先核对会影响判断的数据口径，
@@ -244,6 +247,10 @@ PROMPT = """为匿名资料安排核验顺序。只依据给出的材料类别�
 代码、交易建议或新增事实。不得把标题当作已核实的正文。问题要明确提及所选主题，
 其他类请询问原文或公告。只返回 JSON 数组，每个输入编号必须恰好引用一次，主题须从该条选择。
 格式 [{"ref":"E1","topic":"主题","question":"先核对哪项原文？","counter":"什么其他解释可能推翻原有判断？"}]
+若含原页变化 facts，优先挑选互相矛盾或需辨别持续性的主题，检验其成立条件与反例。
+该条另加 refs 数组，严格列出所选主题的全部事实编号，例如 ["E1.F1","E1.F2"]。
+同时用 focus 指定其中最应核查的一个编号，用 challenge 指定其中能提出反例的另一编号，
+未发现相反资料时 challenge 填空字符串。问题应围绕所选证据的持续性与竞争解释，不得替本人改判。
 """
 TYPES = dict(report='累计财务摘要',signal='市场异动',event='披露索引',news='资讯线索')
 
@@ -263,6 +270,13 @@ def compose(d,plan):
             safe['observations'] = {k:v['hits'] for k,v in card['metrics'].items() if v['hits']}
             if safe['observations']:
                 safe['topics'] = list(safe['observations'])
+        if card.get('verified'):
+            facts = {}
+            for topic,data in sorted(card['verified'].items()):
+                check(topic in TOPIC and set(data['changes'])<=thesis_review.CHANGES,'公开标签无法核对。')
+                for change in data['changes']:
+                    facts[f'E{i}.F{len(facts)+1}'] = dict(topic=topic,change=change)
+            safe = dict(kind='原页变化',topics=sorted(card['verified']),facts=facts)
         cases['E'+str(i)] = safe
     prompt = PROMPT+json.dumps(cases,ensure_ascii=False,separators=(',',':'))
     ctx = dict(op='investDailyPrivate',scene='invest',practice=d['practice'],
@@ -276,14 +290,21 @@ def interpret(raw,cases,selected):
         check(isinstance(rows,list) and len(rows)==len(cases),'')
         answers = {}
         for rank,x in enumerate(rows,1):
-            check(set(x)=={'ref','topic','question','counter'},'')
             ref = x['ref']
             check(ref in cases and x['topic'] in cases[ref]['topics'],'')
+            wanted = [k for k,v in cases[ref].get('facts',{}).items() if v['topic']==x['topic']]
+            check(set(x)=={'ref','topic','question','counter'}|({'refs','focus','challenge'} if wanted else set()),'')
+            if wanted:
+                check(isinstance(x['refs'],list) and sorted(x['refs'])==sorted(wanted),'')
+                check(x['focus'] in wanted and x['challenge'] in ['',*wanted] and x['focus']!=x['challenge'],'')
+                if x['challenge']:
+                    pair = {cases[ref]['facts'][x[k]]['change'] for k in ('focus','challenge')}
+                    check(pair & thesis_review.POSITIVE and pair & thesis_review.NEGATIVE,'')
             key = selected[int(ref[1:])-1]['key']
             check(key not in answers and x['question']!=x['counter'] and re.search(TOPIC[x['topic']],x['question']),'')
             for q in (x['question'],x['counter']):
                 check(re.fullmatch('[一-鿿，、（）]{5,100}？',q) and
-                      not re.search('买入|卖出|清仓|加仓|减仓|下单|目标价|收益率|必涨|必跌|稳赚',q),'')
+                      not re.search('买入|卖出|清仓|加仓|减仓|下单|目标价|收益率|必涨|必跌|稳赚|已证实|造假|欺诈|应当交易',q),'')
             answers[key] = dict(x,rank=rank)
         return answers
     except (ValueError,KeyError,TypeError,AttributeError):

@@ -10,9 +10,31 @@ from . import fingerprint, ledger, relevance
 
 FIELDS = {'logic':'买入逻辑','alternative':'竞争解释','measure':'观测指标','failure':'失效条件','reason':'决定理由'}
 METRICS = ('营业收入','归母净利润','经营现金流')
-TOPICS = METRICS+('分红','回购','股权变动','债务','诉讼','价格与成交量','其他')
+TOPICS = METRICS+('分红','回购','股权变动','债务','诉讼','价格与成交量','项目投产','其他')
 DECISIONS = ('待核实','维持','修订','驳回','结束跟踪')
 TRIGGERS = ('仅人工判断','同比下降','由正转负','本期为负')
+SUPPORT = ('仅人工判断','同比增长','由负转正','本期为正','增速双阈值','公告落实与终止')
+
+
+def criteria(topic,trigger,values):
+    support = values.get('support',SUPPORT[0])
+    check(support in SUPPORT,'请选择支持条件。')
+    if support==SUPPORT[-1]:
+        check(topic in ('分红','回购','项目投产'),'公告落实仅适用于分红、回购和项目投产。')
+    elif support!=SUPPORT[0]:
+        check(topic in METRICS,'请选择财务指标。')
+    result = dict(support=support)
+    if support=='公告落实与终止':
+        result['subject'] = desk.clean(values.get('subject',''),60)
+        check(topic!='项目投产' or len(result['subject'])>=2,'请指定项目名称关键词，避免关联其他项目。')
+    if support=='增速双阈值':
+        check(trigger==TRIGGERS[0],'双阈值已包含削弱条件，另一个触发器请选择仅人工判断。')
+        for k in ('weakBelow','strongAt'):
+            val = desk.clean(values.get(k),10)
+            check(re.fullmatch(r'-?\d{1,4}(?:\.\d{1,3})?',val),'请填入有效增速百分比。')
+            result[k] = val
+        check(-100<=float(result['weakBelow'])<float(result['strongAt']),'削弱线须不低于 -100% 且低于支持线。')
+    return result
 
 
 def latest(book):
@@ -24,7 +46,7 @@ def library(book):
     tasks = [dict(id=t['id'],rev=t['rev'],title=t['title'],due=t['due'])
              for t in desk.records('任务') if t['scene']=='invest']
     return dict(tasks=sorted(tasks,key=lambda t:(t['due'] or '9999',t['id'])),
-                chains=book.get('theses',{}),topics=TOPICS,decisions=DECISIONS,triggers=TRIGGERS)
+                chains=book.get('theses',{}),topics=TOPICS,decisions=DECISIONS,triggers=TRIGGERS,support=SUPPORT)
 
 
 def brief(db,ident,index=None,question=None):
@@ -90,7 +112,7 @@ def source(db,book,ref):
     raise ValueError('请选择本机任务、简报、持仓或公开材料。')
 
 
-def edit(db,book,d):
+def edit(db,book,d,*,review=None):
     src = source(db,book,d.get('ref'))
     if d['op']=='investLedgerIdeaDraft':
         return dict(source=src,stamp=fingerprint(src),**library(book))
@@ -119,7 +141,9 @@ def edit(db,book,d):
     check(d['ref']['kind']!='previous' or d['ref']['id']==ident,'不可挪用其他判断。')
     version = dict(data,id=ident,version=len(chain)+1,previous=chain[-1]['digest'] if chain else None,
                    code=code,at=store.clock().isoformat(),due=due,decision=choice,topic=topic,
-                   trigger=trigger,source=src)
+                   trigger=trigger,source=src,**criteria(topic,trigger,values))
+    if review is not None:
+        version['review'] = review
     version['digest'] = fingerprint(version)
     chain.append(version)
     return ident

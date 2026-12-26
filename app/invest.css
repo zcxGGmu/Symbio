@@ -745,3 +745,54 @@ dialog:has(.finProof,.finPreview,.finOriginal){width:min(830px,95vw)}
  .valChart aside>div{grid-template-columns:repeat(3,1fr)}
  .valKey{flex-wrap:wrap;gap:8px}.valPlot{margin-left:51px}
 }
+
+/* Private thesis review */
+.bookHead{overflow-x:auto}
+.vrDesk{grid-template-rows:auto auto minmax(0,1fr);container:checks / inline-size}
+.vrDesk>header,.vrSummary{padding-inline:20px}
+.vrSummary{display:flex;align-items:center;gap:12px;padding-block:10px;border-bottom:1px solid var(--edge);background:var(--bg);overflow-x:auto;white-space:nowrap}
+.vrSummary>div{font-size:.92em;line-height:1.7;color:var(--dim)}
+.vrSummary>button:not(.primary){min-width:clamp(90px,9.5cqw,160px);padding:9px 14px;justify-content:space-between;border:1px solid var(--line);background:var(--panel);border-radius:6px}
+.vrSummary>button:not(.primary):hover{border-color:var(--edge)}
+.vrSummary>button.on:not(.primary){background:color-mix(in srgb,var(--a) 8%,var(--panel));border-color:color-mix(in srgb,var(--a) 52%,var(--line))}
+.vrSummary .on small,.vrSummary .on strong{color:var(--a)}
+.vrSummary strong{font-size:1.48em}
+.vrDesk .bkColumns{grid-template-columns:clamp(290px,27cqw,440px) minmax(0,1fr)}
+.vrDesk .bkColumns>aside{padding:0 clamp(14px,2cqw,36px) 24px}
+.vrDesk .bkColumns>aside>header{height:60px;padding:0;gap:12px;border:0;background:none;overflow-x:auto}
+.vrDesk .bkStory{gap:6px}.vrDesk .bkStory div,.vrLabel{display:flex;align-items:center}
+.vrDesk .bkStory b{font-size:1.16em}.vrDesk .bkStory p{margin:0;color:var(--fg);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.vrDesk .bkColumns>section>p{padding:16px;color:var(--dim)}
+.affirm{color:var(--down)}.weaken{color:var(--up)}.mixed{color:var(--ref)}.unsure{color:var(--dim)}
+.vrBadge{font-size:.88em;border-radius:4px;background:color-mix(in srgb,currentColor 11%,transparent);padding:3px 9px}
+.vrOrigin,.vrFact{border:1px solid var(--edge);border-radius:7px;background:linear-gradient(115deg,#ffffff03,transparent),var(--bg);overflow:hidden}
+.vrOrigin{padding:16px 20px;background:linear-gradient(110deg,#edc77f0b,transparent 65%),var(--bg)}
+.vrOrigin h2{margin:8px 0 10px;letter-spacing:.015em;line-height:1.5;font-size:1.38em}
+.vrOrigin>div{display:grid;grid-template-columns:repeat(3,1fr);gap:18px;margin:15px 0 0;padding-top:13px;border-top:1px solid var(--line)}
+.vrOrigin>div>div{line-height:1.7}.vrOrigin>div small,.vrRefs small{display:block;margin-bottom:3px}
+.vrOrigin details{margin-top:10px}
+.vrOrigin summary,.vrRefs summary{color:var(--dim);font-size:.91em;cursor:pointer}
+.vrLabel{margin:20px 0 10px;font-weight:560}
+.vrFact{margin-bottom:14px}
+.vrFact header{height:44px;padding:0 17px;gap:10px;border-color:var(--line);overflow:auto}
+.vrFact header strong{font-size:1.04em}
+.bkColumns .vrFact>p{margin:14px 18px;font-size:1.06em;font-variant-numeric:tabular-nums}
+.bkColumns .vrFact .vrCounter{color:var(--a);padding:9px 12px;background:#edc77f0c;border-left:2px solid var(--a);font-size:.98em}
+.vrRefs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr));gap:9px;padding:0 16px 16px}
+.vrRefs>div{border-radius:5px;background:var(--panel);padding:12px 14px;border:1px solid var(--line);min-width:0}
+.vrRefs blockquote{margin:8px 0;line-height:1.65;color:var(--fg);white-space:pre-wrap}
+.vrRefs button{padding:4px 0}
+.vrRefs details{margin-top:5px;line-height:1.7}
+.vrAI{padding:14px 18px;border-top:1px solid var(--line);background:linear-gradient(100deg,#95a4ff10,transparent)}
+.vrAI b{color:var(--ref)}.vrAI p{margin:6px 0}
+.vrAI small{display:block;margin:6px 0}
+@container checks (max-width:870px){
+ .vrOrigin>div{grid-template-columns:1fr;gap:7px}.vrOrigin>div small{display:inline-block;min-width:6em}
+ .vrDesk .bkColumns{grid-template-columns:minmax(230px,32cqw) minmax(0,1fr)}
+ .vrSummary{gap:6px;padding-inline:8px}.vrSummary>button:not(.primary){padding-inline:7px;min-width:70px}
+}
+@container checks (max-width:640px){
+ .vrDesk .bkColumns{grid-template-columns:1fr;grid-template-rows:145px minmax(0,1fr)}
+ .vrDesk .bkColumns>section{border-bottom:1px solid var(--edge)}
+ .vrLabel{flex-wrap:wrap;gap:5px}
+}

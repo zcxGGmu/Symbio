@@ -96,5 +96,72 @@ const act=async (a,k='')=>{assert.ok(P.action(ctx,a,k));await new Promise(resolv
   assert.equal(P.privateView(ctx.v),false)
   assert.equal(calls.filter(x=>x==='investLedgerLock').length,2)
   assert.doesNotMatch(markup,/47832|private alias/)
-  console.log('OK: personal ledger masking, uncached credentials, memo isolation, lock and late unlock')
+  const {execFileSync}=require('node:child_process')
+  const data=JSON.parse(execFileSync('python3',['-B','-c',`
+from test_invest_thesis_review import ReviewCase,mock_text,model
+import json
+case=ReviewCase()
+case.setUp()
+try:
+    case.thesis(logic='私人判断 <img>')
+    case.reports()
+    with mock_text(model()):
+        _,args=case.preview()
+        plan=case.call('DailyGenerate',**args)
+    saved=case.decide(plan)
+    print(json.dumps(dict(account=case.position,focus=plan,ideas=case.call('Ideas'),idea=saved['id'])))
+finally:
+    case.doCleanups()
+`],{cwd:__dirname,encoding:'utf8'}))
+  const realApi=global.api,query=ctx.q
+  const fields={bkChoice:{value:'维持'},bkNext:{value:'2026-06-23'},bkNewLogic:{value:''},
+    bkReword:{style:{}},bkWhy:{value:'本人核实'}}
+  ctx.q=k=>fields[k.slice(1)]||query(k)
+  global.api=async(op,args,zone)=>{
+    assert.equal(zone,true)
+    if(op==='investLedgerOpen')return {...response,accounts:[data.account]}
+    if(op==='investLedgerFocus')return data.focus
+    if(op==='investFilingImage'){
+      assert.equal(args.page,2)
+      assert.equal(args.expectedDigest,data.focus.checks[0].facts[0].refs[1].digest)
+      return {image:'data:image/jpeg;base64,AA=='}
+    }
+    if(op==='investLedgerReviewDecision'){
+      assert.equal(args.confirm,true)
+      assert.equal(args.snapshot,data.focus.snapshot)
+      assert.equal(args.check,data.focus.checks[0].id)
+      assert.equal(args.reason,'本人核实')
+      assert.equal(args.facts,undefined)
+      return {...data.ideas,idea:data.idea,rev:'new'}
+    }
+    return realApi(op,args,zone)
+  }
+  await act('bkEnter');await act('bkStart');await act('bkOpen')
+  await act('bkOpenChecks')
+  assert.match(markup,/同比增幅 ≥ 10% 支持/)
+  assert.match(markup,/反向证据/)
+  assert.match(markup,/一次性交付/)
+  assert.match(markup,/私人判断 &lt;img>/)
+  assert.doesNotMatch(markup,/<img>/)
+  await act('bkCheckFilter','削弱')
+  assert.doesNotMatch(markup,/一次性交付/)
+  await act('bkCheckFilter','支持')
+  const check=data.focus.checks[0].id
+  await act('bkVerifyPage','now/'+check+'/0/1')
+  assert.match(modal.body,/原件页/)
+  ctx.pop.close()
+  await act('bkCheckDecide',check)
+  assert.match(modal.body,/本人确认并保存新版本/)
+  await act('bkCheckSave',check)
+  assert.match(markup,/本人复核记录/)
+  assert.match(markup,/本人仍需核对回款结构/)
+  assert.match(markup,/一次性交付/)
+  await act('bkVersion','1')
+  assert.doesNotMatch(markup,/本人复核记录|一次性交付/)
+  await act('bkOpenChecks');await act('bkCover')
+  assert.doesNotMatch(markup,/私人判断|一次性交付|增速低于|600123/)
+  assert.doesNotMatch(JSON.stringify(ctx.v),/私人判断|一次性交付|增速低于|600123/)
+  await act('bkLock')
+  assert.deepEqual(P.memo(ctx),{})
+  console.log('OK: private ledger, review filters, original pages, encrypted decisions, masking and lock')
 })().catch(e=>{console.error(e);process.exit(1)})

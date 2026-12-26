@@ -64,6 +64,9 @@ def market(d):
 
 
 def focus(d):
+    if d['op']=='investLedgerReviewDecision':
+        from . import thesis_review
+        return thesis_review.decide(d)
     if d['op']!='investLedgerFocus':
         from . import personal_daily
         return personal_daily.action(d)
@@ -118,6 +121,7 @@ ACTIONS = {'investCapacity':capacity,'investSources':market,'investDirectory':ma
            'investLedgerMark':personal,'investLedgerRules':personal,'investLedgerValue':personal,
            'investLedgerAIPreview':personal,'investLedgerAIGenerate':personal,
            'investLedgerFocus':focus,'investLedgerIdeas':personal,'investLedgerIdeaDraft':personal,
+           'investLedgerReviewDecision':focus,
            'investLedgerIdeaSave':personal,'investLedgerDailyPrefs':focus,
            'investLedgerDailyPreview':focus,'investLedgerDailyGenerate':focus,
            'investLedgerDailyHistory':focus}

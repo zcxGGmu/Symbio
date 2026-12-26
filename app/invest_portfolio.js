@@ -117,13 +117,17 @@ const InvestPortfolio=(()=>{
      ${a?`<h3>已有 AI 核验 · 待核实</h3>${['hypothesis','counter','test'].map(key=>`<p>${html(a.result[key].text)}　${html(a.result[key].refs.join('、'))}</p>`).join('')}${sources(a.items)}`:''}
    </div>`
  }
- const highlights=f=>f.items.filter(x=>!f.highlights||f.highlights.includes(x.id)).slice(0,3)
+ function highlights(f){
+   const first=f.checks?.[0]
+   const daily=f.items.filter(x=>(!f.highlights||f.highlights.includes(x.id))&&x.code!==first?.code)
+   return (first?[{id:first.id,code:first.code,check:true,title:first.idea.topic+' · '+first.state+'待复核'},...daily]:daily).slice(0,3)
+ }
  function dailyTools(c,f){
    if(!f.counts)return ''
    const n=f.counts
    return `<div class="bkDaily"><div><b>今日优先核查</b>　持仓 ${n.holdings}　自选 ${n.watch}　到期 ${n.due}　缺口 ${n.gaps}
      <small>${f.status} · 今日已占 ${f.used} / ${f.prefs.limit} 条 · 来源过滤 ${f.filtered} 条${f.blocked?' · '+f.blocked+' 次待核对或失败，请查看记录':''}</small></div>
-     <i></i>${c.btn('bkBudget','阅读设置')}${c.btn('bkArchive','研读记录')}
+     <i></i>${c.btn('bkOpenChecks','逻辑复核　'+(f.checks?.length||0),'','active')}${c.btn('bkBudget','阅读设置')}${c.btn('bkArchive','研读记录')}
      ${f.batch.length?c.btn('bkDailyPreview','✦ 预览 '+f.batch.length+' 条','','primary'):''}</div>`
  }
  function dailyDetail(c,row){
@@ -167,11 +171,94 @@ const InvestPortfolio=(()=>{
          <pre>${html(JSON.stringify(r.packet['E'+(i+1)]))}</pre><p>${html(x.reasons.join(' · '))}</p>
          ${x.theses.map(t=>`<p>本人判断 v${t.version} · ${html(t.logic)}<br>失效条件　${html(t.failure)}</p>`).join('')}
          ${sources([...x.evidence,...x.spans||[]])}
+         ${Object.entries(x.verified||{}).map(([topic,v])=>`<b>${html(topic)}　${html(v.changes.join(' · '))}</b>${sources(v.refs)}
+          ${v.refs.map((r,j)=>c.btn('bkVerifyPage','第 '+r.page+' 页 ↗','read/'+i+'/'+topic+'/'+j,'accent')).join('')}`).join('')}
          ${x.file?c.btn('bkOldPDF','核对原件',i,'accent'):''}</details>`
      }).join('')}`)
  }
+ const checkTone=x=>({'支持':'affirm','削弱':'weaken','分歧':'mixed'}[x]||'unsure')
+ function condition(x){
+   const support=x.support||'仅人工判断'
+   if(support==='增速双阈值')return `同比增幅 ≥ ${x.strongAt}% 支持　·　低于 ${x.weakBelow}% 削弱`
+   if(support==='公告落实与终止')return (x.subject?x.subject+'　·　':'')+'落实原话支持　·　终止或延期原话削弱'
+   return '支持条件　'+support+'　/　削弱条件　'+x.trigger
+ }
+ function factView(c,review,history=false){
+   return review.facts.map((fact,i)=>`<section class="vrFact">
+    <header><b class="vrBadge ${checkTone(fact.state)}">${fact.state}</b><strong>${html(review.idea.topic)}</strong>
+    <small>${html(fact.at.slice(0,10))}　·　${fact.refs[0].changed?'换版':'新披露'}</small><i></i><small>${fact.refs.length} 处依据</small></header>
+    <p>${html(fact.reason)}</p>
+    ${fact.counter?`<p class="vrCounter">${html(fact.counter)}</p>`:''}
+    <div class="vrRefs">${fact.refs.map((r,j)=>`<div>
+      <small>${html(r.label)}　/　${html(r.date)}　${r.page?'原文':'仅索引'}</small>
+      <b>${html(r.title)}</b>${r.text?`<blockquote>${html(r.text)}</blockquote>`:''}
+      ${r.file?c.btn('bkVerifyPage',r.page?'第 '+r.page+' 页 · 行 '+r.line+' ↗':'人工核页 ↗',(history?'past':'now')+'/'+review.id+'/'+i+'/'+j,'accent'):''}
+      <details><summary>来源与版本</summary><small>${html(r.code)}　${html(r.source)}　${html(r.uid)}<br>
+      可见　${html(r.visible)}<br>披露版本　${html(r.version)}
+      ${r.digest?`<br>原件　${html(r.digest)}`:''}
+      ${r.statement?`<br>${html(r.start)} 至 ${html(r.term)} · ${html(r.unit)}　${html(r.standard)}<br>
+        ${html(r.headers.join('　'))}　${r.scale?'× '+r.scale:''}<br>三表　${html(r.statement)}`:''}</small></details>
+     </div>`).join('')}</div>
+     ${fact.ai?`<div class="vrAI"><b>✦　AI 优先核查　·　${html(fact.ai.topic)}</b>
+       ${fact.selection.map((s,i)=>`<small>${i?'反例候选':'优先证据'}　${html(s.label)}　/　${html(s.id)} → ${html(s.sources.join('、'))}</small>`).join('')}
+       <p>${html(fact.ai.question)}<br>反证　${html(fact.ai.counter)}</p>${c.btn('bkEdition','当时研读记录 ↗',fact.edition,'accent')}</div>`:''}
+   </section>`).join('')
+ }
+ function checkView(c,b){
+   const f=b.focus,checks=f.checks||[],mode=b.checkFilter||''
+   const items=checks.filter(x=>!mode||x.state===mode)
+   const row=items.find(x=>x.id===b.checkId)||items[0],idea=row?.idea
+   const filters=[['','待复核'],['削弱','削弱'],['分歧','分歧'],['支持','支持'],['未知','未知']]
+   const summary=filters.map(([key,name])=>c.btn('bkCheckFilter',`<small>${name}</small><strong>${key?checks.filter(x=>x.state===key).length:checks.length}</strong>`,key,checkTone(key)+(key===mode?' on':''))).join('')
+   const queue=items.map(x=>c.btn('bkSelectCheck',`<div><b>${html(x.name||x.code)}</b><i></i>
+     <span class="vrBadge ${checkTone(x.state)}">${x.state}</span></div><small>${html(x.code)}　·　${x.held?'持有':'仅跟踪'}　·　${html(x.idea.topic)}</small>
+     <p>${html(x.idea.logic)}</p><small>${x.due?'已到复查日':html(x.at.slice(0,10))}　/　${x.facts.length} 项新材料</small>`,x.id,'bkStory '+(row===x?'active':''))).join('')
+   const trades=row?.holdings.map(h=>{
+     const a=b.accounts.find(a=>a.id===h.account)
+     return a?`<p>${html(a.alias)}　${a.entries.filter(e=>h.refs.includes(e.id)).map(e=>html('#'+e.order+' '+e.at+' '+kinds[e.kind])).join('　')}</p>`:''
+   }).join('')
+   return `<div class="bkFocus vrDesk">
+    <header>${c.btn('bkToDaily','‹ 与我有关')}<strong>投资逻辑复核</strong><small>${f.day}　/　本机加密　·　跟踪 ${f.tracking||0} 条</small><i></i>
+     ${c.btn('bkOpenChecks','重新扫描','','accent')}${c.btn('bkCover','隐藏明细')}</header>
+    <div class="vrSummary">${summary}<i></i><div><small>个人简报共享额度　${f.used} / ${f.prefs.limit}</small><br>${html(f.status)}</div>
+     ${f.batch.length?c.btn('bkDailyPreview','✦　预览简报 '+f.batch.length+' 条','','primary'):c.btn('bkArchive','研读记录','','accent')}</div>
+    <div class="bkColumns"><section class="scroll">${queue||'<p>暂无符合条件的判断。</p>'}</section>
+    <aside class="scroll">${row?`<header><strong>${html(row.name||row.code)}</strong><small>${html(row.code)}　/　${row.held?'持有 · '+row.holdings.length+' 户':'当前未持有'}
+     ${row.weight==null?'':'　仓位 '+html(row.weight)+'%'}</small><i></i>
+     ${c.btn('bkReadIdea','原始判断 ↗',idea.id+'/'+idea.version,'accent')}${c.btn('bkCheckDecide','记录本人决定',row.id,'primary')}</header>
+     <div class="vrOrigin"><small>本人判断　v${idea.version}　/　${html(idea.at.slice(0,10))}　·　复查 ${html(idea.due)}</small>
+       <h2>${html(idea.logic)}</h2>
+       ${idea.version>1?`<p>初始记录　${html(row.initial)}</p>`:''}
+       <b class="accent">${html(idea.topic)}　·　${html(condition(idea))}</b>
+       <div>${[['观测指标',idea.measure],['失效条件',idea.failure],['竞争解释',idea.alternative]].map(([k,v])=>`<div><small>${k}</small>${html(v)}</div>`).join('')}</div>
+       ${trades?`<details><summary>持仓依据 · 有效流水</summary>${trades}</details>`:''}</div>
+     <div class="vrLabel">最新证据　/　${row.facts.length} 项<i></i><small>仅核验所选条件，整条逻辑由本人判断</small></div>
+     ${row.gap?`<p>${html(row.gap)}</p>`:''}${factView(c,row)}
+     <small>同比按本期原值与同期原值核对。单期变化不能证明长期趋势，未触发失效条件也不代表逻辑成立。</small>`:
+     `<div class="empty"><strong>${mode?'此分类暂无项目':'暂无新证据或到期事项'}</strong>
+      选择本人观测条件后，系统在解锁期间复核已收录的披露。${c.btn('bkIdeas','查看买入逻辑','','accent')}</div>`}
+     </aside></div></div>`
+ }
+ function checkDecision(c,b,key){
+   const row=b.focus.checks.find(x=>x.id===key)
+   form(c,b,'记录本人决定 · '+html(row.code),`<div class="bkDecision">
+    <p>${html(row.idea.logic)}</p><small>本机候选　${row.state} · ${row.facts.length} 项材料。确认后会把证据和决定写入新版本，保留原判断。</small>
+    <div class="bookFields"><label>本人决定<select id="bkChoice">${opts(['','维持','修订','结束跟踪','驳回'].map(k=>[k,k||'请选择']),'')}</select></label>
+    ${field('Next','下次复查',row.idea.due>b.focus.day?row.idea.due:'','date')}</div>
+    <label id="bkReword">修订后的判断<textarea id="bkNewLogic" rows="3" maxlength="800" autocomplete="off" spellcheck="false">${html(row.idea.logic)}</textarea></label>
+    <label>决定理由<textarea id="bkWhy" rows="3" maxlength="800" autocomplete="off" spellcheck="false"></textarea></label>
+    <small>维持或修订需指定未来复查日。沿用当前条件，调整条件可在买入逻辑中另存新版本。驳回和结束跟踪将停止提醒。</small>
+    ${c.btn('bkCheckSave','本人确认并保存新版本',key,'primary')}</div>`)
+   const select=c.q('#bkChoice')
+   select.onchange=()=>{
+     c.q('#bkReword').style.display=select.value==='修订'?'':'none'
+     c.q('#bkNext').disabled=['结束跟踪','驳回'].includes(select.value)
+   }
+   select.onchange()
+ }
  function focusView(c,b){
    const f=b.focus
+   if(b.checkMode)return checkView(c,b)
    const items=f.items.filter(x=>{
      const group=['idea','task'].includes(x.kind)?'due':x.kind==='gap'?'gap':x.held?'held':'watch'
      return !b.filter||b.filter===group
@@ -221,7 +308,11 @@ const InvestPortfolio=(()=>{
        ${x===chain.at(-1)?c.btn('bkAmend','记录新决定',x.id,'primary'):'<small>历史版本 · 只读</small>'}</div>
        <h2>${html(x.code)} · ${html(x.decision)}</h2><small>记录于 ${html(x.at)} · 复查 ${html(x.due||'已停止')}</small>
        ${Object.entries(decisionFields).map(([key,label])=>`<p><small>${label}</small><br>${html(x[key])}</p>`).join('')}
-       <p class="accent">${html(x.topic)}　/　${html(x.trigger)}</p><hr>${origin(c,x.source)}`:'<p>请用自己的话记录观点和反证。没有本人确认，不会自动接受 AI 的解释。</p>'}</aside></div></div>`
+       <p class="accent">${html(x.topic)}　/　${html(condition(x))}</p>
+       ${x.review?`<hr><h3>本人复核记录　·　${html(x.review.day)}</h3><p>原判断 v${x.review.idea.version}　${html(x.review.idea.logic)}</p>
+       <p>当时的条件　${html(condition(x.review.idea))}　·　候选 ${x.review.state}　${html(x.review.gap)}</p>
+       <small>快照　${html(x.review.stamp)}</small>${factView(c,x.review,true)}`:''}
+       <hr>${origin(c,x.source)}`:'<p>请用自己的话记录观点和反证。没有本人确认，不会自动接受 AI 的解释。</p>'}</aside></div></div>`
  }
  function taskPicker(c,b){
    const list=b.ideas.tasks
@@ -241,12 +332,25 @@ const InvestPortfolio=(()=>{
     ${!fixed&&choices.length?`<label>关联判断<select id="bkChain">${opts([['','建立独立判断'],...choices.map(x=>[x.id,x.logic.slice(0,48)+' · v'+x.version])],id)}</select></label>`:''}
     <div class="bookFields">${field('Ticker','证券全码',s.code||old?.code,'text',s.code?'readonly':'placeholder="00700.HK"')}
     ${field('Due','下次复查',old?.due||s.due,'date')}
-    ${pick('Theme','优先观测主题',topics,old?.topic||'其他')}${pick('Trigger','累计财报核对',triggers,old?.trigger)}</div>
-    <small>同比与转负需同币种、同期起止。只有营收、利润与经营现金流支持数值触发。其他主题请选择人工判断。</small>
+    ${pick('Theme','观测主题',topics,old?.topic||'其他')}${pick('Trigger','削弱条件',triggers,old?.trigger)}</div>
+    ${pick('Support','支持条件或成对核验规则',b.draft.support,old?.support)}
+    <div id="bkTopicFilter">${field('Subject','事项原文关键词 · 项目投产必填，限本机匹配',old?.subject,'text','maxlength="60"')}</div>
+    <div id="bkBounds" class="bookFields">${field('Weak','同比低于此值削弱 %',old?.weakBelow,'number','step="0.001"')}
+    ${field('Strong','同比达到此值支持 %',old?.strongAt,'number','step="0.001"')}</div>
+    <small>营收、归母利润与经营现金流支持数值条件。双阈值之间保留未知。分红、回购和项目投产可按落实与终止原话核验。自由文字由本人复查。</small>
     ${Object.entries(decisionFields).map(([key,label])=>`${key==='reason'?pick('Decision','本人决定',decisions,'待核实'):''}<label>${label}<textarea id="bk${key}" rows="2" maxlength="800" autocomplete="off" spellcheck="false">${html(key==='reason'?'':old?.[key])}</textarea></label>`).join('')}
     <p>只存入本机加密账本。驳回或结束跟踪会停止该判断的复查提示。</p>
     ${c.btn('bkSaveIdea','确认并保存版本','','primary')}</div>`)
    if(c.q('#bkChain'))c.q('#bkChain').onchange=()=>ideaForm(c,b,value(c,'Chain'))
+   const support=c.q('#bkSupport'),trigger=c.q('#bkTrigger')
+   support.onchange=()=>{
+     const pair=support.value==='增速双阈值'
+     c.q('#bkBounds').style.display=pair?'':'none'
+     c.q('#bkTopicFilter').style.display=support.value==='公告落实与终止'?'':'none'
+     trigger.disabled=pair||support.value==='公告落实与终止'
+     if(trigger.disabled)trigger.value='仅人工判断'
+   }
+   support.onchange()
  }
  async function startIdea(c,b,ask,ref){
    b.draft=await ask('IdeaDraft',{ref})
@@ -254,7 +358,7 @@ const InvestPortfolio=(()=>{
    ideaForm(c,b,ref.kind==='previous'?ref.id:'')
  }
  function header(c,b){
-   return `<header class="bookHead"><strong>个人账户</strong><span class="tag">${c.zone?'练习区':'本机'} · ${b.token?'已解锁':'加密'}</span><i></i>${b.token&&!b.ideas?c.btn('bkIdeas','买入逻辑','','accent'):''}${b.token&&!b.focus?c.btn('bkFocus','与我有关','','primary'):''}${b.token?c.btn('bkLock','锁定','','accent'):''}${c.v.empty?c.btn('page','返回行情库','盯盘'):c.btn('bkSim','模拟组合 →')}</header>`
+   return `<header class="bookHead"><strong>个人账户</strong><span class="tag">${c.zone?'练习区':'本机'} · ${b.token?'已解锁':'加密'}</span><i></i>${b.token&&!b.checkMode?c.btn('bkOpenChecks','逻辑复核','','active'):''}${b.token&&!b.ideas?c.btn('bkIdeas','买入逻辑','','accent'):''}${b.token&&!b.focus?c.btn('bkFocus','与我有关','','primary'):''}${b.token?c.btn('bkLock','锁定','','accent'):''}${c.v.empty?c.btn('page','返回行情库','盯盘'):c.btn('bkSim','模拟组合 →')}</header>`
  }
  function view(c){
    const b=books.get(c.v)
@@ -366,7 +470,7 @@ const InvestPortfolio=(()=>{
    <select id="bkAccount" aria-label="切换账户">${opts(b.accounts.map((x,i)=>[x.id,(b.hidden?'账户 '+(i+1):x.alias)+' · '+x.currency]),a.id)}</select>
    ${c.btn('bkNew','＋ 账户')}<i></i>${c.btn('bkHide',b.hidden?'显示明细':'隐藏金额','','accent')}
    ${b.hidden?'':c.btn('bkCsv','导入 CSV')+c.btn('bkManual','＋ 记一笔','','primary')}</div>
-   ${b.hidden?'<div class="bookStart"><h2>••••••</h2><p>金额、持仓和流水已隐藏</p></div>':`${b.highlights?.length?`<div class="bkHighlights"><b>今日先看</b>${b.highlights.map((x,i)=>c.btn('bkPriority',html((i+1)+'　'+x.code+' · '+(x.headline||x.title)),x.id)).join('')}</div>`:''}${dashboard(c,b,a)}
+   ${b.hidden?'<div class="bookStart"><h2>••••••</h2><p>金额、持仓和流水已隐藏</p></div>':`${b.highlights?.length?`<div class="bkHighlights"><b>今日先看</b>${b.highlights.map((x,i)=>c.btn(x.check?'bkOpenChecks':'bkPriority',html((i+1)+'　'+x.code+' · '+(x.headline||x.title)),x.id)).join('')}</div>`:''}${dashboard(c,b,a)}
    <header><strong>当下对账</strong><i></i><small>最新余额 · 不随估值日切换</small></header>
    ${currencies(c,b,a)}${history(c,a)}`}</div>`
  }
@@ -478,7 +582,7 @@ const InvestPortfolio=(()=>{
      return paper(c,b,b.focus.items.find(x=>x.id===id).file,Number(p))
    }
    case 'bkReadIdea':case 'bkIdeas':
-     b.ideas=await ask('Ideas');delete b.focus;b.idea=k.split('/')[0];b.version=Number(k.split('/')[1])||0;c.render();return
+     b.ideas=await ask('Ideas');delete b.focus;b.checkMode=false;b.idea=k.split('/')[0];b.version=Number(k.split('/')[1])||0;c.render();return
    case 'bkIdea':b.idea=k;b.version=0;c.render();return
    case 'bkVersion':b.version=Number(k);c.render();return
    case 'bkPickTask':return taskPicker(c,b)
@@ -495,15 +599,43 @@ const InvestPortfolio=(()=>{
      return startIdea(c,b,ask,{kind:'previous',id:k,version:b.ideas.chains[k].at(-1).version})
    case 'bkSaveIdea':{
      const values={code:value(c,'Ticker').trim().toUpperCase(),decision:value(c,'Decision'),due:value(c,'Due'),
+       support:value(c,'Support'),weakBelow:value(c,'Weak'),strongAt:value(c,'Strong'),subject:value(c,'Subject'),
        topic:value(c,'Theme'),trigger:value(c,'Trigger'),...Object.fromEntries(Object.keys(decisionFields).map(key=>[key,value(c,key)]))}
      const result=await ask('IdeaSave',{values,idea:b.editIdea?.id,base:b.editIdea?.version,ref:b.ref,stamp:b.draft.stamp})
-     clearForm(c,b);delete b.focus;delete b.review;b.rev=result.rev;b.ideas=result;b.idea=result.idea;b.version=0;c.render();return
+     clearForm(c,b);delete b.focus;delete b.review;delete b.highlights;delete b.lastFocus
+     b.rev=result.rev;b.ideas=result;b.idea=result.idea;b.version=0;c.render();return
    }
    case 'bkOriginPDF':{
      const chain=b.ideas?.chains[b.idea]||Object.values(b.ideas?.chains||{}).sort((x,y)=>y.at(-1).at.localeCompare(x.at(-1).at))[0]
      const src=b.draft?.source||(chain.find(x=>x.version===b.version)||chain.at(-1)).source
      const e=src.evidence[Number(k)]
      return paper(c,b,k==='file'?src.file:{id:e.file,digest:e.digest,pages:e.page},e?.page||1)
+   }
+   case 'bkOpenChecks':{
+     const fresh=await ask('Focus')
+     b.focus=fresh;b.lastFocus=fresh.snapshot;delete b.ideas
+     b.checkMode=true;b.checkFilter='';b.checkId=k||'';c.render();return
+   }
+   case 'bkToDaily':b.checkMode=false;c.render();return
+   case 'bkSelectCheck':b.checkId=k;c.render();return
+   case 'bkCheckFilter':b.checkFilter=k;b.checkId='';c.render();return
+   case 'bkCheckDecide':return checkDecision(c,b,k)
+   case 'bkCheckSave':{
+     const result=await ask('ReviewDecision',{check:k,snapshot:b.focus.snapshot,confirm:true,
+       decision:value(c,'Choice'),due:value(c,'Next'),logic:value(c,'NewLogic'),reason:value(c,'Why')})
+     clearForm(c,b);delete b.focus;delete b.review;delete b.highlights;delete b.lastFocus
+     b.checkMode=false;b.rev=result.rev;b.ideas=result;b.idea=result.idea;b.version=0;c.render();return
+   }
+   case 'bkVerifyPage':{
+     const [scope,id,i,j]=k.split('/')
+     let ref
+     if(scope==='read')ref=b.edition.sources[+id].verified[i].refs[+j]
+     else{
+       const row=scope==='now'?b.focus.checks.find(r=>r.id===id):
+         Object.values(b.ideas.chains).flat().find(x=>x.review?.id===id)?.review
+       ref=row.facts[+i].refs[+j]
+     }
+     return paper(c,b,{id:ref.file,digest:ref.digest,pages:ref.pages},ref.page||1)
    }
    case 'bkPulse':{
      const fresh=await ask('Focus')
@@ -513,6 +645,7 @@ const InvestPortfolio=(()=>{
      c.render();return
    }
    case 'bkPriority':case 'bkFocus':
+     b.checkMode=false
      b.focus=await ask('Focus');delete b.ideas;b.filter='';b.card=k||'';c.render();return
    case 'bkFilter':b.filter=k;b.card='';c.render();return
    case 'bkCard':{
@@ -522,8 +655,9 @@ const InvestPortfolio=(()=>{
    case 'bkPaper':return paper(c,b,b.focus.items.find(x=>x.id===k).file,1)
    case 'bkSheet':return paper(c,b,b.paper,Number(k))
    case 'bkBack':case 'bkCover':
+     b.checkMode=false
      if(b.focus)b.highlights=highlights(b.focus)
-     delete b.focus;delete b.ideas;if(a==='bkCover')b.hidden=true;c.render();return
+     delete b.focus;delete b.ideas;if(a==='bkCover'){b.hidden=true;delete b.highlights}c.render();return
    case 'bkSwitch':b.account=k;delete b.review;c.render();return
    case 'bkToday':case 'bkRefresh':
      r=await ask('Value',{day:a==='bkToday'?undefined:value(c,'Day')});break

@@ -116,7 +116,7 @@ def order(cards):
     cards.sort(key=lambda x:(x['score'],x['at']),reverse=True)
 
 
-def scan(db,book):
+def scan(db,book,*,include_checks=False):
     from . import theses
     now = store.clock()
     day = now.date().isoformat()
@@ -134,9 +134,12 @@ def scan(db,book):
     for idea in theses.latest(book):
         active.setdefault(idea['code'],[]).append(idea)
     cards,errors = [],0
+    muted_codes = set()
     for code in sorted(set(watched)|set(held)|set(active)):
         rules = alerts.tracker(db,code)['rules']
         muted = rules['mute']>now.isoformat()
+        if muted:
+            muted_codes.add(code)
         related = pending.get(code,[])
         entries = []
         if not muted and code in watched:
@@ -172,7 +175,12 @@ def scan(db,book):
             if code not in watched and code not in held:
                 card['reasons'][1]='仅跟踪判断 · 未持有'
     order(cards)
-    return dict(day=day,items=cards,held=len(held),watched=len(watched),errors=errors)
+    result = dict(day=day,items=cards,held=len(held),watched=len(watched),errors=errors)
+    if include_checks:
+        from . import thesis_review
+        result['checks'] = thesis_review.queue(db,book,now,active,watched,held,values['weights'],muted_codes)
+        result['tracking'] = sum(map(len,active.values()))
+    return result
 
 
 def action(d):

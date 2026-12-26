@@ -89,7 +89,15 @@ def pins(item):
                 or '调整前' in header or '重列' in header or '重述' in header):
                 continue
             columns = re.findall(r'(?<!\d)(?:19|20)\d{2}(?=年)',header)
-            if columns[-2:]!=[year,prior] and columns[-3:]!=[year,prior,str(int(year)-2)]:
+            # Interim highlights use relative captions. Require the report year, Jan-Jun
+            # span and the exact current/prior column order before accepting flow rows.
+            interim = (item['report'] in ('中报','半年报') and item['start']==year+'-01-01' and
+                       item['term']==year+'-06-30' and columns==[year] and year+'年半年度报告' in header
+                       and re.search(r'主要会计数据本报告期[（(]1[-－—至]6月[）)]上年同期本报告期比上年同期增减',header)
+                       and '本报告期末' not in header and '调整后' not in header)
+            if interim:
+                keys = [k for k in keys if k in ('sales','parent','cfo','recurring')]
+            elif columns[-2:]!=[year,prior] and columns[-3:]!=[year,prior,str(int(year)-2)]:
                 continue
             units = scales(header,item['unit'])
             if len(units)!=1 or len(tokens)<2:
@@ -106,9 +114,9 @@ def pins(item):
                     continue
                 quote = line.strip() if labels[k].fullmatch(head) else '\n'.join(lines[i-1:i+1])
                 headers = [ln.strip() for ln in preceding if re.search(
-                    r'(?:19|20)\d{2}\s*年|人民[币幣]|港[币幣元]|美元|[单單]位',ln.translate(YEARS)) and len(ln)<100]
+                    r'(?:19|20)\d{2}\s*年|人民[币幣]|港[币幣元]|美元|[单單]位|本报告期|上年同期',ln.translate(YEARS)) and len(ln)<100]
                 found[k] = dict(page=page['page'],line=i+1,quote=quote,scale=scale,
-                                headers=headers[-4:],columns=[year,prior],comparison=str(value(tokens[index+1])),
+                                headers=headers[-7:],columns=[year,prior],comparison=str(value(tokens[index+1])),
                                 digest=doc['digest'],id=doc['id'])
     return found
 
