@@ -2,6 +2,7 @@
 import base64
 import binascii
 import io
+from pathlib import Path
 import posixpath
 import re
 from urllib.parse import unquote, urlsplit
@@ -302,3 +303,15 @@ def inspect(d):
     package = parse(decode(d['text']))
     sections = package.pop('sections')
     return dict(package, headings=[s['heading'] for s in sections])
+
+
+def example(d):
+    """One fixed synthetic book, never a caller-provided path."""
+    _need(set(d) == {'op','scene','practice'} and d['scene']=='read' and type(d['practice']) is bool)
+    path = Path(__file__).with_name('shore.epub')
+    try:
+        _need(not path.is_symlink() and path.is_file() and path.stat().st_size <= LIMIT, '此版本未包含图文样书。')
+        text = base64.b64encode(path.read_bytes()).decode('ascii')
+    except OSError:
+        raise ValueError('无法打开图文样书。') from None
+    return dict(inspect(dict(d, text=text)), text=text)

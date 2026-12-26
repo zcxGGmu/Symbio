@@ -528,6 +528,87 @@ async function checkLesson(){
   console.log('OK: interactive transaction, both branches, citation round trip, scoped edits and zone isolation')
 }
 
+// Run the desktop renderer against real in-memory model tickets and a disposable library.
+async function checkEpub(){
+  const {spawn}=require('node:child_process')
+  const server=spawn('python3',['-Bu','-c',`
+import json, sys, tempfile, desk
+from pathlib import Path
+from ai_mock import mock_text
+
+def reply(route, prompt):
+    passages=json.loads(prompt.splitlines()[-1])['passages']
+    nodes=[dict(id='n'+str(i),kind='observation',text='核对选段',detail='观察条件有变化。',ask='还有哪些线索？',
+                refs=[dict(source=p['source'],quote=p['text'][:8])]) for i,p in enumerate(passages,1)]
+    edges=[{'from':'n1','to':n['id'],'kind':'contrast'} for n in nodes[1:]]
+    return json.dumps(dict(schema=1,view='map',nodes=nodes,edges=edges,missing=[]))
+
+with tempfile.TemporaryDirectory() as tmp, mock_text('') as send:
+    desk.DATA=Path(tmp)/'data'
+    send.side_effect=reply
+    for line in sys.stdin:
+        print(json.dumps(desk.action(json.loads(line)),ensure_ascii=False))
+`],{cwd:__dirname,stdio:['pipe','pipe','inherit']})
+  const complete=new Promise(resolve=>server.once('exit',resolve))
+  const lines=require('node:readline').createInterface({input:server.stdout})[Symbol.asyncIterator]()
+  const controller=new AbortController(),calls=[]
+  let last=Promise.resolve()
+  const reader=vm.runInContext('BookReader',env).mount({host,practice:false,signal:controller.signal,request:(op,body,practice)=>{
+    const req={op,...body,practice}
+    calls.push(req)
+    server.stdin.write(JSON.stringify(req)+'\n')
+    return last=last.then(async()=>{
+      const {value,done}=await lines.next()
+      assert(!done)
+      return JSON.parse(value)
+    })
+  }})
+  const page=views.at(-1)
+  async function click(key){
+    page.fire('click',key)
+    for(;;){
+      const pending=last
+      await pending
+      await tick()
+      if(pending===last)break
+    }
+  }
+  const shown=s=>assert(page.innerHTML.includes(s),'Missing '+s)
+  try{
+    await click('library')
+    shown('试读图文 EPUB')
+    await click('add')
+    await click('fmt-epub')
+    shown('选择 EPUB 电子书')
+    await click('backShelf')
+    await click('epubExample')
+    shown('海岸观测手札')
+    shown('3 幅插图')
+    shown('两座钟的距离')
+    assert.equal(calls.at(-1).op,'bookImportPreview')
+    await click('import')
+    shown('data:image/png;base64,')
+    shown('查看脚注')
+    shown('epubQuote')
+    assert(page.innerHTML.indexOf('<img ')<page.innerHTML.indexOf('沿着旧石阶'))
+    await click('font')
+    await click('size-1')
+    shown('--fSize:21px')
+    await click('font')
+    await click('section-1')
+    shown('慢了二十分钟')
+    await click('backShelf')
+    await click('open-0')
+    shown('慢了二十分钟')
+    assert.equal(reader.closeState(),'ready')
+    console.log('OK: EPUB import, ordered illustrations, footnotes, typography and resume with real book handlers')
+  }finally{
+    controller.abort()
+    server.stdin.end()
+    assert.equal(await complete,0)
+  }
+}
+
 async function checkRescue(){
   const reader=vm.runInContext('BookReader',env)
   const calls=[],controller=new AbortController()
@@ -784,4 +865,4 @@ async function checkLibrary(){
 }
 
 
-checkReader().then(checkMaps).then(checkLesson).then(checkRescue).then(checkLibrary).catch(error=>{console.error(error);process.exitCode=1})
+checkReader().then(checkMaps).then(checkLesson).then(checkRescue).then(checkLibrary).then(checkEpub).catch(error=>{console.error(error);process.exitCode=1})

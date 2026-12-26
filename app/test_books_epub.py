@@ -60,6 +60,21 @@ class EpubFixture(Fixture):
 
 
 class Epub(EpubFixture):
+    def test_local_specimen_uses_real_epub_path(self):
+        with mock_text('') as send:
+            info = self.call('bookEpubExample')
+            self.assertFalse(self.data.exists())
+            self.assertEqual((info['images'],info['notes'],len(info['headings'])),(3,3,3))
+            with self.assertRaises(ValueError):
+                self.call('bookEpubExample', path='private')
+            item = self.add(info['text'],title=info['title'],author=info['author'],format='epub')
+            for i, label in enumerate(info['headings'],1):
+                result = self.call('bookOpen', book=item['book'],version=item['version'],chapter='c'+str(i))
+                self.assertEqual(result['heading'],label)
+                self.assertEqual(result['layout'][1]['role'],'image')
+                self.assertTrue(result['layout'][3]['notes'])
+            send.assert_not_called()
+
     def test_spine_media_order_duplicate_headings_and_reference(self):
         info = self.call('bookEpubInspect', text=b64(package()))
         self.assertEqual(info['headings'], ['潮线','潮线'])

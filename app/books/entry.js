@@ -913,7 +913,8 @@ const BookReader=(()=>{
 
  // R05. The file-only tour uses the same synthetic text as the desktop's
  // optional example. No book is inserted until the reader confirms a preview.
- const formats={md:'Markdown',txt:'纯文本',excerpt:'纸书短摘',retelling:'读者转述'}
+ const formats={epub:'EPUB',md:'Markdown',txt:'纯文本',excerpt:'纸书短摘',retelling:'读者转述'}
+ const isEpub=w=>w?.book.item?.format==='epub'
  const paper=fmt=>['excerpt','retelling'].includes(fmt)
  const tide=()=>({title:'潮汐手记',author:'林屿',translator:'',edition:'观测版',format:'md',heading:'',page:'',
    text:['# 清晨的潮线','天刚亮，灯塔的光还在水面上。我把一根细竹竿插在潮水刚刚抵达的地方。',
@@ -947,7 +948,7 @@ const BookReader=(()=>{
  }
  // Procedural jackets identify formats. They never fetch third-party cover art.
  function jacketPrint(format){
-   if(format==='md')return seascape()
+   if(format==='epub'||format==='md')return seascape()
    const sun=`<circle cx="352" cy="62" r="36" fill="#ffdf9d" stroke="none"/>
      ${repeat(5,i=>`<circle cx="352" cy="62" r="${45+7*i}" stroke-dasharray="2 3" opacity=".45"/>`)}`
    if(format==='excerpt')return svg('0 0 540 226',`${sun}
@@ -969,7 +970,7 @@ const BookReader=(()=>{
 
 
  function jacket(item){
-   const shade=['pine','dusk','clay','indigo'][['md','txt','retelling','excerpt'].indexOf(item.format)]
+   const shade=['pine','dusk','clay','indigo','coast'][['md','txt','retelling','excerpt','epub'].indexOf(item.format)]
    return `<div class="binding"><div class="cover bound ${shade}"><div class="edition">${formats[item.format]}</div>
      <strong>${escape(item.title)}</strong><div class="coverArt">${jacketPrint(item.format)}</div></div></div>`
  }
@@ -1002,15 +1003,16 @@ const BookReader=(()=>{
    const f=l.filters,count=l.items.filter(i=>i.archived).length
    const latest=l.items.filter(t=>!t.archived&&l.positions[t.version]).sort((a,b)=>l.positions[b.version].updated-l.positions[a.version].updated)[0]
    const pos=latest&&l.positions[latest.version]
+   const tryEpub=l.offline?'':btn('epubExample',icon('book',16)+' 试读图文 EPUB','link')
    const add=l.offline?btn('example',icon('book',18)+(l.items.length?' 重开合成样本':' 试读合成样本'),'soft'):btn('add',icon('book',18)+' 添加阅读材料','soft')
    return `<div class="stacks">
      ${latest&&!l.archive?`<section class="seaHero lately"><div><div class="where">${icon('star',18)} AI 共读　/　最近阅读</div>
        <h1>${escape(latest.title)}</h1><p>${escape(latest.edition)}　·　第 ${Number(pos.anchor.chapter.slice(1))} 节　第 ${pos.ordinal} 段</p>
        ${btn('open-'+l.items.indexOf(latest),'继续阅读 '+icon('forward',16),'soft')}
-       ${l.offline?'':btn('add','＋ 添加阅读材料','link')}</div>${seascape()}</section>`:
+       ${l.offline?'':btn('add','＋ 添加阅读材料','link')}${tryEpub}</div>${seascape()}</section>`:
        `<section class="seaHero"><div><div class="where">${icon('star',18)} AI 共读</div>
        <h1>从一段文字，读到一个问题</h1><p>选出在意的段落，让 AI 梳理线索。每条引文都能回到书里。</p>
-       ${add}${!l.items.length&&!l.offline?btn('example','试读合成样本 '+icon('forward',15),'link'):''}</div>${seascape()}</section>`}
+       ${add}${tryEpub}${!l.items.length&&!l.offline?btn('example','试读文本样本','link'):''}</div>${seascape()}</section>`}
      <div class="libRow"><h2>本地书库</h2><div class="switch">
       ${btn('active','在读　'+(l.items.length-count),'','',pressed(!l.archive))}
       ${btn('archived','已归档　'+count,'','',pressed(l.archive))}</div></div>
@@ -1092,21 +1094,30 @@ const BookReader=(()=>{
       </div>
     </section></div>`
  }
+ function epubInput(l){
+   const file=l.epub
+   return `<div class="epubInput">
+     <label class="fileLabel">${icon('book',20)} ${file?'重新选择':'选择 EPUB 电子书'}
+        <input data-file type="file" aria-label="选择 EPUB 电子书" accept=".epub,application/epub+zip"></label>
+     ${file?`<p>${escape(file.name)}　·　${file.headings.length} 节　·　${file.images} 幅图　·　${file.notes} 则注</p>`:
+       '<p>本机识别书目、阅读顺序、图注和脚注</p>'}
+    </div><p class="libNotice">请仅选择合成样本。支持 352 KiB 以内的可重排 EPUB 和书内 PNG、JPEG。图片留在本机。</p>`
+ }
  function intake(l){
-   const f=l.form,manual=paper(f.format)
+   const f=l.form,manual=paper(f.format),electronic=f.format==='epub'
    const field=(k,name,n,tip='选填')=>`<label>${name}<input data-field="${k}" maxlength="${n}" placeholder="${tip}" value="${escape(f[k])}" ${k==='title'&&f.book?'readonly':''}></label>`
    return `<div class="libSheet"><div class="libArt">
      <div class="where">${icon('star',18)} AI 共读</div><h1>${f.book?'添加新版本':'添加阅读材料'}</h1>
      <p>${f.book?'同一本书的不同译本或修订稿会并列保留。换版后可以重新定位段落。':'先在本机预览分段。入库后再挑选想读懂的句子，交给 AI 一起研读。'}</p>
      ${seascape()}</div>
-     <div class="libForm"><div class="libRow"><h2>材料来源</h2>${f.book?'':btn('example','填入合成样本','link')}</div>
-       <div class="libTypes">${Object.entries(formats).map(([key,name])=>btn('fmt-'+key,name,'','',pressed(key===f.format))).join('')}</div>
+     <div class="libForm"><div class="libRow"><h2>材料来源</h2>${f.book?'':electronic?btn('epubExample','使用图文样书','link'):btn('example','填入合成样本','link')}</div>
+       <div class="libTypes">${Object.entries(formats).filter(([key])=>!l.offline||key!=='epub').map(([key,name])=>btn('fmt-'+key,name,'','',pressed(key===f.format))).join('')}</div>
        <div class="libFields">${field('title','书名',100,'必填')+field('edition','版本',60,'如 初版、手录一')+field('author','作者',60)+field('translator','译者',60)}
        ${manual?field('heading','章节',80)+field('page','页码',24,'未填显示未知'):''}</div>
-       <div class="libRow"><b>${manual?formats[f.format]:'正文'}</b>${manual?'<small>最多 4,000 字</small>':
+       ${electronic?epubInput(l):`<div class="libRow"><b>${manual?formats[f.format]:'正文'}</b>${manual?'<small>最多 4,000 字</small>':
          `<label class="link fileLabel">${icon('up',15)} 选择 UTF-8 文件<input data-file type="file" accept=".txt,.md,.markdown"></label>`}</div>
        <textarea data-field="text" rows="6" aria-label="录入正文" placeholder="${manual?'请使用合成文字演示…':'粘贴合成文本，或选择 TXT / Markdown 文件，最多 224 KiB…'}">${escape(f.text)}</textarea>
-       <p class="libNotice">${f.format==='retelling'?'转述只用于提出待核问题，不会显示为引文。':manual?'仅核对手工录入的文字，无法验证纸书原页。':'按标题和换行分段，保留标记，不加载图片、网页或脚本。'}</p>
+       <p class="libNotice">${f.format==='retelling'?'转述只用于提出待核问题，不会显示为引文。':manual?'仅核对手工录入的文字，无法验证纸书原页。':'按标题和换行分段，保留标记，不加载图片、网页或脚本。'}</p>`}
        <label class="assent"><input type="checkbox" data-field="synthetic" ${f.synthetic?'checked':''}>仅使用合成材料试用，了解全局备份尚未包含书库</label>
        <div class="libTools">${btn('backShelf','取消','link')+btn('inspectImport','预览分段 '+icon('forward',16),'go')}</div>
      </div></div>`
@@ -1118,6 +1129,10 @@ const BookReader=(()=>{
      <div class="where">${icon('shield')} 本机预览　·　未调用 AI</div>
      <h1>${p.duplicate?'书库已有这份材料':'核对书目与分段'}</h1>
      <div class="libCounts">${[[t.sectionCount,'节'],[t.paragraphCount,'段'],[t.characters,'字符']].map(([v,k])=>`<span><b>${v}</b> ${k}</span>`).join('')}</div>
+     ${t.format==='epub'&&l.epub?`<div class="contentsPreview">
+       <b>${l.epub.images} 幅插图　·　${l.epub.notes} 则注释</b>
+       ${l.epub.headings.slice(0,5).map((title,i)=>`<div><small>${two(i)}</small>${escape(title)}</div>`).join('')}
+       ${t.sectionCount>5?'…':''}</div>`:''}
      ${p.duplicate?`<p>相同材料已经${t.archived?'归档':'在读'}，本次不会新增副本。</p>`:
      `<small>开头节选　·　${formats[t.format]}</small><div class="specimen">${escape(p.sample)}</div>`}
      <p class="libNotice">${l.offline?'合成样本只在当前预览页面保留。':'仅在本机当前资料区登记，尚未接入公共备份。'}</p>
@@ -1181,30 +1196,48 @@ const BookReader=(()=>{
  }
 
 
+ function epubArt(block,index){
+   check(/^data:image\/(png|jpeg);base64,[a-zA-Z0-9+/]+=*$/.test(block.src)&&
+     [block.width,block.height].every(n=>Number.isInteger(n)&&n>0&&n<=4096))
+   return `<figure class="epubFigure">${btn('plate-'+index,`<img loading="lazy" src="${block.src}" alt="${escape(block.alt)}"
+     width="${block.width}" height="${block.height}"><span>${icon('search',15)} 放大</span>`,'openPlate','放大书中插图')}</figure>`
+ }
+ function pageLine(w,{ordinal:id,text,anchor},role,notes=[]){
+   const picked=w.picked.includes(id)&&!w.parts[id],marked=w.source===id&&w.highlight
+   const style={heading:'epubHeading',quote:'epubQuote',caption:'epubCaption',list:'epubItem',aside:'epubAside'}[role]||''
+   return `<div class="textLine ${picked?'chosen':''} ${marked?'located':''} ${style}" id="line${id}">
+     ${btn('mark-'+id,picked?icon('check',15):two(id-1),'markPara','选取第 '+id+' 段',pressed(picked))}
+     <p data-prose="${id}">${inkText(w,{ordinal:id,text,anchor},marked)}</p><div class="lineButtons">${btn('pencil-'+id,icon('note',15),'pencil','划线或提问，第 '+id+' 段')}
+     ${btn('bookmark-'+id,bookmarkIcon(bookmarkAt(w,id)),'ribbon','第 '+id+' 段书签',pressed(!!bookmarkAt(w,id)))}</div></div>
+     ${notes.map(n=>`<details class="epubNote"><summary>注 ${escape(n.label)}　<span>查看脚注</span></summary>
+        <div>${escape(n.text)}</div></details>`).join('')}`
+ }
+ function epubFlow(w,titleLine){
+   return w.book.layout.map((block,i)=>{
+     if(block.role==='image')return epubArt(block,i)
+     if(titleLine&&block.ordinal===1)return ''
+     return pageLine(w,rowAt(w,block.ordinal),block.role,block.notes)
+   }).join('')
+ }
  function folio(w){
    const b=w.book,t=b.item
    const i=b.contents.findIndex(c=>c.chapter===b.chapter)
    const heading=b.paragraphs[0].text.replace(/^ {0,3}#{1,6}\s+/,'').trim()===b.heading
-   const titleLine=heading&&!(w.source===1&&w.highlight)&&!w.parts[1]&&!penMarks(w).some(m=>m.anchors[0].block==='p1')
+   const titleLine=heading&&(!isEpub(w)||b.layout[0].role==='heading')&&!(w.source===1&&w.highlight)&&!w.parts[1]&&!penMarks(w).some(m=>m.anchors[0].block==='p1')
    const suggestion=w.moved==='manual'?'需要重新定位。未找到唯一对应的原句，请在本版重新选段。':
      w.moved==='unique'?'在本版找到一处相同文字。请核对高亮处再选材。':''
    const type=w.type
-   return `<div class="folio face${type.face}" style="--fSize:${type.size}px;--fLine:${[1.62,1.95,2.24][type.leading]};--measure:${[630,815,980][type.measure]}px">
-     <div class="libRow"><span class="where">${icon('book',16)} ${sourceLabel(t)}</span>
+   return `<div class="folio face${type.face} ${isEpub(w)?'epubSheet':''}" style="--fSize:${type.size}px;--fLine:${[1.62,1.95,2.24][type.leading]};--measure:${[630,815,980][type.measure]}px">
+     <div class="libRow"><span class="where">${isEpub(w)?`<i></i> EPUB　·　${escape(t.author||t.title)}`:icon('book',16)+' '+sourceLabel(t)}</span>
      <small>${two(i)} / ${String(b.contents.length).padStart(2,'0')}　${btn('bookmark-1',bookmarkIcon(bookmarkAt(w,1)),'ribbon','章节书签',pressed(!!bookmarkAt(w,1)))}</small></div>
+     ${isEpub(w)?`<div class="epubNumber">第 ${i+1} 节</div>`:''}
      <h1 class="folioTitle ${titleLine&&w.picked.includes(1)?'chosen':''}" ${titleLine?'id="line1"':''}>
        ${titleLine?btn('mark-1',w.picked.includes(1)?icon('check',15):'01','markPara','选取标题行',pressed(w.picked.includes(1))):''}
        <span>${escape(b.heading)}</span></h1>
      <div class="bookRule"><i></i></div>
      ${suggestion?`<div class="caution">${suggestion}</div>`:''}
-     <div class="lines">${b.paragraphs.map(({ordinal:id,text,anchor},j)=>{
-       const picked=w.picked.includes(id)&&!w.parts[id],marked=w.source===id&&w.highlight
-       if(j===0&&titleLine)return ''
-       return `<div class="textLine ${picked?'chosen':''} ${marked?'located':''} ${heading&&!j?'headingLine':''}" id="line${id}">
-         ${btn('mark-'+id,picked?icon('check',15):two(id-1),'markPara','选取第 '+id+' 段',pressed(picked))}
-         <p data-prose="${id}">${inkText(w,{ordinal:id,text,anchor},marked)}</p><div class="lineButtons">${btn('pencil-'+id,icon('note',15),'pencil','划线或提问，第 '+id+' 段')}
-         ${btn('bookmark-'+id,bookmarkIcon(bookmarkAt(w,id)),'ribbon','第 '+id+' 段书签',pressed(!!bookmarkAt(w,id)))}</div></div>`
-     }).join('')}</div>
+     <div class="lines">${isEpub(w)?epubFlow(w,titleLine):
+       b.paragraphs.map((p,j)=>!j&&titleLine?'':pageLine(w,p,heading&&!j?'heading':'body')).join('')}</div>
      <div class="libRow endPage">${i?btn('section-'+(i-1),icon('back',15)+' 上一节','link'):'<span></span>'}
        <small>本节共 ${b.paragraphs.length} 段</small>
        ${i+1<b.contents.length?btn('section-'+(i+1),'下一节 '+icon('forward',15),'link'):'<span></span>'}</div>
@@ -1386,7 +1419,7 @@ const BookReader=(()=>{
        }
        if(move?.results)afterHit(w,move)
        updateEdition(data.item)
-       local={...local,form:null,preview:null,read:w,archive:false}
+       local={...local,form:null,epub:null,preview:null,read:w,archive:false}
        if(!w.peek&&!move?.resume)remember(w,id)
        return move?.anchor||move?.mark||move?.demoInk||id!==1?'position':'toc'
      })
@@ -1408,6 +1441,10 @@ const BookReader=(()=>{
    }
    function parseImport(commit=false){
      const data={...local.form}
+     if(data.format==='epub'){
+       if(!local.epub){failure='请先选择 EPUB 文件或使用图文样书。';return draw()}
+       data.text=local.epub.text
+     }
      if(!paper(data.format)){delete data.heading;delete data.page}
      if(!data.synthetic){failure='请先确认本次只使用合成材料。';return draw()}
      if(commit)data.confirmation=local.preview.confirmation
@@ -1423,11 +1460,37 @@ const BookReader=(()=>{
        }
      })
    }
+   function acceptEpub(data,text,name,sample=false){
+     check(data.headings?.length&&typeof text==='string')
+     const f=local.form
+     local.epub={...data,name,text}
+     local.formEdited=!sample
+     f.format='epub'
+     if(!f.book)f.title=data.title||Array.from(name.slice(0,-5)).slice(0,100).join('')
+     f.author=data.author
+     if(!f.edition)f.edition=sample?'插图试读版':'电子版'
+     if(sample){
+       f.synthetic=true
+       parseImport()
+       return
+     }
+     return 'inspectImport'
+   }
    async function readFile(file){
      if(!file||!local.form||pending||offlineFile)return
-     if(changedForm()&&local.form.text&&!window.confirm('用文件内容替换已输入的正文？'))return
+     const epub=local.form.format==='epub'
+     if(!epub&&changedForm()&&local.form.text&&!window.confirm('用文件内容替换已输入的正文？'))return
      const token=++serial
      try{
+       if(epub){
+         if(!/\.epub$/i.test(file.name)||file.size>352*1024)throw Error('请选择 352 KiB 以内的 EPUB 文件。')
+         const bytes=new Uint8Array(await file.arrayBuffer())
+         if(token!==serial||signal.aborted)return
+         let raw=''
+         for(let i=0;i<bytes.length;i+=8192)raw+=String.fromCharCode(...bytes.subarray(i,i+8192))
+         const text=btoa(raw)
+         return send('bookEpubInspect',{text},data=>acceptEpub(data,text,file.name))
+       }
        if(!/\.(txt|md|markdown)$/i.test(file.name)||file.size>224*1024)throw Error('请选择 224 KiB 以内的 TXT 或 Markdown 文件。')
        const bytes=await file.arrayBuffer()
        if(token!==serial||signal.aborted)return
@@ -1817,6 +1880,20 @@ const BookReader=(()=>{
    }
    function readerAction(key,w){
      const [cmd,num]=key.split('-'),id=Number(num)
+     if(cmd==='plate'&&isEpub(w)){
+       const origin=q(key),viewer=document.createElement('dialog')
+       const picture=origin.querySelector('img').cloneNode()
+       picture.loading='eager'
+       viewer.className='plateViewer'
+       viewer.setAttribute('aria-label',picture.alt||'书中插图')
+       viewer.innerHTML=btn('closePlate',icon('close')+' 收起','soft')
+       viewer.append(picture)
+       root.append(viewer)
+       viewer.addEventListener('close',()=>{viewer.remove();origin.focus({preventScroll:true})},{once:true})
+       viewer.addEventListener('click',()=>viewer.close())
+       viewer.showModal()
+       return
+     }
      if(recordOps.includes(cmd))return recordAction(w,cmd,num)
      if(['font','fontDefault','face','leading','measure','size','focusMode'].includes(cmd))return changePage(w,cmd,id)
      w.font=false
@@ -1894,7 +1971,7 @@ const BookReader=(()=>{
        return draw('thoughtField')
      }
      commitScroll(l.read)
-     if(['backShelf','example'].includes(key)&&changedForm()&&!window.confirm('材料还没有登记，确定放弃本次输入？'))return
+     if(['backShelf','example','epubExample'].includes(key)&&changedForm()&&!window.confirm('材料还没有登记，确定放弃本次输入？'))return
      if(key==='backShelf')return replaceMap(l.read)&&localShelf(true)
      if(!offlineFile&&!l.read){
        const [action,arg]=key.split('-')
@@ -1935,7 +2012,13 @@ const BookReader=(()=>{
      if(key==='active'||key==='archived'){l.archive=key==='archived';filters.scroll=0;return draw(key)}
      if(key==='jackets'||key==='rows'){filters.grid=key==='jackets';return draw(key)}
      if(cmd==='open')return readLocal(item)
+     if(key==='epubExample'&&!offlineFile){
+       l.form=blankImport()
+       l.form.format='epub'
+       return send('bookEpubExample',{},data=>acceptEpub(data,data.text,'海岸观测手札.epub',true))
+     }
      if(key==='example'){
+       l.epub=null
        const editing=!!l.form
        l.formEdited=false
        l.form={...tide(),synthetic:!editing}
@@ -3245,6 +3328,7 @@ const BookReader=(()=>{
  .libForm,.deleteSheet{padding:clamp(22px,3cqw,40px);align-self:center}
  .libForm h1,.deleteSheet h1{margin:10px 0 28px}
  .libTypes,.libFields{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px;margin:16px 0 20px}
+ .libTypes:has([data-do=fmt-epub]){grid-template-columns:repeat(5,minmax(0,1fr))}
  .libTypes button{padding:8px 3px;font-size:calc(13px + var(--fd));border:1px solid var(--rule);color:var(--shade)}
  .libTypes button[aria-pressed=true],.libTypes button:hover{border-color:var(--jade);background:var(--mist);color:var(--pine)}
  .libFields{grid-template-columns:1fr 1fr;gap:14px}
@@ -3488,6 +3572,46 @@ const BookReader=(()=>{
  .refine .switch button{padding:8px}
  .libItem .itemText{min-width:0}
  .openCover{display:block;flex-shrink:0}
+ /* R08 · reflowable illustrated pages */
+ .epubInput{background:var(--bloom);padding:20px;border:1px dashed var(--jade);border-radius:12px;text-align:center}
+ .lib .epubInput label{justify-content:center;gap:9px;padding:6px;font-size:16px}
+ .epubInput p,.contentsPreview small{color:var(--muted);font-size:13px;overflow-wrap:anywhere}
+ .contentsPreview{padding:13px 18px;margin-bottom:22px;color:var(--shade);background:var(--light);border-radius:12px;line-height:2}
+ .contentsPreview b{color:var(--pine);font-size:13px}
+ .contentsPreview small{margin-right:12px}
+ .libItem .bound.coast,.indexPane .bound.coast{background:linear-gradient(139deg,#1b554d,#113e3b 52%,#142f3a)}
+ .epubSheet{padding:25px clamp(20px,4cqw,50px) 54px}
+ .epubSheet .where{font-size:12px;letter-spacing:.12em}
+ .epubSheet .where i{width:5px;height:5px;background:var(--ocher);transform:rotate(45deg)}
+ .epubNumber{color:var(--ocher);letter-spacing:.3em;font-size:12px;text-align:center;margin:22px 0 6px}
+ .epubSheet h1{margin:0 0 10px;letter-spacing:.09em;font-size:calc(clamp(25px,3cqw,36px) + var(--fd))}
+ .epubSheet .bookRule{margin-bottom:23px}
+ .epubFigure{margin:19px 0 4px;line-height:0}
+ .openPlate{display:flex;width:100%;position:relative;cursor:zoom-in}
+ .openPlate img,.plateViewer img{display:block;max-width:100%;width:auto;height:auto;max-height:60vh;object-fit:contain;border-radius:5px}
+ .openPlate span{display:flex;gap:5px;align-items:center;position:absolute;bottom:10px;right:10px;opacity:0;
+   font-size:12px;background:#0f3539cb;color:white;padding:8px 10px;border-radius:8px}
+ .openPlate:hover span,.openPlate:focus-visible span{opacity:1}
+ .plateViewer{width:fit-content;max-width:96vw;background:var(--ground);border:0;border-radius:15px;padding:12px;cursor:zoom-out}
+ .plateViewer::backdrop{background:#071c1bc9;backdrop-filter:blur(10px)}
+ .plateViewer img{max-height:82vh}
+ .plateViewer button{position:absolute;right:23px;top:23px;padding:8px 12px}
+ .epubSheet .textLine{padding-block:7px;gap:11px}
+ .epubSheet .textLine p{flex:1;text-align:justify;overflow-wrap:anywhere}
+ .epubSheet .epubCaption{margin:0 0 21px;padding-block:5px}
+ .epubSheet .epubCaption p{font:calc(13px + var(--fd))/1.65 var(--serif);letter-spacing:.12em;color:var(--muted);text-align:center;padding-right:28px}
+ .epubSheet .epubHeading p{font-size:calc(var(--fSize) + 4px);font-weight:650}
+ .epubSheet .epubItem p:before{content:'•　';color:var(--ocher)}
+ .epubSheet .epubQuote p,.epubSheet .epubAside p{border-left:2px solid var(--goldline);color:var(--pine);padding:9px 17px;background:var(--light)}
+ .epubNote{margin:0 18px 10px 40px;line-height:1.9;font-size:calc(14px + var(--fd));color:var(--shade)}
+ .epubNote summary{color:var(--ocher);font-size:13px;cursor:pointer;width:fit-content}
+ .epubNote[open] summary span{display:none}
+ .epubNote div{padding:12px 17px;margin-top:6px;border-radius:8px;background:var(--warm)}
+ @container book-surface (max-width:550px){
+   .libTypes:has([data-do=fmt-epub]){grid-template-columns:repeat(3,minmax(0,1fr))}
+   .epubSheet{padding-inline:16px 24px}.epubSheet .textLine{gap:7px}
+   .epubSheet .epubCaption p{padding:0}.epubSheet h1{padding-inline:33px}
+ }
  .libItem .bound.dusk,.indexPane .bound.dusk{background:linear-gradient(155deg,#2d3440,#526876 68%,#263949)}
  .libItem .bound.clay,.indexPane .bound.clay{background:linear-gradient(155deg,#592e2a,#9f5944 68%,#542f2a)}
  .libItem .bound.indigo,.indexPane .bound.indigo{background:linear-gradient(155deg,#302942,#595071 68%,#342f46)}
