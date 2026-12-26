@@ -1,184 +1,195 @@
 <p align="center">
-  <img src="docs/images/symbio.jpg" width="100%" alt="Symbio · A personal AI workspace for Mac. A hiker looks out over a winding river in a green valley.">
+  <img src="docs/images/symbio-header.svg" width="100%" alt="Symbio · A personal AI workspace for Mac">
 </p>
 
 <h3 align="center">Pick up where the conversation left off.</h3>
 
 <p align="center">
-  <a href="README.md">简体中文</a> · <strong>English</strong>
+  <a href="#installation"><img src="docs/images/editions.svg" width="405" alt="Apple Silicon · Download v4.0.1 · DSH and Codex chat in the source build"></a>
 </p>
 <p align="center">
-  <strong><a href="https://github.com/zcxGGmu/Symbio/releases/download/v4.0.1/Symbio-4.0.1-macOS-arm64.dmg">Download for Mac</a></strong>　·　<a href="docs/site/">Website preview guide</a>　·　<a href="#first-steps">Walkthrough</a>　·　<a href="#installation">Install</a>　·　<a href="USER_GUIDE.md">Guide (中文)</a>　·　<a href="https://github.com/zcxGGmu/Symbio/releases">Releases</a>
+  <strong><a href="#installation">Install</a></strong> · <a href="#build-from-source">Build</a> · <a href="#first-steps">Tour</a> · <a href="USER_GUIDE.md">Guide (中文)</a> · <a href="README.md">简体中文</a>
 </p>
 
----
+**Symbio is a personal AI workspace for Mac.** Each workspace saves its chats, tasks, and memories locally. Leave a thought beside the passage that sparked it. Send just the summary to Video. After reading your script aloud and revising it, decide which lessons AI should carry into the next draft.
 
-Yesterday, halfway through a chat with AI, you found the perfect opening for your video. Today you need that line, the reason you picked it, and the one thing you wanted to listen for on the first take.
+- **[Download 4.0.1](https://github.com/zcxGGmu/Symbio/releases/download/v4.0.1/Symbio-4.0.1-macOS-arm64.dmg)** for seven workspaces, DSH sign-in, versioned tasks, handoffs, and long-term memory. [Release guide (中文)](https://github.com/zcxGGmu/Symbio/blob/v4.0.1/USER_GUIDE.md)
+- **[Build from main][build]** for [nine workspaces][workspaces], a dedicated reader, an investment terminal, [Codex chat][chat], daily AI news, and local video tools.
 
-**Symbio is a personal AI workspace for Mac.** Take a passage from a DeepSeek Harness (DSH) conversation and save it to the task beside it. Come back to Video and your draft, revisions, and recording notes are still together. Once you’ve tried the opening out loud, you decide whether it’s worth remembering for your next script.
+[![The reading map for The Shopkeeper’s Diary. Solid lines connect passages, dotted lines mark inferences, and the right panel links back to the text.](docs/images/reading.png)](docs/images/reading.png)
 
-[![Video workspace with a DSH conversation on the left and three tasks and a recording note on the right](docs/images/studio.jpg)](docs/images/studio.jpg)
-
-<p align="center"><sub>Symbio 4.0 · Chinese interface · Fictional sample data and an unsent prompt · Click any screenshot to enlarge</sub></p>
-
-> [!NOTE]
-> [**Symbio 4.0.1**](https://github.com/zcxGGmu/Symbio/releases/tag/v4.0.1) for Apple Silicon includes seven workspaces and supports signing in through DSH. **Building from source** adds Idea capture, Creator studio, a daily AI news digest, and local video production tools. Each build keeps its own library.
+<p align="center"><sub>Source build · Offline reading exercise · Chinese interface · Click a screenshot to enlarge</sub></p>
 
 ## First steps
 
-### Turn a reading note into a ten-second opening
+### Regulars visit more often. Why is there less cash in the till?
 
-Switch to the practice library (练习区) in the sidebar. You can do the whole exercise by hand. Practice records stay separate from your main library.
-
-**Start with a question.** Open Reading and press `⌘N` for a new task. Try “Why does the page look familiar when I reread it, yet I can’t explain it with the book closed?” Add a short passage, its page number, and your interpretation. Save it to your Mac (保存到本机).
-
-**Pass along one sentence.** Start a handoff (发起协作) to Video. Specify the purpose and expiry date. In the inbox (协作箱), accept it with 接收并开始. The new task gets your summary. The full note stays in Reading.
-
-> **Reading note**　Recognizing a passage and recalling it from memory are two different tests.
+> Regulars came in more often, yet the till held even less cash than last month.<br>
+> Half the rice and oil we sold was still on the books.
 >
-> **Opening line**　Close the book. How many points from that last page can you explain in your own words?
+> — The Shopkeeper’s Diary, practice edition, chapter 3
 
-**Listen before you keep it.** Put the opening in 草稿与成果, read it aloud, and record what you heard. Complete the checks, save the task as reviewed (已验收), and send a receipt back to Reading. Use 手动提炼记忆 to propose a rule, describe when to ignore it, and approve it in Long-term Memory (长期记忆).
+**Does that mean half the money is still owed?** The passage tells us about quantities. It leaves out the prices of rice and oil. Switch to the practice library (练习区) in the sidebar and try the exercise for your build. Both work without a login or a model.
 
-| Handoff · Check the scope and expiry | Memory · Review evidence and exceptions |
-| :--- | :--- |
-| [![A summary passed from Reading to Video](docs/images/handoff.jpg)](docs/images/handoff.jpg) | [![A proposed technique beside an approved memory](docs/images/memory.jpg)](docs/images/memory.jpg) |
-
-**Try it on the next script.** Create another video task. Open 查原文与指定记忆, select the rule you approved, and apply it (应用到本轮). Preview the model input (预览模型输入) to see exactly what will travel with the new draft.
+- **Installed app** — In Reading (书籍阅读), press `⌘N` and choose 填入虚构练习. Write down what you think happened and what evidence you’d still like to see. Save it to your Mac (保存到本机).
+- **Source** — Open 书籍阅读 → AI 导读 → 用一笔买卖演示. Move the collection slider from 60% to 100%. Suppose the shop sold ¥100 worth of goods and collected every yuan. Can you work out the profit? Choose 写下我的判断, enter your conclusion (现在的判断), select the passages that support it (原文依据), and save (保存研读). Return to 摘记 → 研读记录 to revise it later.
 
 <details>
-<summary><strong>Can I revoke a handoff or correct a memory?</strong></summary>
+<summary><strong>See the interactive example and find the sample EPUB and PDF</strong></summary>
 
-Revoking access, letting it expire, or making a material change to the source freezes dependent tasks and puts related memories up for review. Use task drafting or Classic Chat for material that requires an active grant. Revocation leaves sent messages, manually copied text, exports, and backups intact.
+[![The original passage beside a hypothetical ¥100 sale, with ¥60 collected and ¥40 outstanding.](docs/images/reading-lesson.png)](docs/images/reading-lesson.png)
 
-If two separate reviewed tasks flag the same version of a memory as incorrect, Symbio pauses it. You approve any revision. Feedback changes how memories are ranked. It never trains the model.
+The numbers are hypothetical. Two shops could each take in ¥100. With costs of ¥80 and ¥110, one makes ¥20 and the other loses ¥10.
+
+The trial library accepts **synthetic material only**. In 本地书库, choose 试读图文 EPUB or 试读 PDF to try bookmarks, annotations, citations, and report revisions. PDF reading requires PyMuPDF. [Reader capabilities (中文)][reader]
+
+</details>
+
+### Turn the question into a video opening
+
+Open a saved Reading **task**. In the source build, choose 组件画布 to create or open one. Reading notes and task cards are saved separately.
+
+- **Share one sentence.** Choose 发起协作, select Video (视频制作), and enter a summary such as “Suppose we sold ¥100 worth of goods today. Why is there only ¥60 in the till?” Set the purpose and expiry date, then choose 发到协作箱. Switch to Video, open the inbox (协作箱), and accept (接收并开始). The full note stays in Reading.
+- **Keep what worked.** Put the line in 草稿与成果 and read it aloud. Record what you heard, complete the checks, and save the task as reviewed (已验收). Use 手动提炼记忆 to propose a rule like “Before explaining an abstract idea, give the audience a sum to work out.” Approve it in Long-term Memory (长期记忆) to make it available for future drafts.
+- **Check the next prompt.** In a new video task, open 查原文与指定记忆, select the rule, and choose 应用到本轮 → 预览模型输入. Check the passages and versions that will go into the request.
+
+<details>
+<summary>Can I revoke a handoff or correct a memory?</summary>
+
+| [Handoffs · Scope and expiry](docs/images/handoff.jpg) | [Memory · Evidence and exceptions](docs/images/memory.jpg) |
+| :--- | :--- |
+| ![A summary shared from Reading to Video](docs/images/handoff.jpg) | ![A proposal alongside an approved memory](docs/images/memory.jpg) |
+
+Revoking a handoff, letting it expire, or changing the source substantially freezes dependent tasks and suspends related memories or flags them for review. Sent messages, copied text, exports, and backups remain. Use task drafting or Classic Chat for material tied to a grant.
+
+If two different reviewed tasks flag the same version of a memory as incorrect, Symbio pauses it. Revisions need your approval. [Memory selection][memory] · [Handoffs and receipts][handoff]
 
 </details>
 
 ## Workspaces
 
-Press `⌘0` for the [overview](docs/images/overview.jpg). Each workspace keeps its own conversations, layout, and memories.
+Press `⌘0` in the source build for the [nine-workspace overview](docs/images/workspaces.png). Each workspace keeps its own chats, tasks, and layout. Drag items in the sidebar to reorder them. Shortcuts `⌘1` through `⌘9` follow the new order.
 
-In the source build, drag a workspace up or down in the sidebar. Symbio remembers the order on this Mac and updates the number shortcuts. Choose 场景 → 恢复默认场景顺序 to restore the order below.
+| [Investment research · Compare filings][research] | [Creator studio and Video · From script to final cut](docs/creator-studio/README.md) |
+| :--- | :--- |
+| [![Synthetic filings show a revenue growth target beside the actual result.](app/investment/comparison-example.png)](app/investment/comparison-example.png) | [![The video editor shows a storyboard, shot preview, narration, and subtitle tracks.](docs/creator-studio/video.png)](docs/creator-studio/video.png) |
+| The company targeted at least 20% revenue growth and reported 15.41%. Reopen both filings and check how each figure was calculated before revising your view. | Turn a script into shots. Check framing, narration, and captions in landscape and portrait. Review the export, then upload it yourself. |
 
-| Default shortcut in source build | Workspace | Where you can pick up |
+**Investment research** covers mainland Chinese A-shares and Hong Kong stocks, backtests, and simulated accounts. Choose 浏览模拟终端 in the practice library to explore synthetic data. The comparison above requires a local market database and filings. Coverage depends on the data source. Symbio has no brokerage connection or live order entry. [Research and simulation limits](app/investment/status-2026-12-27.md)
+
+**Video production** requires separate local tools. Options include Qwen3-TTS for narration, ComfyUI for visuals, and WhisperX for subtitle timing. The sample project shown above isn’t bundled with the repository or the DMG. [Production workflow](docs/creator-studio/voice.md) · [Local dependencies](docs/creator-studio/film.md)
+
+<details>
+<summary><strong>All nine workspaces, default shortcuts, and layout controls</strong></summary>
+
+| Key | Workspace | Try this |
 | :--- | :--- | :--- |
-| `⌘1` | Personal review | Check whether last week’s small change actually helped |
-| `⌘2` | Idea capture · Source only | Keep the original thought, what sparked it, and a keyword to find it again |
-| `⌘3` | Reading | Find the original page and see what your paraphrase missed |
-| `⌘4` | Investment research | Revisit the original data, assumptions, and evidence that would change your mind |
-| `⌘5` | Video | Resume at a timecode and check the requirements for each platform |
-| `⌘6` | Work | Compare shifts and qualifications, then prepare a question for the interview |
-| `⌘7` | Hobbies | Tell different cuts apart and track missing episodes, audio, and subtitles |
-| `⌘8` | Side projects | Compare inquiries, paid orders, and hours spent before you take on more work |
-| `⌘9` | Creator studio · Source only | Develop an idea into a draft, send it to Video, and review each platform’s edit |
+| `⌘1` | Personal review | Write a weekly note, [collect research][knowledge], or trace a [daily news][news] item to the original report |
+| `⌘2` | Idea capture | Save a detail you noticed and a keyword that will bring it back |
+| `⌘3` | Reading | Add a counterexample and revisit your interpretation |
+| `⌘4` | Investment research | Check why profit and operating cash flow moved in opposite directions |
+| `⌘5` | Video | Return to a timecode and record one line again |
+| `⌘6` | Work | Compare shifts, commute, and qualifications before an interview |
+| `⌘7` | Hobbies | Sort out films with the same title, alternate cuts, audio, and subtitles |
+| `⌘8` | Side projects | Separate inquiries from paid orders and tally the hours per delivery |
+| `⌘9` | Creator studio | Develop an idea into a draft and check each platform’s edit |
 
-<details>
-<summary><strong>Arrange your own workspace</strong> · 11 components</summary>
-
-[![Component picker with chat, tasks, sticky notes, checklists, and more](docs/images/components.jpg)](docs/images/components.jpg)
-
-Press `⇧⌘K` to add a component. Drag its header to move it or its lower right corner to resize it. Press `⇧⌘L` to undo, arrange, or lock the layout. Wide and narrow windows remember separate layouts. Each workspace holds up to four sticky notes. Removing a component keeps its records.
-
-In native chat, preview a task or memory with 引用, then choose 填入 DSH. Edit before sending. Select part of a reply and use 摘取 to turn it into a draft, note, or proposed memory. Restoring an older draft creates a new version.
+On the component canvas, press `⇧⌘K` to choose from 11 components and `⇧⌘L` to arrange or lock them. Wide and narrow windows keep separate layouts. [Components][components] · [Appearance][appearance]
 
 </details>
 
-<details>
-<summary><strong>What’s in the source build?</strong> · Notes, news, and production tools</summary>
+## AI chat
 
-- **Personal review → Notes → AI daily news.** Manage [RSS and Atom sources](docs/news-sources.md), filter by keyword, and schedule a digest. Follow citations or save a passage to your notes. DSH uses a remote model to write each edition, which may incur charges. [Scheduling and archives](USER_GUIDE.md)
-- **Creator studio and Video.** Hand off a [script](docs/media-workbench/README.md) to the [video workspace](docs/video-workbench/README.md). With the local dependencies installed, you can use Qwen3-TTS for voice, ComfyUI for images, and WhisperX for subtitle timing. Review the result and export landscape and portrait packages. You handle publishing. [Studio guide](docs/creator-studio/README.md) · [Production workflow](docs/creator-studio/voice.md) · [Local tools](docs/creator-studio/film.md)
-- **In planning.** The [content video studio](docs/content-video-studio/README.md) has a separate [local development tracker](docs/content-video-studio/index.html).
+In the source build, switch between **DeepSeek Harness (DSH)** and **Codex** in the lower right of the AI chat component (AI 会话). They keep separate histories. Unsent drafts stay with the original chat when you switch. Save anything important before quitting.
 
-</details>
+[![Reading canvas with an unsent Codex question, the backend selector, three tasks, and a note for a book club.](docs/images/ai-chat.png)](docs/images/ai-chat.png)
+
+- **DSH** — Install [DeepSeek Harness for desktop](https://www.deepseek.com/download/), sign in, and choose a default model. Restart Symbio and check the provider and model under DSH 核心. Both builds support account sign-in and custom `llm-pi-ai` HTTPS services configured in DSH.
+- **Codex** — Install and sign in to the Codex CLI or desktop app. Chat currently supports text. Press `Enter` to review the request, then choose 确认发送 to send it. Switching providers here affects this panel only. Task drafts, AI reading, and news digests still use DSH.
+
+> [!NOTE]
+> **Records live on your Mac. AI inference runs remotely.** Messages, relevant history, workspace instructions, and references may reach the selected provider, including in practice sessions. Check for sensitive content, fees, and retention policies. [Scheduled news digests][news] also call a remote model when enabled.
 
 ## Installation
 
-**[Download Symbio 4.0.1](https://github.com/zcxGGmu/Symbio/releases/download/v4.0.1/Symbio-4.0.1-macOS-arm64.dmg)**　·　Apple Silicon　·　macOS 13+　·　12.7 MB　·　[SHA-256](https://github.com/zcxGGmu/Symbio/releases/download/v4.0.1/Symbio-4.0.1-macOS-arm64.dmg.sha256)
+**[Download Symbio 4.0.1](https://github.com/zcxGGmu/Symbio/releases/download/v4.0.1/Symbio-4.0.1-macOS-arm64.dmg)** · [SHA-256 file](https://github.com/zcxGGmu/Symbio/releases/download/v4.0.1/Symbio-4.0.1-macOS-arm64.dmg.sha256) · [Release notes (中文)](docs/releases/v4.0.1.md)
 
-1. Verify the download source and checksum. Open the DMG, drag **Symbio.app** to Applications, and eject the disk image. Python and PyYAML are included. The deployment target is macOS 13. Individual OS versions have limited testing. Intel Macs are unsupported.
-2. Launch Symbio from Applications. The library starts empty. You can create tasks, write notes, and make backups right away. Before upgrading, back up your library and quit the old version with `⌘Q`.
-3. **For AI features**, install [DeepSeek Harness for desktop](https://www.deepseek.com/download/) separately. Sign in and select a default model in DSH. Restart Symbio and select DSH Core in the sidebar to check the provider and model. Direct sign-in needs no extra API key. DSH’s custom `llm-pi-ai` HTTPS provider also works.
+The DMG is for **Apple Silicon Macs**. It targets macOS 13 or later, with limited testing across OS versions. Python and PyYAML are included. Before upgrading, back up with `⇧⌘B` and quit the old version with `⌘Q`.
 
-> [!IMPORTANT]
-> This build is ad hoc signed and has no Apple notarization. If macOS cannot verify the developer, follow [Apple’s instructions](https://support.apple.com/en-us/102445) only after checking the source and checksum and deciding you trust the build. Stop if macOS reports damage or malware.
-
-<details>
-<summary>How do I verify the download?</summary>
-
-Keep the DMG and the SHA-256 file in Downloads with their original names. Run the following in Terminal and look for `OK`.
+Keep the original filenames and save both files to Downloads. Run the following commands in Terminal.
 
 ```sh
 cd ~/Downloads
 shasum -a 256 -c Symbio-4.0.1-macOS-arm64.dmg.sha256
 ```
 
-</details>
+Once you see `OK`, open the DMG, drag **Symbio.app** to Applications, and eject the disk image. Launch Symbio from Applications and switch to 练习区. Tasks, notes, and backups work without an AI account.
 
-## Data and backups
+> [!IMPORTANT]
+> Version 4.0.1 is ad hoc signed and has no Apple notarization. If macOS cannot verify the developer, follow [Apple’s instructions](https://support.apple.com/en-us/102445) only after verifying the source and checksum and deciding you trust the build. Stop if macOS reports damage or malware.
 
-**Records stay on your Mac. AI inference runs remotely.** DSH sends workspace instructions, messages, relevant history, and referenced material to the selected provider. This includes practice sessions. Check for sensitive information, usage fees, and provider retention policies. Testing the connection sends a fixed test message.
+## Build from source
 
-- **Installed app** — Press `⇧⌘G` in Finder and enter `~/Library/Application Support/Symbio/`.
-- **Source build** — Look in the project root. Both builds use 本地资料 for data and 本地备份 for backups. The two locations do not sync automatically.
-- **Backups** — Press `⇧⌘B` to back up the active library. Back up practice and main libraries separately. Data and backups are unencrypted. Keep separate copies of external assets and standalone files from native sessions. [Recovery instructions (中文)](USER_GUIDE.md) · [Restore tool](app/restore_backup.py)
-
-<details>
-<summary>Moving from source or missing a task?</summary>
-
-Check your workspace, filters, and active library. Symbio reopens in the main library. Both builds use `127.0.0.1:18761`, so open only one at a time.
-
-Before moving, back up each library, quit both builds, and keep the original project. If the installed library is empty, rename its empty 本地资料 folder for safekeeping and copy the entire 本地资料 folder from the source project into its place. Reopen and check tasks, layouts, and conversations. If both libraries contain work, keep separate copies and avoid merging or overwriting them.
-
-</details>
-
-## Architecture
-
-AppKit owns the window. WebKit renders the workspace and native DSH chat. A Python service listening on loopback manages task versions, permissions, and backups.
-
-[![Data flow between the Mac window, local service, local files, and the remote model configured in DSH. Diagram in Chinese.](docs/images/architecture.svg)](docs/images/architecture.svg)
-
-<details>
-<summary><strong>Run, test, and build from source</strong></summary>
-
-Install the Xcode Command Line Tools on an Apple Silicon Mac. Check that `/usr/bin/python3 -c 'import yaml'` succeeds and install PyYAML for that interpreter if needed. The checked-in launcher targets arm64 on macOS 27.0. These commands rebuild it on your machine.
+Install the Xcode Command Line Tools on an Apple Silicon Mac. The source launcher uses `/usr/bin/python3` for the local service. Reading DSH settings requires PyYAML. Opening and restoring books in PDF format requires PyMuPDF. The Shopkeeper’s Diary exercise works without either package.
 
 ```sh
 git clone https://github.com/zcxGGmu/Symbio.git
 cd Symbio
 /bin/zsh app/build-mac.sh
-/usr/bin/codesign --verify --strict ./Symbio.app
+/usr/bin/codesign --verify --deep --strict ./Symbio.app
 open ./Symbio.app
 ```
 
-Run the tests from the repository root. The grid suite requires Node.js.
+Keep **Symbio.app** in the project root. Both builds use `127.0.0.1:18761`, so run one at a time. To try turning a reading note into an opening line in your browser, open the local `docs/index.html` file. [Demo instructions](docs/site/README.md)
+
+<details>
+<summary><strong>Check dependencies, run tests, and explore the code</strong></summary>
+
+Run these commands from the repository root. Install missing packages for the Python interpreter used by the launcher. The grid test needs Node.js.
 
 ```sh
+/usr/bin/python3 -c 'import yaml, pymupdf'
 (cd app && python3 -B -m unittest discover)
 node app/test_grid.cjs
 ```
 
-Before moving a source build, quit the app and keep the whole project, including hidden Git metadata. Recheck absolute paths and scheduled news jobs. [Development notes](AGENTS.md) · [DMG packaging](app/packaging/README.md) · [Architecture and validation](docs/architecture-and-validation.md)
-
-</details>
-
-<details>
-<summary>Code map</summary>
-
 | Area | Entry points |
 | :--- | :--- |
-| Mac window and local service | [Symbio.m](app/Symbio.m) · [server.py](app/server.py) |
-| Native sessions and references | [native_host.py](app/native_host.py) · [frame-bridge.js](app/frame-bridge.js) |
-| Drafting and routing | [engine.py](app/engine.py) · [dialogue.py](app/dialogue.py) · [dsh_route.py](dsh-core/dsh_route.py) |
-| Tasks, memory, and layout | [desk.py](app/desk.py) · [learning.py](app/learning.py) · [boards.py](app/boards.py) · [grid.js](app/grid.js) |
-| Workspaces and assistant | [scenes.py](app/scenes.py) · [Shared instructions](workspace/AGENTS.md) · [Skills](workspace/.dsh/skills/) |
-| News | [news_sources.py](app/news_sources.py) · [daily.py](app/daily.py) · [daily_editor.py](app/daily_editor.py) · [daily_schedule.py](app/daily_schedule.py) · [daily.js](app/daily.js) |
+| Mac window and local service | [AppKit / WebKit](app/Symbio.m) · [Python service](app/server.py) · [DMG packaging](app/packaging/README.md) |
+| Chat and inference | [Native chat](app/native_host.py) · [Codex](app/ai_providers/) · [Drafting](app/engine.py) · [DSH routing](dsh-core/dsh_route.py) |
+| Tasks and memory | [Versions and permissions](app/desk.py) · [Feedback](app/learning.py) · [Layout](app/boards.py) · [Workspaces](app/scenes.py) · [Skills](workspace/.dsh/skills/) |
+| Specialist tools | [Reading](app/books/) · [Investment research](app/investment/) · [News sources](docs/news-sources.md) · [Creator studio](docs/creator-studio/README.md) |
+
+[Development notes](AGENTS.md) · [Integration checks](docs/parallel-development.md) · [4.0 data flow](docs/images/architecture.svg) · [Architecture and past validations](docs/architecture-and-validation.md)
 
 </details>
+
+## Data and backups
+
+| Build | Where to find 本地资料 (data) and 本地备份 (backups) |
+| :--- | :--- |
+| Installed app | Press `⇧⌘G` in Finder and enter `~/Library/Application Support/Symbio/` |
+| Source | Look in the project root. The two builds keep separate libraries with no automatic sync. |
+
+- **Back up each library.** Save your edits, then press `⇧⌘B` for the active library. Repeat for the other library. Symbio reopens in the main library.
+- **Protect the ZIP.** The archive is unencrypted. Source builds include original books, annotations, filings, and simulated accounts. The personal investment ledger retains its encryption. Save external assets, standalone files from native sessions, and the 视频工程 and 发布包 folders separately.
+- **Restore to a copy.** For archives containing books, use the matching [restore tool](app/restore_backup.py) with `--formal` (main) or `--practice` (practice). Keep the original library. Version 4.0.1 cannot read the newer book library. [Recovery instructions (中文)][restore]
 
 ---
 
-[Design research](docs/system-blueprint.md) · [Related projects](docs/github-project-comparison.md) · [Report an issue](https://github.com/zcxGGmu/Symbio/issues)
+[Releases](https://github.com/zcxGGmu/Symbio/releases) · [Report an issue](https://github.com/zcxGGmu/Symbio/issues) · [Design research](docs/system-blueprint.md) · [Related projects](docs/github-project-comparison.md)
 
-Thanks to [Luanyujia Workbench](https://github.com/mashanglinyu/luanyujia-workbench) for sharing the design decisions that informed Symbio’s workspaces and components.
+Thanks to [Luanyujia Workbench](https://github.com/mashanglinyu/luanyujia-workbench) for sharing the design decisions behind its workspaces and components.
+
+[build]: #build-from-source
+[workspaces]: #workspaces
+[chat]: #ai-chat
+[reader]: app/books/R20.md#已有能力与实际边界
+[memory]: USER_GUIDE.md#资料怎样长期积累
+[handoff]: USER_GUIDE.md#场景之间怎样合作
+[research]: app/investment/README.md#baseline
+[knowledge]: USER_GUIDE.md#知识收集
+[news]: USER_GUIDE.md#ai-每日新闻
+[components]: USER_GUIDE.md#自由摆放组件和原生会话
+[appearance]: USER_GUIDE.md#外观
+[restore]: USER_GUIDE.md#本地存储和备份

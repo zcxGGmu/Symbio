@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 450 26" width="450" height="26" role="img" aria-labelledby="title">
+  <title id="title">Mac · Apple Silicon | DMG · v4.0.1 | main · DSH + Codex</title>
+  <g font-family="-apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif" font-size="13" font-weight="500" text-anchor="middle" fill="white">
+    <rect width="148" height="26" rx="6" fill="#273d40"/>
+    <path d="M14 7.5h15v10H14zM11 20h21" stroke="white" stroke-linejoin="round" fill="none" stroke-width="1.6"/>
+    <text x="88" y="17.5">Apple Silicon</text>
+    <g transform="translate(158)">
+      <rect width="112" height="26" rx="6" fill="#08735b"/>
+      <path d="M6 0H52V26H6Q0 26 0 20V6Q0 0 6 0" fill="#273d40"/>
+      <text x="26" y="17.5">DMG</text>
+      <text x="82" y="17.5">v4.0.1</text>
+    </g>
+    <g transform="translate(280)">
+      <rect width="170" height="26" rx="6" fill="#226681"/>
+      <path d="M6 0H55V26H6Q0 26 0 20V6Q0 0 6 0" fill="#273d40"/>
+      <text x="27" y="17.5">main</text>
+      <text x="112" y="17.5">DSH + Codex</text>
+    </g>
+  </g>
+</svg>

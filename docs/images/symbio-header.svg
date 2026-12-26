@@ -1,0 +1,89 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1200" height="264" viewBox="0 0 1200 264" role="img" aria-labelledby="title">
+  <title id="title">Symbio · Personal AI Workspace</title>
+  <defs>
+    <linearGradient id="sky" x2="1" y2=".25">
+      <stop stop-color="#faf9ed"/>
+      <stop offset=".45" stop-color="#e9f9eb"/>
+      <stop offset="1" stop-color="#d4eef9"/>
+    </linearGradient>
+    <radialGradient id="light">
+      <stop stop-color="#ffffbe" stop-opacity=".75"/>
+      <stop offset="1" stop-color="#e9f7d4" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="leaf" x1=".8" y1="0" x2=".19" y2="1">
+      <stop stop-color="#97d947"/>
+      <stop offset=".51" stop-color="#42c684"/>
+      <stop offset="1" stop-color="#059b78"/>
+    </linearGradient>
+    <linearGradient id="tide" x1=".8" y1="0" x2=".18" y2="1">
+      <stop stop-color="#0fb8ad"/>
+      <stop offset=".58" stop-color="#007f78"/>
+      <stop offset="1" stop-color="#09534f"/>
+    </linearGradient>
+    <linearGradient id="ribbon">
+      <stop stop-color="#128971"/>
+      <stop offset=".19" stop-color="#81c94d"/>
+      <stop offset=".35" stop-color="#10b78f"/>
+      <stop offset=".6" stop-color="#007b80"/>
+      <stop offset="1" stop-color="#559ce5"/>
+    </linearGradient>
+    <radialGradient id="pearl" fx=".3" fy=".2">
+      <stop stop-color="white"/>
+      <stop offset=".36" stop-color="#8ff6ce"/>
+      <stop offset="1" stop-color="#008473"/>
+    </radialGradient>
+    <pattern id="grid" width="16" height="16" patternUnits="userSpaceOnUse">
+      <circle r="1" cx="4" cy="4" fill="#027b79" opacity=".14"/>
+    </pattern>
+    <path id="spark" d="M0-1Q.07-.08 1 0Q.07.08 0 1Q-.07.08-1 0Q-.07-.08 0-1" fill="white"/>
+    <clipPath id="panel"><rect width="1200" height="264" rx="24"/></clipPath>
+    <!-- The two leaves from the app icon and the loop from the workspace overview. -->
+    <g id="mark">
+      <path fill="url(#leaf)" d="M8 44C-1 29 7 10 26 6 35 4 43 7 53 2 52 18 42 27 29 29 21 30 12 34 8 44Z"/>
+      <path fill="#007b62" opacity=".38" d="M8 44C6 28 17 20 31 16 19 22 15 28 14 35Q10 38 8 44Z"/>
+      <path fill="url(#tide)" d="M56 20C65 35 57 54 38 58 29 60 21 57 11 62 12 46 22 37 35 35 43 34 52 30 56 20Z"/>
+      <path fill="#64ded0" opacity=".5" d="M56 20C58 36 47 44 33 48 45 42 49 36 50 29Q54 26 56 20Z"/>
+    </g>
+    <path id="loop" d="M-202 0C-202-87-135-115 0 0S202 87 202 0 135-115 0 0-202 87-202 0Z"/>
+    <g id="silk" stroke="url(#ribbon)" stroke-width=".95" fill="none">
+      <use xlink:href="#loop"/>
+      <use xlink:href="#loop" transform="matrix(1.009 .003 -.009 .997 0 .7)"/>
+      <use xlink:href="#loop" transform="matrix(1.018 .006 -.018 .994 0 1.4)"/>
+      <use xlink:href="#loop" transform="matrix(1.027 .009 -.027 .991 0 2.1)"/>
+      <use xlink:href="#loop" transform="matrix(1.036 .012 -.036 .988 0 2.8)"/>
+      <use xlink:href="#loop" transform="matrix(1.045 .015 -.045 .985 0 3.5)"/>
+    </g>
+    <g id="band">
+      <use xlink:href="#silk"/>
+      <use xlink:href="#silk" transform="matrix(1.054 .018 -.054 .982 0 4.2)"/>
+      <use xlink:href="#silk" transform="matrix(1.108 .036 -.108 .964 0 8.4)"/>
+    </g>
+  </defs>
+
+  <g clip-path="url(#panel)">
+    <rect width="1200" height="264" fill="url(#sky)"/>
+    <ellipse cx="701" cy="233" rx="350" ry="215" fill="url(#light)"/>
+    <path fill="url(#grid)" d="M550 0H1200V264H550Z"/>
+    <use xlink:href="#mark" transform="translate(68 56) scale(1.72)"/>
+    <text x="194" y="144" font-family="Georgia, 'Times New Roman', serif" font-size="108" letter-spacing="-5" fill="#0d352f">Symbio</text>
+    <text x="79" y="204" font-family="Helvetica Neue, Arial, sans-serif" font-size="18" font-weight="600" letter-spacing="9.2" fill="#136c5b">PERSONAL AI WORKSPACE</text>
+    <g transform="translate(866 132)">
+      <ellipse rx="324" ry="85" transform="rotate(-13)" fill="none" stroke="#178c89" opacity=".24"/>
+      <ellipse rx="357" ry="62" transform="rotate(16)" fill="none" stroke="white" stroke-width="1.6" opacity=".9"/>
+      <g transform="skewY(-9) translate(0 -17) scale(.825 1.02)" opacity=".88">
+        <use xlink:href="#band"/>
+        <use xlink:href="#band" transform="matrix(1.162 .054 -.162 .946 0 12.6)"/>
+        <use xlink:href="#band" transform="matrix(1.324 .108 -.324 .892 0 25.2)"/>
+      </g>
+      <g fill="url(#pearl)">
+        <circle cx="-286" cy="-42" r="5"/><circle cx="-158" cy="57" r="9"/>
+        <circle cx="-64" cy="-99" r="4"/><circle cx="84" cy="93" r="6"/>
+        <circle cx="170" cy="-44" r="10"/><circle cx="286" cy="17" r="4"/>
+      </g>
+      <use xlink:href="#spark" transform="translate(-241 86) scale(6)"/>
+      <use xlink:href="#spark" transform="translate(-121 -43) scale(5)"/>
+      <use xlink:href="#spark" transform="translate(51 -86) scale(9)"/>
+      <use xlink:href="#spark" transform="translate(241 48) scale(6)"/>
+    </g>
+  </g>
+</svg>
