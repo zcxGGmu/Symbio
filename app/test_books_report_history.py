@@ -111,6 +111,24 @@ class History(examples.Fixture):
             self.assertNotIn('私人想法', str(self.prepare(self.spans)))
             send.assert_not_called()
 
+    def test_unresolved_by_point_no_notes_or_passages_and_live_after_restore(self):
+        draft = self.draft()
+        saved = self.save(draft, [checked('待核', '未完成私人批注'), self.first[1]])
+
+        def queue():
+            item, = self.call('bookReports', **self.address)['items']
+            self.assertNotIn('私人', str(item))
+            for p in item['pending']:
+                self.assertEqual(set(p), {'point', 'state', 'claim', 'check'})
+            return [(p['point'], p['state']) for p in item['pending']]
+
+        self.assertEqual(queue(), [(0, '待核'), (1, '存疑')])
+        self.cite(saved, 0)
+        revised = self.revise(saved)
+        self.assertEqual(queue(), [])
+        self.call('bookReportRestore', **self.ref(revised), fromRev=1)
+        self.assertEqual(queue(), [(0, '待核'), (1, '存疑')])
+
     def test_report_questions_and_details_respect_cutoff_to_last_character(self):
         saved = self.create()
         end = self.spans[-1]

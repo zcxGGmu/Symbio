@@ -2649,6 +2649,21 @@ const BookReader=(()=>{
  const rpDirty=r=>!!(r?.result?(!r.id||!rpSame(rpReviews(r),r.history.at(-1).reviews)):r?.edited)
  const rpChecked=(r,i)=>reviewed(r,i)||r.history?.at(-1)?.reviews[i].state==='已核对'
  const rpCanSave=r=>r.saveKey&&rpDirty(r)&&r.decisions.some(Boolean)
+ function reportQueue(r){
+   if(!r.items.length)return ''
+   const points=r.items.flatMap((v,i)=>(v.pending||[]).map(p=>({...p,i})))
+   const filters=['全部报告','存疑','待核'],mode=r.filter||0
+   const items=points.filter(p=>p.state===filters[mode])
+   return `<div class="rqHead">
+     <nav class="gPills" aria-label="持续研读">${filters.map((label,i)=>
+       btn('rpFilter-'+i,label+' '+(i?points.filter(p=>p.state===label).length:r.items.length),'','',pressed(mode===i))).join('')}</nav>
+     <small>${mode?'按最近修订排序 · 点开继续查证':'按观点汇总存疑与待核，批注仅在报告内显示'}</small>
+   </div>${mode&&!items.length?`<div class="gNotes gBlank"><h2>本范围暂无${filters[mode]}条目</h2></div>`:''}
+   ${items.map(p=>btn('rpOpen-'+p.i+'-'+p.point,`<div>
+     <small>${stamp(r.items[p.i].updated/1000)}　·　第 ${r.items[p.i].rev} 版　·　判断 ${two(p.point)}${r.items[p.i].demo?'　·　离线示例':''}</small>
+     <h2>${escape(p.claim)}</h2><p>${escape(p.check)}</p>
+     <small>${escape(r.items[p.i].question)}</small></div>${icon('forward',18)}`,'rhItem rqItem')).join('')}`
+ }
  function reportList(r,pending,failure){
    return `<div class="desk lib studyDesk gDesk rpDesk" style="--gTone:#164e43">
      <header class="libBar">${btn('rpBack',icon('back',16)+' 返回原书','link')}<strong>已存报告</strong>
@@ -2659,7 +2674,8 @@ const BookReader=(()=>{
        ${failure?`<div class="alert" role="alert">${escape(failure)}</div>`:''}
        <div class="gLine"><small>${r.items.length} 份报告　·　按最近修订排序${r.limited?'　·　已按阅读上限筛选':''}</small>
          <small role="status">${pending?'正在核对本版原文…':r.notice||'重新打开不会调用模型'}</small></div>
-       ${r.items.map((v,i)=>btn('rpOpen-'+i,`<div><small>${stamp(v.updated/1000)}　·　第 ${v.rev} 版${v.demo?'　·　离线示例':''}</small>
+       ${reportQueue(r)}
+       ${r.filter?'':r.items.map((v,i)=>btn('rpOpen-'+i,`<div><small>${stamp(v.updated/1000)}　·　第 ${v.rev} 版${v.demo?'　·　离线示例':''}</small>
          <h2>${escape(v.question)}</h2><div class="rhBadges"><span>已核对 ${v.checked} / ${v.total}</span>
          ${v.doubts?`<span class="rhGold">存疑 ${v.doubts}</span>`:''}
          ${v.total>v.checked+v.doubts?`<small>待核 ${v.total-v.checked-v.doubts}</small>`:''}</div></div>
@@ -5285,7 +5301,7 @@ const BookReader=(()=>{
    function rpList(w,origin){
      if(rpDirty(origin)&&!window.confirm('尚有未保存内容，确定放弃并查看已存报告？'))return
      w.resize?.disconnect()
-     const r=local.report={items:[],title:w.book.title,edition:w.book.edition,limited:!!w.finder?.until,
+     const r=local.report={items:[],filter:origin?.filter||0,title:w.book.title,edition:w.book.edition,limited:!!w.finder?.until,
        scroll:origin?origin.scroll:root.querySelector('main')?.scrollTop,
        side:origin?origin.side:root.querySelector('.right')?.scrollTop}
      return send('bookReports',{...searchKey(w),...rpScope(w)},data=>{
@@ -5305,7 +5321,7 @@ const BookReader=(()=>{
      const latest=data.history.at(-1).reviews
      const decisions=latest.map(v=>v.state==='待核'?'':v.state)
      const index=r.items?Math.max(0,decisions.findIndex(v=>v!=='已核对')):r.index
-     const loaded={title:r.title,edition:r.edition,scroll:r.scroll,side:r.side,format:data.format,all:rows,rows,
+     const loaded={filter:r.filter,title:r.title,edition:r.edition,scroll:r.scroll,side:r.side,format:data.format,all:rows,rows,
        id:data.id,rev,demo:data.demo,saveKey:data.saveKey,history:data.history,question:data.question,coverage:data.coverage,
        result:data.report,runtime:{provider:data.demo?'mock':'saved'},index,decisions,
        notes:latest.map(v=>v.note),seen:new Set(),notice}
@@ -5323,11 +5339,22 @@ const BookReader=(()=>{
      local.report=loaded
      return notice?'rpSaved':'rpNotes'
    }
-   function rpStorage(r,cmd,i){
+   function rpStorage(r,cmd,i,n){
+     if(cmd==='rpFilter'&&r.items&&[0,1,2].includes(i)){
+       r.filter=i
+       return draw('rpTop')
+     }
      if(cmd==='rpList')return rpList(local.read,r)
      if(cmd==='rpOpen'||cmd==='rpRenew'){
        const entry=cmd==='rpRenew'&&r.renew?r:r.items?.[i]
-       if(entry)return send('bookReportOpen',{...rpRef(entry),...rpScope(local.read)},data=>rpLoaded(r,data,entry.rev,entry.id))
+       if(entry)return send('bookReportOpen',{...rpRef(entry),...rpScope(local.read)},data=>{
+         const point=entry.pending?.find(p=>p.point===Number(n))
+         if(n!==undefined)check(point&&data.report.points[point.point]?.claim===point.claim&&
+           data.history.at(-1).reviews[point.point]?.state===point.state)
+         const focus=rpLoaded(r,data,entry.rev,entry.id)
+         if(point)local.report.index=point.point
+         return focus
+       })
        return
      }
      if(!r.result)return
@@ -5467,7 +5494,7 @@ const BookReader=(()=>{
        if(side)side.scrollTop=r.side||0
        return
      }
-     if(['rpOpen','rpRenew','rpList','rpSave','rpUndo','rpHistory','rpCurrent','rpRestore','rpRemove'].includes(cmd))return rpStorage(r,cmd,i)
+     if(['rpFilter','rpOpen','rpRenew','rpList','rpSave','rpUndo','rpHistory','rpCurrent','rpRestore','rpRemove'].includes(cmd))return rpStorage(r,cmd,i,n)
      if(r.items)return
      if(cmd==='rpRange'&&r.all[i]&&i+1!==r.rows.length)return rpReset(r,i+1)
      if(cmd==='rpEdit'||cmd==='rpRetry')return rpReset(r,r.rows.length||r.retryCount)
@@ -8550,6 +8577,11 @@ const BookReader=(()=>{
 
  .readWays .rhLink{flex-basis:100%;padding:5px 10px;justify-content:space-between;border:0;background:none;font-size:13px}
  .rhList{max-width:920px}
+ .rqHead{display:flex;align-items:center;gap:12px;justify-content:space-between;flex-wrap:wrap;margin:20px 0}
+ .rhList .rqHead button{padding:8px 16px}
+ .rqItem p{color:var(--shade);margin-bottom:12px;line-height:1.8}
+ .rhItem>div,.rqItem p{min-width:0;overflow-wrap:anywhere}
+ .rqItem>div{border-left:3px solid var(--goldline);padding-left:16px}
  .rhList>.gLine{margin:20px 4px}
  .rpDesk .rhList .gHero>svg{right:16%;opacity:.72}
  .rhItem{display:flex;justify-content:space-between;text-align:left;width:100%;gap:16px;padding:22px clamp(16px,3vw,32px);

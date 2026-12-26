@@ -240,7 +240,9 @@ def _summary(row):
     states = [v['state'] for v in data['history'][-1]['reviews']]
     return dict(id=row['id'], version=row['version'], rev=row['rev'], updated=row['updated'],
                 question=data['question'], demo=data['demo'], until=data['anchors'][-1], total=len(states),
-                checked=states.count('已核对'), doubts=states.count('存疑'))
+                checked=states.count('已核对'), doubts=states.count('存疑'),
+                pending=[dict(point=i, state=states[i], claim=p['claim'], check=p['check'])
+                         for i, p in enumerate(data['report']['points']) if states[i] != '已核对'])
 
 
 def _unpack(row):
