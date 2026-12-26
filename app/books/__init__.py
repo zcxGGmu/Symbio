@@ -118,7 +118,7 @@ def _match(text, question):
     for size in range(min(len(question), len(text), 12), 1, -1):
         for i in range(len(question) - size + 1):
             fragment = question[i:i+size]
-            if fragment in text and fragment not in ('这个', '那个', '有多', '一个', '怎么'):
+            if fragment.isalnum() and fragment in text and fragment not in ('这个', '那个', '有多', '一个', '怎么'):
                 return 1, fragment
     for terms, word in RELATED:
         if word in text and any(term in question for term in terms):

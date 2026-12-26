@@ -61,6 +61,8 @@ class BookSources(unittest.TestCase):
         self.assertEqual(result['searched'], 3)
         self.assertEqual(result['hits'][0]['ordinal'], 2)
         self.assertEqual(result['hits'][0]['word'], '钱箱')
+        mixed = self.call('bookSearch', question='生意变好，钱箱为什么还空？')
+        self.assertEqual([h['word'] for h in mixed['hits']], ['生意', '钱箱'])
         for q in ('米和油', '欠款有多少？', '赊账'):
             hit = self.call('bookSearch', question=q)['hits'][0]
             self.assertEqual(hit['ordinal'], 3)
