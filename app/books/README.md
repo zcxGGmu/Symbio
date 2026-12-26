@@ -295,7 +295,7 @@ R01 至 R03 只用白名单中的 `entry.js` 和 `__init__.py`。渲染器、局
 
 R02 用 `book`、`version`、`chapter` 和按原文块顺序计算的 `revision` 标识本次阅读的文本。`scope` 先限制可查范围，`anchors` 再指定实际参与本轮的完整段落。查找时优先匹配原句，其次匹配连续关键词，最后尝试练习书内的一小组关联词。每段最多给一处命中，按类型、匹配长度和书中次序排列。未命中不会自动扩大范围。修改问题、范围或资料区后，迟到的旧结果不能改写新页面。
 
-下表中的 `bookOpen`、`bookLocate`、`bookSearch`、`bookSelection`、`bookGuidePreview` 和 `bookGuideGenerate` 已在练习区实现，其余为后续计划。前端调用 `api(op, {...payload, scene:'read'}, zone)`，`zone` 使用挂载时捕获的布尔 `practice`。后端以 `books.ACTIONS` 显式登记 `handler(d)`。每次检查对象归属、版本和输入长度。后台任务显式传递已校验的根路径，不依赖请求线程状态。
+下表中的 `bookOpen`、`bookLocate`、`bookSearch`、`bookSelection`、`bookGuidePreview`、`bookGuideGenerate`、`bookStudies` 和 `bookStudySave` 已在练习区实现，其余为后续计划。前端调用 `api(op, {...payload, scene:'read'}, zone)`，`zone` 使用挂载时捕获的布尔 `practice`。后端以 `books.ACTIONS` 显式登记 `handler(d)`。每次检查对象归属、版本和输入长度。后台任务显式传递已校验的根路径，不依赖请求线程状态。
 
 | 建议操作 | 最小输入 | 返回和限制 |
 | --- | --- | --- |
@@ -305,7 +305,9 @@ R02 用 `book`、`version`、`chapter` 和按原文块顺序计算的 `revision`
 | `bookSelection` | 同一版本与章节、`revision`、`scope`、`question`、整段 `anchors` | 重新读取所选原文，按书内顺序返回，最多 6 段、4,000 字。没有模型调用或持久化 |
 | `bookGuidePreview` | 与 `bookSelection` 相同，`scope` 收窄到最终选段 | 实际 `prompt` 和本轮材料、服务、型号、指令。仅在已配置时返回 `snapshot` 和一次性 `ticket`，不附加历史和摘记 |
 | `bookGuideGenerate` | 同一章节版本、正文指纹、最终 `scope`、`snapshot` 和 `ticket` | 服务端重读原文，重建同一请求。返回 `guide` 草稿、所选原文和公开模型信息。重新生成需要再次预览 |
-| `bookStudySave`、`bookNoteSave` | 草稿或锚点 ID、读者编辑、预期 `rev` | 新版本及来源状态。用户输入只记作读者内容，不能伪造已核对的引文 |
+| `bookStudySave` | 章节、正文指纹、选材范围、问题、整段依据、假设回款比例、原想法、当前判断、待查材料、预期 `rev`。新记录 `rev=0`，再次保存须有原 ID | 仅限练习区，返回 `item`。写入前重新核对范围和原文，按版本追加，不接受据此伪造的原文或模型输出 |
+| `bookStudies` | 章节、正文指纹、允许范围 | 返回 `items`，仅含本版本且原选材完全落在当前范围内的记录，每条显示最新版本 |
+| `bookNoteSave` | 锚点 ID、读者编辑、预期 `rev` | 后续实现正式摘记持久化 |
 | `bookProgressSave`、`bookRecallSave` | 版本与续读位置，或问题 ID、日期和回答。均带预期版本 | 新版本及下次回想状态。重复提交不能重复生成回想记录 |
 
 预览与生成共用同一内部 `op='bookGuide'`，`context` 至少包含 `scene='read'`、布尔 `practice`，补上动作、范围摘要、材料与模板版本。原文只进入用户看过的正文。公开路由从引擎取得，不信任前端提供的模型信息。未启用的工具、图像、原生 DSH Web 和多轮对话都不假定可由单轮接口驱动。
@@ -388,6 +390,7 @@ find app -maxdepth 1 -name 'test_books*.cjs' -print
 | R02 问题选材 | 起点 `2ecb38a`。第 8.2 节 27 项 Python 测试与 3 组 Node 检查通过，覆盖原句定位、预览与服务响应比对、空结果、选材和迟到请求。Edge 在临时端口联测应用页面与本机服务，另测离线页面。WebKit 检查离线选段、回跳、深色和 600 × 541 窄窗 | 仅用合成练习书，未启动完整 AppKit 客户端，未调用真实模型，未写入个人资料。无需修改公共资源。下一项为 R03 |
 | R03 导读服务 | 起点 `9afa3cf`。`(cd app && python3 -B -m unittest test_books_guide test_books_sources test_ai_contract test_workbench_routes)` 通过 18 项检查。用 `mock_text` 保留真实票据和互斥，验证零调用预览、单次确认、越界引用、原文和服务变更、重复票据、超时与无配置 | 无真实模型请求，草稿不入库。下一步接入确认页和动态地图 |
 | R03 动态阅读地图 | 起点 `39adbe7`。第 8.2 节 33 项 Python 测试与 3 组 Node 检查通过。Edge 在临时端口联测应用页面、本机服务、真实票据和模型替身，验证单节点、五节点、长标题、跨层连线和多段引用。另测离线页及 WebKit 深浅色、窄窗 | 尚未调用真实模型或启动完整 AppKit 客户端。无新增运行依赖。R04 接续互动讲解、修正和临时存储 |
+| R04 练习研读服务 | 起点 `09b5faf`。`(cd app && python3 -B -m unittest test_books_study test_books_sources test_books_guide test_workbench_routes)` 通过 20 项检查。隔离临时根验证重开、改版、冲突、范围、越区、损坏与写入失败 | 只在主动保存时写入 `desk.root()/书籍/练习研读/正文指纹/记录ID/版本.json`，不含模型请求和回复，未接入公共备份。下一步接入演示、追问与修正界面 |
 
 每次交接在此处追加一行，记录任务编号、完成范围、验证命令与结果、模拟与真实验证区别、遗留问题、主控依赖和下一项。提交号以本节 Git 命令核对，在交接消息中提供工作树、分支、基线、最终 SHA 和同步状态。每次只暂存本项文件并检查 `git diff --cached --check`。本批次本地基线与其他会话历史不随功能提交推送，最终集成由主控协调。
 

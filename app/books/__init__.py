@@ -4,11 +4,15 @@ Coordinates are half-open Unicode code point offsets in the unchanged source.
 Only this module and books/entry.js are on the desktop's current manifest.
 """
 from dataclasses import dataclass
+from datetime import datetime
 from functools import cached_property
 import hashlib
 import json
+import os
+from pathlib import Path
 import re
 import secrets
+import tempfile
 import threading
 import time
 
@@ -318,6 +322,117 @@ def _generate(d):
     return dict(selection, guide=_map(raw, selection), runtime=trace)
 
 
+# R04. Reader-written practice reflections only. Never store a model draft,
+# prompt, ticket, or the illustrative transaction as a fact about the book.
+def _study_root():
+    import desk
+    base = desk.root()
+    if base != desk.DATA / '练习区' or base.is_symlink():
+        raise ValueError('仅可在书籍阅读练习区使用研读记录。')
+    path = base / '书籍' / '练习研读' / SAMPLE.revision
+    if path.resolve() != base.resolve() / path.relative_to(base):
+        raise ValueError('请核对练习研读目录。')
+    return path
+
+
+def _study_fields(d, rows):
+    def text(key, limit):
+        value = d.get(key, '')
+        if (not isinstance(value, str) or len(value) > limit
+                or any((ord(c) < 32 and c not in '\t\n\r') or 0xd800 <= ord(c) <= 0xdfff for c in value)):
+            raise ValueError('请核对研读内容和字数。')
+        return value.strip()
+
+    rate = d.get('rate')
+    if type(rate) is not int or not 0 <= rate <= 100:
+        raise ValueError('假设回款比例应为 0 至 100 的整数。')
+    conclusion = text('conclusion', 1200)
+    if not conclusion:
+        raise ValueError('请用自己的话写下现在的判断。')
+    anchors = d.get('anchors')
+    if not isinstance(anchors, list) or not 1 <= len(anchors) <= len(rows):
+        raise ValueError('请至少选择一段原文作为依据。')
+    # Only accept complete, distinct paragraphs in this edition and scope.
+    picked = []
+    for anchor in anchors:
+        row = _resolve(rows, anchor)
+        if anchor != row['anchor'] or anchor in picked:
+            raise ValueError('请核对研读依据，选择不重复的完整段落。')
+        picked.append(anchor)
+    return dict(question=_question(d), initial=text('initial', 600), conclusion=conclusion,
+                missing=text('missing', 400), rate=rate,
+                anchors=[r['anchor'] for r in rows if r['anchor'] in picked])
+
+
+def _latest(folder):
+    if folder.is_symlink():
+        raise ValueError('请核对练习研读目录。')
+    files = sorted(folder.glob('[0-9]' * 6 + '.json'))
+    if not files:
+        return None
+    path = files[-1]
+    error = '练习研读记录损坏，未覆盖原记录。'
+    if path.is_symlink() or not path.is_file() or path.stat().st_size > 32768:
+        raise ValueError(error)
+    try:
+        item = json.loads(path.read_text(encoding='utf-8'))
+        if (not isinstance(item, dict) or item.get('id') != folder.name
+                or item.get('rev') != int(path.stem) or not isinstance(item.get('at'), str)
+                or item.get('schema') != 1):
+            raise ValueError(error)
+        scope = _blocks(SAMPLE, item)
+        fields = _study_fields(item, list(SAMPLE.rows(scope)))
+    except (ValueError, RecursionError):
+        raise ValueError(error) from None
+    return dict(fields, schema=1, scope=scope, rev=item['rev'], id=item['id'], at=item['at'])
+
+
+def _studies(d):
+    import desk
+    source, _ = _scope(d)
+    items = []
+    with desk.LOCK:
+        for folder in _study_root().glob('[0-9a-f]' * 16):
+            item = _latest(folder)
+            if item and set(item['scope']).issubset(d['scope']):
+                items.append(item)
+    return dict(source.identity(), items=sorted(items, key=lambda x: x['at'], reverse=True))
+
+
+def _save_study(d):
+    import desk
+    source, rows = _scope(d)
+    fields = _study_fields(d, rows)
+    scope = [r['anchor']['block'] for r in rows]
+    rev = d.get('rev')
+    if type(rev) is not int or not 0 <= rev < 999999 or bool(rev) != ('id' in d):
+        raise ValueError('请核对研读记录版本。')
+    key = desk.ident(d['id']) if rev else desk.uid()
+    with desk.LOCK:
+        folder = _study_root() / key
+        previous = _latest(folder)
+        if (previous is None and rev) or (previous and (
+                previous['rev'] != rev or previous['scope'] != scope
+                or previous['question'] != fields['question']
+                or previous['initial'] != fields['initial'])):
+            raise ValueError('研读记录或选材已变化，请保留输入，重新打开记录后再试。')
+        item = dict(fields, id=key, rev=rev+1, schema=1, scope=scope,
+                    at=datetime.now().astimezone().isoformat(timespec='microseconds'))
+        folder.mkdir(parents=True, exist_ok=True)
+        # Match the desk's locked same-volume rename, including on exFAT.
+        target = folder / f'{rev+1:06d}.json'
+        with tempfile.TemporaryDirectory(dir=folder) as scratch:
+            temp = Path(scratch) / 'study.tmp'
+            with temp.open('x', encoding='utf-8') as f:
+                json.dump(item, f, ensure_ascii=False)
+                f.flush()
+                os.fsync(f.fileno())
+            if target.exists() or target.is_symlink():
+                raise ValueError('研读记录已更新，请重新打开。')
+            os.replace(temp, target)
+    return dict(source.identity(), item=item)
+
+
 ACTIONS = {
     'bookOpen': _open,
     'bookLocate': _locate,
@@ -325,4 +440,6 @@ ACTIONS = {
     'bookSelection': _selection,
     'bookGuidePreview': _preview,
     'bookGuideGenerate': _generate,
+    'bookStudies': _studies,
+    'bookStudySave': _save_study,
 }
