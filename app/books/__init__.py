@@ -647,7 +647,18 @@ def _genre(d):
     return genres.action(d)
 
 
+def _report(d):
+    try:
+        from . import reports
+    except ImportError:
+        raise ValueError('此版本未包含选文报告组件，请更新后再试。') from None
+    return reports.action(d)
+
+
 ACTIONS = {
+    'bookReportInspect': _report,
+    'bookReportPreview': _report,
+    'bookReportGenerate': _report,
     'bookGenrePreview': _genre,
     'bookGenreGenerate': _genre,
     'bookDispatches': _dispatch,
