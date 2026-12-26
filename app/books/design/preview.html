@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>小店日记 · AI 共读练习 | Symbio</title>
+<style>body{margin:0} @media(prefers-color-scheme:dark){body{background:#141e1c}}</style>
+</head>
+<body>
+<section id="books" aria-label="书籍阅读"></section>
+<script src="../entry.js"></script>
+<script>
+  // Offline review harness. No desktop bridge, remote models or personal data.
+  const theme=matchMedia('(prefers-color-scheme: dark)')
+  function appearance(){document.documentElement.dataset.theme=theme.matches?'dark':'light'}
+  theme.addEventListener('change',appearance)
+  appearance()
+  BookReader.mount({host:document.getElementById('books'),practice:true,signal:new AbortController().signal})
+</script>
+</body>
+</html>

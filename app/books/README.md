@@ -1,6 +1,10 @@
 # Symbio 书籍阅读工作台 · AI 共读开发与交接计划
 
-> **开发起点**　场景 `read` 已存在，专属工作台尚未注册。当前交付为设计、开发计划和四张静态概念图。下次获准开发时，从 **R01 单书共读原型** 开始。先让读者凭一条引文修正一个判断，再扩展书库和跨书能力。
+> **当前进度**　已完成 R01 单书共读交互原型。用浏览器打开本地 [离线预览](design/preview.html)，或在当前分支的客户端切换到练习区，选择「书籍阅读」。下一项为 **R02 书籍版本、原文定位和选材**。R03 才会接入模型。
+
+**试读一分钟**　点「可能有赊账」，用右侧的“一半”问题检验理解。选「定位原文」，检查第 3 段高亮，点「返回阅读地图」。再把左下角查阅范围改为「仅第 2 段」，看地图与追问一起变化。窄窗用顶部左右面板按钮打开目录和伴读，Esc 关闭。离线预览与应用共用同一渲染器，组件画布和切区操作仅在应用内提供。
+
+**R01 实际运行截图**　[浅色三栏](design/r01-map.png) · [深色三栏](design/r01-dark.png) · [窄窗 600 × 541](design/r01-compact.png)。三张图均截自 macOS WebKit。单章的文本、地图、讲解和分支追问为预设合成示例。练习摘记、草稿与核对进度只保留在本次窗口内，刷新或关闭后清空。
 
 **第一次演示要能走通**　提出问题 → 选定三段文字 → AI 画出有依据的阅读地图 → 点节点回到原句 → 用另一个例子检验理解 → 保存自己改过的一句话。读者关闭对话栏后，依然能在页面中央完成查证和练习。
 
@@ -13,9 +17,9 @@
 | 负责范围 | 并行批次 C，分支 `codex/parallel-43a1a3b/books`。共同基线 `baseline/parallel-43a1a3b` 指向 `536f6755f82e827481532663f0fadabc8e9c7e09`。后续提交以 Git 历史为准。 |
 | 先读约定 | [根目录 AGENTS.md](../../AGENTS.md)、[并行分工](../../docs/parallel-development.md)、[公共 AI 接口](../../docs/ai-provider-interface.md)。本批次可写 `app/books/`、`app/test_books*.py`、`app/test_books*.cjs`。 |
 | 产品依据 | [场景定义](../scenes.py)、[系统蓝图第 02 节](../../docs/system-blueprint.md)、[运行时阅读指令](../../workspace/.dsh/skills/desk-read/SKILL.md) 要求把作者的主张变成自己能检验的问题。保留原文位置，分清作者、读者和模型，寻找反例，再合书回答。 |
-| 已有前端 | [entry.js](entry.js) 提供 `BookDesk`，未注册时保留通用画布。已有 [页面容器](../index.html)、[场景切换与返回](../board.js)、原生入口及原任务。用户调整场景顺序后快捷键会变化，沿用系统菜单。 |
+| 已有前端 | [entry.js](entry.js) 通过 `BookDesk` 注册 `BookReader.mount`，未注册时保留通用画布。已有 [页面容器](../index.html)、[场景切换与返回](../board.js)、原生入口及原任务。正式区提供练习区入口与原组件画布，不创建书籍。 |
 | 已有服务 | [desk.py](../desk.py) 已分派 `book*` 操作并检查场景和资料区。[`__init__.py`](__init__.py) 的 `ACTIONS` 仍为空。可用 [单轮文本引擎](../engine.py) 和 [离线替身](../ai_mock.py)。 |
-| 尚待实现 | 阅读工作台的页面、书库、原文定位、检索、地图、讲解、摘记、回想、跨书研读和备份恢复。通用画布已有的阅读任务继续保留，不能把它们计作已导入的书籍。 |
+| 尚待实现 | 通用书库与版本定位、检索、模型生成与证据校验、互动讲解、摘记持久化、回想、跨书研读和备份恢复。通用画布已有的阅读任务继续保留，不能把它们计作已导入的书籍。 |
 
 **体验取向**　前一版的书架、原书、摘记和回看继续承担阅读基础。新版的第一屏围绕阅读问题展开，AI 直接组织中央内容，能把问题变成一张可查证的图、一次练习或一页可编辑的对照。读者可随时回到原书，关闭伴读也能读完一本书。
 
@@ -122,7 +126,7 @@
 
 ## 四、开发任务表
 
-**当前状态**　R01 至 R17 均待开发。下表为建议顺序，按能演示的结果划阶段。任务编号用于验收和交接，每个可独立验证的增量按仓库约定单独提交。排期以 R04 试读结果、原件接入和备份联调情况为依据。
+**当前状态**　R01 已完成，R02 至 R17 待开发。下表按能演示的结果划阶段。任务编号用于验收和交接，每个可独立验证的增量按仓库约定单独提交。排期以 R04 试读结果、原件接入和备份联调情况为依据。
 
 | 优先级 | 完成范围 | 评审时要回答的问题 |
 | --- | --- | --- |
@@ -270,7 +274,7 @@
 3. 原有 `busy` 和 `leave()` 保护公共编辑。阅读草稿另做本地保存和冲突提示，未经主控协调不改全局状态。卸载后才触发的 `abort` 无法代替离开前保护。切区、返回画布、关闭窗口、打开设置均需验证编辑内容是否安全。
 4. [知识收集阅读器](../knowledge_reading.js)、[区域选取](../knowledge_region.js)、[知识会话](../knowledge_session.py) 属于复盘。只复用已约定的只读能力，不接管其聚焦、文件上传或会话。投资披露阅读也有独立归属。书籍模块不写入这些库。
 
-建议按功能新增局部文件。首批前端可拆成 `reader.js`、`map.js`、`books.css`，后端从 `store.py`、`sources.py`、`guide.py` 开始。均位于本目录。测试可独立加载渲染器，正式挂载必须等资源清单接通。避免把后续所有视图堆进现有路由文件。
+R01 仅使用已在白名单中的 `entry.js`。渲染器、局部样式与矢量插图封装在同一入口，内层 Shadow DOM 随场景卸载。预览页和截图无需打包。R02 起新增运行文件需主控接入，建议将已有渲染器与样式逐步拆出到 `reader.js`、`map.js`、`books.css`。后端可从 `store.py`、`sources.py`、`guide.py` 开始。
 
 ### 7.2 业务操作草案
 
@@ -319,7 +323,7 @@ git diff --name-status baseline/parallel-43a1a3b...HEAD
 git log --oneline baseline/parallel-43a1a3b..HEAD -- app/books 'app/test_books*'
 ```
 
-若基线后的阅读增量只有本计划和四张图，获准开工后先读 [前端路由测试](../test_workbench_routes.cjs) 与 [后端分派测试](../test_workbench_routes.py)。新增 `app/test_books_reader.cjs`，用第二节三段文字验证选中节点、原文高亮、回到原节点、切区失效。随后实现最小渲染器，交主控接入资源。若已有交付，按最后一次验收记录继续缺失项。
+先读 [R01 交互测试](../test_books_reader.cjs)、[前端路由测试](../test_workbench_routes.cjs) 与 [后端分派测试](../test_workbench_routes.py)。R02 从练习书的版本和锚点测试开始，把页面内的段号换成服务端核验过的引用，保留原文往返和练习区隔离。先用两段文字相同但位置不同的样本验证定位，再做问题选材和检索。
 
 ### 8.2 检查命令与环境
 
@@ -329,6 +333,8 @@ git log --oneline baseline/parallel-43a1a3b..HEAD -- app/books 'app/test_books*'
 (cd app && python3 -B -m unittest test_board test_workbench_routes test_ai_contract)
 node app/test_workbench_routes.cjs
 node app/test_scene_order.cjs
+node app/test_books_reader.cjs
+(cd app && python3 -B -m unittest test_symbio.SymbioInterface.test_local_brand_and_assets)
 ```
 
 随任务增加以下模块测试。确认测试文件和用例确实存在，零用例不能算通过。
@@ -336,8 +342,6 @@ node app/test_scene_order.cjs
 ```sh
 (cd app && python3 -B -m unittest discover -p 'test_books*.py')
 find app -maxdepth 1 -name 'test_books*.cjs' -print
-# 从 R01 新增该文件起执行，其他脚本逐项列入交接记录
-node app/test_books_reader.cjs
 ```
 
 使用 `TemporaryDirectory` 和 `patch.object(desk, 'DATA', Path(tmp)/'data')`。对模型用 `ai_mock.mock_text` 验证实际票据流程，参考 [契约测试](../test_ai_contract.py)。只在独立测试进程启用替身。资料区、缓存、WebKit 偏好和模型设置均须隔离，`books.*` 偏好键不保存正文。独立工作树无法隔离同源浏览器存储。HTTP 测试用回环地址和临时端口，完整桌面端分时验证，不同时启动多个实例。
@@ -360,6 +364,7 @@ node app/test_books_reader.cjs
 | 阶段 | 已核对 | 未验证与下一步 |
 | --- | --- | --- |
 | 规划交接 | 共同基线 `536f675`，本模块已有两个入口文件。现有 19 项 Python 测试、路由及场景顺序两组 Node 检查通过 | 尚未开发 R01–R17，未运行专属阅读界面、真实模型、真实书籍导入或备份往返。下一项为 R01 |
+| R01 单书原型 | 起点 `a4fedfa`。第 8.2 节的 20 项 Python 测试与 3 组 Node 检查通过。WebKit 核对原文往返、窄窗与深色。Edge 用项目原页面和隔离的模拟响应验证切区、画布返回、原文、练习题、摘记及抽屉 | 未启动完整 AppKit 客户端，未调用真实模型或写入真实书籍。R02 待开发。新增资源及公共文件由主控协调 |
 
 每次交接在此处追加一行，记录任务编号、完成范围、验证命令与结果、模拟与真实验证区别、遗留问题、主控依赖和下一项。提交号以本节 Git 命令核对，在交接消息中提供工作树、分支、基线、最终 SHA 和同步状态。每次只暂存本项文件并检查 `git diff --cached --check`。本批次本地基线与其他会话历史不随功能提交推送，最终集成由主控协调。
 

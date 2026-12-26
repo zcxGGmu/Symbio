@@ -27,3 +27,595 @@ const BookDesk=(()=>{
  function back(){if(scene==='read'&&!busy&&leave()){custom=false;home()}}
  return {register,route,open,components,back,active:()=>shown,available:()=>!!mount}
 })()
+
+// One offline chapter. Only the practice zone mounts its sample data.
+// Keep this view self-contained in the existing desktop and packaged entry.
+const BookReader=(()=>{
+ const passages=[
+  {label:'生意好转',quote:'发现这个月的生意比上个月好了许多。',kind:'原文',image:'shop',
+   title:'谁觉得生意更好了？',text:'“好了许多”是叙述者的感受。先找出他的比较对象，再想一想，书里有没有给出量化的依据。',
+   quiz:'这句原文直接比较了什么？',choices:['这个月和上个月','两个月的净利润'],
+   replies:['对，时间很明确，衡量好坏的标准却没有写出来。','再读一遍这句话，里面没有收入或成本的数字。'],correct:0},
+  {label:'钱箱更空',quote:'老客来得更勤了，钱箱里却比上个月还空。',kind:'原文',image:'cash',
+   title:'把“却”字两边分开看',text:'前半句说老客来的次数，后半句说钱箱里的现金。两件事同时发生，能说明其中一件导致另一件吗？',
+   quiz:'哪一种说法更贴近原文？',choices:['老客的人数变多了','老客光顾得更频繁了'],
+   replies:['同一个老客多来两趟，人数也可以不变。留意“更勤”这个词。','对。到店频率和顾客人数是两件事。'],correct:1},
+  {label:'可能有赊账',quote:'卖出去的米和油，有一半还记在纸上。',kind:'推测',image:'ledger',
+   title:'卖出去了，钱就到手了吗？',text:'留意“还记在纸上”。联系章名看，一部分货款可能还没收到。这给钱箱的变化提供了一种解释。',
+   quiz:'能断定恰好一半的货款没收到吗？',choices:['能，原文写了“一半”','不能，还得知道货物的价格'],
+   replies:['“一半”说的是米和油。两种货的单价可能不同，不能直接换算成欠款金额。','对，货物的比例与金额的比例可能不同。还需要各自的单价和收款记录。'],correct:1}
+ ]
+ const gap={label:'利润也少了吗？',kind:'待核',image:'question',title:'判断利润，还缺什么？',
+  text:'即使知道钱箱里有多少现金，也要对照同一时期的收入与成本，才能判断利润怎样变化。',
+  quiz:'先找哪份材料最有帮助？',choices:['上月和本月的收支账目','今天钱箱的照片'],
+  replies:['对，有了同一口径的收入和成本，才有条件比较。','照片只能告诉你当时有多少现金。试着找两个月的账目。'],correct:0}
+ const at=id=>id===4?gap:passages[id-1]
+ const refs=s=>s.range?[s.range]:[1,2,3]
+ const selected=s=>s.id===4?s.last:s.id
+ const label=id=>'第 '+id+' 段'
+ const session={view:'map',id:3,last:3,range:0,source:3,list:false,answers:{},checked:new Set(),notes:[],drafts:{}}
+ const escape=value=>String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
+ const paths={
+  left:'M3 5h18v14H3zM9 5v14',right:'M3 5h18v14H3zM15 5v14',
+  board:'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
+  back:'M20 12H4m7-7-7 7 7 7',forward:'M4 12h16m-7-7 7 7-7 7',
+  arrow:'M6 18 18 6M7 6h11v11',chevron:'m10 6 6 6-6 6',close:'m6 6 12 12M6 18 18 6',
+  star:'M10 4Q11 12 19 13Q11 14 10 22Q9 14 1 13Q9 12 10 4ZM19 1v7m-3.5-3.5h7',
+  book:'M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14',
+  note:'M5 20h5L21 9l-5-5L5 15zM13 7l5 5M3 4h6M3 8h4',
+  map:'M9 3h6v5H9zM2 16h6v5H2zM16 16h6v5h-6zM12 8v4M5 16v-4h14v4',
+  list:'M3 6h1m4 0h13M3 12h1m4 0h13M3 18h1m4 0h13',
+  check:'m4 12 5 5L20 6',down:'m6 9 6 6 6-6',up:'M12 20V4m-7 7 7-7 7 7',
+  shield:'M12 2 3 6v5q1 7 9 11 8-4 9-11V6zM8 12l3 3 5-6',
+  idea:'M9 18c0-4-4-4-4-9a7 7 0 0 1 14 0c0 5-4 5-4 9zM10 21h4M9 10l3 3 3-3M12 13v5',
+  quote:'M10 5Q3 6 3 15v3h7v-7H6q0-3 4-3zM21 5q-7 1-7 10v3h7v-7h-4q0-3 4-3z'
+ }
+ const icon=(key,size=18)=>`<svg aria-hidden="true" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="${paths[key]}"/></svg>`
+ const btn=(action,body,cls='',title='',extra='')=>`<button type="button" data-do="${action}" class="${cls}" ${title?'aria-label="'+title+'" title="'+title+'"':''} ${extra}>${body}</button>`
+ const pressed=v=>'aria-pressed="'+v+'"'
+ const repeat=(n,fn)=>Array.from({length:n},(_,i)=>fn(i)).join('')
+ const svg=(box,body)=>`<svg aria-hidden="true" viewBox="${box}" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-linecap="round">${body}</svg>`
+
+ // Original pen-and-ink illustrations. Reuse the same storefront on the cover and map.
+ function shop(){
+   return svg('0 0 160 122',`<g stroke-width="1.8">
+    <path d="M7 111h146M18 115h62m10 0h38M28 119h14m60 0h20"/>
+    <path d="M21 107V23h118v84M17 23h126v-5H17zM22 17l8-8h100l8 8M41 13h75"/>
+    <path d="M28 25h104v9H28zM34 29h22m48 0h21"/>
+    <rect x="59" y="20" width="42" height="14" rx="1" fill="var(--paper)"/>
+    <text x="80" y="31" text-anchor="middle" fill="currentColor" font-size="11" font-weight="700" stroke="none">米 油</text>
+    <path d="M25 54v51h110V54M59 55v50M97 55v50M63 104V57h30v47M78 58v46M67 60h7v18h-7zM82 60h7v18h-7z"/>
+    <path fill="currentColor" stroke="none" d="M28 60h27v29H28zM101 60h31v29h-31zM64 80h12v23H64zM80 80h12v23H80z"/>
+    <g stroke="var(--paper)" stroke-width="1.2">
+      ${[30,103].map(x=>`<g transform="translate(${x} 62)"><path d="M0 10h23M0 20h23M3 8V3h4v5m3 0V1h3v7m3 0V4h5v4M2 18v-5h11v5m3 0v-5h4v5M4 2h2m11 1h3"/></g>`).join('')}
+      <path d="M74 83v5m8-5v5"/>
+    </g>
+    <path d="M17 104h126v6H17zM57 108h42M27 92h27v9H27zM102 92h29v9h-29zM30 96h18m58 0h14"/>
+    ${repeat(11,i=>`<path fill="${i%2?'var(--paper)':'currentColor'}" d="M${20+i*10.9} 36h11L${9+(i+1)*13} 50v2q-6.5 9-13 0v-2z"/>`)}
+    <path d="M9 49h143M6 109l-2-12h13l-2 12zM11 96Q0 82 3 81q6-1 8 15Q6 74 13 76q5 4-2 20 6-12 9-8 1 3-9 8M141 108l2-13h11l-1 13zM148 95q-11-11-8-14 4-1 8 14-4-21 2-20 4 1-2 20 6-13 9-10 2 4-9 10"/>
+   </g>`)
+ }
+ const cash=()=>svg('0 0 112 90',`<g stroke-width="2.1">
+   <path d="m20 46-8-26 61-12 10 26-63 12zM17 23l52-10 6 17-53 11zM20 46l62-12 18 15-1 22-60 12-20-16zM19 46l20 15v22M39 61l61-12M23 46l57-10 14 11-54 10z"/>
+   <path d="M26 46q7-12 12-2l4 6m-7-9q9-14 15 4M52 46l19-4 10 6M49 52l23-5M44 65l9-2v12l-9 2zM86 56l9-2v12l-9 2zM61 65l16-3v6l-16 3zM23 56l12 9m-12-4 12 9"/>
+   <g fill="var(--paper)">${[0,5,10].map(y=>`<ellipse cx="18" cy="${79-y}" rx="13" ry="4"/>`).join('')}<path d="M5 69v10m26-10v10M12 69h9"/></g>
+   </g>`)
+ const ledger=()=>svg('0 0 112 90',`<g stroke-width="2">
+   <path d="M5 71 23 15q25-7 40 5 19-9 42 0L91 75q-22-8-45 0-15-11-41-4zM6 73l1 5q23-4 38 3 24-7 47 1l12-51M63 21 46 75m20-53L51 71"/>
+   ${repeat(8,i=>`<path stroke-width="1.3" d="M${26-i*1.8} ${22+i*5.4}q15-4 28 3m16-1q11-4 25 1"/>`)}
+   <path d="m39 15-15 50m59-48-12 50M97 35l-9 4-25 30-3 10 10-5 26-30zM64 69l6 5m18-34 7 5" fill="var(--paper)"/>
+   </g>`)
+ const symbol=()=>svg('0 0 56 44',`<g stroke-width="1.5">${repeat(6,i=>`<path d="M28 38Q${23-i*2} ${17+i} ${10-i*1.5} ${5+i*5}v3Q17 ${9+i*5} 28 38Q39 ${9+i*5} ${46+i*1.5} ${8+i*5}v-3Q${33+i*2} ${17+i} 28 38"/>`)}</g><path fill="currentColor" d="M28 1Q28 9 35 9Q28 9 28 17Q28 9 21 9Q28 9 28 1Z"/>`)
+ function cover(){
+   return `<div class="cover" aria-label="小店日记，练习版">
+    <div class="edition">共 读 文 库</div><strong>小店日记</strong>
+    <div class="coverArt">${svg('0 0 180 160',`<circle cx="134" cy="34" r="18" fill="#c86637" stroke="none"/>
+     ${repeat(10,i=>`<path opacity=".55" stroke-width=".6" d="M0 ${51+i*3}q25 -30 52 -12t60 0t68 -8"/>`)}
+     <g fill="currentColor">${repeat(11,i=>`<path transform="translate(${i<5?i*5:130+(i-4)*5} ${i%4*7+27}) scale(.65)" d="M0 0l-11 33h6l-9 18h8l-10 24h32L6 51h7L5 33h5Z"/>`)}</g>
+     <rect x="19" y="54" width="141" height="85" fill="var(--paper)" stroke="none"/>
+     <g transform="translate(10,34)">${shop().replace('<svg ','<svg width="160" height="122" ')}</g>`)}</div>
+    <div class="stamp">习 作</div></div>`
+ }
+
+ function shelf(s){
+   return `<div class="binding">${cover()}</div>
+    <div class="contents">
+     <div class="eyebrow">第三章</div>
+     <h2>赊账的熟客</h2>
+     <div class="chapters">${refs(s).map(i=>btn('source-'+i,
+       `<small>0${i}</small>${['生意好转','老客与钱箱','纸上的账'][i-1]}${s.checked.has(i)?icon('check',15):icon('chevron',15)}`,
+       selected(s)===i?'chapter current':'chapter','查看'+label(i)+'原文')).join('')}</div>
+     <div class="progress">已核对原文<span>${s.checked.size} / 3 段</span></div>
+     <div class="track">${[1,2,3].map(i=>`<i class="${s.checked.has(i)?'seen':''}"></i>`).join('')}</div>
+    </div>
+    <label class="scope">${icon('shield',16)} 查阅范围
+     <select data-do="range" aria-label="查阅范围">
+      ${['本章 3 段','仅第 1 段','仅第 2 段','仅第 3 段'].map((name,i)=>`<option value="${i}" ${s.range===i?'selected':''}>${name}</option>`).join('')}
+     </select>${icon('down',14)}</label>`
+ }
+ function node(s,id){
+   const item=at(id), art={shop,cash,ledger,question:()=>'<b>?</b>'}
+   const sub=id===4?'还缺收入与成本':label(id)+(s.list?' · '+item.kind:' '+icon('arrow',14))
+   return btn('node-'+id,`<span class="cut">${art[item.image]()}</span>
+    <span class="caption"><strong>${item.label}</strong><small>${sub}</small></span>`,
+    'node n'+id,'',pressed(s.id===id))
+ }
+ function evidence(s){
+   const id=selected(s)
+   if(s.id===4)return `<div class="quote gap"><div><strong>还缺哪些证据？</strong><p>这${s.range?'一':'三'}段没有给出可比较的收入与成本。</p></div>${btn('source-'+id,'再查原文 '+icon('arrow',16),'link')}</div>`
+   return `<div class="quote">
+    <div class="source">${icon('quote',17)} ${label(id)} · 原文 ${btn('source-'+id,'定位原文 '+icon('arrow',15),'link')}</div>
+    <p>“${at(id).quote}”</p></div>`
+ }
+ function guide(s){
+   const compact=s.range!==0
+   const question=compact?at(s.range).title:'老客来得更勤，钱箱怎么更空了？'
+   const links=compact?'<path class="infer" d="M50 27V74"/>':
+    `<path d="M50 16V26Q50 33 44 33H31Q24 33 24 40V50"/>
+     <path class="infer" d="M50 26Q50 33 56 33H69Q76 33 76 40V50M24 50V60Q24 67 31 67H44Q50 67 50 74V85M76 50V60Q76 67 69 67H56Q50 67 50 74"/>`
+   return `<div class="guide">
+    <div class="mapTop"><span>${icon('map',19)} AI 阅读地图<small>离线示例</small></span><div class="switch">
+      ${btn('diagram',icon('map',16),'','关系图',pressed(!s.list))}
+      ${btn('list',icon('list',16),'','顺序列表',pressed(s.list))}
+    </div></div>
+    <div class="intro"><h1>${question}</h1>
+     <div>第三章 · ${compact?label(s.range):'第 1–3 段'}<i></i>${btn('source-'+selected(s),'查看原文 '+icon('arrow',14),'link')}</div>
+    </div>
+    <div class="graph ${compact?'limited':''} ${s.list?'linear':''}" role="group" aria-label="原文与推测，选择节点查看依据">
+     <div class="plot"><svg aria-hidden="true" viewBox="0 0 100 100" preserveAspectRatio="none">${links}</svg>
+      ${[...refs(s),4].map(i=>node(s,i)).join('')}
+     </div>
+    </div>
+    <div class="legend"><i></i>原文线索<i></i>推测或待核</div>
+    <div aria-live="polite">${evidence(s)}</div></div>`
+ }
+ function original(s){
+   return `<div class="reader">
+     ${btn('map',icon('back',16)+' 返回阅读地图','link')}
+     <article><div class="eyebrow">小店日记　 /　 第三章</div><h1>赊账的熟客</h1>
+     ${refs(s).map(i=>`<p id="p${i}" tabindex="-1" class="${i===s.source?'target':''}">
+       ${btn('source-'+i,'0'+i,'para','定位第 '+i+' 段')}
+       ${i===s.source?'<mark>'+at(i).quote+'</mark>':at(i).quote}
+       ${btn('inspect-'+i,icon('star',16),'inspect','在阅读地图中查看第 '+i+' 段的解读')}</p>`).join('')}
+     <div class="end">◆</div></article>
+     <div class="hint">${icon('star',16)} 选择段落旁的星标，回到对应的导读节点。</div></div>`
+ }
+ function notebook(s){
+   const notes=s.notes.filter(n=>refs(s).includes(n.ref))
+   return `<div class="reader">
+     ${btn('map',icon('back',16)+' 返回阅读地图','link')}
+     <article class="journal"><div class="eyebrow">小店日记　 /　 第三章</div><h1>我的摘记</h1>
+     <div class="hint">练习摘记仅在本次窗口中保留，刷新或关闭后清空。</div>
+     ${notes.length?notes.map(note=>`<section>
+      ${btn('source-'+note.ref,label(note.ref)+' · 原文 '+icon('arrow',15),'link')}
+      <blockquote>${at(note.ref).quote}</blockquote>
+      <p>${escape(note.text)}</p></section>`).join(''):'<p class="empty">对照原句，写下你的第一条想法。</p>'}
+     ${btn('write',icon('note',16)+' 写一条摘记','soft')}</article></div>`
+ }
+ function companion(s){
+   const id=s.id, item=at(id), answer=s.answers[id], done=answer!==undefined, right=answer===item.correct
+   const ref=selected(s)
+   const order=[...refs(s),4]
+   return `<div class="mentor"><div class="assistant">
+     <div class="brand">${symbol()} AI 伴读</div>
+     <span class="offline" title="练习版使用预设讲解和追问，不调用模型">离线示例</span>
+    </div>
+    <div class="turn">
+     <div class="where">${icon('star',16)} ${id===4?'待核问题':label(id)+' · '+item.kind}</div>
+     <h2>${item.title}</h2>
+     <p>${item.text}</p>
+     ${btn('source-'+ref,'核对第 '+ref+' 段 '+icon('arrow',15),'link')}
+    </div>
+    <div class="quiz">
+     <div class="where">${icon('idea',18)} 想一想</div><h3>${item.quiz}</h3>
+     ${item.choices.map((choice,i)=>btn('answer-'+i,`<b>${answer===i&&right?icon('check',14):'AB'[i]}</b>${choice}`,
+         'choice'+(answer===i?right?' yes':' try':''),'',pressed(answer===i))).join('')}
+     <div aria-live="polite">${done?`<p class="feedback">${item.replies[answer]}</p>
+      ${btn('next-'+order[(order.indexOf(id)+1)%order.length],'换个问题 '+icon('forward',15),'link')}`:''}</div>
+    </div></div>
+    <div class="memo"><textarea data-do="draft" aria-label="我的判断" placeholder="写下你的判断，仅本窗口保留…" rows="2" maxlength="1200">${escape(s.drafts[ref]||'')}</textarea>
+     <div>${icon('book',15)} ${label(ref)}
+     ${btn('save','记入摘记 '+icon('up',14),'save','记入本次窗口的练习摘记')}</div>
+    </div>`
+ }
+ function toolbar(s,hasBoard){
+   return `<div class="bar">
+    <div>${btn('left',icon('left',20),'pane','目录与查阅范围')}<strong>小店日记</strong><small>练习版</small></div>
+    <div class="tabs">${[['map','AI 导读','star'],['source','原书','book'],['notes','摘记','note']].map(([id,text,key])=>
+      btn(id,icon(key,16)+text,'','',pressed(s.view===id))).join('')}</div>
+    <div>${hasBoard?btn('board',icon('board',16)+'<span>组件画布</span>','pane','组件画布'):''}
+     ${btn('right',icon('right',20),'pane','AI 伴读')}</div></div>`
+ }
+ // The real library stays empty. Use the shell's zone action, which preserves its leave checks.
+ function welcome(){
+   const art=svg('0 0 480 320',`<g stroke-width="1.1">
+    ${repeat(32,i=>`<path d="M240 265Q${188+i} ${102+i*4} ${83-i*2} ${43+i*6}Q135 ${79+i*6} 240 265Q345 ${79+i*6} ${397+i*2} ${43+i*6}Q${292-i} ${102+i*4} 240 265" opacity="${.35+i*.018}"/>`)}
+    <path d="M240 40q0 50 45 50-45 0-45 50 0-50-45-50 45 0 45-50" fill="currentColor"/></g>`)
+   return `<div class="welcome"><div class="hero"><div>
+    <div class="brand">${symbol()} AI 共读</div>
+    <h1>今天想读懂什么？</h1>
+    <p>从一个问题出发，沿阅读地图回到原句，<br>再用自己的话检验理解。</p>
+    <slot></slot></div>${art}</div>
+    <div class="foot"><span>切换到练习区后，选择「书籍阅读」体验离线共读。</span>
+      ${btn('board',icon('board',17)+' 打开组件画布','soft')}</div></div>`
+ }
+
+ function mount({host,practice,signal,components}){
+   if(signal.aborted)return
+   const shell=document.createElement('div')
+   const root=shell.attachShadow({mode:'open'})
+   host.replaceChildren(shell)
+   const s=practice?session:null
+   let drawer='',leftOff=false,rightOff=false,smallLeft,smallRight
+   const q=key=>root.querySelector(`[data-do="${key}"]`)
+   function layout(){
+     if(signal.aborted)return
+     const left=host.clientWidth<1140,right=host.clientWidth<900
+     const offset=host.getBoundingClientRect().top+window.scrollY
+     shell.style.setProperty('--available','calc(100dvh - '+Math.max(0,offset)+'px)')
+     if(smallLeft===left&&smallRight===right)return
+     smallLeft=left;smallRight=right
+     drawer=''
+     draw()
+   }
+   function draw(focus){
+     if(signal.aborted)return
+     const style=`<style>${css}</style>`
+     if(!practice){
+       root.innerHTML=style+welcome()
+       return
+     }
+     const opened=drawer==='left'||drawer==='right'
+     const left=smallLeft?drawer==='left':!leftOff
+     const right=smallRight?drawer==='right':!rightOff
+     const panel=(key,content)=>`<aside class="${key} ${drawer===key?'drawer':''}" ${drawer===key?'role="dialog" aria-modal="true"':opened?'inert':''}
+       aria-label="${key==='left'?'章节目录':'AI 伴读'}">
+       ${drawer===key?btn('close',icon('close'),'close','关闭') : ''}${content}</aside>`
+     const middle=s.view==='map'?guide(s):s.view==='source'?original(s):notebook(s)
+     root.innerHTML=style+`<div class="desk">
+      <div ${opened?'inert':''}>${toolbar(s,!!components)}</div>
+      <div class="columns">
+       ${opened?'<div class="veil" data-do="dismiss"></div>':''}
+       ${left?panel('left',shelf(s)):''}
+       <main ${opened?'inert':''}>${middle}</main>
+       ${right?panel('right',companion(s)):''}
+      </div></div>`
+     q('left')?.setAttribute('aria-expanded',String(left))
+     q('right')?.setAttribute('aria-expanded',String(right))
+     if(focus)q(focus)?.focus({preventScroll:true})
+     if(s.view==='source'&&!opened&&focus==='paragraph'){
+       const el=root.querySelector('#p'+s.source)
+       el?.focus({preventScroll:true})
+       el?.scrollIntoView({block:'nearest'})
+     }
+     if(focus?.startsWith('answer-'))root.querySelector('.feedback')?.scrollIntoView({block:'nearest'})
+     if(focus?.startsWith('node-')&&s.list)q(focus)?.scrollIntoView({block:'nearest'})
+   }
+   function close(){
+     const key=drawer
+     drawer=''
+     draw(key)
+   }
+   function act(key){
+     if(signal.aborted)return
+     if(key==='board')return components?.()
+     if(!practice)return
+     if(key==='close'||key==='dismiss')return close()
+     if(key==='left'||key==='right'){
+       if(key==='left'?smallLeft:smallRight)drawer=key
+       else if(key==='left')leftOff=!leftOff
+       else rightOff=!rightOff
+       return draw(drawer?'close':key)
+     }
+     const [cmd,index]=key.split('-'),id=Number(index)
+     let focus=key
+     if(cmd==='answer'&&(id===0||id===1)){
+       s.answers[s.id]=id
+       return draw(key)
+     }
+     drawer=''
+     if(cmd==='source'){
+       const dest=index?id:selected(s)
+       if(!refs(s).includes(dest))return
+       // A citation detour preserves the original map node, including the open question.
+       if(dest!==selected(s))s.id=s.last=dest
+       s.view='source';s.source=dest;s.checked.add(dest)
+       focus='paragraph'
+     }else if(['node','inspect','next'].includes(cmd)){
+       if(id!==4&&!refs(s).includes(id))return
+       s.id=id
+       if(id!==4)s.last=id
+       s.view='map'
+       focus='node-'+id
+       if(cmd==='next'&&smallRight){drawer='right';focus='close'}
+     }else if(key==='map'){
+       s.view='map';focus='node-'+s.id
+     }else if(key==='notes')s.view='notes'
+     else if(key==='list'||key==='diagram')s.list=key==='list'
+     else if(key==='write'){
+       rightOff=false
+       if(smallRight)drawer='right'
+       focus='draft'
+     }else if(key==='save'){
+       const ref=selected(s),text=s.drafts[ref]?.trim()
+       if(!text)return q('draft')?.focus()
+       s.notes.unshift({ref,text})
+       delete s.drafts[ref]
+       s.view='notes';focus='notes'
+     }else return
+     draw(focus)
+   }
+   if(!practice){
+     const zone=document.createElement('button')
+     zone.type='button';zone.textContent='切换到练习区　→'
+     zone.dataset.act='zone'
+     shell.replaceChildren(zone)
+   }
+   root.addEventListener('click',e=>{
+     const button=e.target.closest('[data-do]')
+     if(button&&button.dataset.do!=='draft'&&button.dataset.do!=='range')act(button.dataset.do)
+   },{signal})
+   root.addEventListener('keydown',e=>{
+     if(e.key==='Escape'&&drawer){e.preventDefault();close()}
+   },{signal})
+   root.addEventListener('input',e=>{
+     if(practice&&e.target.dataset.do==='draft')s.drafts[selected(s)]=e.target.value
+   },{signal})
+   root.addEventListener('change',e=>{
+     const id=Number(e.target.value)
+     if(!practice||e.target.dataset.do!=='range'||![0,1,2,3].includes(id))return
+     s.range=id;s.id=s.last=s.source=id||s.last;s.view='map'
+     drawer=''
+     draw(smallLeft?'left':'range')
+   },{signal})
+   const syncTheme=()=>{shell.dataset.theme=document.documentElement.dataset.theme||'light'}
+   const themeObserver=new MutationObserver(syncTheme)
+   syncTheme()
+   themeObserver.observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']})
+   const observer=new ResizeObserver(layout)
+   signal.addEventListener('abort',()=>{observer.disconnect();themeObserver.disconnect()},{once:true})
+   layout()
+   observer.observe(host)
+ }
+
+ const css=`
+ :host{display:block;container:book-surface / inline-size;--serif:"Songti SC","STSong","Noto Serif CJK SC",serif;
+   --paper:#fffefa;--ground:#fff;--text:#172b25;--shade:#425b53;--muted:#647970;
+   --rule:#dfe7e1;--pine:#116449;--jade:#13805a;--mist:#e3f2e9;--side:#f2f7f3;
+   --light:#f7faf7;--warm:#fbf2df;--ocher:#92560a;--goldline:#d5aa69;
+   --dot:#dce8df;--bloom:#f0f9f3;--fd:var(--font-delta,0px);
+   background:var(--ground);color:var(--text);font:calc(14px + var(--fd))/1.55 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;
+   -webkit-font-smoothing:antialiased;letter-spacing:.015em}
+ :host([data-theme=dark]){--ground:#172320;--paper:#1d2a26;--text:#eaf3ec;--shade:#cddbd4;--muted:#a2b8ac;--rule:#31483e;
+   --pine:#86dcb4;--jade:#75cc9e;--mist:#254538;--side:#15211d;--light:#1e2e28;
+   --warm:#382e20;--ocher:#f2c682;--goldline:#947345;--dot:#31483e;--bloom:#21342d}
+ *{box-sizing:border-box}
+ svg{vertical-align:middle;flex:none}
+ button,textarea,select{color:inherit;font:inherit;border:0;letter-spacing:inherit}
+ button,select,::slotted(button){cursor:pointer}
+ button{display:inline-flex;justify-content:center;align-items:center;gap:6px;padding:0;background:none;border-radius:7px;font-weight:500;
+   transition:transform .16s}
+ button:active{transform:scale(.986)}
+ button:focus-visible,select:focus-visible,[tabindex]:focus-visible,::slotted(button:focus-visible){outline:2px solid var(--jade);outline-offset:2px}
+ p,h1,h2,h3,blockquote{margin:0}
+ h1,h2,.caption strong,.bar strong,.quote p,article p{font-family:var(--serif);font-weight:700}
+ h1{font-size:calc(29px + var(--fd));line-height:1.36;letter-spacing:.025em}
+ h2{line-height:1.45;font-size:calc(21px + var(--fd))}
+ .desk{position:relative;display:flex;flex-direction:column;height:var(--available);min-height:420px;overflow:hidden}
+ .bar,.bar>div,.columns,.mapTop,.mapTop>span,.source,.legend,.intro>div,.scope,.progress,.hint,.memo>div,.brand,.assistant,.where,.foot,.switch{display:flex;align-items:center}
+ .bar{display:grid;grid-template-columns:1fr auto 1fr;border-bottom:1px solid var(--rule);height:60px;padding:0 20px;gap:8px}
+ .bar>div{gap:12px;white-space:nowrap}
+ .bar strong{font-size:calc(20px + var(--fd));letter-spacing:.06em}
+ .bar small,.offline{font-size:calc(12px + var(--fd));padding:2px 8px;background:var(--light);color:var(--muted);border-radius:6px;border:1px solid var(--rule)}
+ .bar>div:last-child{justify-content:flex-end}
+ .pane{padding:7px;color:var(--shade);font-size:calc(13px + var(--fd))}
+ .pane:hover,.close:hover,.inspect:hover,.para:hover{background:var(--mist);color:var(--pine)}
+ .bar .tabs,.switch{border-radius:10px;padding:3px;gap:2px;background:var(--side);border:1px solid var(--rule)}
+ .tabs button{padding:5px 19px;color:var(--shade);font-size:calc(14px + var(--fd))}
+ .tabs button:hover,.switch button:hover{color:var(--pine)}
+ .tabs button[aria-pressed=true],.switch button[aria-pressed=true]{background:var(--ground);color:var(--pine);font-weight:650;box-shadow:0 1px 4px #163d2921}
+ .tabs button[aria-pressed=true] svg{fill:var(--pine)}
+ .columns{min-height:0;flex:1;align-items:stretch;position:relative}
+ aside,main,.mentor{overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:var(--rule) transparent}
+ aside{display:flex;flex-direction:column}
+ .left{width:clamp(220px,19%,270px);padding:0 22px;background:linear-gradient(165deg,var(--side),var(--bloom) 58%,var(--light));border-right:1px solid var(--rule)}
+ .binding{padding:clamp(26px,4.8vh,55px) 0 clamp(24px,4vh,43px);display:flex;justify-content:center}
+ .cover{--paper:#ede0bd;background:repeating-linear-gradient(88deg,#764e2110 0px,transparent 1px,transparent 3px),
+    repeating-linear-gradient(5deg,#8553320a 0px,transparent 1px,transparent 2px),linear-gradient(35deg,#d7c598,#f4ebcf 70%,#e5d7b7);
+    box-shadow:0 1px 1px #49361985,0 6px 9px #3526112e,1px 15px 22px -10px #3d332766;
+    aspect-ratio: .715;width:clamp(136px,20vh,195px);max-width:96%;position:relative;text-align:center;
+    border-radius:3px 5px 5px 3px;color:#234339;isolation:isolate;container-type:inline-size}
+ .cover:before,.cover:after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none}
+ .cover:before{background:linear-gradient(90deg,#33210970,#ffffff3b 2%,#38250910 5%,#3e2f1738 6%,#fff6 7%,transparent 8%,transparent 98%,#846f4140);z-index:1}
+ .cover:after{inset:5% 5% 5% 10%;border:1px solid #73552059;border-radius:1px}
+ .edition{margin:13% 0 0 5%;font-size:5.8cqw;letter-spacing:.13em}
+ .cover strong{display:block;margin:4% 0 0 6%;font:900 17cqw/1.3 var(--serif);letter-spacing:.04em;color:#182f26}
+ .coverArt{position:absolute;inset:auto 0 11%;overflow:hidden}
+ .coverArt>svg{width:100%;display:block}
+ .stamp{position:absolute;bottom:7.7%;left:45%;font:600 5cqw var(--serif);color:#a44930;border:1px solid;padding:0 2px;border-radius:2px}
+ .eyebrow{color:var(--pine);font-size:calc(13px + var(--fd));font-weight:600;letter-spacing:.12em}
+ .contents{padding:0 1px}
+ .contents h2{margin:5px 0 18px;font-size:calc(23px + var(--fd))}
+ .chapters{border-top:1px solid var(--rule);padding:13px 0}
+ .chapter{display:flex;gap:12px;width:100%;padding:11px;color:var(--shade);justify-content:flex-start;font-size:calc(14px + var(--fd));margin:2px 0}
+ .chapter small{font-size:12px;font-variant-numeric:tabular-nums;color:var(--muted)}
+ .chapter svg{margin-left:auto;opacity:.75}
+ .chapter:hover,.chapter.current{color:var(--pine);background:var(--mist)}
+ .chapter.current{font-weight:650}
+ .progress{justify-content:space-between;font-size:calc(12px + var(--fd));color:var(--muted);margin-top:14px}
+ .progress span{color:var(--pine);font-weight:550}
+ .track{display:flex;gap:5px;margin:9px 0 28px}
+ .track i{height:4px;flex:1;border-radius:3px;background:var(--rule)}
+ .track i.seen{background:var(--jade)}
+ .scope{margin-top:auto;border-top:1px solid var(--rule);padding:17px 0 20px;gap:5px;color:var(--shade);font-size:calc(13px + var(--fd));position:relative;white-space:nowrap}
+ .scope select{appearance:none;padding:6px 18px 6px 4px;background:transparent;border-radius:6px;color:var(--pine);margin-left:auto;font-weight:550}
+ .scope svg:last-child{position:absolute;right:0;pointer-events:none;color:var(--pine)}
+ main{flex:1;min-width:0;container-type:inline-size;background:var(--ground)}
+ .guide{min-height:100%;display:flex;flex-direction:column;padding:20px clamp(18px,4cqw,40px) 24px;max-width:1040px;margin:auto}
+ .mapTop,.source,.assistant,.foot{justify-content:space-between}
+ .mapTop>span{color:var(--pine);gap:9px;font-size:calc(16px + var(--fd));font-weight:650}
+ .mapTop small{display:none;font-size:12px;color:var(--muted);font-weight:400}
+ .switch button{padding:5px 10px;color:var(--muted)}
+ .intro{text-align:center;padding:clamp(12px,2.6vh,32px) 0 2px}
+ .intro h1{font-size:calc(clamp(21px,4.35cqw,34px) + var(--fd));text-wrap:balance}
+ .intro>div{margin-top:10px;color:var(--muted);font-size:calc(13px + var(--fd));gap:14px;justify-content:center}
+ .intro i{height:13px;border-left:1px solid var(--rule)}
+ .link{color:var(--pine);gap:3px;font-weight:600;font-size:calc(13px + var(--fd));padding:3px 0}
+ .link:hover{text-decoration:underline;text-underline-offset:4px}
+ .graph{position:relative;display:grid;flex:1;isolation:isolate;margin:6px 0}
+ .graph:before{content:"";position:absolute;inset:0 -3%;background:radial-gradient(var(--dot) .85px,transparent 1px) 50%/16px 16px;
+    mask-image:radial-gradient(ellipse 76% 69%,#000 48%,transparent 98%);z-index:-1}
+ .plot{width:100%;max-width:820px;position:relative;min-height:345px;max-height:600px;margin:0 auto;align-self:stretch}
+ .plot>svg{position:absolute;width:100%;height:100%;inset:0}
+ .plot>svg path{fill:none;stroke:var(--jade);stroke-width:1.9;vector-effect:non-scaling-stroke}
+ .plot>svg .infer{stroke-dasharray:3 5;stroke:var(--ocher);stroke-linecap:round}
+ .node{position:absolute;width:43%;max-width:302px;padding:clamp(11px,2cqw,19px) 5px;box-shadow:0 5px 16px -11px #17342848;
+   border-radius:15px;background:var(--bloom);border:1px solid var(--rule);gap:clamp(8px,2cqw,18px);color:var(--text)}
+ .node:hover{transform:translateY(-2px);box-shadow:0 5px 21px -7px #07553547}
+ .node[aria-pressed=true]{border-color:var(--jade);box-shadow:0 0 0 3px var(--mist),0 8px 20px -12px #194b38a1}
+ .node[aria-pressed=true]:after{content:"";background:var(--jade);border-radius:50%;width:7px;height:7px;position:absolute;right:10px;top:10px}
+ .node .cut{width:29%;display:flex;justify-content:center;color:var(--pine);align-items:center;max-width:84px}
+ .cut svg{width:100%}
+ .n1{--paper:#154f3d;background:linear-gradient(128deg,#176446,#0d4939);color:#fff;left:50%;top:16%;translate:-50% -50%;border-color:#225e43}
+ .n1 .cut{color:#f3e7bd}
+ .n2,.n3{top:50%;translate:-50% -50%}
+ .n2{left:24%}
+ .n3{left:76%;background:var(--warm);border-color:color-mix(in srgb,var(--goldline) 44%,transparent)}
+ .n3 .cut,.n4 .cut{color:var(--ocher)}
+ .n3[aria-pressed=true],.n4[aria-pressed=true]{border-color:var(--goldline);box-shadow:0 0 0 3px var(--warm),0 6px 24px -12px #80561994}
+ .n3[aria-pressed=true]:after,.n4[aria-pressed=true]:after{background:var(--ocher)}
+ .n4{top:84%;left:50%;translate:-50% -50%;background:var(--paper);border-color:var(--goldline);width:47%}
+ .n4 .cut{border:1.7px solid;border-radius:100%;width:clamp(33px,7.4cqw,52px);aspect-ratio:1;font:italic 700 clamp(25px,5cqw,38px) Georgia,serif}
+ .caption{text-align:left}
+ .caption strong{font-size:calc(clamp(17px,3.15cqw,24px) + var(--fd));line-height:1.4;letter-spacing:.01em}
+ .caption small{font-size:calc(13px + var(--fd));display:flex;align-items:center;color:var(--pine);gap:2px;margin-top:4px}
+ .n1 small{color:#ccf1dc}.n3 small,.n4 small{color:var(--ocher)}
+ .n1[aria-pressed=true]:after{background:#a5edc3}
+ .limited .node{left:50%;top:26%}.limited .n4{top:74%}
+ .linear .plot{display:flex;flex-direction:column;height:auto;gap:14px;justify-content:center;max-height:none}
+ .linear .plot>svg{display:none}
+ .linear .node{width:80%;max-width:450px;translate:none;position:relative;inset:auto;align-self:center;justify-content:flex-start;padding:10px 18px}
+ .linear .node{flex:none}.linear .cut{max-width:64px}
+ .linear .caption{display:flex;align-items:center;justify-content:space-between;flex:1}
+ .linear .caption small{margin:0}
+ .linear+.legend{display:none}.legend{font-size:calc(12px + var(--fd));color:var(--muted);gap:7px;margin:2px 0 14px}
+ .legend i{width:24px;border-bottom:2px solid var(--jade)}
+ .legend i+i{border-bottom:2px dotted var(--ocher);margin-left:14px}
+ .quote{padding:13px 20px 17px;background:var(--light);border-radius:12px;border:1px solid var(--rule);box-shadow:inset 3px 0 var(--jade)}
+ .source{font-size:calc(13px + var(--fd));gap:8px;font-weight:600;color:var(--pine)}
+ .source>svg:first-child{fill:var(--pine);stroke-width:1}
+ .source button{margin-left:auto}
+ .quote p{font-size:calc(clamp(17px,2.8cqw,21px) + var(--fd));font-weight:600;line-height:1.6;margin-top:5px}
+ .gap{box-shadow:inset 3px 0 var(--ocher);display:flex;align-items:center;justify-content:space-between}
+ .gap strong{color:var(--ocher)}
+ .gap .link{flex:none}
+ .right{border-left:1px solid var(--rule);width:clamp(316px,27%,414px);background:linear-gradient(175deg,var(--bloom),var(--ground) 25%)}
+ .mentor{padding:24px clamp(21px,2vw,32px) 14px;flex:1}
+ .brand{color:var(--pine);font:700 calc(23px + var(--fd)) var(--serif);gap:11px}
+ .brand svg{width:45px}
+ .offline{background:var(--ground)}
+ .turn{padding:clamp(25px,4vh,42px) 0 22px}
+ .where{color:var(--pine);font-weight:600;gap:6px;font-size:calc(13px + var(--fd))}
+ .turn h2{margin:10px 0}
+ .turn p,.quiz p{font-size:calc(16px + var(--fd));line-height:1.85;color:var(--shade);margin:4px 0 12px}
+ .quiz{padding:22px 0 4px;border-top:1px solid var(--rule)}
+ .quiz h3{font-size:calc(16px + var(--fd));font-weight:600;margin:10px 0 15px;line-height:1.6}
+ .choice{display:flex;justify-content:flex-start;text-align:left;gap:10px;border:1px solid var(--rule);width:100%;margin:9px 0;padding:12px;border-radius:11px;color:var(--shade);background:var(--ground);font-size:calc(14px + var(--fd))}
+ .choice b{background:var(--side);border-radius:7px;width:24px;height:24px;display:grid;place-items:center;font-size:12px;color:var(--pine);flex-shrink:0}
+ .choice:hover,.choice.yes{background:var(--mist);border-color:var(--jade);color:var(--pine)}
+ .choice.try{background:var(--warm);color:var(--ocher);border-color:var(--goldline)}
+ .quiz .feedback{font-size:calc(14px + var(--fd));margin:14px 0 4px}
+ .memo{margin:14px 20px 22px;border-radius:15px;border:1px solid var(--rule);box-shadow:0 4px 18px #3264480d;padding:14px 14px 11px;background:var(--ground)}
+ .memo:focus-within{border-color:var(--jade);box-shadow:0 0 0 2px var(--mist)}
+ .memo:has(textarea:placeholder-shown) .save{background:var(--mist);color:var(--pine)}
+ textarea{width:100%;padding:0;background:none;resize:none;outline:0;font-size:calc(15px + var(--fd));line-height:1.6}
+ textarea::placeholder{color:var(--muted)}
+ .memo>div{color:var(--muted);font-size:calc(13px + var(--fd));gap:5px;margin-top:9px}
+ .save{background:var(--pine);color:var(--ground);padding:7px 11px;border-radius:9px;margin-left:auto}
+ .save:hover{filter:brightness(1.12)}
+ .reader{background:var(--paper);min-height:100%;padding:28px clamp(20px,6cqw,62px)}
+ article{margin:clamp(28px,7vh,76px) auto;max-width:650px}
+ article h1{margin:8px 0 40px;font-size:calc(clamp(29px,6cqw,42px) + var(--fd))}
+ article p,.journal blockquote{font-size:calc(20px + var(--fd));line-height:2;letter-spacing:.035em;font-weight:500;margin:24px 0}
+ article p{position:relative;padding:0 35px 0 38px;scroll-margin:30px}
+ .para,.inspect{position:absolute;top:5px;font:500 13px -apple-system,sans-serif;color:var(--muted);width:30px;height:30px}
+ .para{left:0}.inspect{right:0;color:var(--pine)}
+ mark{background:var(--mist);color:var(--text);padding:4px 0;border-bottom:1px solid var(--jade)}
+ .hint,.end{color:var(--muted);font-size:calc(13px + var(--fd));gap:6px;justify-content:center;text-align:center}
+ .end{padding-top:20px;color:var(--ocher);font-size:11px}
+ .journal h1{margin-bottom:12px}
+ .journal .hint{text-align:left;justify-content:flex-start;margin-bottom:38px}
+ .journal section{border-top:1px solid var(--rule);padding:18px 0}
+ .journal p{padding:0;white-space:pre-wrap;overflow-wrap:anywhere;margin:10px 0}
+ .journal blockquote{border-left:3px solid var(--jade);padding:3px 14px;margin:10px 0;background:var(--light);font-size:calc(16px + var(--fd));color:var(--shade)}
+ .soft{padding:10px 15px;color:var(--pine);background:var(--mist)}
+ .soft:hover{box-shadow:inset 0 0 0 1px var(--jade)}
+ .veil,.drawer{position:absolute;inset:0;z-index:2}
+ .veil{background:#0a211b49}
+ .drawer{z-index:3;width:min(365px,95%);background-color:var(--ground);box-shadow:0 10px 30px #071a172b}
+ .drawer.right{left:auto}.drawer.left{right:auto}
+ .drawer .assistant{padding-right:30px}
+ .close{position:absolute;right:10px;top:18px;width:30px;height:30px;background:var(--light);z-index:4}
+ .drawer.right .close{top:26px}
+ .welcome{min-height:var(--available);padding:clamp(24px,7vw,108px) 6%;background:var(--side);display:grid;align-content:center}
+ .hero,.foot{width:100%;max-width:1130px;margin:auto}
+ .hero{background:radial-gradient(ellipse at 80% 60%,#156456,#073932 54%,#0a3029);
+    color:#fdfbf1;display:flex;align-items:center;position:relative;border-radius:22px;overflow:hidden;padding:clamp(30px,6vw,90px)}
+ .hero>div{z-index:1}
+ .hero>svg{position:absolute;width:47%;right:2%;color:#9de8c8}
+ .hero .brand{color:#a6ebcc}
+ .hero h1{font-size:clamp(30px,4.2vw,56px);margin:35px 0 15px}
+ .hero p{font-size:calc(17px + var(--fd));color:#d4e9dd;line-height:1.8}
+ /* Light-DOM button delegates to the existing shell action. Override the outer button theme. */
+ ::slotted(button){padding:13px 22px!important;border:none!important;font-weight:600!important;font-size:calc(15px + var(--fd))!important;border-radius:10px;background:#e3f7eb!important;color:#134235!important;margin-top:30px}
+ ::slotted(button:hover){background:#c9f0db!important}
+ .foot{padding:18px 0;color:var(--shade);flex-wrap:wrap;gap:12px}
+ @media(max-height:750px){
+   .bar{height:51px}
+   .guide{padding-block:12px 16px}
+   .intro{padding-top:4px}.intro>div{margin-top:5px}
+   .plot{min-height:300px;max-height:430px}
+   .node{padding:8px 4px}.node .cut{max-width:63px}
+   .quote{padding:9px 16px}.quote p{margin:2px 0 0}
+   .legend{margin-bottom:9px}
+   .binding{padding:20px 0}.cover{width:clamp(116px,19vh,141px)}
+   .contents h2{margin-bottom:7px}.chapters{padding:7px 0}.chapter{padding:8px}
+   .progress{margin:8px 0 0}.track{margin:7px 0 14px}.scope{padding:12px 0}
+   .mentor{padding-top:14px}.turn{padding:18px 0 11px}.turn h2{margin:5px 0}
+   .turn p{font-size:calc(15px + var(--fd));line-height:1.65;margin:4px 0}
+   .quiz{padding:14px 0 0}.quiz h3{margin:6px 0 8px}.choice{padding:8px}
+   .memo{margin:6px 16px 14px;padding:9px 12px}.memo>div{margin:0}
+   textarea{height:32px}.drawer.right .close{top:16px}
+ }
+ @media(max-height:630px){
+   .guide{padding-block:8px 10px}.mapTop{margin-bottom:0}
+   .intro{padding:0}.intro>div{margin-top:1px}.intro h1{font-size:calc(23px + var(--fd))}
+   .plot{min-height:240px}
+   .graph:not(.linear) .node{padding:6px 4px}
+   .graph:not(.linear) .caption strong{font-size:calc(17px + var(--fd))}
+   .caption small{margin-top:0}.node .cut{max-width:54px}.n4 .cut{max-width:39px}
+   .legend{margin:0 0 6px}.quote{padding:7px 14px}
+   .quote p{font-size:calc(17px + var(--fd))}
+   .turn{padding:10px 0}.quiz{padding-top:10px}.choice{margin:6px 0;padding:6px}
+   .mentor{padding-top:11px}.drawer.right .close{top:13px}
+ }
+ @container book-surface (max-width:899px){.mapTop small{display:inline}}
+ @container (max-width:760px){
+   .bar{padding:0 10px}.bar .tabs button{padding:5px 11px}
+   .pane span,.bar small{display:none}.bar>div{gap:3px}
+   .hero>svg{opacity:.32;width:60%;right:-14%}.foot{font-size:14px}
+ }
+ @container (max-width:550px){
+   .node{gap:6px;width:46%}.n4{width:54%}
+   .caption strong{font-size:calc(15px + var(--fd))}.caption small{font-size:12px}
+   .bar .tabs button{padding:5px 8px}
+   .tabs svg,.bar strong{display:none}
+   .linear .node{width:96%}.linear .caption{display:block}
+ }
+ @media(prefers-reduced-motion:reduce){button{transition:none}}
+ `
+ return {mount}
+})()
+document.addEventListener('DOMContentLoaded',()=>{
+ if(!BookDesk.available())BookDesk.register(BookReader.mount)
+},{once:true})
