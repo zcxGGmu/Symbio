@@ -107,6 +107,7 @@ const BookReader=(()=>{
   board:'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
   back:'M20 12H4m7-7-7 7 7 7',forward:'M4 12h16m-7-7 7 7-7 7',
   arrow:'M6 18 18 6M7 6h11v11',chevron:'m10 6 6 6-6 6',close:'m6 6 12 12M6 18 18 6',
+  sound:'M3 10v4m4-8v12m5-16v20m5-17v14m4-10v6',
   star:'M10 4Q11 12 19 13Q11 14 10 22Q9 14 1 13Q9 12 10 4ZM19 1v7m-3.5-3.5h7',
   book:'M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14',
   note:'M5 20h5L21 9l-5-5L5 15zM13 7l5 5M3 4h6M3 8h4',
@@ -2535,7 +2536,88 @@ const BookReader=(()=>{
  }
 
  const genreEntry=w=>!w.journals||w.book.item.format==='retelling'?'':btn('gStart',
-   icon('star',18)+`<span><b>AI 研读室</b><small>${!w.clip&&!materialRows(w).length?'先点段号选文，按书的类型共读':'人物 · 时间线 · 步骤 · 散文对读'}</small></span>`+icon('forward',16),'gEntry')
+   icon('star',18)+`<span><b>AI 研读室</b><small>${!w.clip&&!materialRows(w).length?'先点段号选文，按书的类型共读':'人物 · 时间线 · 步骤 · 散文对读'}</small></span>`+icon('forward',16),'gEntry')+
+     '<div class="readWays">'+btn('lsStart',icon('sound',17)+' 选段听读')+'</div>'
+ // R18 · cues are anchored to exact selected spans, never to a search for the same words.
+ const listenRates=[.8,1,1.25,1.5]
+ const posText=a=>'第 '+(a.start+1)+'–'+a.end+' 字'
+ function listeningCues(rows){
+   const segmenter=typeof Intl.Segmenter==='function'?new Intl.Segmenter('zh',{granularity:'sentence'}):null
+   const result=[]
+   rows.forEach(({anchor,text,ordinal},row)=>{
+     const sentences=segmenter?Array.from(segmenter.segment(text),s=>s.segment):
+       text.match(/[^。！？!?\n]*[。！？!?\n]+[”’」』）]*|[^。！？!?\n]+$/gu)||[]
+     let offset=anchor.start
+     for(const sentence of sentences){
+       // Keep long unpunctuated pages stoppable without changing the original coordinates.
+       const chars=Array.from(sentence)
+       for(let from=0;from<chars.length;){
+         let end=Math.min(from+160,chars.length)
+         if(end<chars.length){
+           let i=end
+           while(i>from+90&&!/[\s，,；;、]/u.test(chars[i-1]))i--
+           if(i>from+90)end=i
+           while(end<chars.length&&/[\p{Mark}\u200d\ufe0f]/u.test(chars[end]))end++
+         }
+         const part=chars.slice(from,end).join(''),quote=part.trim()
+         const start=offset+from+Array.from(part.slice(0,part.length-part.trimStart().length)).length
+         if(quote)result.push({row,ordinal,text:quote,anchor:{...anchor,start,end:start+Array.from(quote).length}})
+         from=end
+       }
+       offset+=chars.length
+     }
+     check(offset===anchor.end)
+   })
+   return result
+ }
+ function listenPaper(l){
+   let index=0
+   return l.rows.map((p,row)=>{
+     const chars=Array.from(p.text),base=p.anchor.start
+     let body='',from=0
+     for(;index<l.cues.length&&l.cues[index].row===row;index++){
+       const c=l.cues[index]
+       body+=escape(chars.slice(from,c.anchor.start-base).join(''))+
+         btn('lsCue-'+index,escape(c.text),'lsCue','',pressed(index===l.index))
+       from=c.anchor.end-base
+     }
+     return `<section><small>${genreTag(p,row)}　·　${posText(p.anchor)}</small><p>${body+escape(chars.slice(from).join(''))}</p></section>`
+   }).join('')
+ }
+ function listenDesk(l,voices){
+   const cue=l.cues[l.index],playing=l.state==='playing',checking=l.state==='checking',active=playing||checking
+   const selected=voices.find(v=>v.voiceURI===l.voice)
+   const status=l.notice||(checking?'正在核对本版原文…':playing?'正在朗读选段':selected?'点击朗读将使用本机声音。':'未找到可用的本机声音。可点原句静默跟读。')
+   const wave=repeat(39,i=>`<i style="height:${10+Math.round(45*Math.sin(i*.4)**2+26*Math.cos(i*1.67)**2)}%"></i>`)
+   return `<div class="desk lib studyDesk lsDesk">
+     <header class="libBar">${btn('lsBack',icon('back',16)+' 返回原书','link')}<strong>选段听读</strong>
+       <small>${icon('shield',15)} 本机朗读 · 不写进度</small></header>
+     <div class="libBody"><div class="lsGrid">
+       <div class="lsSheet">
+         <h2>${escape(l.title)}</h2><small>${escape(l.edition)}　·　${l.rows.length} 处选文　·　${rowLength(l.rows)} 字</small>
+         <div class="lsLines" tabindex="0" aria-label="选文原句">${listenPaper(l)}</div>
+       </div>
+       <section class="lsPlayer">
+         <div class="lsCover"><div class="gLine"><b>选段听读</b><span>${l.index+1} / ${l.cues.length} 句</span></div>
+           <div class="lsWave" aria-hidden="true">${wave}</div>
+           <div class="lsTrack"><i style="width:${100*(l.index+1)/l.cues.length}%"></i></div>
+           <div>${pageRef(cue)}　·　${posText(cue.anchor)}</div></div>
+         <div class="lsKeys">${btn('lsPrev','上一句','link','',l.index?'':'disabled')}
+          ${btn(active?'lsPause':'lsPlay',active?(checking?'取消':'暂停'):l.state==='paused'?'从此朗读':l.state==='done'?'从头朗读':'开始朗读','go','',active||selected?'':'disabled')}
+          ${btn('lsNext','下一句','link','',l.index+1<l.cues.length?'':'disabled')}</div>
+         <div class="lsStatus" role="status">${escape(status)}</div>
+         <div class="lsOptions">
+           <label>本机声音<select data-field="lsVoice" ${voices.length?'':'disabled'}>
+             ${!selected?'<option value="">请选择本机声音</option>':''}
+             ${voices.map((v,i)=>`<option value="${i}" ${v===selected?'selected':''}>${escape(v.name)} · ${escape(v.lang)}</option>`).join('')}</select></label>
+           <div class="gPills">${listenRates.map((r,i)=>btn('lsRate-'+i,r+'×','','',pressed(l.rate===r))).join('')}</div>
+         </div>
+         <div class="gLine">${btn('lsLocate',icon('book',16)+' 回原句','link')+btn('lsStop','停止并复位','link')}</div>
+         <small>点任一句定位。暂停后从本句重读，离开即停止。只读所选文字，不含笔记。</small>
+       </section>
+     </div></div></div>`
+ }
+
  function genreArt(mode){
    const gold='#ffe3a8'
    if(mode==='history')return svg('0 0 360 140',`<g stroke="var(--gInk)">
@@ -2757,6 +2839,7 @@ const BookReader=(()=>{
      if(closeState()!=='ready'){event.preventDefault();event.returnValue=''}
    },{signal})
    function drawLocal(style,focus){
+     if(local.listen)return drawListen(style)
      if(local.genre)return drawGenre(style,focus)
      if(local.dispatch)return drawDispatch(style,focus)
      if(local.trail?.table)return drawTable(style,focus)
@@ -3528,7 +3611,7 @@ const BookReader=(()=>{
    }
    function capture(){
      const w=local?.read
-     if(!w||local.genre||local.dispatch||local.journal||local.trail||pending||w.review||w.view!=='source'||w.clip?.edit)return
+     if(!w||local.listen||local.genre||local.dispatch||local.journal||local.trail||pending||w.review||w.view!=='source'||w.clip?.edit)return
      const spans=captureLines(root,w)
      if(!spans.length)return
      commitScroll(w);invalidate()
@@ -4899,6 +4982,154 @@ const BookReader=(()=>{
      if(dest)root.querySelector(dest)?.scrollIntoView({block:'start'})
    }
 
+   function localVoices(){
+     try{
+       if(!window.SpeechSynthesisUtterance)return []
+       return (window.speechSynthesis?.getVoices()||[]).filter(v=>v.localService===true&&v.voiceURI&&v.lang)
+     }catch{return []}
+   }
+   function lsStart(w){
+     const rows=genreRows(w)
+     if(!rows.length||rows.length>6||rowLength(rows)>4000||rows.some(p=>!p.text.trim()||isPdf(w)&&Array.from(p.text.trim()).length<2)){
+       failure='请先选取 1 至 6 处文字，合计不超过 4,000 字。PDF 每处至少两字。'
+       return draw()
+     }
+     const cues=listeningCues(rows)
+     const l=local.listen={rows,cues,index:0,token:0,state:'ready',rate:1,title:w.book.title,edition:w.book.edition,
+       scroll:root.querySelector('main')?.scrollTop,side:root.querySelector('.right')?.scrollTop}
+     w.resize?.disconnect()
+     l.refresh=()=>{
+       if(signal.aborted||local?.listen!==l)return
+       const voices=localVoices()
+       if(l.voice&&!voices.some(v=>v.voiceURI===l.voice)){
+         silence(l,'本机声音已变化，请重新选择。')
+         l.voice=null
+       }
+       if(l.voice===undefined)l.voice=(voices.find(v=>/^zh[-_]/i.test(v.lang))||voices[0])?.voiceURI
+       draw('lsTrack')
+     }
+     window.speechSynthesis?.addEventListener?.('voiceschanged',l.refresh)
+     l.refresh()
+   }
+   function silence(l,notice=''){
+     l.token++
+     l.state='paused';l.notice=notice
+     const line=l.line
+     l.line=null
+     if(line){
+       line.onend=line.onerror=null
+       window.speechSynthesis.cancel()
+     }
+   }
+   function lsLeave(l){
+     silence(l)
+     window.speechSynthesis?.removeEventListener?.('voiceschanged',l.refresh)
+     delete local.listen
+   }
+   function lsInterrupt(){
+     const l=local?.listen
+     if(!l||!['checking','playing'].includes(l.state))return
+     silence(l,'已暂停。返回后可从本句重读。')
+     draw('lsTrack')
+   }
+   window.addEventListener?.('pagehide',lsInterrupt,{signal})
+   window.addEventListener?.('blur',lsInterrupt,{signal})
+   document.addEventListener('visibilitychange',()=>{if(document.hidden)lsInterrupt()},{signal})
+   signal.addEventListener('abort',()=>{if(local?.listen)lsLeave(local.listen)},{once:true})
+   async function lsPlay(l){
+     const synth=window.speechSynthesis,token=++l.token,w=local.read
+     const current=()=>!signal.aborted&&local?.listen===l&&l.token===token
+     const cue=l.cues[l.index],row=l.rows[cue.row],anchors=[row.anchor]
+     const fail=msg=>{
+       if(current()){silence(l,msg);draw('lsTrack')}
+     }
+     l.state='checking';l.notice=''
+     draw('lsTrack')
+     // Re-resolve the selected span for each utterance, including one-character PDF cues.
+     try{
+       const data=await request('bookSelection',{scene:'read',...sourceRange(anchors),anchors,
+         editionRev:w.book.item.rev,question:'听读选文'},practice)
+       if(!current())return
+       const p=data.paragraphs[0]
+       check(data.paragraphs.length===1&&data.editionRev===w.book.item.rev&&data.format===w.book.item.format&&
+         row.ordinal===p.ordinal&&matches(row,p.anchor,p.text,true)&&matches(p,cue.anchor,cue.text))
+     }catch{
+       if(!current())return
+       lsLeave(l)
+       failure='无法核对当前选文，已停止听读。请重新打开本书。'
+       return draw()
+     }
+     if(document.hidden)return fail('页面不可见，已暂停。')
+     const voice=localVoices().find(v=>v.voiceURI===l.voice)
+     if(!voice)return fail('所选声音不可用，请选择本机声音。')
+     if(synth.speaking||synth.pending)return fail('有其他声音正在播放，请稍后重试。')
+     if(/\[\[|\]\]/.test(cue.text))return fail('本句含有可能影响语音服务的控制符，请跳到下一句。')
+     try{
+       const line=new window.SpeechSynthesisUtterance(cue.text)
+       line.voice=voice;line.lang=voice.lang;line.rate=l.rate
+       line.onerror=()=>fail('本机朗读中断，请重新选择声音或静默跟读。')
+       line.onend=()=>{
+         if(!current())return
+         l.line=null
+         if(l.index+1===l.cues.length){
+           l.token++;l.state='done';l.notice='已读完选段。'
+           return draw('lsTrack')
+         }
+         l.index++
+         lsPlay(l)
+       }
+       l.line=line;l.state='playing'
+       synth.speak(line)
+       if(current())draw('lsTrack')
+     }catch{fail('本机声音无法启动，请重新选择。')}
+   }
+   function lsAction(l,key){
+     const [cmd,arg]=key.split('-'),n=Number(arg)
+     if(cmd==='lsBack'||cmd==='lsLocate'){
+       lsLeave(l)
+       if(cmd==='lsLocate'){
+         local.read.clip=null
+         return visitEvidence(local.read,l.cues[l.index])
+       }
+       draw()
+       const main=root.querySelector('main'),side=root.querySelector('.right')
+       if(main)main.scrollTop=l.scroll||0
+       if(side)side.scrollTop=l.side||0
+       return
+     }
+     if(cmd==='lsPlay'){
+       if(l.state==='done')l.index=0
+       if(!['playing','checking'].includes(l.state)&&l.voice)return lsPlay(l)
+       return
+     }
+     silence(l)
+     if(cmd==='lsPause')l.notice='已暂停，继续时从本句重读。'
+     if(cmd==='lsStop'){l.index=0;l.state='ready';l.notice='已停止并回到首句。'}
+     if(cmd==='lsCue'&&l.cues[n])l.index=n
+     if(cmd==='lsPrev'&&l.index>0)l.index--
+     if(cmd==='lsNext'&&l.index+1<l.cues.length)l.index++
+     if(cmd==='lsRate'&&listenRates[n])l.rate=listenRates[n]
+     if(cmd==='lsVoice')l.voice=arg?l.voices[n]?.voiceURI:null
+     draw('lsTrack')
+   }
+   function drawListen(style){
+     const l=local.listen
+     const body=root.querySelector('.lsDesk .libBody')?.scrollTop
+     const scroll=root.querySelector('.lsLines')?.scrollTop
+     const focused=root.activeElement?.dataset.do
+     wiring.disconnect()
+     l.voices=localVoices()
+     root.innerHTML=style+listenDesk(l,l.voices)
+     const lines=root.querySelector('.lsLines')
+     if(!lines)return
+     root.querySelector('.lsDesk .libBody').scrollTop=body||0
+     lines.scrollTop=scroll||0
+     const current=q('lsCue-'+l.index)
+     const box=lines.getBoundingClientRect(),rect=current.getBoundingClientRect()
+     if(rect.top<box.top||rect.bottom>box.bottom)lines.scrollTop+=rect.top-box.top-Math.max(0,(box.height-rect.height)/2)
+     if(focused)(q(focused)||q('lsPause')||q('lsPlay'))?.focus({preventScroll:true})
+   }
+
    const genreLimits=new Map()
    function genreRows(w){
      if(w.clip)return w.clip.anchors.map(a=>sliceRow(rowAt(w,spanId(w,a)),a))
@@ -5054,6 +5285,7 @@ const BookReader=(()=>{
      invalidate()
      const l=local
      if(key==='dismissError')return draw()
+     if(l.listen)return lsAction(l.listen,key)
      if(l.genre)return genreAction(l.genre,key)
      if(l.dispatch)return dispatchAction(l.dispatch,key)
      if(!offlineFile&&['dispatch','xJournal','xTable','xDuo'].includes(key))return dispatchStart(key)
@@ -5067,6 +5299,7 @@ const BookReader=(()=>{
        return draw('thoughtField')
      }
      commitScroll(l.read)
+     if(key==='lsStart'&&l.read?.journals&&l.read.book.item.format!=='retelling')return lsStart(l.read)
      if(key==='gStart'&&l.read?.journals&&l.read.book.item.format!=='retelling')return genreStart(l.read)
      if(l.away&&key==='backShelf'){
        if(!replaceMap(l.read))return
@@ -5630,6 +5863,10 @@ const BookReader=(()=>{
    },{signal})
    root.addEventListener('keydown',e=>{
      if(local){
+       if(local.listen){
+         if(e.key==='Escape'){e.preventDefault();act('lsBack')}
+         return
+       }
        if(local.genre){
          if(e.key==='Escape'){e.preventDefault();act(pending?'cancel':local.genre.preview?'gEdit':'gBack')}
          if(e.key==='Enter'&&!e.isComposing&&e.target.dataset.field==='gTerm')act('gFind')
@@ -5744,6 +5981,10 @@ const BookReader=(()=>{
    root.addEventListener('change',e=>{
      if(local){
        if(pending)return
+       if(local.listen){
+         if(e.target.dataset.field==='lsVoice')act('lsVoice-'+e.target.value)
+         return
+       }
        if(local.genre)return
        if(local.dispatch){
          const k=e.target.dataset.xselect
@@ -5804,7 +6045,7 @@ const BookReader=(()=>{
    themeObserver.observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']})
    const wiring=new ResizeObserver(()=>{
      const atlas=local?local.read?.atlas:s?.atlas
-     if(!signal.aborted&&!local?.genre&&!local?.dispatch&&!local?.journal&&!local?.trail&&atlas)connect(root.querySelector('.constellation'),atlas)
+     if(!signal.aborted&&!local?.listen&&!local?.genre&&!local?.dispatch&&!local?.journal&&!local?.trail&&atlas)connect(root.querySelector('.constellation'),atlas)
    })
    const observer=new ResizeObserver(layout)
    signal.addEventListener('abort',()=>{observer.disconnect();themeObserver.disconnect();wiring.disconnect();review=null;local=null;if(s){s.atlas=null;if(s.lesson)s.lesson.prompt=null;for(const l of s.exercises.values())l.prompt=null}},{once:true})
@@ -7714,6 +7955,48 @@ const BookReader=(()=>{
  }
 
  /* R15 · A small, closed reading room. */
+ .readWays{display:flex;gap:7px;flex-wrap:wrap;margin:-6px 0 14px}
+ .readWays button{flex:1;white-space:nowrap;background:var(--light);color:var(--pine);padding:8px;border:1px solid var(--rule);border-radius:10px}
+ .readWays button:hover{background:var(--mist);border-color:var(--jade)}
+ .lsGrid{width:min(94%,1120px);margin:clamp(12px,4vh,46px) auto;display:grid;grid-template-columns:minmax(0,1fr) minmax(310px,34%);gap:20px;align-items:start}
+ .lsSheet,.lsPlayer{min-width:0;border:1px solid var(--rule);background:var(--paper);border-radius:18px;box-shadow:0 12px 28px #163d3010;overflow-wrap:anywhere}
+ .lsSheet{padding:clamp(16px,3vw,40px)}
+ .lsSheet>small{display:block;margin:7px 0 20px}
+ .lsKeys button:disabled{opacity:.45;cursor:default}
+ .lsLines{scrollbar-width:thin;scrollbar-color:var(--rule) transparent;max-height:calc(var(--available) - 266px);min-height:140px;overflow:auto;overscroll-behavior:contain;padding-right:7px}
+ .lsLines section{border-top:1px solid var(--rule);padding:17px 0}
+ .lsLines small{color:var(--pine);font-variant-numeric:tabular-nums}
+ .lsLines p{font:500 calc(21px + var(--fd))/2 var(--serif);margin-top:9px;white-space:pre-wrap}
+ .lsCue{display:inline;white-space:inherit;text-align:left;border-radius:4px;overflow-wrap:anywhere;max-width:100%;font:inherit}
+ .lsCue:hover{background:var(--mist)}
+ .lsCue[aria-pressed=true]{background:var(--warm);box-shadow:inset 0 -2px var(--goldline);color:var(--text)}
+ .lsPlayer{display:grid;gap:14px;padding:20px;grid-template-columns:minmax(0,1fr)}
+ .lsPlayer .gLine{justify-content:space-between}
+ .lsCover{color:#fff7e5;background:radial-gradient(ellipse at 65% 110%,#31745e,transparent 70%),#123f39;border-radius:16px 16px 0 0;margin:-20px -20px 0;padding:20px 24px;font-size:13px}
+ .lsCover b{font:700 19px var(--serif)}
+ .lsWave{height:66px;display:flex;gap:1.25%;justify-content:center;align-items:center;margin:10px 0;color:#ffdc9b}
+ .lsWave i{width:1.1%;background:linear-gradient(#96dbc1,#f9d796);border-radius:9px}
+ .lsTrack{height:3px;border-radius:4px;background:#ffffff33;margin-bottom:10px}
+ .lsTrack i{display:block;height:100%;background:#ffda97}
+ .lsKeys{display:flex;gap:6px;justify-content:space-between;align-items:center}
+ .lsPlayer .link{padding:5px 2px;font-size:calc(13px + var(--fd))}
+ .lsOptions{display:grid;gap:12px;min-width:0}
+ .lsOptions label{display:flex;align-items:center;gap:10px;font-size:13px;white-space:nowrap}
+ .lsOptions select{min-width:0;flex:1;padding:7px;border-radius:8px;background:var(--light);border:1px solid var(--rule)}
+ .lsOptions .gPills button{flex:1;padding:6px;--gTone:#1b5e49}
+ .lsStatus{background:var(--side);color:var(--pine);padding:10px 12px;border-radius:10px;font-size:13px}
+ @container book-surface (max-width:800px){
+   .lsGrid{grid-template-columns:minmax(0,1fr);gap:10px;margin:10px auto}
+   .lsLines{max-height:32vh;min-height:86px}
+   .lsLines section{padding:8px 0}
+   .lsSheet{padding:12px 16px}.lsSheet>small{margin:3px 0 9px}
+   .lsLines p{font-size:calc(18px + var(--fd));line-height:1.85}
+   .lsPlayer{gap:8px;padding:12px 16px}
+   .lsCover{padding:10px 16px;margin:-12px -16px 0}
+   .lsWave{display:none}.lsTrack{margin:6px 0}
+   .lsCover b{font-size:16px}.lsDesk .libBar{justify-content:space-between;gap:6px}
+ }
+
  .gEntry{width:100%;justify-content:flex-start;text-align:left;gap:12px;margin:0 0 16px;padding:11px 13px;
    background:linear-gradient(115deg,var(--mist),var(--light));color:var(--pine);border:1px solid var(--rule);border-radius:12px}
  .gEntry span{display:grid;flex:1}.gEntry small{font-size:calc(12px + var(--fd));color:var(--shade)}

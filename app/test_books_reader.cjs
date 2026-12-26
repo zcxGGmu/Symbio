@@ -722,6 +722,10 @@ with tempfile.TemporaryDirectory() as tmp, mock_text('') as send:
     await click('section-0')
     await click('mark-3')
     shown('2 节　·　2 / 6 段')
+    await click('lsStart')
+    shown('第 1 节 · 第 3 段')
+    shown('第 2 节 · 第 3 段')
+    await click('lsBack')
     await click('gStart')
     assert(!page.innerHTML.includes('慢了二十分钟'))
     await click('gLimit-1')
@@ -1254,6 +1258,10 @@ with tempfile.TemporaryDirectory() as tmp, mock_text('') as send:
     const secondLine=openedPdf.sheets[1].runs[1]
     const expandedEnd=secondLine.start+secondLine.x.length-1
     page.fire('change','',String(expandedEnd),{bound:'end'})
+    await click('lsStart')
+    shown('2 处选文')
+    assert(!page.innerHTML.includes('data:image'))
+    await click('lsBack')
     await click('gStart')
     await click('gLimit-1')
     await click('gMode-steps')
@@ -1605,6 +1613,101 @@ async function checkLibrary(){
 }
 
 
+async function checkListening(){
+  const {execFileSync}=require('node:child_process')
+  const data=JSON.parse(execFileSync('python3',['-B','-c',`
+from test_books_archive import Fixture
+import json
+t=Fixture()
+t.setUp()
+try:
+    item=t.add('🌊早潮。早潮。第二句是 1.08 m。\\n不应朗读。')
+    key=dict(book=item['book'],version=item['version'],chapter='c1')
+    book=t.call('bookOpen',**key)
+    pick=dict(key,revision=book['revision'],editionRev=1,scope=['p1'],question='听读选文',
+              anchors=[book['paragraphs'][0]['anchor']])
+    print(json.dumps(dict(shelf=t.call('bookLibrary'),book=book,selection=t.call('bookSelection',**pick))))
+finally:
+    t.doCleanups()
+`],{cwd:__dirname}))
+  const calls=[],lines=[],controller=new AbortController()
+  let changed,delayed,release,revoked=false,cancels=0
+  const voices=[{lang:'zh-CN',localService:false,voiceURI:'remote',name:'联网语音'}]
+  env.window.speechSynthesis={
+    getVoices:()=>voices,speak:line=>lines.push(line),cancel:()=>cancels++,
+    addEventListener:(key,fn)=>{changed=fn},removeEventListener:(key,fn)=>{if(changed===fn)changed=null}
+  }
+  env.window.SpeechSynthesisUtterance=class{constructor(text){this.text=text}}
+  vm.runInContext('BookReader',env).mount({host,practice:false,signal:controller.signal,request:(op,body,practice)=>{
+    assert.equal(practice,false)
+    calls.push({op,body})
+    if(op==='bookLibrary')return data.shelf
+    if(op==='bookOpen')return data.book
+    if(op==='bookProgressSave')return {...data.book,progress:{anchor:body.anchor,rev:1}}
+    if(op==='bookLocate')return {ordinal:1,anchor:body.anchor,text:'早潮。'}
+    assert.equal(op,'bookSelection')
+    assert.equal(body.editionRev,1)
+    assert.equal(body.anchors.length,1)
+    assert(!JSON.stringify(body).includes('私人问题'))
+    if(delayed)return new Promise(resolve=>{release=()=>resolve(data.selection)})
+    return revoked?{...data.selection,editionRev:2}:data.selection
+  }})
+  const page=views.at(-1),click=async key=>{page.fire('click',key);await tick()}
+  const shown=text=>assert(page.innerHTML.includes(text),'Missing '+text)
+  try{
+    await click('library');await click('open-0');await click('mark-1')
+    page.fire('input','question','私人问题')
+    const count=calls.length
+    await click('lsStart')
+    shown('静默跟读')
+    assert(!/联网语音|不应朗读|私人问题/.test(page.innerHTML))
+    await click('lsPlay')
+    assert.equal(calls.length,count)
+    voices.push({name:'本机女声',lang:'zh-CN',localService:true,voiceURI:'local'})
+    changed()
+    shown('本机女声')
+    await click('lsRate-2')
+    await click('lsPlay')
+    assert.equal(lines[0].text,'🌊早潮。')
+    assert.equal(lines[0].voice,voices[1])
+    assert.equal(lines[0].rate,1.25)
+    const old=lines[0].onend
+    old();await tick()
+    assert.equal(lines[1].text,'早潮。')
+    shown('第 5–7 字')
+    old();await tick()
+    assert.equal(lines.length,2)
+    await click('lsPause');assert.equal(cancels,1)
+    delayed=true
+    await click('lsPlay');await click('lsNext');release();await tick()
+    assert.equal(lines.length,2)
+    delayed=false
+    await click('lsPlay')
+    assert.equal(lines[2].text,'第二句是 1.08 m。')
+    lines[2].onend();await tick()
+    shown('已读完选段')
+    await click('lsStop');await click('lsNext');await click('lsLocate')
+    assert.equal(calls.at(-1).op,'bookLocate')
+    assert.equal(calls.at(-1).body.anchor.start,4)
+    assert(!calls.slice(count).some(c=>c.op==='bookProgressSave'))
+    await click('lsStart');revoked=true;await click('lsPlay')
+    shown('无法核对当前选文')
+    assert.equal(lines.length,3)
+    revoked=false
+    await click('lsStart');await click('lsPlay')
+    const late=lines[3].onend
+    controller.abort();late();await tick()
+    assert.equal(changed,null)
+    assert.equal(cancels,2)
+    assert.equal(lines.length,4)
+    console.log('OK: selected local voice, exact offsets, pause, stale source, interrupted check and unmount')
+  }finally{
+    controller.abort()
+    delete env.window.speechSynthesis
+    delete env.window.SpeechSynthesisUtterance
+  }
+}
+
 async function checkGenres(){
   const {execFileSync}=require('node:child_process')
   const scenes=JSON.parse(execFileSync('python3',['-B','-c',
@@ -1727,4 +1830,4 @@ async function checkGenres(){
   console.log('OK: genre selection, local lookup, source bounds, model confirmation and stale responses')
 }
 
-checkReader().then(checkGenres).then(checkMaps).then(checkLesson).then(checkRescue).then(checkLibrary).then(checkEpub).catch(error=>{console.error(error);process.exitCode=1})
+checkReader().then(checkListening).then(checkGenres).then(checkMaps).then(checkLesson).then(checkRescue).then(checkLibrary).then(checkEpub).catch(error=>{console.error(error);process.exitCode=1})
