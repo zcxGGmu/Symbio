@@ -15,9 +15,16 @@ function applySceneOrder(){
  const keys=new Set([...sceneOrder,...Object.keys(S.scenes)])
  S.scenes=Object.fromEntries([...keys].filter(k=>Object.hasOwn(S.scenes,k)).map(k=>[k,S.scenes[k]]))
 }
-async function sync(){
- const state=await api('state')
- if(state.practice!==practice)throw Error('资料区已切换，请重新操作。')
+async function sync({zone=practice,navigate=false}={}){
+ const from=practice
+ if(navigate&&BookDesk.closeState()==='saving')return waitForReader()
+ const state=await api('state',{},zone)
+ if(practice!==from||state.practice!==zone)throw Error('资料区已切换，请重新操作。')
+ // The reader remains editable during the request. Check once more before
+ // committing the new zone and unmounting it, and ask about drafts only here.
+ if(zone!==from&&backingUp)throw Error('备份完成后再切换资料区。')
+ if(navigate&&!leaveReader())return false
+ practice=zone
  S=state
  sceneOrder??=Settings.initial(Object.keys(S.scenes))
  applySceneOrder()
@@ -26,6 +33,7 @@ async function sync(){
  $('banner').hidden=!practice
  renderMode()
  $('version').textContent='v'+S.version
+ return true
 }
 function renderMode(){
  $('mode').textContent=Chat.running()||S.busy?'DSH 处理中':S.available?'DSH 核心 · 远程':'DSH 未配置'
@@ -62,6 +70,19 @@ function setMain(text,where){
  window.scrollTo(0,0)
 }
 function leave(){return !dirty||confirm('还有没保存的内容，确认离开并放弃本次编辑？')}
+function waitForReader(){
+ toast('阅读记录正在保存，请稍后重试。')
+ return false
+}
+function leaveReader(){
+ const state=BookDesk.closeState()
+ if(state==='saving')return waitForReader()
+ return state!=='draft'||confirm('阅读中还有未保存的内容，确定放弃并离开？')
+}
+// A cancelled navigation should leave the caret in the reader's shadow tree.
+document.addEventListener('mousedown',e=>{
+ if(e.button===0&&e.target.closest('[data-act]')&&$('books').contains(document.activeElement))e.preventDefault()
+})
 addEventListener('beforeunload',e=>{if(dirty||busy){e.preventDefault();e.returnValue=''}})
 function home(){
  dirty=false;current=null;manual=null
@@ -311,7 +332,9 @@ function memoryForm(m={},mode='new'){
    const data={basis:m.basis,scope:$('memScope')?.value||m.scope,scene:$('mscene')?val('mscene'):preset,topic:val('mtopic'),rule:val('mrule'),except:val('mex'),tags:val('mtags'),evidence:val('mev'),pin:$('mpin').checked,until:val('mdate'),kind:val('kind')}
    if(revision)await api('decide',{...data,...ptr(m),status:'候选',note:val('mnote'),rebase:$('rebase')?.checked})
    else await api('propose',{...data,...(mode==='task'?{task:src[0].id,rev:src[0].rev}:{sources:src,pattern:m.pattern})})
-   await sync();dirty=false;scene=data.scene;rules();toast('已保存候选，批准后才会用于起草')
+   await sync()
+   if(!BookDesk.active()){dirty=false;scene=data.scene;rules()}
+   toast('已保存候选，批准后才会用于起草')
  })
  if($('mscene'))$('mscene').onchange=()=>$('scopeSlot').hidden=val('mscene')!=='review'
 }
@@ -540,33 +563,38 @@ async function createBackup(){
  const zone=practice
  backingUp=true
  try{
-   if(await flushWorkspace()==='saving')throw Error('请等笔记和布局保存成功后再备份。')
+   if(BookDesk.closeState()==='saving'||await flushWorkspace()==='saving')throw Error('请等阅读记录、笔记和布局保存成功后再备份。')
+   const reading=BookDesk.closeState()
+   if(reading==='saving')throw Error('请等阅读记录保存成功后再备份。')
+   if(reading==='draft'&&!confirm('备份 ZIP 未加密，包含本区已保存的原书和私人批注。阅读草稿会留在当前页面，不会写入备份。继续吗？'))return null
    return await api('backup',{},zone)
  }finally{backingUp=false}
 }
 async function switchZone(next){
  if(backingUp)throw Error('备份完成后再切换资料区。')
- const old=practice
- practice=next
- try{await sync()}catch(e){practice=old;throw e}
+ if(!await sync({zone:next,navigate:true}))return false
  scene=Chat.initial();keyword='';filter='';home()
+ return true
 }
 async function doAction(a,k){
  if(busy)return
  const m=getMemory(k)
- if(['home','back','help','rules','open','new','scene','example','fill','mail','grow','zone'].includes(a)){
-   if(!leave())return
+ if(['home','back','scene','rules','mail','grow'].includes(a)){
+   if(!leave()||!await sync({navigate:true}))return
+   dirty=false
+ }else if(['help','open','new'].includes(a)){
+   if(!leave()||!leaveReader())return
    dirty=false
  }
  switch(a){
  case 'runtime':await sync();await runtimePanel();break
- case 'toScene':if(leave()){$('pop').close();scene=k;filter='';keyword='';home()}break
+ case 'toScene':if(leave()&&leaveReader()){$('pop').close();scene=k;filter='';keyword='';home()}break
  case 'help':help();break
- case 'zone':await switchZone(!practice);break
+ case 'zone':if(leave())await switchZone(!practice);break
  case 'home':scene=''
- case 'back':filter='';keyword='';await sync();home();break
+ case 'back':filter='';keyword='';home();break
  case 'scene':
-   scene=k;keyword='';filter='';await sync()
+   scene=k;keyword='';filter=''
    if(['rules','mail','grow'].includes(view))({rules,mail,grow})[view]()
    else home()
    break
@@ -579,19 +607,21 @@ async function doAction(a,k){
  case 'new':if(k)edit({scene:k});else choose();break
  case 'fill':case 'example':{
    const code=k||scene,s=S.scenes[code]
-   if(!practice)await switchZone(true)
+   if(!leave())return
+   if(practice){if(!leaveReader())return}
+   else if(!await switchZone(true))return
    edit({scene:code,title:'虚构练习 · '+s.name,fields:[s.example,'','','']});dirty=true;break
  }
  case 'scope':scene=k;({rules,mail,grow})[view]();break
- case 'rules':await sync();rules();break
- case 'mail':await sync();mail();break
- case 'grow':await sync();grow();break
+ case 'rules':rules();break
+ case 'mail':mail();break
+ case 'grow':grow();break
  case 'accept':case 'reply':case 'withdraw':case 'return':
    if(view==='edit'){const t=await save();edit(t);if(!ready(t))throw Error('请重新验收后再回执。')}
    handleMail(a,k);break
  case 'addmem':memoryForm({kind:k||'经验'});break
  case 'revise':memoryForm(m,'revise');break
- case 'sourceView':if(leave())await Review.locate(m.basis);break
+ case 'sourceView':if(leave()&&leaveReader())await Review.locate(m.basis);break
  case 'history':await historyOf(m);break
  case 'approve':case 'reject':case 'retire':decide(m,a);break
  case 'pattern':{
@@ -610,6 +640,7 @@ async function doAction(a,k){
  }
  case 'backup':{
   const r=await createBackup()
+  if(!r)break
   modal('<h2>本地备份与校验完成</h2><p>共 '+r.count+' 份文件。此 ZIP 仍在同一磁盘，未加密。若有原书和私人批注，也会一并保存，请妥善保管。</p><pre>'+html(r.path)+'</pre>');break
  }
 
@@ -706,9 +737,12 @@ window.SymbioDesktop={
  },
  async closeState(){
    if(busy||pending||backingUp||Chat.running())return 'busy'
+   if(BookDesk.closeState()==='saving')return 'saving'
    const board=await flushWorkspace()
-   if(board==='saving')return board
-   if(KnowledgeEditor.atRisk()||dirty||Chat.hasDraft()||board==='draft'||($('pop').open&&$('content').querySelector('input,textarea,select')))return 'draft'
+   if(busy||pending||backingUp||Chat.running())return 'busy'
+   const reading=BookDesk.closeState()
+   if(board==='saving'||reading==='saving')return 'saving'
+   if(reading==='draft'||KnowledgeEditor.atRisk()||dirty||Chat.hasDraft()||board==='draft'||($('pop').open&&$('content').querySelector('input,textarea,select')))return 'draft'
    return 'ready'
  },
  async perform(name){
@@ -719,8 +753,7 @@ window.SymbioDesktop={
    pending=true
    try{
      if(Object.hasOwn(S.scenes,name)){
-       if(!leave())return
-       await sync()
+       if(!leave()||!await sync({navigate:true}))return
        scene=name;keyword='';filter='';home()
      }else if(name==='new'&&Maker.active())Maker.create()
      else if(name==='new')await doAction('new',scene)
@@ -730,7 +763,11 @@ window.SymbioDesktop={
        if(Review.active())Review.board()
        if(Maker.active())Maker.components()
        if(Invest.active())Invest.components()
-       if(BookDesk.active())BookDesk.components()
+       if(BookDesk.active()){
+         if(BookDesk.closeState()==='saving')return waitForReader()
+         BookDesk.components()
+         if(BookDesk.active())return
+       }
        const button=document.querySelector('#boardbar [data-board="'+name+'"]')
        if(!scene||view==='help'||!button)toast('请先进入一个场景。')
        else button.click()

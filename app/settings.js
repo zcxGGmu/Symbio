@@ -196,7 +196,7 @@ const Settings=(()=>{
    let message
    try{
      const result=await task
-     message='备份已创建并通过校验，共 '+result.count+' 份文件。'
+     message=result?'备份已创建并通过校验，共 '+result.count+' 份文件。':'已取消备份。'
    }catch(e){message='备份失败。'+e.message}
    if(panel.open&&page==='storage'){
      $('backupResult').textContent=message

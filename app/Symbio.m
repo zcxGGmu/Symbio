@@ -749,11 +749,11 @@ static NSTextField *label(NSString *s,CGFloat size,NSFontWeight weight,int color
             inContentWorld:WKContentWorld.pageWorld completionHandler:^(id value,NSError *error){
             if(!self.quitting)return;
             if([value isEqual:@"busy"]){[self cancelQuit:@"正在处理请求，请等完成后再退出。"];return;}
-            if([value isEqual:@"saving"]){[self cancelQuit:@"便笺或布局还没有保存好。请检查磁盘与保存提示后再退出。"];return;}
+            if([value isEqual:@"saving"]){[self cancelQuit:@"阅读记录、便笺或布局还没有保存好。请等待保存完成，或检查保存提示后再退出。"];return;}
             if(error||![value isEqual:@"ready"]){
                 NSAlert *a=[NSAlert new];
                 a.messageText=@"要放弃尚未保存的内容并退出吗？";
-                a.informativeText=@"未发送的消息或正在编辑的表单可能丢失。";
+                a.informativeText=@"未保存的阅读内容、未发送的消息或正在编辑的表单可能丢失。";
                 [a addButtonWithTitle:@"继续编辑"];[a addButtonWithTitle:@"放弃并退出"];
                 if([a runModal]!=NSAlertSecondButtonReturn){[self cancelQuit:nil];return;}
             }
