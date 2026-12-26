@@ -1766,16 +1766,17 @@ const BookReader=(()=>{
    const n=o.chosen.length
    const enough=new Set(o.books.map(t=>t.book)).size>=2
    return `<div class="rAsk"><div class="rVista"><div class="where">${icon('star',16)} AI 多书共读</div>
-       <h1>一个问题，几本书怎么说？</h1><p>选两到三本书，让 AI 从原句中找出阅读顺序和观点之间的联系。</p>${ridge()}</div>
+       <h1>一个问题，几本书怎么说？</h1><p>选两到三本书，生成阅读路线，或邀请三个 AI 视角围绕原文展开圆桌。</p>${ridge()}</div>
        <div class="rQuestion">${icon('search',21)}<input type="text" data-field="rQuestion" maxlength="160" aria-label="多书共读问题" placeholder="例如，观测时间会怎样影响对潮水的判断？" value="${escape(o.question)}">
        ${trailAction('rFind','在书中找依据 '+icon('forward',16),'go',!enough)}</div></div>
      <div class="rChooser"><div class="libRow"><h2>选择书籍　<em>${n} / 3</em></h2>
      <label>${icon('search',15)}<input type="search" data-field="rTerm" aria-label="筛选在读书籍" value="${escape(o.term)}" placeholder="书名、作者或版本"></label></div>
      ${enough?'':`<div class="rLess">还需要 ${2-new Set(o.books.map(t=>t.book)).size} 本有原文的书。可在书库试读合成的 EPUB 和 PDF。 ${btn('rExit','前往书库 '+icon('forward',15),'link')}</div>`}
      <div class="rVolumes">${trailShelf(o)}</div>
-     ${n===2?`<div class="dInvite"><div><b>双书精读</b><small>并排读原文，辨析分歧，记录自己的判断。</small></div>${btn('rDuoFind',icon('book',16)+' 并排精读','go')}</div>`:''}</div>
+     ${n>=2?`<div class="dInvite tInvite"><div><b>跨书研读</b><small>带着同一个问题，核对原句，追问分歧。</small></div>
+      ${n===2?btn('rDuoFind',icon('book',16)+' 并排精读','soft'):''}${btn('rTableFind',icon('star',16)+' 跨书圆桌','go')}</div>`:''}</div>
      <small class="rPrivacy">${icon('shield',15)} 先在本机查找，确认选文后才发送。选择两本可直接并排精读。</small>
-     ${duoHistory(o)}${trailHistory(o)}`
+     ${tableHistory(o)}${duoHistory(o)}${trailHistory(o)}`
  }
  function trailHint(p){
    return [p.highlight?'我的划线':'',p.matches?.length?'匹配「'+p.matches.map(escape).join('、')+'」':'',p.manual?'手动选入':''].filter(Boolean).join(' · ')||'原文'
@@ -1799,6 +1800,7 @@ const BookReader=(()=>{
       ${btn('rBrowse-'+i,icon('list',15)+' 查看与替换选文','link')}
       </section>`).join('')}</div>
     <div class="rFoot"><div><b>${used.length} 本 · ${count} 处原文</b><small>仅发送已选文字和问题。缺少依据的书会跳过。</small></div>
+    ${btn('rTable',icon('star',16)+' 跨书圆桌','soft')}
     ${o.chosen.length===2?btn('rDuo',icon('book',16)+' 双书精读','soft'):''}
     ${trailAction('rPreview',icon('star',16)+' 预览 AI 阅读路线请求','go',!count)}</div>`
  }
@@ -2068,6 +2070,7 @@ const BookReader=(()=>{
    return `<div class="desk lib studyDesk dDesk ${d.rail?'dShown':''} dSide${d.side}">
     <header class="dBar">${btn('dBack',icon('back',16)+' 双书精读','link')}
      <h1 title="${escape(d.question)}">${escape(d.question)}</h1>
+     ${btn('dTable',icon('star',15)+' 跨书圆桌','link')}
      ${btn('dTab-write',icon('note',15)+(d.dirty?' 未保存':' 我的观点'),'soft')}</header>
     ${failure?`<div role="alert" class="alert">${escape(failure)} ${btn('dismissError','知道了','link')}</div>`:''}
     ${pending?`<div role="status" class="libProgress">${waiting?'正在逐条核对两书引文… '+btn('cancel','停止等待','link'):'正在处理…'}</div>`:''}
@@ -2087,6 +2090,208 @@ const BookReader=(()=>{
        ${d.preview?btn('dCancel','返回修改','link'):tab==='write'?btn('dSave',d.stance==='未解问题'?'保存未解问题':'保存第 '+(d.rev+1)+' 版','go'):
        d.review?btn('dAlign',icon('book',16)+' 对齐两处引句','soft'):both?btn('dPreview',icon('star',16)+' 预览 AI 辨析','go'):btn('dTab-write','记录未解问题','soft')}`}</div>
     </div>`
+ }
+
+ // R13 · one confirmed discussion at a time, with an independent local manuscript.
+ const tableFields={facts:'原文能确认',limits:'还不能判断',needs:'还缺什么证据'}
+ const tableRoles=t=>t.panel==='经营'?['店主','会计','质疑者']:['实践者','分析者','质疑者']
+ const tableEmpty=()=>({facts:'',limits:'',needs:''})
+ const tableCode=(i,j)=>'ABC'[i]+(j+1)
+ const tableRow=(t,code)=>t.groups['ABC'.indexOf(code[0])].rows[Number(code[1])-1]
+ const tableChoices=(t,values)=>values.map((v,i)=>`<option value="${i}" ${t===i?'selected':''}>${escape(v)}</option>`).join('')
+ const tableChallenge=v=>v.kind==='质疑'||v.kind==='追问'
+ function tableHistory(o){
+   if(!o.tables?.length)return ''
+   return `<section class="rHistory"><div class="libRow"><h2>继续跨书圆桌</h2><small>本机研读稿 · ${o.tables.length}</small></div>
+    ${o.tables.map((r,i)=>{
+      const books=r.versions.map(v=>o.books.find(t=>t.version===v)),missing=books.some(t=>!t)
+      return `<div class="jRow">${trailAction('rResumeTable-'+i,`<b>${escape(r.question)}</b>
+       <small>${missing?'有版本已归档，恢复在读后继续':books.map(t=>escape(t.title)).join('　×　')}　·　${dateText(r.updated)}</small>`,'jRowText',missing)}
+       ${missing?'':btn('rResumeTable-'+i,r.rounds+' 轮 · 第 '+r.rev+' 版 '+icon('forward',15),'link')}
+       ${btn('rForgetTable-'+i,icon('close',16),'pane','移除圆桌与历次手稿')}</div>`
+    }).join('')}</section>`
+ }
+ function tableEmblem(){
+   return svg('0 0 186 90',`<g stroke="#91c7a5" opacity=".56">
+     <ellipse cx="90" cy="42" rx="86" ry="26" transform="rotate(-12 90 42)"/>
+     <path d="M26 28Q75 -11 138 20" stroke-dasharray="1 5"/></g>
+     <circle cx="140" cy="17" r="4" fill="#ffdc88" stroke="none"/><circle cx="26" cy="45" r="2.5" fill="#fce6ad"/>
+     <circle cx="89" cy="20" r="11" stroke="#e8dba2" stroke-dasharray="1 4"/>
+     <path d="M89 11Q89 20 98 20Q89 20 89 29Q89 20 80 20Q89 20 89 11" fill="#fbe4a6" stroke="none"/>
+     <g stroke-width=".9">${repeat(13,i=>`<path d="M89 76Q${74-i} ${44+i*1.1} ${38-i*1.8} ${31+i*3.4}Q53 ${42+i*1.5} 89 76Q125 ${42+i*1.5} ${140+i*1.8} ${31+i*3.4}Q${104+i} ${44+i*1.1} 89 76" stroke="${i%3?'#9ed3b5':'#f7dfa5'}" opacity="${1-i*.038}"/>`)}</g>`)
+ }
+ function tableFace(n){
+   const [ink,bg,light]=[['#1b4a3c','#8dbb91','#f9ebc2'],['#654025','#e6b262','#ffedc1'],['#163d4e','#7ab4bf','#e4efdf']][n-1]
+   const hair=[
+     'M13 28Q10 11 24 11Q37 4 41 22Q30 24 22 20L19 30L15 29Z',
+     'M13 28Q7 19 16 13Q23 6 30 10L39 9L42 15L37 20L30 16L20 22L18 30Z',
+     'M18 14Q28 5 35 13Q43 17 39 27L33 18Q28 25 21 26L17 34L23 43L7 47Q2 33 12 29Q7 18 18 14Z'
+   ][n-1]
+   return `<span class="tFace">${svg('0 0 56 56',`<g stroke="none"><circle cx="28" cy="28" r="28" fill="${bg}"/>
+     <circle cx="30" cy="25" r="22" fill="none" stroke="${light}" opacity=".55"/>
+     <path fill="${ink}" d="M1 56Q7 44 22 40L33 39Q50 44 56 56Z"/>
+     <path d="M22 36L21 42L32 54L34 39L33 36Z M16 24Q15 15 28 14Q40 14 38 25L42 30L38 31Q39 40 31 40Q22 40 18 32Q12 32 14 26Z" fill="${light}"/>
+     <path d="${hair}" fill="${ink}"/><path d="M21 35Q26 42 34 40L32 45Z" fill="${ink}" opacity=".57"/>
+     <path d="M20 41L30 53L19 47L15 42ZM34 40L32 52L39 45Z" fill="${light}"/>
+     <g stroke="${ink}" stroke-width="1.3"><path d="M27 24L32 23M30 27h1M33 35l4-1"/>
+       ${n===2?'<path d="M17 25L26 26M34 26h5"/><circle cx="30" cy="27" r="4.3"/>':''}
+       ${n===1?'<path d="M28 33Q33 30 38 33M31 37l5 1"/>':''}</g>
+     <g stroke="${light}" opacity=".44">${repeat(6,i=>`<path d="M${13+i*2} ${21-i}l6-6M${8+i*2} 54l4-5"/>`)}</g></g>`)}</span>`
+ }
+ function tableHeader(t,pending){
+   const count=t.rounds.length,waiting=pending==='bookTableGenerate'
+   return `<header class="tHead">
+    ${btn('tBack',icon('back',16)+' 跨书圆桌','link')}
+    <div class="tArt">${tableEmblem()}</div>
+    <div class="tQuestion"><small>AI 模拟圆桌　/　${t.paused?'已暂停':waiting?'正在讨论':count?'第 '+(t.index+1)+' 轮 · 共 '+count+' 轮':'开场准备'}</small>
+     <h1 title="${escape(t.question)}">${escape(t.question)}</h1></div>
+    <div class="tGuests">${tableRoles(t).map((name,i)=>btn('tWho-'+(i+1),tableFace(i+1),'','点名'+name,pressed(t.target===i+1)+(t.paused||t.preview||t.roundKey?' disabled':''))).join('')}</div>
+    ${waiting?btn('cancel','暂停等待','tPause'):btn('tPause',t.paused?'继续研读':'Ⅱ　暂停','tPause')}
+    ${btn('tSave',icon('note',15)+(t.roundKey?' 保存本轮':' 保存研读稿')+(t.dirty?' ·':''),'tSave')}
+   </header>`
+ }
+ function tableProof(t){
+   const {book,anchor,code,ordinal}=t.proof,row=book.paragraphs[ordinal-1]
+   return `<div class="tTop"><b>回看原文　${code}</b>${btn('tCloseProof','返回讨论','link')}</div>
+    <div class="tScroll tSource"><h2>${escape(book.item.title)}</h2><small>${escape(book.heading)}　·　${trailRef({anchor,ordinal})}</small>
+    ${book.sheets?`<div class="dScan"><img src="${validPlate(book.sheets[ordinal-1].thumb)?book.sheets[ordinal-1].thumb:''}" alt="原页缩略图">${pdfBox(book.sheets[ordinal-1],anchor,'foundPdf')}</div>`:''}
+    ${book.paragraphs.filter(p=>!book.sheets||p===row).map(p=>`<p>${p===row?highlight(p,anchor):escape(p.text)}</p>`).join('')}</div>`
+ }
+ function tablePicker(t){
+   const {i,page}=t.picker,g=t.groups[i]
+   return `<div class="tTop"><b>补充依据</b>${btn('tClosePicker','选好了 '+icon('check',15),'link')}</div>
+    <div class="tScroll"><h3>${escape(g.item.title)}</h3><small>已选 ${g.rows.length} / 3 处 · 点选或撤下</small>
+     ${page.rows.map((p,j)=>btn('tToggle-'+j,`<small>${pageRef(p)} · ${trailHint(p)}</small><p>${trailText(p)}</p>`,'tOption','',pressed(g.rows.some(r=>trailSame(r,p))))).join('')||'<p>本书暂无可选文字。</p>'}
+     <div class="tRow">${trailAction('tEarlier','上一页','link',!page.offset)}${trailAction('tLater','下一页','link',page.offset+page.rows.length>=page.total)}</div></div>`
+ }
+ function tableSources(t){
+   if(t.proof)return tableProof(t)
+   if(t.picker)return tablePicker(t)
+   const lock=t.roundKey||t.preview||t.paused
+   const n=t.groups.reduce((a,g)=>a+g.rows.length,0)
+   return `<div class="tTop"><h2>${t.rounds.length&&!t.roundKey?'下轮选文':'本轮依据'}</h2><small>${n} 处选文</small></div>
+    <div class="tScroll">
+    ${t.groups.map((g,i)=>`<section class="tBook"><div class="libItem">${jacket(g.item)}<div><h3>${escape(g.item.title)}</h3><small>${material(g.item)}</small></div></div>
+     ${g.rows.map((p,j)=>{
+        const code=tableCode(i,j)
+        return `<div class="tExcerpt">
+         <div class="tRow">${btn('tSource-'+code,code+' · '+pageRef(p)+' '+icon('arrow',13),'link')}
+         ${lock?'':btn('tDrop-'+i+'-'+j,icon('close',14),'','撤下 '+code)}</div>
+         <p>${escape(p.text)}</p></div>`
+     }).join('')}
+     ${lock?'':btn('tAdd-'+i,'＋ 补充原文','link','从'+escape(g.item.title)+'补充原文')}</section>`).join('')}
+     <small>${t.roundKey?'保存本轮后可调整材料。':t.rounds.length?'续轮需要新段落或新页。旧发言保留当时的引句。':'可从已选书籍补充段落，原书进度不变。'}</small></div>`
+ }
+ function tablePreview(t){
+   const p=t.preview,rt=p.runtime
+   return `<div class="tTop"><h2>${icon('shield',16)} 核对第 ${t.rounds.length+1} 轮</h2>${btn('tCancel','返回修改','link')}</div>
+    <div class="tScroll tPreview"><h3>${offline(rt)?'离线示例':escape(rt.model||'未配置')}</h3>
+    <small>${escape([rt.provider,rt.host].filter(Boolean).join(' · '))}</small>
+    <p>本轮由同一个模型模拟${tableRoles(t).join('、')}。仅发送页首问题、本轮选文和下列议题。个人稿留在本机，服务可能保留发送内容。</p>
+    ${t.focus?`<p><b>未解分歧</b>　${escape(t.rounds.at(-1).data.open[t.focus-1].question)}</p>`:''}
+    <p><b>${tableRoles(t)[t.target-1]||'全桌'}</b>　${escape(t.ask.trim()||'围绕议题讨论')}</p>
+    ${p.sources.map(code=>`<div class="tExcerpt"><small>${code} · ${trailRef(tableRow(t,code))}${p.fresh.includes(code)?' · 新依据':''}</small><p>${escape(tableRow(t,code).text)}</p></div>`).join('')}
+    <details><summary>查看实际请求与系统指令</summary><pre>${escape(p.prompt)}</pre><pre>${escape(p.instructions||'')}</pre></details>
+    ${p.ticket?'':`<p>${escape(rt.error||'请返回重新预览。')}</p>`}</div>
+    ${p.ticket?`<div class="tComposer">${btn('tGenerate',icon('star',16)+(offline(rt)?' 演示本轮':' 确认发送本轮'),'go')}</div>`:''}`
+ }
+ function tableOpening(t){
+   const hints=t.panel==='经营'?['从客流、交易和经营现场提出解释','拆分收入、回款与成本，核对账期','寻找反例，追问还缺什么凭据']:['从书中观察出发，提出可检验的主张','比较两书的对象、时间与成立前提','挑战推断，追问可能被忽略的解释']
+   return `<div class="tOpening"><div class="where">${icon('star',16)} 三个视角，围绕同一批原文</div>
+    <div class="tRow"><h2>谁来参与讨论？</h2>${t.rev?'':`<div class="switch">${['研读','经营'].map((s,i)=>btn('tPanel-'+i,s,'','',pressed(t.panel===s))).join('')}</div>`}</div>
+    ${tableRoles(t).map((s,i)=>btn('tWho-'+(i+1),`${tableFace(i+1)}<span><b>${s}</b><small>${hints[i]}</small></span><em>${t.target===i+1?'先发言':'点名'}</em>`,'tSeat','',pressed(t.target===i+1)+(t.paused?' disabled':''))).join('')}
+    <small>同一模型模拟三个视角。每轮只发一次请求，结束后由你决定是否继续。</small></div>`
+ }
+ function tableTurns(t,r){
+   const data=r.data,roles=tableRoles(t)
+   const visible=data.turns.map((v,i)=>({v,i})).filter(({v})=>(!t.only||tableChallenge(v))&&(!t.axis||v.axis===t.axis))
+   return `<div class="tRow tLead"><small>${r.demo?'离线示例 · ':''}${data.turns.length} 条发言 · 引用 ${data.cited} 处依据</small>
+    ${btn('tOnly','只看分歧','tFilter','',pressed(t.only))}
+    <select data-tselect="axis" aria-label="分歧类型"><option value="">全部类型</option>
+     ${[...new Set(data.turns.map(v=>v.axis))].map(k=>`<option ${k===t.axis?'selected':''}>${k}</option>`).join('')}</select></div>
+    <div class="tScroll tTranscript">
+     ${r.unresolved?`<div class="tPrompt"><small>上轮待查</small> ${escape(r.unresolved)}</div>`:''}
+     ${r.topic.ask?`<div class="tPrompt"><small>我问${roles[r.topic.target-1]||'全桌'}</small> ${escape(r.topic.ask)}</div>`:''}
+     ${visible.map(({v,i})=>{
+       const prior=data.turns[v.reply-1]
+       return `<section class="tTurn tRole${v.who}" data-turn="${i+1}">${tableFace(v.who)}
+        <div><div class="tLine"><strong>${roles[v.who-1]}</strong>
+          ${prior?btn('tReply-'+v.reply,v.kind+' '+roles[prior.who-1]+' ↗','tReply'):`<small>陈述</small>`}
+          <em>${v.axis}　·　${two(i)}</em></div>
+        ${prior&&(t.only||t.axis)?`<blockquote>${escape(prior.text)}</blockquote>`:''}
+        <p>${escape(v.text)}</p>
+        ${v.refs.map((ref,j)=>{
+          const g=t.groups['ABC'.indexOf(ref.source[0])]
+          return btn('tRef-'+i+'-'+j,`<span>${ref.source}　${escape(g.item.title)} · ${pageRef(ref)} ${icon('arrow',13)}</span><q>${escape(ref.quote)}</q>`,'tRef')
+        }).join('')}
+        ${t.paused||t.roundKey||r!==t.rounds.at(-1)||!r.data.open.length?'':btn('tAsk-'+i,'追问'+roles[v.who-1],'tFollow')}
+        </div></section>`
+     }).join('')||`<p class="tPrompt">当前筛选下没有发言。${btn('tAll','显示全部','link')}</p>`}
+     ${data.open.length?`<div class="tIssues"><b>仍未解决</b>${data.open.map((q,i)=>btn('tIssue-'+i,escape(q.question)+' '+icon('arrow',13),'','',pressed(r===t.rounds.at(-1)&&t.focus===i+1))).join('')}</div>`:
+       '<div class="tPrompt">本轮没有留下待查分歧，可整理研读稿。</div>'}
+    </div>`
+ }
+ function tableTalk(t){
+   if(t.preview)return tablePreview(t)
+   const r=t.rounds[t.index],last=t.rounds.at(-1),old=r!==last
+   const controls=t.paused?'<small>讨论已暂停。继续后仍需预览并确认。</small>':old?btn('tRound-'+(t.rounds.length-1),'回到最新一轮','soft'):
+     t.roundKey?`<div class="tRow"><small>保存本轮后，可以补证、点名追问。</small>${btn('tDiscard','舍弃本轮','link')}</div>`:
+     r&&!r.data.open.length?btn('tTab-draft','整理我的研读稿','soft'):
+     `${r?`<select data-tselect="focus" aria-label="选择待查分歧">${tableChoices(t.focus,['选择待查分歧',...r.data.open.map(q=>q.question)])}</select>`:''}
+     <div class="tQuery"><select data-tselect="target" aria-label="指定先发言的视角">${tableChoices(t.target,['全桌',...tableRoles(t)])}</select>
+      <input type="text" data-field="t-ask" maxlength="160" aria-label="插话或追问" placeholder="${r?'补充新证据，再追问…':'插一句，或点名先发言…'}" value="${escape(t.ask)}">
+      ${btn('tPreview',icon('star',15)+(r?' 预览追问':' 预览首轮'),'go')}</div>`
+   return `<div class="tTop"><h2>圆桌实录</h2>
+     ${r?`<select data-tselect="round" aria-label="查看讨论轮次">${tableChoices(t.index,t.rounds.map((v,i)=>'第 '+(i+1)+' 轮'))}</select>`:'<small>由你主持</small>'}</div>
+     ${r?tableTurns(t,r):`<div class="tScroll">${tableOpening(t)}</div>`}
+     <div class="tComposer">${controls}</div>`
+ }
+ function tableDiff(before,after){
+   const a=Array.from(before),b=Array.from(after)
+   let left=0,right=0
+   while(left<a.length&&a[left]===b[left])left++
+   while(right<Math.min(a.length,b.length)-left&&a[a.length-right-1]===b[b.length-right-1])right++
+   const line=(v,tag)=>escape(v.slice(0,left).join(''))+'<'+tag+'>'+escape(v.slice(left,v.length-right).join(''))+
+     '</'+tag+'>'+escape(v.slice(v.length-right).join(''))
+   return `${before&&before!==after?`<div><small>当前</small> ${line(a,'del')}</div>`:''}<div><small>建议</small> ${line(b,'ins')}</div>`
+ }
+ function tableSuggestion(t,k){
+   const s=t.rounds.at(-1)?.data.suggestions[k]
+   if(!s||t.showHistory)return ''
+   const state=t.decisions[k],disabled=t.paused?'disabled':''
+   return `<div class="tSuggest"><div class="tRow">
+     ${btn('tOrigin-'+s.turn,icon('star',13)+' 第 '+t.rounds.length+' 轮 · 发言 '+s.turn+' ↗','link')}<small>${state?'已'+state:'待取舍'}</small></div>
+      <div data-diff="${k}">${tableDiff(t.draft[k],s.text)}</div>
+      <div class="tActions">
+      ${btn('tAccept-'+k,icon('check',13)+' 采纳','soft','',state==='采纳'?'disabled':disabled)}
+      ${btn('tKeep-'+k,'保留原稿','link','',state==='保留'?'disabled':disabled)}
+      ${t.undo[k]?btn('tUndo-'+k,'撤销','link','',disabled):''}</div></div>`
+ }
+ function tableDraft(t){
+   return `<div class="tTop"><h2>${icon('note',17)} 我的研读稿</h2>
+     ${t.rev?btn('tHistory',t.showHistory?'返回编辑':'修订 · '+t.rev,'link'):'<small>本机私有</small>'}</div>
+     <div class="tScroll tManuscript">${t.showHistory?t.history.slice().reverse().map((h,j)=>`<section class="tRevision">
+      <small>第 ${t.rev-j} 版　·　${dateText(h.at)}　·　${h.number} 轮</small>
+      ${Object.entries(tableFields).map(([k,name])=>`<b>${name}　<small>${h.decisions[k]}</small></b><p>${escape(h.draft[k]||'尚未填写')}</p>`).join('')}
+      ${btn('tRestore-'+(t.rev-j-1),'取回这版文字','link','',t.paused?'disabled':'')}</section>`).join(''):
+      `<small>${t.rounds.length?'逐项比较最新一轮的建议。采纳只替换对应段落，可撤销。':'可以先写自己的判断。圆桌发言不会直接修改手稿。'}</small>
+      ${Object.entries(tableFields).map(([k,name],i)=>`<section class="tField tField${i}">
+       <label><b>${name}</b><textarea data-field="t-${k}" rows="3" maxlength="1200" ${t.paused?'readonly':''}
+        placeholder="${['写下可以从原文核对的事实…','哪些解释超出了现有证据？','下一步到哪里查证？'][i]}">${escape(t.draft[k])}</textarea></label>
+       <div data-suggest="${k}">${tableSuggestion(t,k)}</div></section>`).join('')}
+       <small>${icon('shield',14)} 只在书库中保存。每次保存追加一版。</small>`}
+     </div>`
+ }
+ function tableView(t,pending,failure){
+   return `<div class="desk lib studyDesk tDesk tShow-${t.tab}">
+    ${tableHeader(t,pending)}
+    ${failure?`<div role="alert" class="alert">${escape(failure)} ${btn('dismissError','知道了','link')}</div>`:''}
+    ${pending?`<div role="status" class="libProgress">${pending==='bookTableGenerate'?'正在核对本轮发言和引句…':'正在处理…'}</div>`:''}
+    ${t.notice?`<div role="status" class="jNotice">${escape(t.notice)}</div>`:''}
+    <nav class="tTabs">${[['source','依据'],['talk','讨论'],['draft','研读稿']].map(([k,v])=>btn('tTab-'+k,v,'','',pressed(t.tab===k))).join('')}</nav>
+    <div class="tLayout"><section class="tSources">${tableSources(t)}</section>
+    <section class="tTalk">${tableTalk(t)}</section>
+    <section class="tDraft">${tableDraft(t)}</section></div></div>`
  }
 
  function localDesk(l,pending,failure){
@@ -2131,13 +2336,14 @@ const BookReader=(()=>{
      const w=local?.read
      commitScroll(w)
      if(positionRequests.size||['bookRouteUpdate','bookOutcomeEdit','bookRecallPlan','bookOutcomeExport'].includes(pending)||/^(book(Backup|Restore|Import|Archive|Delete)|book\w+(Save|Remove))$/.test(pending))return 'saving'
-     return local?.trail?.duo?.dirty||local?.trail?.dirty||local?.away?.dirty||local?.journal?.dirty||changedForm()||changedThought(w?.clip)||unsavedMap(w)||changedPractice()?'draft':'ready'
+     return local?.trail?.table?.dirty||local?.trail?.table?.ask.trim()||local?.trail?.duo?.dirty||local?.trail?.dirty||local?.away?.dirty||local?.journal?.dirty||changedForm()||changedThought(w?.clip)||unsavedMap(w)||changedPractice()?'draft':'ready'
    }
    signal.addEventListener('abort',()=>local?.read?.resize?.disconnect(),{once:true})
    window.addEventListener?.('beforeunload',event=>{
      if(closeState()!=='ready'){event.preventDefault();event.returnValue=''}
    },{signal})
    function drawLocal(style,focus){
+     if(local.trail?.table)return drawTable(style,focus)
      if(local.trail?.duo)return drawDuo(style,focus)
      if(local.trail)return drawTrail(style,focus)
      if(local.journal)return drawJournal(style,focus)
@@ -2806,7 +3012,7 @@ const BookReader=(()=>{
    }
    root.addEventListener('pointerup',e=>{
      const side=e.target.closest('[data-dside]')?.dataset.dside
-     if(local?.trail?.duo&&side!==undefined)return duoCapture(local.trail.duo,Number(side))
+     if(local?.trail?.duo&&!local.trail.table&&side!==undefined)return duoCapture(local.trail.duo,Number(side))
      if(e.target.closest('[data-prose]')&&local?.read)capture()
    },{signal})
    root.addEventListener('keyup',e=>{
@@ -3299,7 +3505,10 @@ const BookReader=(()=>{
      }
      return send('bookRoutes',{},data=>{
        local.trail={mode:'home',books,saved:data.items,chosen,fromBook:!!w,term:'',question:seed?w.question:'',dirty:!!seed}
-       send('bookPairs',{},pairs=>{local.trail.pairs=pairs.items;return 'rQuestion'})
+       send('bookPairs',{},pairs=>{
+         local.trail.pairs=pairs.items
+         send('bookTables',{},tables=>{local.trail.tables=tables.items;return 'rQuestion'})
+       })
      })
    }
    function trailInput(o,key,value){
@@ -3318,7 +3527,7 @@ const BookReader=(()=>{
      const msg=root.querySelector('.rDesk .jNotice')
      if(msg)msg.hidden=true
    }
-   function trailSearch(o,i=0,offset=0,browse=false,dual=false){
+   function trailSearch(o,i=0,offset=0,browse=false,next=''){
      const c=o.chosen[i]
      return send('bookRouteClues',{...journalKey(c.item),question:o.question,offset},data=>{
        c.page=data;c.matched=data.matched
@@ -3332,9 +3541,9 @@ const BookReader=(()=>{
        }
        // A manually retained passage may have matched the previous question only.
        for(const p of c.rows)if(p.manual)p.matches=data.rows.find(r=>trailSame(p,r))?.matches||[]
-       if(i+1<o.chosen.length){trailSearch(o,i+1,0,false,dual);return}
+       if(i+1<o.chosen.length){trailSearch(o,i+1,0,false,next);return}
        o.mode='material'
-       if(dual){trailChange(o,'rDuo');return}
+       if(next){trailChange(o,next);return}
        return 'rPreview'
      })
    }
@@ -3400,10 +3609,20 @@ const BookReader=(()=>{
        }
        return duoStart(o,o.chosen.map(c=>c.item),o.chosen.map(c=>c.rows.slice()))
      }
-     if(key==='rFind'||key==='rDuoFind'){
+     if(cmd==='rResumeTable'||cmd==='rForgetTable'){
+       const item=o.tables[i],ref={id:item.id,rev:item.rev}
+       if(cmd==='rForgetTable'){
+         if(window.confirm('移除这场圆桌、全部发言和历次研读稿？原书和双书手稿会保留。'))
+           return send('bookTableRemove',ref,()=>{o.tables.splice(i,1);o.notice='已移除圆桌'})
+         return
+       }
+       return send('bookTableOpen',ref,data=>{tableStart(o,data)})
+     }
+     if(key==='rTable'){tableStart(o);return draw()}
+     if(key==='rFind'||key==='rDuoFind'||key==='rTableFind'){
        if(!o.question.trim())return fail('写下一个想从几本书里读懂的问题。')
        if(o.chosen.length<2)return fail('请先选两到三本书。')
-       return trailSearch(o,0,0,false,key==='rDuoFind')
+       return trailSearch(o,0,0,false,key==='rDuoFind'?'rDuo':key==='rTableFind'?'rTable':'')
      }
      if(cmd==='rDrop'){
        o.chosen.splice(i,1);o.dirty=true
@@ -3735,11 +3954,240 @@ const BookReader=(()=>{
      })
    }
 
+   function tableStart(o,detail){
+     const d=o.duo,history=detail?.history||[],last=history.at(-1)
+     const groups=detail?detail.versions.map((v,i)=>({item:o.books.find(b=>b.version===v),
+       rows:last.rows.filter(r=>r.source[0]==='ABC'[i])})):
+       d?d.papers.map(w=>({item:w.book.item,rows:w.rows.slice()})):o.chosen.map(c=>({item:c.item,rows:c.rows.slice()}))
+     const rounds=history.filter(h=>h.round).map(h=>({...h.round,rows:h.rows}))
+     const question=detail?.question||d?.question||o.question.trim()
+     o.table={id:detail?.id||'',rev:detail?.rev||0,panel:detail?.panel||(/账|利润|成本|生意|回款/.test(question)?'经营':'研读'),
+       history,rounds,groups,question,roundKey:'',tab:'talk',index:Math.max(0,rounds.length-1),
+       draft:{...last?.draft||tableEmpty()},decisions:{...last?.decisions||tableEmpty()},undo:{},
+       ask:'',focus:rounds.at(-1)?.data.open.length?1:0,target:0,axis:'',dirty:false,only:false,paused:false}
+     if(!d)o.scroll=root.querySelector('.rDesk .libBody')?.scrollTop
+     else d.papers.forEach(duoPosition)
+   }
+   function tableScope(t){
+     return {id:t.id,rev:t.rev,panel:t.panel,question:t.question,picks:t.groups.map(g=>({
+       ...journalKey(g.item),anchors:g.rows.map(p=>p.anchor)
+     }))}
+   }
+   function tableRequest(t){
+     return {...tableScope(t),focus:t.focus,ask:t.ask.trim(),target:t.target}
+   }
+   function tableFail(msg){failure=msg;draw()}
+   function tableBrowse(t,i,offset=0){
+     t.proof=null;t.tab='source'
+     return send('bookRouteClues',{...journalKey(t.groups[i].item),question:t.question,offset},page=>{
+       t.picker={i,page}
+       return 'tSource'
+     })
+   }
+   function tableLocate(t,p,code){
+     const {anchor:a,ordinal}=p,key={book:a.book,version:a.version,chapter:a.chapter}
+     t.picker=null
+     return send('bookOpen',key,data=>{
+       const book=readChapter(data,key)
+       check(matches(book.paragraphs[ordinal-1],a,p.quote||p.text))
+       t.proof={book,code,anchor:a,ordinal};t.tab='source'
+       return 'tProof'
+     })
+   }
+   function tableSave(o,t){
+     const body={...tableScope(t),draft:t.draft,decisions:t.decisions,roundKey:t.roundKey}
+     return send('bookTableSave',body,data=>{
+       const {id,rev,history,panel,versions,question}=data,h=history.at(-1)
+       Object.assign(t,{id,rev,history,draft:{...h.draft},roundKey:'',dirty:false,undo:{},preview:null,
+         notice:'已保存第 '+rev+' 版研读稿 · '+t.rounds.length+' 轮讨论'+(t.ask.trim()?' · 未发送的插话暂留页面':'')})
+       if(h.round)t.rounds[t.rounds.length-1]={...h.round,rows:h.rows}
+       if(!o.duo&&o.mode==='material')o.dirty=false
+       o.tables=[{id,rev,versions,question,panel,rounds:t.rounds.length,updated:h.at},...o.tables.filter(r=>r.id!==id)]
+     })
+   }
+   function tableInput(t,key,value){
+     if(t.paused||t.preview)return
+     const k=key.slice(2)
+     if(k==='ask')t.ask=value
+     else if(Object.hasOwn(tableFields,k)){
+       t.draft[k]=value;t.dirty=true
+       if(t.decisions[k])t.decisions[k]='改写'
+       delete t.undo[k]
+       const suggestion=root.querySelector(`[data-suggest="${k}"]`)
+       if(suggestion)suggestion.innerHTML=tableSuggestion(t,k)
+       const save=q('tSave')
+       if(save&&!save.textContent.endsWith('·'))save.append(' ·')
+     }
+     t.notice=''
+     const msg=root.querySelector('.tDesk .jNotice')
+     if(msg)msg.hidden=true
+   }
+   function tableSelect(t,key,value){
+     if(key==='axis'){t.axis=value;return draw('tTalk')}
+     if(key==='round')return tableRound(t,Number(value))
+     if(key==='focus')t.focus=Number(value)
+     if(key==='target')t.target=Number(value)
+     draw()
+   }
+   function tableRound(t,index,turn){
+     Object.assign(t,{index,only:false,axis:'',tab:'talk',proof:null})
+     return draw(turn?'tTurn-'+turn:'tTalk')
+   }
+   function tableAction(o,key){
+     const t=o.table,[cmd,a,b]=key.split('-'),i=Number(a),r=t.rounds[t.index],latest=t.rounds.at(-1)
+     t.notice=''
+     if(key==='cancel'||key==='tPause'){
+       t.paused=key==='cancel'||!t.paused;t.preview=null;t.picker=null
+       if(key==='cancel')t.notice='已停止等待。本轮即使稍后返回也不会写入手稿。'
+       return draw()
+     }
+     if(key==='tBack'){
+       if(t.preview){t.preview=null;return draw('tTalk')}
+       if(t.proof||t.picker){t.proof=null;t.picker=null;return draw('tSource')}
+       if((t.dirty||t.ask.trim())&&!window.confirm('还有未保存的圆桌内容或未发送的插话，确定离开？'))return
+       delete o.table
+       if(o.duo)o.duo.papers.forEach(w=>w.restore=true)
+       return draw('rRestore')
+     }
+     if(cmd==='tTab'){t.tab=a;return draw()}
+     if(key==='tCancel'){t.preview=null;return draw('tTalk')}
+     if(key==='tCloseProof'){t.proof=null;t.tab='talk';return draw('tSource')}
+     if(key==='tClosePicker'){t.picker=null;t.tab='talk';return draw('tSource')}
+     if(key==='tHistory'){t.showHistory=!t.showHistory;return draw('tDraft')}
+     if(key==='tOnly'){t.only=!t.only;return draw('tTalk')}
+     if(key==='tAll')return tableRound(t,t.index)
+     if(cmd==='tRound')return tableRound(t,i)
+     if(cmd==='tReply')return tableRound(t,t.index,i)
+     if(cmd==='tOrigin')return tableRound(t,t.rounds.length-1,i)
+     if(cmd==='tSource')return tableLocate(t,tableRow(t,a),a)
+     if(cmd==='tRef'){
+       const ref=r.data.turns[i].refs[Number(b)]
+       return tableLocate(t,ref,ref.source)
+     }
+     if(key==='tSave'){
+       if(t.preview)return tableFail('请先完成或关闭请求预览。')
+       return tableSave(o,t)
+     }
+     if(t.paused)return tableFail('圆桌已暂停，请先继续研读。')
+     if(key==='tGenerate'&&t.preview?.ticket){
+       const ticket=t.preview.ticket
+       delete t.preview.ticket
+       return send('bookTableGenerate',{...tableRequest(t),ticket},data=>{
+         t.rounds.push({...data.round,number:t.rounds.length+1})
+         Object.assign(t,{index:t.rounds.length-1,roundKey:data.roundKey,preview:null,dirty:true,
+           target:0,ask:'',only:false,axis:'',focus:data.round.data.open.length?1:0,tab:'talk',
+           showHistory:false,undo:{},before:t.decisions,decisions:tableEmpty()})
+         return 'tNew'
+       })
+     }
+     if(t.preview)return tableFail('请先返回修改，再调整圆桌内容。')
+     if(cmd==='tRestore'){
+       if(!window.confirm('取回第 '+(i+1)+' 版的三段文字？将替换当前编辑区，保留全部已保存版本和发言。'))return
+       Object.assign(t,{showHistory:false,draft:{...t.history[i].draft},dirty:true,decisions:tableEmpty(),undo:{}})
+       return draw('tDraft')
+     }
+     if(['tAccept','tKeep','tUndo'].includes(cmd)){
+       if(cmd==='tUndo'){
+         if(!t.undo[a])return
+         t.draft[a]=t.undo[a].text;t.decisions[a]=t.undo[a].state;delete t.undo[a]
+       }else{
+         const previous=t.undo[a]
+         t.undo[a]={text:t.draft[a],state:t.decisions[a]}
+         if(cmd==='tAccept')t.draft[a]=latest.data.suggestions[a].text
+         else if(t.decisions[a]==='采纳'&&previous)t.draft[a]=previous.text
+         t.decisions[a]=cmd==='tAccept'?'采纳':'保留'
+       }
+       t.dirty=true
+       return draw()
+     }
+     if(key==='tDiscard'&&t.roundKey){
+       if(!window.confirm('舍弃尚未保存的本轮发言和建议？编辑区的文字会保留。'))return
+       t.rounds.pop()
+       const decisions={...t.before}
+       for(const k in decisions)if(decisions[k]==='采纳'&&t.rounds.at(-1)?.data.suggestions[k].text!==t.draft[k])decisions[k]='改写'
+       Object.assign(t,{roundKey:'',undo:{},decisions,focus:latest.topic.focus,ask:latest.topic.ask,target:latest.topic.target})
+       return tableRound(t,Math.max(0,t.rounds.length-1))
+     }
+     if(cmd==='tIssue'){
+       const issue=r.data.open[i]
+       if(r===latest)t.focus=i+1
+       return tableRound(t,t.index,issue.turn)
+     }
+     if(t.roundKey)return tableFail('请先保存本轮，再补充材料或继续追问。')
+     if(cmd==='tPanel'&&!t.rev){t.panel=i?'经营':'研读';t.dirty=true;return draw()}
+     if(cmd==='tWho'||cmd==='tAsk'){
+       if(latest&&!latest.data.open.length)return tableFail('本轮没有留下分歧，可整理研读稿。')
+       if(cmd==='tAsk'){
+         const v=r.data.turns[i],at=r.data.open.findIndex(q=>q.turn===i+1)
+         t.target=v.who
+         if(at>=0)t.focus=at+1
+         if(!t.ask.trim()){
+           const chars=Array.from(v.text)
+           t.ask='你提到「'+chars.slice(0,74).join('').replace(/[。？！]$/,'')+(chars.length>74?'…':'')+'」，新增依据会怎样影响这个判断？'
+         }
+       }else t.target=t.target===i?0:i
+       t.tab='talk';t.index=Math.max(0,t.rounds.length-1)
+       return draw('tAsk')
+     }
+     if(cmd==='tAdd')return tableBrowse(t,i)
+     if(key==='tEarlier'||key==='tLater'){
+       const {i,page}=t.picker
+       return tableBrowse(t,i,Math.max(0,page.offset+(key==='tEarlier'?-8:page.rows.length)))
+     }
+     if(cmd==='tToggle'||cmd==='tDrop'){
+       const rows=t.groups[cmd==='tDrop'?i:t.picker.i].rows
+       const p=cmd==='tDrop'?rows[Number(b)]:t.picker.page.rows[i]
+       const at=rows.findIndex(row=>trailSame(row,p))
+       if(at>=0)rows.splice(at,1)
+       else{
+         if(rows.length>=3)return tableFail('每本书最多选三处，请先撤下一处。')
+         rows.push(p)
+       }
+       t.dirty=true
+       return draw()
+     }
+     if(key==='tPreview'){
+       if(t.groups.filter(g=>g.rows.length).length<2)return tableFail('请在至少两本书中补充原文。')
+       if(!t.rev&&t.groups.some(g=>!g.rows.length))return tableFail('请为每本书补充原文，或回到选材页撤书。')
+       t.picker=null;t.proof=null;t.tab='talk'
+       return send('bookTablePreview',tableRequest(t),data=>{t.preview=data;return 'tTalk'})
+     }
+   }
+   function drawTable(style,focus){
+     const t=local.trail.table
+     const panes=['tSources','tTalk','tDraft']
+     const body=name=>root.querySelector('.'+name+' .tScroll')
+     t.scroll??={}
+     for(const name of panes){
+       const prev=body(name)
+       if(prev?.clientHeight)t.scroll[name]=prev.scrollTop
+     }
+     wiring.disconnect()
+     root.innerHTML=style+tableView(t,pending,failure)
+     if(pending)root.querySelectorAll?.('button:not([data-do=cancel]),textarea,input,select').forEach(el=>el.disabled=true)
+     if(t.preview)root.querySelectorAll?.('.tDraft button,.tDraft textarea,.tGuests button,.tSave').forEach(el=>el.disabled=true)
+     for(const name of panes){
+       const el=body(name)
+       if(focus==='tNew'||focus===name||name==='tSources'&&focus==='tSource')t.scroll[name]=0
+       if(el)el.scrollTop=t.scroll[name]||0
+     }
+     const target=focus==='tProof'?root.querySelector('.tSource mark'):
+       focus?.startsWith('tTurn-')?root.querySelector(`[data-turn="${Number(focus.slice(6))}"]`):null
+     if(target){
+       const el=target.closest('.tScroll')
+       el.scrollTop+=target.getBoundingClientRect().top-el.getBoundingClientRect().top-el.clientHeight*.15
+       target.classList.add('tLocated')
+     }
+     if(focus==='tAsk')root.querySelector('[data-field="t-ask"]')?.focus({preventScroll:true})
+   }
+
    function localAction(key){
      if(pending&&key!=='cancel')return
      invalidate()
      const l=local
      if(key==='dismissError')return draw()
+     if(l.trail?.table)return tableAction(l.trail,key)
+     if(l.trail?.duo&&key==='dTable'){tableStart(l.trail);return draw()}
      if(l.trail?.duo)return duoAction(l.trail,key)
      if(l.trail)return trailChange(l.trail,key)
      if(l.journal)return journalAction(l.journal,key)
@@ -3868,6 +4316,7 @@ const BookReader=(()=>{
      }catch(error){
        if(signal.aborted||token!==serial)return
        pending=''
+       if(local?.trail?.table)local.trail.table.preview=null
        if(local?.trail?.duo)local.trail.duo.preview=null
        if(local?.trail?.mode==='preview'){local.trail.mode='material';local.trail.preview=null}
        if(local?.read?.review)delete local.read.review.ticket
@@ -4303,7 +4752,7 @@ const BookReader=(()=>{
    root.addEventListener('keydown',e=>{
      if(local){
        if(local.trail){
-         if(e.key==='Escape'&&!pending){e.preventDefault();act(local.trail.duo?(local.trail.duo.clip?'dClear':'dBack'):'rBack')}
+         if(e.key==='Escape'&&!pending){e.preventDefault();act(local.trail.table?'tBack':local.trail.duo?(local.trail.duo.clip?'dClear':'dBack'):'rBack')}
          else if(e.key==='Enter'&&!e.isComposing&&e.target.dataset.field==='rQuestion'){e.preventDefault();act('rFind')}
          return
        }
@@ -4328,6 +4777,7 @@ const BookReader=(()=>{
        const key=e.target.dataset.field
        if(!key||pending)return
        ++serial
+       if(local.trail?.table)return tableInput(local.trail.table,key,e.target.value)
        if(local.trail?.duo){
          const d=local.trail.duo
          if(['d-view','d-reason','d-pending'].includes(key)){
@@ -4399,6 +4849,10 @@ const BookReader=(()=>{
    root.addEventListener('change',e=>{
      if(local){
        if(pending)return
+       if(local.trail?.table){
+         if(e.target.dataset.tselect)return tableSelect(local.trail.table,e.target.dataset.tselect,e.target.value)
+         return
+       }
        if(local.trail?.duo){
          const k=e.target.dataset.dselect
          if(k==='paper0'||k==='paper1')duoChapter(local.trail.duo,Number(k.at(-1)),Number(e.target.value))
@@ -6052,6 +6506,147 @@ const BookReader=(()=>{
    .dHead{padding-block:12px}.dDesk nav button{padding-block:9px}
    .dHead svg[viewBox="0 0 148 104"]{width:112px}
    .dDesk .jNotice{padding-block:5px}
+ }
+ /* R13 · a shared table, with an independent reading and writing surface */
+ .tInvite{flex-wrap:wrap}.tInvite>div{margin-right:auto}.tInvite .soft{background:var(--ground)}
+ .tDesk{min-height:clamp(548px,77dvh,760px);--sea:#1b6376;--foam:#e0f0f3}
+ :host([data-theme=dark]) .tDesk{--sea:#9bd7ea;--foam:#1a3d48}
+ .tHead,.tRow,.tLine,.tTop,.tActions,.tQuery,.tGuests,.tTabs,.tSeat{display:flex;align-items:center;gap:10px}
+ .tRow,.tTop{justify-content:space-between}
+ .tHead{padding:14px clamp(14px,2cqw,34px);gap:clamp(10px,1.5cqw,23px);isolation:isolate;
+   background:radial-gradient(ellipse at 65% 130%,#2c6656 0%,transparent 61%),linear-gradient(105deg,#0d322b,#154739 58%,#0e302b);color:#fff9e6}
+ .tHead .link,.tHead small{color:#c2dfcf;white-space:nowrap}
+ .tHead .link{font-size:13px}
+ .tQuestion{flex:1;min-width:0}
+ .tQuestion small{font-size:12px;letter-spacing:.1em;color:#ebd7a8}
+ .tQuestion h1{font-size:clamp(21px,2.1cqw,30px);letter-spacing:.04em;margin:4px 0 0;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;user-select:text;-webkit-user-select:text}
+ .tArt{width:clamp(95px,11cqw,176px);pointer-events:none}
+ .tGuests{gap:0;margin-left:10px}
+ .tFace{flex:none;display:block;width:42px;border-radius:50%;overflow:hidden;border:1px solid var(--paper);box-shadow:0 2px 5px #092b241a}
+ .tGuests .tFace{width:clamp(42px,4cqw,62px);border:1px solid #efe3b8}
+ .tGuests button{margin-left:-9px;border-radius:50%}
+ .tGuests button[aria-pressed=true],.tGuests button:enabled:hover{transform:translateY(-5px);box-shadow:0 0 0 2px #edcc81;z-index:1}
+ .tHead .tGuests button:disabled{opacity:1}
+ .tPause,.tHead .tSave{padding:9px 13px;border:1px solid #e5f8ed54;border-radius:9px;font-size:13px;white-space:nowrap}
+ .tHead .tSave{background:#f6e8c4;color:#153c2f;font-weight:600}
+ .tHead .tSave:hover{background:#fff2d4}
+ .tDesk .jNotice{padding:6px 14px}
+ .tLayout{flex:1;display:grid;grid-template-columns:minmax(230px,24fr) minmax(389px,43fr) minmax(300px,33fr);min-height:0}
+ .tLayout>section{min-width:0;min-height:0;display:flex;flex-direction:column}
+ .tTalk{border-inline:1px solid var(--rule);background:var(--ground)}
+ .tSources{background:linear-gradient(125deg,var(--paper),var(--light))}
+ .tDraft{background:linear-gradient(130deg,var(--side),var(--bloom) 50%,var(--paper))}
+ .tTop{min-height:56px;margin-inline:clamp(16px,1.55cqw,30px);border-bottom:1px solid var(--rule)}
+ .tTop h2{font-size:calc(18px + var(--fd));line-height:1.5}
+ .tDraft .tTop h2,.tTop svg{color:var(--pine)}
+ .tTalk .tTop h2{border-bottom:2px solid var(--pine);align-self:stretch;display:flex;align-items:center}
+ .tScroll{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;padding:16px clamp(16px,1.55cqw,30px) 24px;scrollbar-width:thin;
+   scrollbar-color:var(--rule) transparent;user-select:text;-webkit-user-select:text}
+ .tDesk small{font-size:12px;line-height:1.6}
+ .tDesk h3{font:700 calc(17px + var(--fd))/1.5 var(--serif)}
+ .tDesk select{width:auto;min-width:0;margin:0;color:var(--pine);background:var(--light);border:1px solid var(--rule);padding:6px;font-size:13px;border-radius:7px;text-overflow:ellipsis}
+ .tDesk .link{font-size:13px}
+ .tBook{padding-bottom:16px;border-bottom:1px solid var(--rule);margin:0 0 18px}
+ .tBook .libItem{border:none;padding:0;gap:12px;flex-wrap:nowrap}
+ .tBook .binding{width:46px}
+ .tBook small,.tSeat small{display:block;margin-top:4px}
+ .tExcerpt{margin:12px 0}
+ .tExcerpt .tRow button:last-child:not(:first-child){color:var(--muted);padding:6px}
+ .tExcerpt .tRow button:last-child:hover{background:var(--mist)}
+ .tExcerpt p,.tOption p,.tSource p,.tRevision p{font:calc(16px + var(--fd))/1.86 var(--serif);white-space:pre-wrap;margin:5px 0}
+ .tExcerpt p{padding-left:12px;border-left:2px solid var(--goldline)}
+ .tBook>.link{margin-top:6px}
+ .tSource p{margin-top:16px}.tSource mark,.tOption mark{color:var(--ocher);background:var(--warm)}
+ .tSource img{width:100%;display:block}
+ .tOption{display:block;width:100%;text-align:left;padding:10px;border:1px solid var(--rule);background:var(--paper);margin:12px 0}
+ .tOption[aria-pressed=true],.tOption:hover{border-color:var(--jade);background:var(--mist)}
+ .tOpening{padding:clamp(6px,1.3cqw,26px) 0}
+ .tOpening h2{font-size:clamp(18px,1.6cqw,24px)}.tOpening>.tRow{margin:9px 0 18px;flex-wrap:wrap}
+ .tSeat{width:100%;padding:16px 10px;text-align:left;gap:14px;border-radius:12px;justify-content:start;border:1px solid transparent;margin:4px 0}
+ .tSeat span:nth-child(2){flex:1}
+ .tSeat b{font-size:16px}.tSeat em,.tLine em{font-style:normal;font-size:12px;color:var(--muted)}
+ .tSeat:hover,.tSeat[aria-pressed=true]{background:var(--light);border-color:var(--rule)}
+ .tSeat[aria-pressed=true] em{color:var(--pine)}
+ .tSeat .tFace{width:clamp(46px,4.2cqw,68px)}
+ .tOpening>small{display:block;margin-top:20px}
+ .tLead{padding:10px clamp(14px,1.55cqw,30px) 0;gap:8px}
+ .tLead small{margin-right:auto;line-height:1.5}
+ .tFilter{flex:none;color:var(--shade);font-size:13px;border:1px solid var(--rule);padding:6px 9px}
+ .tFilter[aria-pressed=true]{background:var(--warm);color:var(--ocher);border-color:var(--goldline)}
+ .tTranscript{padding-top:10px}
+ .tTurn{display:flex;align-items:flex-start;gap:13px;position:relative;border-radius:10px;padding:12px 0}
+ .tFace svg{display:block;width:100%;height:auto}
+ .tTurn>div{flex:1;min-width:0}
+ .tTurn:has(+.tTurn):after{content:'';position:absolute;left:21px;top:64px;bottom:-6px;border-left:1px dashed var(--rule)}
+ .tRole1{--role:var(--pine);--rolebg:var(--mist)}.tRole2{--role:var(--ocher);--rolebg:var(--warm)}
+ .tRole3{--role:var(--sea);--rolebg:var(--foam)}
+ .tLine{flex-wrap:wrap;gap:7px}
+ .tLine strong{background:var(--rolebg);padding:2px 8px;border-radius:5px;color:var(--role);font-size:13px}
+ .tLine em{margin-left:auto}
+ .tReply,.tFollow{font-size:12px;color:var(--muted)}
+ .tReply:hover,.tFollow:hover{color:var(--pine);text-decoration:underline}
+ .tTurn p{font:calc(17px + var(--fd))/1.82 var(--serif);letter-spacing:.024em;margin:7px 0 10px}
+ .tTurn blockquote{margin:8px 0;padding-left:10px;border-left:2px solid var(--rule);font-size:13px;color:var(--muted)}
+ .tRef{display:block;width:100%;text-align:left;padding:9px 12px;background:var(--light);border-left:2px solid var(--role);border-radius:2px 8px 8px 2px;margin-top:6px}
+ .tRef span{font-size:12px;color:var(--role);display:block;margin-bottom:3px}
+ .tRef q{color:var(--shade);font-weight:400;line-height:1.7;white-space:pre-wrap}
+ .tRef:hover,.tTurn.tLocated{background:var(--rolebg)}
+ .tTurn.tLocated{box-shadow:0 0 0 7px var(--rolebg)}
+ .tFollow{margin-top:9px}
+ .tPrompt,.tIssues{line-height:1.8;background:var(--side);padding:12px 16px;color:var(--shade);border-radius:10px;margin-top:6px}
+ .tPrompt small{color:var(--pine);padding-right:10px}
+ .tIssues button{display:flex;justify-content:space-between;width:100%;text-align:left;padding:8px 0}
+ .tIssues button[aria-pressed=true]{color:var(--pine);font-weight:600}
+ .tComposer{padding:12px clamp(12px,1.4cqw,22px);background:var(--ground);border-top:1px solid var(--rule)}
+ .tComposer>.go,.tComposer>select{width:100%}.tComposer>select{margin-bottom:10px}
+ .tQuery{padding:7px;border:1px solid var(--rule);border-radius:13px;box-shadow:0 3px 10px #123e3510;gap:6px}
+ .tQuery:focus-within{border-color:var(--jade)}
+ .tQuery select{border:0;flex:0 0 auto;max-width:30%}
+ .tQuery input{width:0;border:0;outline:none;flex:1;min-width:0;padding:4px;background:transparent;color:var(--text);font:inherit}
+ .tQuery .go{padding:9px 12px;font-size:13px}
+ .tPreview p{margin:10px 0;color:var(--shade);line-height:1.8}.tPreview summary{cursor:pointer;color:var(--pine)}
+ .tPreview pre{white-space:pre-wrap;font-size:12px}
+ .tField,.tRevision{margin:16px 0 20px;padding-bottom:18px;border-bottom:1px solid var(--rule)}
+ .tField label>b{font-size:14px;border-radius:5px;background:var(--mist);color:var(--pine);padding:3px 8px}
+ .tField1 label>b{color:var(--ocher);background:var(--warm)}
+ .tField2 label>b{color:var(--sea);background:var(--foam)}
+ .tField textarea{display:block;width:100%;min-height:92px;padding:5px 4px;border:0;border-radius:0;resize:vertical;font:calc(16px + var(--fd))/30px var(--serif);
+   margin-top:9px;background:repeating-linear-gradient(transparent 0 29px,var(--rule) 29px 30px) 0 5px}
+ .tField textarea:focus{outline:1px solid var(--jade);outline-offset:3px;border-radius:4px}
+ .tSuggest{margin-top:12px;background:var(--ground);border:1px solid var(--rule);border-radius:10px;box-shadow:0 5px 12px #123e3506;padding:12px 14px;line-height:1.75}
+ .tSuggest [data-diff]{margin:6px 0;white-space:pre-wrap;color:var(--shade)}
+ .tSuggest ins{background:var(--mist);color:var(--pine);text-decoration:none}
+ .tSuggest del{color:var(--ocher);background:var(--warm)}
+ .tSuggest .soft{font-size:13px;padding:5px 11px}
+ .tActions{margin-top:10px;flex-wrap:wrap}
+ .tRevision b{display:block;color:var(--pine);margin-top:12px}
+ .tRevision p{font-size:15px}
+ .tTabs{display:none}
+ @media(max-height:790px){
+   .tHead{padding-block:8px}.tArt{max-width:120px}.tTop{min-height:46px}
+   .tSeat{padding-block:8px}.tOpening{padding-top:0}.tComposer{padding-block:8px}
+ }
+ @container(max-width:1100px){
+   .tArt{display:none}.tHead{gap:12px}.tLayout{grid-template-columns:23fr 44fr 33fr}
+   .tTurn{gap:9px}.tBook .binding{width:37px}.tLead{flex-wrap:wrap}
+ }
+ @container(max-width:930px){
+   .tLayout{grid-template-columns:1fr}
+   .tDesk:not(.tShow-source) .tSources,.tDesk:not(.tShow-talk) .tTalk,.tDesk:not(.tShow-draft) .tDraft{display:none}
+   .tLayout>section{padding-inline:max(0px,calc(50% - 340px))}
+   .tTabs{display:flex;justify-content:space-evenly;background:var(--ground);border-bottom:1px solid var(--rule)}
+   .tTabs button{padding:9px 22px;border-bottom:2px solid transparent;border-radius:0;color:var(--muted)}
+   .tTabs button[aria-pressed=true]{color:var(--pine);border-color:var(--pine);font-weight:600}
+   .tQuestion h1{font-size:19px}.tGuests .tFace{width:36px}
+ }
+ @container(max-width:680px){
+   .tHead{flex-wrap:wrap;gap:8px;padding:9px 14px}.tQuestion{order:4;flex-basis:100%}
+   .tQuestion small{font-size:11px}.tQuestion h1{font-size:17px}
+   .tHead .link{margin-right:auto}.tGuests{display:none}
+   .tHead .tSave,.tPause{padding:6px 10px}.tQuery{flex-wrap:wrap}
+   .tQuery input{min-width:96px}.tTop{min-height:45px}
+   .tDesk{min-height:550px}.tOpening .tRow{margin-bottom:6px}
+   .dBar .link{font-size:12px;gap:3px;white-space:nowrap}
  }
  @media(prefers-reduced-motion:reduce){button{transition:none}}
  `
