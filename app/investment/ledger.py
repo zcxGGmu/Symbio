@@ -249,6 +249,17 @@ def action(d):
         if op=='investLedgerOpen':
             return unlock(d, db, env)
         book = read_book(d, env)
+        if op in ('investLedgerIdeas','investLedgerIdeaDraft','investLedgerIdeaSave'):
+            from . import theses
+            if op=='investLedgerIdeas':
+                return theses.library(book)
+            value = theses.edit(db,book,d)
+            if op=='investLedgerIdeaDraft':
+                return value
+            book['rev'] = desk.uid()
+            s = vault.session(d['token'])
+            vault.save(db,d['practice'],s['key'],s['salt'],book)
+            return dict(theses.library(book),rev=book['rev'],idea=value)
         if op=='investLedgerValue':
             return valuation(db,book,d.get('day'))
         if op in ('investLedgerRules','investLedgerMark'):

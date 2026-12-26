@@ -11,7 +11,7 @@ import invest_store as store
 from . import alerts, as_of, fingerprint, ledger, portfolio, vault
 
 CODE = re.compile(r'(?<![0-9A-Za-z])(?:[0-9]{6}\.(?:SH|SZ|BJ)|[0-9]{5}\.HK)(?![0-9A-Za-z])')
-NAMES = {'event':'公开披露','report':'财报摘要','signal':'异动提醒','gap':'资料缺口','task':'任务复查'}
+NAMES = {'event':'公开披露','report':'财报摘要','signal':'异动提醒','gap':'资料缺口','task':'任务复查','idea':'判断复查'}
 
 
 def linked_tasks(day):
@@ -114,6 +114,7 @@ def order(cards):
 
 
 def scan(db,book):
+    from . import theses
     now = store.clock()
     day = now.date().isoformat()
     watched = {r['code']:r['name'] for r in db.execute(
@@ -126,8 +127,11 @@ def scan(db,book):
             if Decimal(p['qty'])>0:
                 held.setdefault(p['code'],[]).append(dict(account=account['id'],refs=p['refs']))
     pending = linked_tasks(day)
+    active = {}
+    for idea in theses.latest(book):
+        active.setdefault(idea['code'],[]).append(idea)
     cards,errors = [],0
-    for code in sorted(set(watched)|set(held)):
+    for code in sorted(set(watched)|set(held)|set(active)):
         rules = alerts.tracker(db,code)['rules']
         muted = rules['mute']>now.isoformat()
         related = pending.get(code,[])
@@ -148,10 +152,22 @@ def scan(db,book):
             if task['ready']:
                 entries.append(item(code,'task',[task['id'],task['rev']],task['title'],task['due'],
                                     64,[task],basis='投资任务到期'))
+        for idea in active.get(code,[]):
+            if idea['due']<=day:
+                entries.append(item(code,'idea',idea['digest'],idea['logic'],idea['due'],105,
+                                    idea['source']['evidence'],basis='本人设定的复查日已到',idea=idea['id']))
         for card in entries:
             card['name'] = watched.get(code,'')
+            card['theses'] = [dict(id=i['id'],version=i['version'],logic=i['logic'],due=i['due'],
+                                   measure=i['measure'],failure=i['failure'],topic=i['topic'])
+                              for i in active.get(code,[]) if card.get('idea',i['id'])==i['id']]
+            if card['theses'] and card['kind']!='idea':
+                card['score'] += 12
+                card['basis'] += ' · 有跟踪判断'
             cards.append(associate(card,held.get(code,[]),values['weights'].get(code),related,
                                    settings.get(code,{}).get('pin'),day))
+            if code not in watched and code not in held:
+                card['reasons'][1]='仅跟踪判断 · 未持有'
     order(cards)
     return dict(day=day,items=cards,held=len(held),watched=len(watched),errors=errors)
 

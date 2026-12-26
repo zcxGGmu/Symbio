@@ -32,6 +32,7 @@ const InvestBrief=(()=>{
       <h3>${html(x.fact)}</h3><p>${html(x.why)}</p>
       <div class="probe"><b>待查　</b>${html(x.question)}</div>
       ${btn('briefRef','核对依据 ↗',i+'/'+x.refs[0],'accent')} ${btn('briefTask','转复查任务',i)}
+      ${d.audit?btn('bkFromBrief','存为私人假设',i,'accent'):''}
      </div>`
    }).join('')||'<p>本轮没有充分依据提出新的发现。</p>'}
    <p>${d.audit?'已核引用归属与数字原句。表格、OCR 和推断请核原页。':'旧记录，引用口径请复核。'}${d.rejected?'已拦截 '+Number(d.rejected)+' 项与引用原文不符的内容。':''}</p>

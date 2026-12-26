@@ -95,4 +95,5 @@ ACTIONS = {'investCapacity':capacity,'investSources':market,'investDirectory':ma
            'investLedgerPreview':personal,'investLedgerImport':personal,'investLedgerRate':personal,
            'investLedgerMark':personal,'investLedgerRules':personal,'investLedgerValue':personal,
            'investLedgerAIPreview':personal,'investLedgerAIGenerate':personal,
-           'investLedgerFocus':focus}
+           'investLedgerFocus':focus,'investLedgerIdeas':personal,'investLedgerIdeaDraft':personal,
+           'investLedgerIdeaSave':personal}

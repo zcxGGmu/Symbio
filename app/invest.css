@@ -481,6 +481,12 @@ div.scanrow{color:var(--dim);font-size:.88em}
 .bkStory.active{box-shadow:inset 3px 0 var(--a)}
 .bkColumns pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:32vh;overflow:auto}
 .bookForm img{display:block;width:100%}
+.bkDecision textarea{background:var(--bg);border:1px solid var(--edge);padding:9px;color:var(--fg)}
+.bkDecision details{margin-bottom:14px;max-height:24vh;overflow:auto}
+.bkDecision summary{color:var(--a);cursor:pointer}
+.bkDecision>small{display:block;line-height:1.6;margin-bottom:12px}
+.bkThesis{border-left:2px solid var(--a);padding:10px 16px;background:var(--high);margin:12px 0}
+.bkColumns hr{border:0;border-top:1px solid var(--edge);margin:20px 0}
 dialog:has(.bookForm img){width:min(900px,92vw)}
 .bookBar{position:sticky;top:0;z-index:3;background:var(--panel);flex-wrap:wrap}
 .bkTools,.bkMix,.bkFoot,.bkScan,.bkTotal,.bkAttribution{display:flex;align-items:center;gap:12px;padding:12px clamp(16px,2vw,32px)}

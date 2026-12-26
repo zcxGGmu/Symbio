@@ -18,6 +18,8 @@ global.api=async(op,data,zone)=>{
   if(op==='investLedgerStatus')return {exists:true}
   if(op==='investLedgerOpen')return late||response
   if(op==='investLedgerLock')return {}
+  if(op==='investLedgerIdeas')return {chains:{x:[1,2].map(version=>({id:'x',version,logic:'原判断'+version,
+    source:{title:'旧版任务',evidence:[{text:'原文片段'+version}]},decision:'维持',code:'600123.SH',at:t.day}))}}
   if(op==='investLedgerFocus')return {day:t.day,held:1,watched:1,errors:0,items:[
     {id:'doc',held:true,kind:'event',code:'600123.SH',title:'合成公告',at:t.day,
       reasons:['全账户仓位 10%'],holdings:[],tasks:[],evidence:[{title:'原始披露',text:'测试原文'}]}]}
@@ -35,7 +37,7 @@ const ctx={v:{work:{}},zone:true,active:()=>true,go(page){ctx.v.page=page;ctx.re
   btn:(a,t)=>'<button>'+t+'</button>',render(){markup=P.view(ctx)},
   pop:{open:false,close(){this.open=false},replaceChildren(){modal=null},addEventListener(){},removeEventListener(){}},
   dialog(title,body){modal={body};ctx.pop.open=true},q:s=>s==='.bookForm'?modal:s==='#bkPassword'?password:s.includes('bkSend')?{}:null}
-const act=async a=>{assert.ok(P.action(ctx,a,''));await new Promise(resolve=>setImmediate(resolve))}
+const act=async (a,k='')=>{assert.ok(P.action(ctx,a,k));await new Promise(resolve=>setImmediate(resolve))}
 ;(async()=>{
   await act('bkEnter');await act('bkStart');await act('bkOpen')
   assert.equal(password.value,'')
@@ -56,8 +58,14 @@ const act=async a=>{assert.ok(P.action(ctx,a,''));await new Promise(resolve=>set
   await act('bkFocus')
   assert.match(markup,/测试原文/)
   assert.match(markup,/全账户仓位/)
+  await act('bkIdeas')
+  assert.match(markup,/原文片段2/)
+  await act('bkVersion','1')
+  assert.match(markup,/历史版本/)
+  assert.match(markup,/原文片段1/)
+  assert.doesNotMatch(markup,/原文片段2/)
   await act('bkCover')
-  assert.doesNotMatch(markup,/合成公告|全账户仓位|600123|private alias/)
+  assert.doesNotMatch(markup,/合成公告|全账户仓位|600123|private alias|原文片段|原判断/)
   await act('bkHide')
   await act('bkHide')
   assert.doesNotMatch(markup,/47,?832|private alias|600123|5,?167|权重超限|是否跨户集中|是否权重失真/)
