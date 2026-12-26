@@ -142,3 +142,15 @@ class PdfTest(Fixture):
             self.assertEqual(kept['guide']['nodes'][1]['refs'][0]['anchor'],anchors[1])
             self.assertEqual(kept['doubts'],['n2'])
             send.assert_not_called()
+
+    def test_specimen_has_real_page_break_and_two_columns(self):
+        info = self.call('bookPdfExample')
+        self.assertEqual((info['title'],info['author'],info['pages']),('雾林集水笔记','岑青',3))
+        self.assertFalse(self.data.exists())
+        with self.assertRaises(ValueError):
+            self.call('bookPdfExample',path='private')
+        book = pdf.parse(pdf.decode(info['text']),layout=True)['sections'][0]
+        self.assertEqual([p['label'] for p in book['sheets']],['17','18','19'])
+        self.assertTrue(book['lines'][0].endswith('第一夜，'))
+        self.assertTrue(book['lines'][1].startswith('树下收到了十八毫升水'))
+        self.assertLess(book['lines'][2].index('叶尖或网丝'),book['lines'][2].index('仍需核对'))

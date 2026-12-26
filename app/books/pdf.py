@@ -58,6 +58,17 @@ def inspect(d):
     return result
 
 
+def example(d):
+    _need(set(d)=={'op','scene','practice'} and d['scene']=='read' and type(d['practice']) is bool)
+    path = Path(__file__).with_name('mist.pdf')
+    try:
+        _need(not path.is_symlink() and path.is_file() and path.stat().st_size <= LIMIT, '此版本未包含 PDF 样书。')
+        text = base64.b64encode(path.read_bytes()).decode('ascii')
+    except OSError:
+        raise ValueError('无法打开 PDF 样书。') from None
+    return dict(inspect(dict(d,text=text)), text=text)
+
+
 def render(d):
     from . import library as lib
     _need(set(d) == lib._BASE | {'book','version','editionRev','pages'})
@@ -88,7 +99,8 @@ def clues(d):
         for line in row['text'].splitlines():
             if 2 <= len(line) <= 480:
                 low = line.lower()
-                score = (sum(term in low for term in terms), int(len(line)>=12), -start)
+                score = (sum(term in low for term in terms), int(line.endswith(('。','？','！','.','?','!'))),
+                         int(len(line)>=12 and '/' not in line), -start)
                 if best is None or best[0] < score:
                     best = (score, start, line)
             start += len(line)+1
@@ -156,18 +168,28 @@ def _lines(page, width, height):
 def _order(lines):
     """Only split obvious parallel columns. Keep full-width headings outside columns."""
     middle = sorted(lines, key=lambda l:(l['top'],l['x'][0]))
+    result, band, columns = [], [], False
+    for r in middle:
+        if r['x'][0]<5000<r['x'][-1]:
+            part, split = _band(band)
+            result.extend(part)
+            result.append(r)
+            columns |= split
+            band = []
+        else:
+            band.append(r)
+    part, split = _band(band)
+    return result + part, columns or split
+
+
+def _band(middle):
     left = [r for r in middle if r['x'][-1] <= 5000]
     right = [r for r in middle if r['x'][0] >= 5000]
     if len(left)<2 or len(right)<2:
         return middle, False
-    top = min(left[0]['top'],right[0]['top'])
-    bottom = max(left[-1]['bottom'],right[-1]['bottom'])
     if max(left[0]['top'],right[0]['top']) >= min(left[-1]['bottom'],right[-1]['bottom']):
         return middle, False
-    across = [r for r in middle if r['x'][0]<5000<r['x'][-1]]
-    if any(r['top'] < bottom and r['bottom'] > top for r in across):
-        return middle, True
-    return [r for r in across if r['top']<top]+left+right+[r for r in across if r['top']>=bottom], True
+    return left+right, True
 
 
 def _document(raw, mode, numbers):

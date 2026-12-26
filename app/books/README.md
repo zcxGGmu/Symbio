@@ -381,7 +381,7 @@ R02 用 `book`、`version`、`chapter` 和按原文块顺序计算的 `revision`
 
 | 时点 | 需要协调的最小变更 | 复现或交付依据 |
 | --- | --- | --- |
-| R09 打包待主控 | 增加 `books/pdf.py`，评估 PyMuPDF 依赖许可、安装包隔离运行时加载原生库和签名。源码验证使用已有 PyMuPDF 1.26.5，缺失时仅 PDF 操作不可用。公共备份使用书库 `limit` 和格式 3 校验 | `(cd app && python3 -B -m unittest test_books_pdf)`。未配备依赖时该套件跳过，需在已配备环境验证。禁止借用其他模块资料或文件服务 |
+| R09 打包待主控 | 增加 `books/pdf.py` 和固定样书 `books/mist.pdf`，评估 PyMuPDF 依赖许可、安装包隔离运行时加载原生库和签名。源码验证使用已有 PyMuPDF 1.26.5，缺失时仅 PDF 操作不可用。公共备份使用书库 `limit` 和格式 3 校验 | `(cd app && python3 -B -m unittest test_books_pdf)`。未配备依赖时该套件跳过，需在已配备环境验证。禁止借用其他模块资料或文件服务 |
 | R08 打包待主控 | 保持现有 `books/entry.js` 在 `app.js` 前加载，静态资源白名单不变。[构建清单](../packaging/build.py) 在已有 `books/__init__.py` 之外增加 `books/library.py`、`books/records.py`、`books/archive.py`、`books/backup.py`、`books/epub.py` 与固定样书 `books/shore.epub` | 运行 `node app/test_workbench_routes.cjs`。打包副本打开书库，添加合成材料，保存地图并做一次备份恢复。文档图不打包 |
 | R07 离开待主控 | 在 [app.js](../app.js) 切场景与切区前、`SymbioDesktop.closeState()` 中读取同步的 `BookDesk.closeState()`。`saving` 时等待写入后重试，`draft` 时要求确认，`ready` 或未挂载时沿用公共检查。已有书籍侧返回画布确认，避免重复提示 | 输入一半的想法，依次切场景、切资料区、[关闭窗口](../Symbio.m)。取消后文字和焦点还在。另测恢复中关闭窗口、进度写入中切区 |
 | 大文件通道 | 普通 `/api` 在基线只接收最多 512,000 字节。与主控约定本机原生文件选择或受限上传，返回分区、临时句柄、大小和指纹，模块消费一次 | 合成一个超过限制的 EPUB，验证可导入、取消、错区及句柄过期。不得借用 `/knowledge-region` 或 `/maker-file` |
@@ -480,6 +480,7 @@ find app -maxdepth 1 -name 'test_books*.cjs' -print
 | R08 封面与引文边界 | 起点 `e250ae4`。验证独立封面、封底和章名脚注按顺序出现，替代文字不会变成可引用段落，整本纯图时提示缺少正文。60 项阅读与 19 项公共 Python 检查、3 组 Node 通过 | 图片保留在原件中。没有做图片识别，AI 只读用户确认的文字 |
 | R09 原页和文字定位 | 起点 `4b23bda`。合成双栏、旋转、标签偏移、空文字层与加密样本。验证跨页选区连续性、手记、书签定位、还原后原件字节和位置一致 | 源码使用本机已有的 PyMuPDF 1.26.5。独立进程隔离，未修改依赖或公共 PDF 工具。下一步联动 AI 与原页 |
 | R09 跨页地图服务 | 起点 `7eeb1d9`。`test_map_preserves_page_and_exact_quote_after_restore` 验证预览范围、漏页拒绝、确认发送、存疑后备份与离线重开。64 项阅读与 19 项公共 Python 检查、3 组 Node 通过 | 仅使用离线模型替身。下一步接入原页界面与样书 |
+| R09 图文样书 | 起点 `c467330`。新增 [《雾林集水笔记》](mist.pdf)，`bookPdfExample` 只读固定样本。三页标签 17–19，含跨页句、集水量图表和双栏结论。测试跨栏段落下方的双栏次序和连续页首尾 | 打包需加入 `books/mist.pdf`。下一步接入原页阅读、跨页划线和共读 |
 
 每次交接在此处追加一行，记录任务编号、完成范围、验证命令与结果、模拟与真实验证区别、遗留问题、主控依赖和下一项。提交号以本节 Git 命令核对，在交接消息中提供工作树、分支、基线、最终 SHA 和同步状态。每次只暂存本项文件并检查 `git diff --cached --check`。本批次本地基线与其他会话历史不随功能提交推送，最终集成由主控协调。
 

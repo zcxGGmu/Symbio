@@ -605,6 +605,7 @@ ACTIONS = {
     'bookProgressSave': lambda d: _library().reading(d),
     'bookFullSearch': lambda d: _library().full_search(d),
     'bookPdfClues': lambda d: _library().pdf.clues(d),
+    'bookPdfExample': lambda d: _library().pdf.example(d),
     'bookPdfInspect': lambda d: _library().pdf.inspect(d),
     'bookPdfRender': lambda d: _library().pdf.render(d),
     'bookEpubExample': lambda d: _library().epub.example(d),
