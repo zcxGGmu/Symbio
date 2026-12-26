@@ -2463,18 +2463,38 @@ const BookReader=(()=>{
  // R15 · Render this desk exclusively from the bounded selection. No chapter
  // titles, map labels, previous questions or annotations from the full reader.
  const genres={
+   people:{kind:'小说',title:'人物关系',lead:'谁和谁，在此处相遇？',action:'绘制人物关系',
+     intro:'从人物的称呼与动作，读出彼此的联系。',hint:'选一处同时写到两个人和他们之间动作的句子。',tone:'#143f38',ink:'#8bd7b1'},
    history:{kind:'历史',title:'历史时间线',lead:'叙述顺序，等于发生顺序吗？',action:'梳理历史时间线',
      intro:'按年辨事，分清史料、叙述与作者的解释。',hint:'选取有时间线索的段落，或对同一事件的不同记载。',tone:'#263d5a',ink:'#a3c8ee'},
    steps:{kind:'技术',title:'技术步骤',lead:'改变一个条件，结果会怎样？',action:'拆解步骤',
      intro:'看前提，推演一次，再用书中的结果检验。',hint:'选中一组操作，连同它之前的条件、之后的验证方法一起读。',tone:'#154650',ink:'#98dce2'},
    prose:{kind:'散文',title:'散文对读',lead:'两个句子，如何彼此照亮？',action:'寻找跨段呼应',
-     intro:'并排读两处原句，细看意象、节奏和视角。',hint:'选取两处不同段落，读到第二处或更远。',tone:'#583844',ink:'#f1b9ae'},
-   people:{kind:'小说',title:'人物关系',lead:'谁和谁，在此处相遇？',action:'绘制人物关系',
-     intro:'从人物的称呼与动作，读出彼此的联系。',hint:'选一处同时写到两个人和他们之间动作的句子。',tone:'#143f38',ink:'#8bd7b1'}
+     intro:'并排读两处原句，细看意象、节奏和视角。',hint:'选取两处不同段落，读到第二处或更远。',tone:'#583844',ink:'#f1b9ae'}
  }
+
  const genreEntry=w=>!w.journals||w.book.item.format==='retelling'?'':btn('gStart',
    icon('star',18)+`<span><b>AI 研读室</b><small>${!w.clip&&!materialRows(w).length?'先点段号选文，按书的类型共读':'人物 · 时间线 · 步骤 · 散文对读'}</small></span>`+icon('forward',16),'gEntry')
  function genreArt(mode){
+   const gold='#ffe3a8'
+   if(mode==='history')return svg('0 0 360 140',`<g stroke="var(--gInk)">
+      <circle cx="175" cy="128" r="108" stroke-dasharray="2 6"/><circle cx="175" cy="128" r="101" opacity=".4"/>
+      ${repeat(36,i=>`<path d="M175 29v${i%4?6:12}" transform="rotate(${i*5-90} 175 128)" opacity=".72"/>`)}
+      ${repeat(15,i=>`<path d="M0 ${110+i*3}l87 -34 43 12 96 -${45-i} 55 37 19 -7 68 29" opacity="${.7-.036*i}"/>`)}
+      <path d="M18 92H342M175 40v87" stroke="${gold}" stroke-width=".8"/>
+      ${repeat(5,i=>`<circle cx="${55+60*i}" cy="92" r="${i===2?6:3}" fill="${gold}" stroke="none"/>`)}
+      <circle cx="175" cy="92" r="12" stroke="${gold}"/></g>`)
+   if(mode==='steps')return svg('0 0 360 140',`<g stroke-width=".85" stroke="var(--gInk)">
+      ${repeat(17,i=>`<path d="M${i*24-192} 140l304 -140M${i*24-24} 140l-304 -140" opacity=".22"/>`)}
+      ${repeat(3,i=>`<g transform="translate(${69+i*86} ${112-i*28})" stroke="${i===2?gold:'var(--gInk)'}">
+       <path d="M-46 0 0 -21 46 0 0 21Z" fill="var(--gTone)"/>
+       ${repeat(7,j=>`<path d="M-46 ${j*4}l46 21 46 -21" opacity="${1-.115*j}"/>`)}
+       <path d="M0 -34V0" stroke-dasharray="2 4"/><circle cy="-34" r="4" fill="${gold}" stroke="none"/></g>`)}
+      <path d="M69 78l86 -28 86 -28" stroke="${gold}" stroke-dasharray="2 4"/></g>`)
+   if(mode==='prose')return svg('0 0 360 140',`<circle cx="178" cy="51" r="32" fill="${gold}" stroke="none"/>
+     <g stroke="var(--gInk)" stroke-width=".9">${repeat(20,i=>`<path d="M0 ${64+3*i}C84 ${8+i*7} 112 ${144-i*2} 182 ${81+i*2}S295 ${18+7*i} 372 ${78+i*2}" opacity="${.68-.023*i}"/>`)}
+     <path d="M0 84H360m-240 8h90" stroke="${gold}" opacity=".6"/></g>
+     <path d="M75 31q14 -2 21 9 4 -15 22 -16m-76 26q9 -2 14 6 4 -10 15 -11m176 -6q10 -4 19 5 5 -14 22 -14" stroke="${gold}" stroke-width="1.7"/>`)
    return svg('0 0 360 140',`<g stroke-width=".9"><circle cx="209" cy="66" r="51" stroke="#ffdf99" opacity=".4"/>
      <circle cx="209" cy="66" r="44" stroke="#ffdf99" stroke-dasharray="1 5" opacity=".7"/>
      <circle cx="209" cy="66" r="25" stroke="none" fill="#ffe3a8"/>
@@ -2486,8 +2506,9 @@ const BookReader=(()=>{
  const genreTag=(p,i)=>'S'+(i+1)+' · '+pageRef(p)
  const genreCite=(g,ref)=>btn('gCite-'+g.refs.indexOf(ref),
    icon('quote',14)+'<span>'+escape(ref.quote)+'</span><small>'+ref.source.toUpperCase()+'</small>','gCite','',pressed(g.focus===ref))
+ const genreNames=g=>[...new Set(g.items.flatMap(p=>[p.left,p.right]))]
  function genrePeople(g){
-   const names=[...new Set(g.items.flatMap(p=>[p.left,p.right]))],who=names[g.person||0]
+   const names=genreNames(g),who=names[g.person||0]
    const mentions=g.rows.flatMap((p,i)=>p.text.includes(who)?[i]:[])
    const related=g.items.filter(p=>[p.left,p.right].includes(who))
    return `<div class="gLine"><h2>人物谱</h2><small>${names.length} 人 · ${g.items.length} 处联系</small></div>
@@ -2524,8 +2545,8 @@ const BookReader=(()=>{
    return `<div class="gLine"><h2>逐步推演</h2><small>已核对 ${g.done.filter(Boolean).length} / ${g.items.length} 步</small></div>
      <div class="gPills gStepper">${g.items.map((t,j)=>btn('gStep-'+j,(g.done[j]?icon('check',15):'')+'步骤 '+two(j),'','',pressed(j===i))).join('')}</div>
      <p class="gHelp">AI 只拆解选文。代码与公式按原样展示，不会执行。</p>
-     <div class="gTask"><b>前置条件</b>${p.before?genreCite(g,p.before):'<small>选文未提供，请先核实。</small>'}</div>
-     <div class="gTask"><b>本步操作</b>${genreCite(g,p.ref)}</div>
+     ${open?`<div class="gTask"><b>前置条件</b>${p.before?genreCite(g,p.before):'<small>选文未提供，请先核实。</small>'}</div>
+      <div class="gTask"><b>本步操作</b>${genreCite(g,p.ref)}</div>`:''}
      <div class="gTry"><label for="gPrediction">${p.variable?'如果改变「'+escape(p.variable)+'」，结果会怎样？':'做完这一步，怎样判断是否成功？'}</label>
       <textarea id="gPrediction" data-field="gPrediction" rows="2" maxlength="500" placeholder="写下预测，只在本轮保留…">${escape(g.answers[i]||'')}</textarea>
       ${open?'':btn('gReveal',icon('idea',16)+' 展开验证依据','soft')}</div>
@@ -2574,8 +2595,9 @@ const BookReader=(()=>{
      const step=g.items[g.step]
      return `<section class="gPaper gVeil"><small>${icon('shield',15)} 推演中 · 已收起全文</small>
        <h2>步骤 ${two(g.step)}</h2>
+       ${step.before?'':'<p class="gHelp">选文未列出前置条件，请先核实。</p>'}
        ${[step.before,step.ref].filter(Boolean).map(ref=>`<section class="gText ${ref===g.focus?'gLit':''}">
-        <small>${ref.source.toUpperCase()}　${pageRef(g.rows[Number(ref.source.slice(1))-1])}</small>
+        <small>${ref===step.ref?'本步操作':'前置条件'}　·　${ref.source.toUpperCase()}　${pageRef(g.rows[Number(ref.source.slice(1))-1])}</small>
         <p>${ref===g.focus?'<mark>'+escape(ref.quote)+'</mark>':escape(ref.quote)}</p></section>`).join('')}
        <p class="gHelp">展开验证后可对照本轮全部原文。</p></section>`
    }
@@ -2611,13 +2633,13 @@ const BookReader=(()=>{
     <header class="libBar">${btn('gBack',icon('back',16)+' 返回原书','link')}<strong>AI 研读室</strong>
       <small>${icon('shield',15)} ${g.items?g.demo?'离线示例':'AI 生成 · 待核':'仅本次研读'}</small></header>
     <div class="libBody"><div class="gPage">
-      <nav class="gTabs" aria-label="选择读法">${Object.entries(genres).reverse().map(([id,t],i)=>btn('gMode-'+id,
+      <nav class="gTabs" aria-label="选择读法">${Object.entries(genres).map(([id,t],i)=>btn('gMode-'+id,
        `<small>${two(i)}　${t.kind}</small><b>${t.title}</b>`,'','',pressed(g.mode===id))).join('')}</nav>
       <section class="gHero">${genreArt(g.mode)}<div><h1>${mode.title}</h1><p>${mode.intro}</p></div>
        ${pending?btn('cancel','停止等待','soft'):g.preview?btn('gEdit','返回选文','soft'):
          btn('gPreview',icon('star',18)+(needPair?' 需两处选文':' 预览 AI 请求'),'soft','',end&&!needPair?'':'disabled')}</section>
       <div class="gLimit"><b>${icon('shield',16)} 防剧透 · 读到</b><div class="gPills">${choices}</div>
-       <small>${end?'截至第 '+end.anchor.end+' 字':'超出上次上限，请指定位置'} · 调整后清空分析</small></div>
+       <small>${end?'已含 '+g.rows.length+' / '+g.positions.length+' 处，至第 '+end.anchor.end+' 字':'超出上次上限，请指定位置'} · 调整后清空分析</small></div>
       ${failure?`<div class="alert" role="alert">${escape(failure)}</div>`:''}
       ${pending?`<div class="libProgress" role="status">${pending==='bookGenreGenerate'?'AI 正在'+mode.action+'。停止等待无法撤回已发请求。':'核对选文与模型中…'}</div>`:''}
       <div class="gSpread ${g.mode==='prose'&&g.items?.length&&!g.preview?'gVerse':''}">${genrePaper(g)}<section class="gNotes">${g.preview?genreReview(g,pending):genreNotebook(g)}</section></div>
@@ -4788,8 +4810,8 @@ const BookReader=(()=>{
        if(side)side.scrollTop=g.side||0
        return
      }
-     if(cmd==='gLimit'&&g.positions[i])return i+1===g.rows.length?undefined:genreReset(g,i+1)
-     if(cmd==='gMode'&&Object.hasOwn(genres,arg))return arg===g.mode?undefined:genreReset(g,g.rows.length,arg)
+     if(cmd==='gLimit'&&g.positions[i]&&i+1!==g.rows.length)return genreReset(g,i+1)
+     if(cmd==='gMode'&&Object.hasOwn(genres,arg)&&arg!==g.mode)return genreReset(g,g.rows.length,arg)
      if(cmd==='gPreview'||cmd==='gGenerate')return genreRequest(g,cmd==='gGenerate')
      if(cmd==='gFind'||cmd==='gClear'){
        if(cmd==='gClear')g.query=''
@@ -4807,6 +4829,7 @@ const BookReader=(()=>{
      }
      if(cmd==='gReveal'){
        g.revealed[g.step]=true
+       g.focus=g.items[g.step].after||g.items[g.step].ref
        return draw('gReveal')
      }
      if(cmd==='gDone'&&g.revealed[g.step]&&g.items[g.step].after){
@@ -4819,10 +4842,20 @@ const BookReader=(()=>{
      }
      if(cmd==='gWhole'){g.whole=!g.whole;return draw()}
      if(cmd==='gBare'){g.bare=!g.bare;g.focus=null;g.query=g.term='';return draw()}
-     if(cmd==='gWho'){g.person=i;return draw()}
+     if(cmd==='gWho'){
+       g.person=i;g.term=g.query=''
+       const who=genreNames(g)[i]
+       g.focus=g.items.find(p=>p.left===who||p.right===who)?.ref
+       return draw()
+     }
      if(cmd==='gCite'||cmd==='gMention'){
        const p=g.rows[i]
-       g.focus=cmd==='gCite'?g.refs[i]:{source:'s'+(i+1),anchor:p.anchor}
+       if(cmd==='gCite')g.focus=g.refs[i]
+       else{
+         const who=genreNames(g)[g.person],at=p.text.lastIndexOf(who)
+         const start=p.anchor.start+Array.from(p.text.slice(0,at)).length
+         g.focus={source:'s'+(i+1),anchor:{...p.anchor,start,end:start+Array.from(who).length}}
+       }
        g.term=g.query=''
        g.bare=false
        return draw('gQuote')
@@ -4836,10 +4869,13 @@ const BookReader=(()=>{
      const body=root.querySelector('.gDesk .libBody')
      if(!body)return
      body.scrollTop=focus==='gTop'||failure?0:scroll||0
-     if(focus==='gNotes')root.querySelector('.gNotes')?.scrollIntoView({block:'nearest'})
+     if(focus==='gNotes'){
+       if(host.clientWidth>880)body.scrollTop=0
+       else root.querySelector('.gNotes')?.scrollIntoView({block:'start'})
+     }
      if(focus==='gStep')root.querySelector('.gStepper')?.scrollIntoView({block:'nearest'})
      if(focus==='gReveal')root.querySelector('.gNotes .gLine:last-child')?.scrollIntoView({block:'nearest'})
-     if(focus==='gQuote')root.querySelector('.gLit mark')?.scrollIntoView({block:'center'})
+     if(focus==='gQuote')root.querySelector('.gLit mark')?.scrollIntoView({block:host.clientWidth>880?'nearest':'center'})
    }
 
    function localAction(key){
@@ -7459,12 +7495,14 @@ const BookReader=(()=>{
  .gTabs,.gPills,.gLimit,.gLine,.gSearch,.gHero{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
  .gTabs{display:grid;grid-template-columns:repeat(auto-fit,minmax(164px,1fr));margin-bottom:14px}
  .gTabs button{gap:14px;min-height:46px;border-radius:10px;border:1px solid var(--rule);background:var(--ground);color:var(--shade)}
- .gTabs button[aria-pressed=true],.gTabs button:hover{color:var(--pine);background:var(--mist);border-color:var(--jade)}
+ .gTabs button:hover{color:var(--pine);border-color:var(--jade)}
+ .gTabs button[aria-pressed=true]{color:#fff9e8;background:var(--gTone);border-color:var(--gTone)}
+ .gTabs button[aria-pressed=true] small{color:var(--gInk)}
  .gTabs b{font:700 calc(17px + var(--fd)) var(--serif)}
  .gTabs small{color:inherit}
  .gHero{isolation:isolate;position:relative;overflow:hidden;justify-content:space-between;
    border-radius:16px;padding:23px 3%;color:#fffcf2;background:var(--gTone)}
- .gHero>svg{height:100%;position:absolute;right:20%;top:0;z-index:-1}
+ .gHero>svg{height:100%;position:absolute;right:20%;top:0;z-index:-1;-webkit-mask-image:linear-gradient(90deg,transparent,#000 17% 86%,transparent);mask-image:linear-gradient(90deg,transparent,#000 17% 86%,transparent)}
  .gHero p{color:#e2f5ed;margin-top:6px}
  .gHero .soft{background:#fff8e7;border:0;color:var(--gTone);padding:12px 20px}
  .gLimit{margin:15px 0;color:var(--pine);font-size:calc(13px + var(--fd))}
@@ -7511,7 +7549,7 @@ const BookReader=(()=>{
  .gCite:hover,.gCite[aria-pressed=true]{background:var(--warm);border-color:var(--goldline)}
  .gFoot{text-align:center;margin-top:20px;font-size:calc(12px + var(--fd));color:var(--muted)}
  @container book-surface (max-width:880px){
-   .gHero>svg{opacity:.38;right:0}.gSpread{grid-template-columns:minmax(0,1fr)}.gTabs{grid-template-columns:repeat(2,minmax(0,1fr))}
+   .gHero>svg{opacity:.25;right:0}.gSpread{grid-template-columns:minmax(0,1fr)}.gTabs{grid-template-columns:repeat(2,minmax(0,1fr))}
    .gPaper{max-height:42vh;overflow:auto}.gLimit small{margin-left:0}.gPage{margin-top:12px}
  }
  @container book-surface (max-width:540px){
