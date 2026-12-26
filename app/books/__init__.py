@@ -623,7 +623,23 @@ def _table(d):
     return roundtable.action(d)
 
 
+def _dispatch(d):
+    try:
+        from . import dispatch
+    except ImportError:
+        raise ValueError('此版本未包含研读协作组件，请更新后再试。') from None
+    return dispatch.action(d)
+
+
 ACTIONS = {
+    'bookDispatches': _dispatch,
+    'bookDispatchOpen': _dispatch,
+    'bookDispatchPreview': _dispatch,
+    'bookDispatchGenerate': _dispatch,
+    'bookLetterPreview': _dispatch,
+    'bookLetterSend': _dispatch,
+    'bookLetterTrace': _dispatch,
+    'bookLetterWithdraw': _dispatch,
     'bookTables': _table,
     'bookTableOpen': _table,
     'bookTableRemove': _table,
