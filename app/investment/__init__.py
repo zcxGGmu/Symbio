@@ -81,6 +81,11 @@ def statement(d):
     return financial_review.enrich(statements.action(d))
 
 
+def multiples(d):
+    from . import valuation
+    return valuation.action(d)
+
+
 def personal(d):
     from . import ledger
     return ledger.action(d)
@@ -103,6 +108,7 @@ ACTIONS = {'investCapacity':capacity,'investSources':market,'investDirectory':ma
            'investStatements':statement,'investStatementSync':statement,'investStatementLocate':statement,
            'investFinancialPreview':statement,'investFinancialGenerate':statement,
            'investCommitmentPreview':statement,'investCommitmentGenerate':statement,
+           'investValuation':multiples,'investValuationSync':multiples,
            'investWatch':watch,'investMinutes':market,'investAlerts':alert,'investAlertRules':alert,
            'investAlertDetail':alert,'investAlertPermit':alert,'investAlertPreview':alert,
            'investAlertGenerate':alert,'investAlertAuto':alert,

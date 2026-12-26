@@ -110,6 +110,60 @@ async function test(){
    args.ticket==='pair'?{focus:'goal',question:'两期原因有变化吗？',counter:'是否可比？'}:{empty:true}
  act('finCoPreview');await tick();act('finSend');await tick()
  assert.match(c.view,/两期原因有变化吗/)
+ const series=JSON.parse(execFileSync('python3',['-B','-c',`
+from test_invest_valuation import Local,seed
+import json
+test=Local()
+test.setUp()
+try:
+    print(json.dumps(seed(test)))
+finally:
+    test.doCleanups()
+`],{cwd:__dirname,encoding:'utf8'}))
+ global.api=async(op,args)=>{
+   ops.push(op)
+   return {...series,mode:args.mode}
+ }
+ const inputs={valGrowth:{value:'0',checkValidity:()=>true},valTarget:{value:'',checkValidity:()=>true},
+   valScenario:{},valTrack:{value:'4'},valCursor:{style:{}},valMode:{},valDate:{}}
+ c.q=target=>inputs[target.slice(1)]||null
+ act('finMode','估值分析')
+ await tick()
+ assert.equal(ops.at(-1),'investValuation')
+ assert.match(c.view,/10\.00×/)
+ assert.match(c.view,/区间缺口/)
+ assert.match(c.view,/样本不足 20 日/)
+ assert.match(inputs.valScenario.innerHTML,/15\.00 CNY/)
+ inputs.valGrowth.value='10'
+ inputs.valTarget.value='12'
+ inputs.valGrowth.oninput()
+ assert.match(inputs.valScenario.innerHTML,/19\.80 CNY/)
+ inputs.valTrack.onkeydown({key:'Enter'})
+ assert.match(c.modal,/2026-05-19/)
+ assert.match(c.modal,/东方财富 · 股本变动/)
+ assert.match(c.modal,/150 CNY/)
+ act('finValPoint','p1|ps')
+ assert.match(c.modal,/00700.HK/)
+ assert.match(c.modal,/缺少该时点已知的财报/)
+ series.peers[0].spot.ratios.pe.value=20
+ inputs.valTrack.value='3'
+ act('finValRange','3个月')
+ assert.match(c.view,/较 1 家中位数 -50.0%/)
+ act('finValMetric','pb')
+ assert.match(c.view,/PB · MRQ　历史区间/)
+ act('finValPoint','spot')
+ assert.match(c.modal,/550 CNY/)
+ inputs.valMode.onchange({target:{value:'observed'}})
+ await tick()
+ assert.match(c.view,/本机在估值日末前/)
+ act('finValSync')
+ await tick()
+ assert.equal(ops.at(-1),'investValuationSync')
+ const points=[null,...Array.from({length:20},(_,i)=>i+1)].map(value=>({ratios:{pe:{value}}}))
+ const stats=R.distribution(points,'pe',7)
+ assert.deepEqual([stats.n,stats.rank,stats.at(.5)],[20,35,10.5])
+ assert.equal(R.distribution(points.slice(1,20),'pe',7).rank,null)
+ assert.deepEqual(R.memo(c),{})
  const d=context()
  let finish
  global.api=()=>new Promise(resolve=>{finish=resolve})
@@ -122,6 +176,6 @@ async function test(){
  global.api=async()=>{throw Error('来源无响应')}
  e.render();await tick()
  assert.match(e.view,/来源无响应/)
- console.log('OK: annual inputs, periods, financial evidence, AI preview, scoped refresh and replay')
+ console.log('OK: financial evidence, AI preview, guidance, valuation, scenarios, scoped refresh and replay')
 }
 test().catch(e=>{console.error(e);process.exitCode=1})

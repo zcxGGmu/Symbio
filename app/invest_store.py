@@ -219,6 +219,9 @@ def restore(base, raw):
         for row in db.execute("SELECT DISTINCT code FROM notes WHERE kind='statement-v1'"):
             from investment import statements
             statements.history(db,row[0])
+        for row in db.execute("SELECT DISTINCT code FROM notes WHERE kind='valuation-input-v1'"):
+            from investment import valuation
+            valuation.inputs(db,row[0])
         watch_settings(db)
         if db.execute("SELECT 1 FROM notes WHERE kind='ledger' OR id='private-portfolio-v1'").fetchone():
             from investment import vault

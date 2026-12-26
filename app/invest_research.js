@@ -66,6 +66,7 @@ const InvestResearch=(()=>{
     (e.data&&!e.start?'\n单季 · 亿 '+e.unit+' · '+money.map((label,i)=>label+' '+fmt(e.data[i])).join('，'):'')
  }
  function memo(c){
+   if(live(c)&&study(c).mode==='估值分析')return {}
    if(live(c)&&study(c).mode==='财务透视'){
      const z=study(c),x=selected(z),a=x?.alerts[z.issue]
      if(!a)return {}
@@ -174,7 +175,7 @@ const InvestResearch=(()=>{
  // A stock object belongs to one data zone and one database snapshot.
  const studies=new WeakMap()
  function study(c){
-   if(!studies.has(c.s))studies.set(c.s,{group:'核心指标',mode:'财务透视',issue:0})
+   if(!studies.has(c.s))studies.set(c.s,{group:'核心指标',mode:'财务透视',issue:0,range:'1年',metric:'pe'})
    return studies.get(c.s)
  }
  function selected(z){return z.packet?.periods.find(x=>x.term===z.term)||z.packet?.periods[0]}
@@ -191,7 +192,9 @@ const InvestResearch=(()=>{
    const z=study(c),x=selected(z),{btn}=c
    if(z.mode==='披露摘要')return summaryView(c)
    const busy=z.busy?'正在处理…':'↻　同步三表'
-   const bar=`<header class="finBar"><div>${c.tabs('finMode',['财务透视','财报对照','披露摘要'],z.mode)}</div>
+   const menu=`<div>${c.tabs('finMode',['财务透视','财报对照','估值分析','披露摘要'],z.mode)}</div>`
+   if(z.mode==='估值分析')return valPage(c,z,menu)
+   const bar=`<header class="finBar">${menu}
      ${x?`<select aria-label="报告期" id="finTerm">${z.packet.periods.map(r=>`<option ${r===x?'selected':''} value="${r.term}">${r.term}　${html(r.report)}</option>`).join('')}</select>
      <small>${html(x.start)} 至 ${x.term}　·　亿 ${x.unit}　·　${html(x.standard)}</small>`:''}
      <i></i>${x?btn('finSources','原始财报 ↗'):''}${btn('finSync',busy,'','active')}</header>`
@@ -203,6 +206,237 @@ const InvestResearch=(()=>{
      ${x?z.mode==='财报对照'?comparison(c,z,x):`<div class="finSplit"><div class="finCore">${tiles(c,x)}<div class="finPlots">${trend(c,z,x)}${flows(c,x)}</div>${matrix(c,z,x)}</div>${radar(c,z,x)}</div>`:empty}</main>`
  }
 
+
+ const multiple=n=>Number.isFinite(n)?fixed(n)+'×':'—'
+ const windows={'3个月':92,'1年':365,'3年':1096}
+ function distribution(points,key,spot){
+   const values=points.map(p=>p.ratios[key].value).filter(Number.isFinite).sort((a,b)=>a-b)
+   const n=values.length
+   function at(fraction){
+     if(!n)return null
+     const h=(n-1)*fraction,j=Math.floor(h)
+     return values[j]+(values[Math.ceil(h)]-values[j])*(h-j)
+   }
+   return {n,at,rank:spot==null||n<20?null:values.filter(v=>v<=spot).length/n*100}
+ }
+ function historyPoints(z){
+   const start=Date.parse(z.val.asof)-windows[z.range]*86400000
+   return z.val.points.filter(p=>Date.parse(p.date)>=start)
+ }
+ function valPage(c,z,menu){
+   const {btn}=c,d=z.val,active=z.metric||'pe',hk=c.s.code.endsWith('.HK')
+   const bar=`<header class="finBar">${menu}<i></i>
+    <select id="valMode" aria-label="估值时点口径"><option value="rebuild">按披露重建</option><option value="observed" ${d?.mode==='observed'?'selected':''}>本机当时已知</option></select>
+    <input type="date" aria-label="估值日" id="valDate" value="${d?.asof||''}">
+    ${btn('finValToday','今天')}${hk?btn('finValMore','补历史股本'):''}${btn('finValSync',z.busy?'读取中…':hk?'↻ 股本与汇率':'↻ 同步股本','','active')}</header>`
+   const notice=z.error||d?.refresh?.warnings.join(' ')
+   const start=`<main class="finDesk">${c.quote()}${bar}${notice?`<div role="alert">${html(notice)} ${btn('finValRetry','重读')}</div>`:''}`
+   if(!d)return start+'<div class="empty">'+(z.error?'暂时无法读取本机估值，请重试。':'正在读取估值依据…')+'</div></main>'
+   const rows=historyPoints(z),spot=d.spot,line=spot.ratios[active],stats=distribution(rows,active,line.value)
+   const selected=d.fields[active],warn=!z.packet?.periods.length?'请先在财务透视同步三张报表。':
+     d.mode==='observed'?line.reason:!spot.capital?'请同步股本'+(hk?'与汇率。港股按批次读取月报，每次最多三份。':'。'):line.reason
+   const gaps=new Map()
+   rows.forEach((p,i)=>{
+     const reason=p.ratios[active].reason
+     if(reason)gaps.set(reason,{index:i,count:(gaps.get(reason)?.count||0)+1})
+   })
+   const gapInfo=Array.from(gaps,([reason,{index,count}])=>
+     btn('finValPoint',html(reason)+'　'+count+' 日 ↗',index,'','查看最近一个缺失日的依据')).join('')
+   const cards=Object.entries(d.fields).map(([k,field])=>{
+     const r=spot.ratios[k],{rank}=distribution(rows,k,r.value)
+     return btn('finValMetric',`<small>${field.title}</small><strong>${multiple(r.value)}</strong>
+       <small>${r.value==null?'查看缺口':rank==null?'样本不足 20 日':'历史分位　'+fixed(rank,1)+'%'}</small>
+       <span><b style="width:${rank??0}%"></b></span>`,k,k===active?'sel':'',r.reason)
+   }).join('')
+   const band=[.9,.75,.5,.25,.1].map(q=>`<div><small>${q===.5?'中位数':q*100+'% 分位'}</small><i></i><b>${multiple(stats.n>=20?stats.at(q):null)}</b></div>`).join('')
+   const mode=d.mode==='observed'?'仅使用本机在估值日末前收录的版本':'按披露日及更新日重建 · 可能包含后补数据，不供严格回测'
+   return start+`<div class="valPage scroll">
+    <div class="valMeta"><b>估值日　${d.asof}</b>　${mode}<i></i>${spot.price?`未复权收盘　${fixed(spot.price.close)} ${spot.trade}　/　${spot.price.date}`:'缺少收盘价'}<em></em>
+    ${btn('finValPoint','查看估值依据 ↗','spot','accent')}</div>
+    ${warn?`<div class="valWarn">${html(warn)} ${btn('finMode','财务透视 ↗','财务透视','accent')}</div>`:''}
+    <div class="valCards">${cards}</div>
+    <div class="valChart"><section><header><strong>${selected.title}　历史区间</strong><small>${stats.n} / ${rows.length} 日有效</small>
+     <i></i>${c.tabs('finValRange',Object.keys(windows),z.range)}</header>
+     ${valPlot(c,rows,active,stats)}
+    </section><aside><header><b>估值分布</b><i></i><small>${z.range} · 倍</small></header>
+     <div>${band}</div><small>按有效观测日计算，历史分位为低于或等于当前倍数的交易日占比。${stats.n<20?'不足 20 日暂不展示分位。':''}</small></aside></div>
+    ${gapInfo?`<div class="valGaps">区间缺口　${gapInfo}</div>`:''}
+    <div class="valLower"><section>${peerTable(c,z)}</section><aside>
+    <header><b>情景推演</b><i></i><small>试算 · ${selected.title}</small></header>
+    ${line.value==null?`<p>${html(line.reason)}，暂停试算。</p>`:`<div class="valAssumptions">
+      <label>${selected.label}变动 %<input id="valGrowth" type="number" step="any" min="-99" max="500" value="0"></label>
+      <label>假设倍数<input id="valTarget" type="number" min="0.0001" max="1000000" step="any" placeholder="${fixed(line.value)}（原值）"></label>
+      </div><div id="valScenario"></div><small>分母按假设变化，股本与汇率固定。仅为算术情景。</small>`}
+    </aside></div></div></main>`
+ }
+ function valPlot(c,rows,key,stats){
+   if(!stats.n)return `<div class="empty">当前区间没有可比数据。${rows.length?c.btn('finValPoint','查看最近一期缺口',rows.length-1,'active'):''}</div>`
+   const lo=stats.at(0),hi=stats.at(1),pad=(hi-lo)*.12||1,low=lo-pad,high=hi+pad
+   const x=i=>rows.length===1?400:i*800/(rows.length-1),y=n=>204*(high-n)/(high-low)
+   const axis=Array.from({length:5},(_,i)=>`<small style="top:${25*i}%">${fixed(high-(high-low)*i/4,1)}</small>`).join('')
+   const dates=Array.from({length:Math.min(5,rows.length)},(_,i)=>rows[Math.round(i*(rows.length-1)/Math.max(1,Math.min(5,rows.length)-1))].date)
+   const ribbon=stats.n>=20?`<rect x="0" y="${y(stats.at(.75))}" width="800" height="${y(stats.at(.25))-y(stats.at(.75))}" fill="var(--ref)" opacity=".11"/>
+     <path d="M0 ${y(stats.at(.5))}H800" stroke="var(--ref)" stroke-dasharray="5 4" vector-effect="non-scaling-stroke"/>`:''
+   let paths='',fills='',dots='',first=null
+   for(let i=0;i<rows.length;i++){
+     const n=rows[i].ratios[key].value
+     if(n==null)continue
+     const X=x(i),Y=y(n)
+     if(first==null){first=i;paths+=`M${X} ${Y}`;fills+=`M${X} 204L${X} ${Y}`}
+     else{paths+=`L${X} ${Y}`;fills+=`L${X} ${Y}`}
+     if(rows[i+1]?.ratios[key].value==null){
+       fills+=`L${X} 204Z`
+       dots+=`<circle cx="${X}" cy="${Y}" r="3" fill="var(--a)"/>`
+       first=null
+     }
+   }
+   return `<div class="valPlot">${axis}<svg viewBox="0 0 800 204" preserveAspectRatio="none">
+   <defs><linearGradient id="valFill" x1="0" x2="0" y1="0" y2="1"><stop stop-color="var(--a)" stop-opacity=".22"/><stop offset="1" stop-color="var(--a)" stop-opacity=".01"/></linearGradient></defs>
+   ${ribbon}<path fill="url(#valFill)" d="${fills}"/><path stroke="var(--a)" fill="none" vector-effect="non-scaling-stroke" stroke-width="1.9" d="${paths}"/>${dots}</svg>
+   <div id="valCursor"></div><input type="range" min="0" max="${rows.length-1}" value="${rows.length-1}" aria-label="估值交易日，左右键定位，回车查看依据" id="valTrack">
+   <div class="valDates">${dates.map(d=>`<small>${d.slice(2)}</small>`).join('')}</div></div>
+   <div class="valKey"><small class="finKey">当日倍数</small>${stats.n>=20?'<small class="finKey blue">25% – 75% 区间与中位线</small>':''}<i></i>${c.btn('finValPoint','定位并查证 ↗','track','accent')}</div>`
+ }
+ function peerTable(c,z){
+   const {val:d}=z
+   const all=[d,...d.peers],keys=Object.keys(d.fields)
+   const group=d.peers.map(p=>p.spot),selected=d.spot.ratios[z.metric].value
+   const summary=distribution(group,z.metric,null),median=summary.at(.5)
+   const diff=median&&selected?(selected/median-1)*100:null
+   const compare=diff==null?'同估值日 · 有效值中位数':
+     `${d.fields[z.metric].title}　较 ${summary.n} 家中位数 ${diff>0?'+':''}${fixed(diff,1)}%`
+   const rows=all.map((p,i)=>`<tr><td>${c.btn('finValPoint',html(d.pool[p.code])+' <small>'+p.code+'</small>','p'+i,i?'':'accent')}</td>
+     ${keys.map(k=>`<td>${c.btn('finValPoint',multiple(p.spot.ratios[k].value),'p'+i+'|'+k,'',p.spot.ratios[k].reason)}</td>`).join('')}</tr>`).join('')
+   const med=keys.map(k=>`<td>${multiple(distribution(group,k,null).at(.5))}</td>`).join('')
+   return `<header><strong>可比公司</strong><small>${compare}</small><i></i>${c.btn('finValSelect','选择公司　＋','','active')}</header>
+     <div class="scroll"><table><thead><tr><th>标的</th>${keys.map(k=>`<th>${c.btn('finValMetric',d.fields[k].title,k,k===z.metric?'accent':'')}</th>`).join('')}</tr></thead><tbody>${rows}
+     ${d.peers.length?`<tr><td>同组中位数</td>${med}</tr>`:''}</tbody></table></div>
+     <small>同估值日，按各自最近可用收盘价比较。中位数排除本股及无效值，请选择业务和会计口径相近的企业。</small>`
+ }
+ function bindVal(c,z){
+   const d=z.val
+   if(!d&&!z.error&&!z.busy){loadVal(c,z);return}
+   const set=(id,handler)=>{const el=c.q('#'+id);if(el)el.onchange=handler}
+   set('valDate',e=>{if(e.target.value)loadVal(c,z,{asof:e.target.value})})
+   set('valMode',e=>loadVal(c,z,{mode:e.target.value}))
+   if(!d)return
+   const track=c.q('#valTrack'),box=c.q('#valCursor'),rows=historyPoints(z)
+   if(track){
+     const point=()=>{
+       const index=+track.value,p=rows[index],val=p.ratios[z.metric]
+       const percent=rows.length===1?50:100*index/(rows.length-1)
+       box.style.left=percent+'%';box.className=percent>55?'left':''
+       box.innerHTML=`<b>${p.date}　${val.value==null?html(val.reason):multiple(val.value)}</b>`
+     }
+     const move=e=>{
+       const area=track.getBoundingClientRect()
+       track.value=Math.round((rows.length-1)*Math.min(1,Math.max(0,(e.clientX-area.left)/area.width)))
+       point()
+     }
+     track.onpointermove=move;track.oninput=point
+     track.onclick=e=>{if(e.detail)move(e);valProof(c,z,'track')}
+     track.onkeydown=e=>{if(e.key==='Enter')valProof(c,z,'track')}
+     point()
+   }
+   const growth=c.q('#valGrowth'),target=c.q('#valTarget')
+   if(growth&&target){
+     const compute=()=>{
+       const line=d.spot.ratios[z.metric],factor=(1+Number(growth.value)/100)*(target.value?Number(target.value)/line.value:1)
+       c.q('#valScenario').innerHTML=growth.value&&growth.checkValidity()&&target.checkValidity()?
+         `<strong>${fixed(d.spot.price.close*factor)} ${d.spot.trade}</strong>　较收盘 ${fixed((factor-1)*100,1)}%`:'请核对分母变动和假设倍数。'
+     }
+     growth.oninput=compute;target.oninput=compute;compute()
+   }
+ }
+
+ async function loadVal(c,z,patch={},sync=false){
+   if(z.busy||!visible(c,z))return
+   const token={},d=z.val
+   const params={scene:'invest',code:c.s.code,mode:d?.mode||'rebuild',peers:d?.peers.map(p=>p.code)||[],...patch}
+   if(!('asof' in patch)&&d)params.asof=d.asof
+   z.busy=token;z.error='';c.render()
+   const ok=()=>visible(c,z)&&z.busy===token&&z.mode==='估值分析'
+   try{
+     const result=await api(sync?'investValuationSync':'investValuation',params,c.zone)
+     if(!ok()||result.code!==c.s.code)return
+     z.val=result
+     if(result.refresh)toast(`已记录 ${result.refresh.added} 条新增或更新的估值依据。`)
+   }catch(e){if(ok())z.error=e.message}
+   finally{
+     if(token===z.busy)z.busy=null
+     if(visible(c,z))c.render()
+   }
+ }
+ function valProof(c,z,selection){
+   const [which,key=z.metric]=selection.split('|'),d=z.val
+   const paper=which.startsWith('p')?[d,...d.peers][Number(which.slice(1))]:d
+   const point=which==='spot'||which.startsWith('p')?paper.spot:historyPoints(z)[which==='track'?+c.q('#valTrack').value:+which]
+   const {price,capital}=point,r=point.ratios[key],field=d.fields[key],fx=point.rates[r.unit]
+   const trade=point.trade
+   const rows=r.refs.map((id,i)=>{
+     const v=paper.terms[id],doc=paper===d&&z.packet&&where(z,v.term),pin=doc?.version===id&&doc.pins[field.field]
+     const dates=v.dates[key==='pb'?1:key==='pcf'?2:0]
+     const release=r.releases?.[i]
+     const pub=dates?'公告 '+dates[0]+' · 更新 '+dates[1]:release?'公告 '+release.published:'无可信公告日'
+     return `<div class="finRef"><small>${r.refs.length===3?['本期累计','＋ 上年年度','− 上年同期'][i]:field.label}　${v.term}</small>
+       <b>${html(String(v.values[field.field]??'无原值'))} ${v.unit}</b><small>${html(v.standard)} · ${v.start} 至 ${v.term}</small>
+       <small>东方财富 F10　${html(v.columns[field.field])}<br>${pub}<br>v${v.revision}　${id.slice(0,12)} · 本机 ${v.seen.slice(0,10)}</small>
+       ${pin?c.btn('finPage',`第 ${pin.page} 页 ↗`,v.term+'|'+field.field,'accent'):
+         release?`<a href="${html(release.url)}" target="_blank" rel="noopener noreferrer">业绩公告 ↗</a>`:'<small>结构化来源 · 原页待核</small>'}</div>`
+   }).join('')
+   const evidence=capital?`<p>股本　${capital.value.toLocaleString('en-US')} 股　·　${html(capital.reason)}<br><small>${capital.source}　${capital.date} 生效　${capital.published} 披露　·　取得 ${capital.seen.slice(0,10)}　v${capital.revision}</small>
+     ${capital.document?c.btn('finValMonthly','月报第 '+capital.page+' 页 ↗','','accent'):''}</p>`:'<p>缺少已披露股本</p>'
+   z.valProof={capital,selection}
+   c.dialog(html(paper.code+'　/　'+field.title+'　·　'+point.date),`<div class="finProof valProof">
+     <strong class="accent">${multiple(r.value)}　${html(r.reason)}</strong>
+     <p>未复权收盘 × 已披露股数 × 汇率 ÷ ${field.label}。${r.refs.length===3?'滚动十二月采用本期累计 + 上年年度 − 上年同期。':''}</p>
+     ${price?`<p>收盘　${fixed(price.close,3)} ${trade}　·　${price.date}　${html(price.source)}<br><small>本机取得 ${price.seen.slice(0,19).replace('T',' ')}</small></p>`:'<p>当日缺价</p>'}
+     ${evidence}
+     <p>换汇　${fx?`1 HKD = ${fx.value} ${fx.unit}　·　${fx.source}　${fx.date}　v${fx.revision}　取得 ${fx.seen.slice(0,10)}`:r.unit===trade?'同币种 × 1':'缺少可用汇率或分母'}
+      <br>市值　${amount(r.cap)} 亿　/　${field.label}　${amount(r.denominator)} 亿 ${r.unit||''}</p>
+     <small>${d.mode==='observed'?'按本机实际取得日期':'按首次归档版本及公开披露重建，已知更新取较晚日，无法排除历史修订'}。股本以最近披露为准，期间变动可能尚未反映。${capital?.multi?'多类别股票按当前股价统一折算，市值为近似值。':''}</small>
+     <div>${rows}</div></div>`)
+   c.pop.scrollTop=0
+ }
+ async function valMonthly(c,z){
+   const {capital,selection}=z.valProof
+   c.dialog('月末股本　'+capital.date,`<div class="finOriginal"><header>
+     ${c.btn('finValPoint','‹ 估值依据',selection,'accent')}<i></i>第 ${capital.page} 页　·　${capital.digest.slice(0,12)}
+     </header><p>${html(capital.quote)}</p><div>正在核对原页…</div></div>`)
+   const box=c.q('.finOriginal>div')
+   try{
+     const data=await api('investFilingImage',{scene:'invest',id:capital.document,page:capital.page,expectedDigest:capital.digest},c.zone)
+     if(visible(c,z)&&c.pop.open&&box.isConnected)box.innerHTML=`<img src="${html(data.image)}" alt="月报原页 ${capital.page}">`
+   }catch(e){if(visible(c,z)&&box.isConnected)box.textContent=e.message}
+ }
+ function valAction(c,z,a,k){
+   switch(a){
+   case 'finValSelect':{
+     const d=z.val
+     const options=Object.entries(d.pool).filter(([code])=>code!==d.code).map(([code,name])=>
+       `<label><input type="checkbox" value="${html(code)}" ${d.peers.some(p=>p.code===code)?'checked':''}>${html(name)} <small>${html(code)}</small></label>`).join('')
+     c.dialog('选择可比公司',`<p>从当前资料区选择最多八家企业。只使用各自已同步的报表与股本，可按名称、代码或市场筛选。</p>
+       <input id="valQuery" placeholder="公司名称、代码、.HK、.SH"><div class="valPeers">${options||'当前没有其他标的'}</div>${c.btn('finValApply','重新计算','','primary')}`)
+     const search=c.q('#valQuery')
+     search.oninput=()=>c.q('.valPeers').querySelectorAll('label').forEach(l=>{l.hidden=!l.textContent.toLowerCase().includes(search.value.trim().toLowerCase())})
+     return true
+   }
+   case 'finValApply':{
+     const peers=Array.from(c.q('.valPeers').querySelectorAll(':checked'),e=>e.value)
+     if(peers.length>8){toast('最多选择八家企业。');return true}
+     c.pop.close();loadVal(c,z,{peers});return true
+   }
+   case 'finValToday':loadVal(c,z,{asof:undefined});return true
+   case 'finValRetry':loadVal(c,z);return true
+   case 'finValSync':case 'finValMore':loadVal(c,z,{more:a==='finValMore'},true);return true
+   case 'finValMetric':z.metric=k;break
+   case 'finValRange':z.range=k;break
+   case 'finValPoint':valProof(c,z,k);return true
+   case 'finValMonthly':valMonthly(c,z);return true
+   default:return false
+   }
+   c.render();return true
+ }
  function chooseComparison(z,id){
    const a=z.packet.comparisons?.find(r=>r.id===id)
    z.caseId=a?.id
@@ -365,6 +599,7 @@ const InvestResearch=(()=>{
  function bind(c){
    if(!live(c))return
    const z=study(c),field=c.q('#finTerm')
+   if(z.mode==='估值分析'){bindVal(c,z);return}
    if(field)field.onchange=()=>financeAction(c,'finTerm',field.value)
    const before=c.q('#finBefore')
    if(before)before.onchange=()=>financeAction(c,'finBefore',before.value)
@@ -402,7 +637,7 @@ const InvestResearch=(()=>{
        z.answer=result
        if(!result.empty)z.issue=Math.max(0,selected(z).alerts.findIndex(a=>a.key===result.focus))
      }else if(result.code===c.s.code){
-       z.packet=result;z.answer=null;z.coAnswer=null;z.ticket=null
+       z.packet=result;z.answer=null;z.coAnswer=null;z.ticket=null;z.val=null
        if(op==='investStatementLocate'){
          const {s}=c
          for(const r of result.periods){
@@ -441,7 +676,8 @@ const InvestResearch=(()=>{
  async function originalPage(c,z,k){
    const [t,id,requested]=k.split('|'),x=where(z,t),pin=x.pins[id],pdf=x.pdf,page=Number(requested||pin?.page||1)
    if(!pdf||!Number.isInteger(page)||page<1||page>pdf.pages){toast('页码超出原件范围');return}
-   if(c.q('.finProof'))z.back=z.proof
+   if(c.q('.valProof'))z.back={valuation:z.valProof.selection}
+   else if(c.q('.finProof'))z.back=z.proof
    else if(!c.q('.finOriginal'))z.back=null
    const path=t+'|'+(id||'')+'|'
    c.dialog(html(pdf.title),`<div class="finOriginal"><header>
@@ -462,9 +698,11 @@ const InvestResearch=(()=>{
    if(!live(c))return false
    const z=study(c),x=selected(z)
    if(z.busy){toast('正在读取财报，请稍候。');return true}
+   if(a.startsWith('finVal'))return valAction(c,z,a,k)
    switch(a){
    case 'finMode':
      z.mode=k;z.issue=0
+     if(k==='估值分析')z.error=''
      if(k==='财报对照'&&z.packet?.comparisons?.length)chooseComparison(z,z.caseId||z.packet.comparisons[0].id)
      break
    case 'finCase':chooseComparison(z,k);break
@@ -483,7 +721,10 @@ const InvestResearch=(()=>{
      request(c,z,'investStatementLocate',{version:where(z,k).version});return true
    case 'finAIProof':proof(c,z,'',true);return true
    case 'finMetric':case 'finProof':proof(c,z,a==='finMetric'?k:'');return true
-   case 'finBack':proof(c,z,z.back.key,z.back.ai);return true
+   case 'finBack':
+     if(z.back.valuation)valProof(c,z,z.back.valuation)
+     else proof(c,z,z.back.key,z.back.ai)
+     return true
    case 'finJump':originalPage(c,z,k+c.q('#finPageNum').value);return true
    case 'finPage':originalPage(c,z,k);return true
    case 'finPreview':request(c,z,'investFinancialPreview',{version:x.version,snapshot:z.packet.snapshot});return true
@@ -619,7 +860,7 @@ const InvestResearch=(()=>{
    const {e}=active(c)
    return e?{title:'事件跟踪',question:'这条披露是否改变原判断？还需要核验哪些材料？',evidence:evidence(c,e),source:e.url||e.source}:{}
  }
- return {reportView,bind,memo,news,eventMemo,feed,action,events,flags,select,windowData,financials}
+ return {reportView,bind,memo,news,eventMemo,feed,action,events,flags,select,windowData,financials,distribution}
 })()
 if(typeof module!=='undefined')module.exports=InvestResearch
 else{

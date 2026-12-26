@@ -680,3 +680,68 @@ dialog:has(.finProof,.finPreview,.finOriginal){width:min(830px,95vw)}
  .coPair{grid-template-columns:1fr}
  .coPair section{padding:16px}
 }
+
+/* Valuation study, scoped to the investment research desk. */
+.finBar input[type=date],.valAssumptions input{border:1px solid var(--edge);background:var(--bg);border-radius:5px;padding:5px 9px}
+.valPage{flex:1;padding:0 12px 12px}
+.valMeta,.valWarn,.valKey,.valDates,.valChart aside>div>div{display:flex;align-items:center;gap:10px}
+.valMeta,.valWarn{flex-wrap:wrap;padding:6px 7px;font-size:.92em;color:var(--dim)}
+.valMeta b{color:var(--fg)}.valWarn{color:var(--a)}
+.valGaps{display:flex;align-items:center;flex-wrap:wrap;gap:8px;padding:7px 12px 0;color:var(--dim);font-size:.9em}
+.valGaps button{background:var(--panel);border:1px solid var(--line)}
+.valGaps button:hover{color:var(--a);border-color:var(--edge)}
+.valCards,.valChart,.valLower{display:grid;gap:9px;grid-template-columns:minmax(0,1fr) clamp(278px,26cqw,410px)}
+.valCards{grid-template-columns:repeat(5,minmax(140px,1fr));overflow-x:auto}
+.valChart,.valLower{margin-top:9px}
+.valPage section,.valPage aside,.valCards button{min-width:0;border:1px solid var(--line);border-radius:7px;overflow:hidden;background:linear-gradient(115deg,#ffffff03,transparent 50%),var(--panel)}
+.valCards button{flex-direction:column;align-items:stretch;text-align:left;gap:3px;padding:12px clamp(12px,1.38cqw,25px)}
+.valCards button:hover{background-color:var(--high);border-color:var(--edge)}
+.valCards button.sel{border-color:color-mix(in srgb,var(--a) 50%,var(--edge));background:linear-gradient(130deg,color-mix(in srgb,var(--a) 10%,var(--panel)),var(--panel))}
+.valCards small:first-child{font-size:.94em;letter-spacing:.055em}
+.valCards .sel strong,.valCards .sel small:first-child{color:var(--a)}
+.valCards strong{font-size:clamp(23px,2cqw,34px);letter-spacing:-.02em;line-height:1.23;overflow:hidden;text-overflow:ellipsis}
+.valCards span{height:3px;background:var(--edge);margin-top:6px;border-radius:4px;overflow:hidden}
+.valCards span b{display:block;height:100%;background:var(--ref)}.valCards .sel span b{background:var(--a)}
+.valPage header{height:44px;padding:0 17px;gap:10px;border-color:var(--line);overflow-x:auto}
+.valPage header strong,.valPage header b{font-size:1.08em;font-weight:580}
+.valPage header button.on{color:var(--a);background:var(--high)}
+.valPage aside{display:flex;flex-direction:column}
+.valPlot{position:relative;margin:19px 23px 27px 63px;height:clamp(156px,21.6vh,325px);background:linear-gradient(var(--line) 1px,transparent 1px) 0 0/100% 25%,linear-gradient(90deg,var(--line) 1px,transparent 1px) 0 0/25% 100%;border-bottom:1px solid var(--line)}
+.valPlot>small{position:absolute;right:calc(100% + 11px);transform:translateY(-50%)}
+.valPlot svg,#valTrack{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+#valTrack{margin:0;opacity:0;cursor:crosshair;touch-action:pan-y}
+.valPlot:has(:focus-visible){outline:1px solid var(--ref);outline-offset:4px}
+#valCursor{position:absolute;height:100%;border-left:1px dashed var(--dim)}
+#valCursor b{position:absolute;top:4px;left:6px;color:var(--a);background:var(--high);white-space:nowrap;border:1px solid var(--edge);border-radius:4px;padding:4px 8px;font-size:.9em}
+#valCursor.left b{left:auto;right:6px}
+.valDates{position:absolute;left:-18px;right:-14px;bottom:-23px;justify-content:space-between}
+.valKey{padding:0 14px 6px 20px;gap:17px}
+.valChart aside>div{flex:1;display:grid;padding:5px 16px}
+.valChart aside>div>div{padding:6px 4px;border-bottom:1px solid var(--line);font-size:1.07em}
+.valChart aside>div>div:nth-child(3) :is(small,b){color:var(--ref)}
+.valPage aside>small,.valLower section>small,.valPage aside>p{display:block;color:var(--dim);line-height:1.65;padding:8px 18px 12px}
+.valLower td{padding-top:3px;padding-bottom:3px;font-size:1.02em}
+.valLower :is(td,th) button{padding:5px 0}
+.valLower tbody tr:first-child{background:#e7ad4b08}
+.valLower tbody tr:last-child:not(:first-child) td{color:var(--ref);padding-block:8px}
+.valAssumptions{display:flex;gap:14px;padding:15px 17px 0}
+.valAssumptions label{flex:1;min-width:0;font-size:.9em;color:var(--dim)}
+.valAssumptions input{width:100%;display:block;color:var(--fg);font-size:1.2em;margin-top:7px}
+#valScenario{margin:16px 17px 4px;padding:13px 0 4px;border-top:1px solid var(--edge);color:var(--dim);font-size:.92em}
+#valScenario strong{color:var(--a);font-size:1.6em}
+.valPeers{display:grid;grid-template-columns:repeat(auto-fit,minmax(205px,1fr));gap:5px;max-height:40vh;overflow:auto;margin-block:14px}
+.valPeers label:not([hidden]){display:flex;align-items:center;gap:7px;padding:8px;background:var(--bg);border-radius:5px;cursor:pointer}
+.valPeers label:has(:checked){color:var(--a)}.valPeers input[type=checkbox]{width:auto;margin:0}
+.valProof p{margin:10px 0;line-height:1.7;overflow-wrap:anywhere}
+@container financial (max-width:920px){
+ .valMeta{gap:5px;justify-content:space-between}.valMeta em,.valMeta i{display:none}
+ .valChart,.valLower{grid-template-columns:minmax(0,1fr)}
+ .valChart aside>div{grid-template-columns:repeat(5,1fr);gap:10px}
+ .valChart aside>div>div{flex-direction:column;gap:4px}
+ .valChart aside>div>div i{display:none}
+}
+@container financial (max-width:600px){
+ .valPage{padding-inline:6px}.valMeta i,.valMeta em,.valDates small:nth-child(even){display:none}
+ .valChart aside>div{grid-template-columns:repeat(3,1fr)}
+ .valKey{flex-wrap:wrap;gap:8px}.valPlot{margin-left:51px}
+}
