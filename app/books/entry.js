@@ -2467,11 +2467,13 @@ const BookReader=(()=>{
      intro:'按年辨事，分清史料、叙述与作者的解释。',hint:'选取有时间线索的段落，或对同一事件的不同记载。',tone:'#263d5a',ink:'#a3c8ee'},
    steps:{kind:'技术',title:'技术步骤',lead:'改变一个条件，结果会怎样？',action:'拆解步骤',
      intro:'看前提，推演一次，再用书中的结果检验。',hint:'选中一组操作，连同它之前的条件、之后的验证方法一起读。',tone:'#154650',ink:'#98dce2'},
+   prose:{kind:'散文',title:'散文对读',lead:'两个句子，如何彼此照亮？',action:'寻找跨段呼应',
+     intro:'并排读两处原句，细看意象、节奏和视角。',hint:'选取两处不同段落，读到第二处或更远。',tone:'#583844',ink:'#f1b9ae'},
    people:{kind:'小说',title:'人物关系',lead:'谁和谁，在此处相遇？',action:'绘制人物关系',
      intro:'从人物的称呼与动作，读出彼此的联系。',hint:'选一处同时写到两个人和他们之间动作的句子。',tone:'#143f38',ink:'#8bd7b1'}
  }
  const genreEntry=w=>!w.journals||w.book.item.format==='retelling'?'':btn('gStart',
-   icon('star',18)+`<span><b>AI 研读室</b><small>${!w.clip&&!materialRows(w).length?'先点段号选文，再看人物关系':'人物关系 · 历史时间线 · 技术步骤'}</small></span>`+icon('forward',16),'gEntry')
+   icon('star',18)+`<span><b>AI 研读室</b><small>${!w.clip&&!materialRows(w).length?'先点段号选文，按书的类型共读':'人物 · 时间线 · 步骤 · 散文对读'}</small></span>`+icon('forward',16),'gEntry')
  function genreArt(mode){
    return svg('0 0 360 140',`<g stroke-width=".9"><circle cx="209" cy="66" r="51" stroke="#ffdf99" opacity=".4"/>
      <circle cx="209" cy="66" r="44" stroke="#ffdf99" stroke-dasharray="1 5" opacity=".7"/>
@@ -2531,10 +2533,36 @@ const BookReader=(()=>{
        <div class="gLine">${p.after?btn('gDone',icon('check',15)+(g.done[i]?' 已核对':' 我已核对'),'soft','',pressed(!!g.done[i])):'<small>还需补充依据</small>'}
        ${i+1<g.items.length?btn('gStep-'+(i+1),'推演下一步 '+icon('forward',16),'link'):''}</div>`:''}`
  }
+ function genreProse(g){
+   const pairs=g.items,index=g.pair||0,item=pairs[index]
+   const invite={
+     '意象':'把这两个词对换，原来的画面还成立吗？',
+     '节奏':'把两句连起来默读一遍，在哪个字后停得更久？',
+     '视角':'沿着两处词语移动视线。你在看谁，又从哪里看？'
+   }
+   const line=(ref,word,i)=>{
+     const row=g.rows[Number(ref.source.slice(1))-1]
+     const text=g.whole?row.text:ref.quote
+     const start=(g.whole?ref.anchor.start-row.anchor.start:0)+Array.from(ref.quote.slice(0,ref.quote.indexOf(word))).length
+     const body=g.bare?escape(text):highlight({text},{start,end:start+Array.from(word).length})
+     return `<section><div class="gLine"><small>${i?'乙':'甲'}　·　${pageRef(row)}</small>
+       ${btn('gCite-'+g.refs.indexOf(ref),ref.source.toUpperCase()+icon('arrow',14),'link','核对选文 '+ref.source.toUpperCase())}</div>
+       <p>${body}</p></section>`
+   }
+   return `<div class="gLine"><h2>两处回声</h2><div class="gPills">
+     ${btn('gWhole',g.whole?'只看两句':'展开选段','','',pressed(!!g.whole))}
+     ${btn('gBare',g.bare?'点亮词句':'素读','','',pressed(!!g.bare))}</div></div>
+     <div class="gPills">${pairs.map((p,i)=>btn('gPair-'+i,two(i)+' · '+(g.bare?'对读':escape(p.angle)),'','',pressed(index===i))).join('')}</div>
+     <div class="gDiptych">${line(item.first,item.a,0)}${line(item.second,item.b,1)}</div>
+     ${g.bare?'<small>暂时收起 AI 提示。试着找出两句之间的联系。</small>':
+       `<div class="gEcho"><small>${icon('star',16)} AI 的一种读法</small><h3>${escape(item.turn)}</h3>
+        <p>从「${escape(item.a)}」读到「${escape(item.b)}」。${invite[item.angle]}</p></div>`}`
+ }
  function genreNotebook(g){
    const mode=genres[g.mode]
    if(g.items?.length&&g.mode==='history')return genreHistory(g)
    if(g.items?.length&&g.mode==='steps')return genreSteps(g)
+   if(g.items?.length&&g.mode==='prose')return genreProse(g)
    if(g.items?.length)return genrePeople(g)
    return `<div class="gBlank"><div class="gGlyph">${icon(g.items?'idea':'map',32)}</div>
     <h2>${g.items?'选文还需要更多线索':mode.lead}</h2><p>${mode.hint}</p>
@@ -2542,7 +2570,7 @@ const BookReader=(()=>{
  }
  const hasPredictions=g=>!!g?.answers?.some(t=>t.trim())
  function genrePaper(g){
-   if(g.mode==='steps'&&g.items?.length&&!g.revealed[g.step]){
+   if(!g.preview&&g.mode==='steps'&&g.items?.length&&!g.revealed[g.step]){
      const step=g.items[g.step]
      return `<section class="gPaper gVeil"><small>${icon('shield',15)} 推演中 · 已收起全文</small>
        <h2>步骤 ${two(g.step)}</h2>
@@ -2577,6 +2605,7 @@ const BookReader=(()=>{
  }
  function genreDesk(g,pending,failure){
    const mode=genres[g.mode],end=g.rows.at(-1)
+   const needPair=g.mode==='prose'&&new Set(g.rows.map(p=>p.text.trim())).size<2
    const choices=g.positions.map((label,i)=>btn('gLimit-'+i,label,'','',pressed(i===g.rows.length-1))).join('')
    return `<div class="desk lib studyDesk gDesk" style="--gTone:${mode.tone};--gInk:${mode.ink}">
     <header class="libBar">${btn('gBack',icon('back',16)+' 返回原书','link')}<strong>AI 研读室</strong>
@@ -2586,12 +2615,12 @@ const BookReader=(()=>{
        `<small>${two(i)}　${t.kind}</small><b>${t.title}</b>`,'','',pressed(g.mode===id))).join('')}</nav>
       <section class="gHero">${genreArt(g.mode)}<div><h1>${mode.title}</h1><p>${mode.intro}</p></div>
        ${pending?btn('cancel','停止等待','soft'):g.preview?btn('gEdit','返回选文','soft'):
-         btn('gPreview',icon('star',18)+' 预览 AI 请求','soft','',end?'':'disabled')}</section>
+         btn('gPreview',icon('star',18)+(needPair?' 需两处选文':' 预览 AI 请求'),'soft','',end&&!needPair?'':'disabled')}</section>
       <div class="gLimit"><b>${icon('shield',16)} 防剧透 · 读到</b><div class="gPills">${choices}</div>
        <small>${end?'截至第 '+end.anchor.end+' 字':'超出上次上限，请指定位置'} · 调整后清空分析</small></div>
       ${failure?`<div class="alert" role="alert">${escape(failure)}</div>`:''}
       ${pending?`<div class="libProgress" role="status">${pending==='bookGenreGenerate'?'AI 正在'+mode.action+'。停止等待无法撤回已发请求。':'核对选文与模型中…'}</div>`:''}
-      <div class="gSpread">${genrePaper(g)}<section class="gNotes">${g.preview?genreReview(g,pending):genreNotebook(g)}</section></div>
+      <div class="gSpread ${g.mode==='prose'&&g.items?.length&&!g.preview?'gVerse':''}">${genrePaper(g)}<section class="gNotes">${g.preview?genreReview(g,pending):genreNotebook(g)}</section></div>
       <p class="gFoot">上限仅在研读室内生效。返回原书将恢复完整阅读界面。模型可能带有先验知识，谨慎防剧透时请用本机查找。</p>
     </div></div></div>`
  }
@@ -4727,29 +4756,22 @@ const BookReader=(()=>{
            refs.push(ref)
            return ref.quote
          }
-         for(const item of data.items){
-           if(g.mode==='history'){
-             if(g.mode==='steps'){
-             check(evidence(item.ref).includes(item.variable))
-             if(item.before)evidence(item.before)
-             if(item.after)evidence(item.after)
+         for(const [index,item] of data.items.entries()){
+           if(g.mode==='prose'){
+             check(evidence(item.first).includes(item.a)&&evidence(item.second).includes(item.b)&&item.first.source<item.second.source)
              continue
            }
            const quote=evidence(item.ref)
-             check(quote.includes(item.event)&&quote.includes(item.when)&&item.against>=0&&item.against<=data.items.indexOf(item))
-             continue
-           }
            if(g.mode==='steps'){
-             check(evidence(item.ref).includes(item.variable))
+             check(quote.includes(item.variable))
              if(item.before)evidence(item.before)
              if(item.after)evidence(item.after)
-             continue
-           }
-           const quote=evidence(item.ref)
-           check([item.left,item.link,item.right].every(word=>typeof word==='string'&&word&&quote.includes(word)))
+           }else if(g.mode==='history'){
+             check(quote.includes(item.event)&&quote.includes(item.when)&&Number.isInteger(item.against)&&item.against>=0&&item.against<=index)
+           }else check([item.left,item.link,item.right].every(word=>typeof word==='string'&&word&&quote.includes(word)))
          }
          Object.assign(g,{items:data.items,demo:data.demo,refs,preview:null,person:0,focus:refs[0],
-           byYear:false,disputed:false,step:0,answers:[],revealed:[],done:[]})
+           byYear:false,disputed:false,pair:0,bare:false,whole:false,step:0,answers:[],revealed:[],done:[]})
        }
        return 'gNotes'
      })
@@ -4791,11 +4813,18 @@ const BookReader=(()=>{
        g.done[g.step]=!g.done[g.step]
        return draw()
      }
+     if(cmd==='gPair'&&g.items[i]){
+       g.pair=i;g.focus=null;g.query=g.term=''
+       return draw()
+     }
+     if(cmd==='gWhole'){g.whole=!g.whole;return draw()}
+     if(cmd==='gBare'){g.bare=!g.bare;g.focus=null;g.query=g.term='';return draw()}
      if(cmd==='gWho'){g.person=i;return draw()}
      if(cmd==='gCite'||cmd==='gMention'){
        const p=g.rows[i]
        g.focus=cmd==='gCite'?g.refs[i]:{source:'s'+(i+1),anchor:p.anchor}
        g.term=g.query=''
+       g.bare=false
        return draw('gQuote')
      }
    }
@@ -7508,6 +7537,17 @@ const BookReader=(()=>{
  .gVeil{background:linear-gradient(90deg,var(--rule) 1px,transparent 1px) 0 0/28px 28px,
   linear-gradient(0deg,var(--rule) 1px,transparent 1px) 0 0/28px 28px,var(--paper)}
  .gVeil h2{margin-top:12px}.gVeil .gText{background:var(--ground);border:1px solid var(--rule);padding:16px;border-radius:12px}
+ .gDiptych{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:3px;margin:20px 0;background:var(--rule);border-radius:12px;overflow:hidden;border:1px solid var(--rule)}
+ .gDiptych>section{padding:18px;background:linear-gradient(100deg,var(--paper) 85%,var(--light))}
+ .gDiptych>section+section{background:linear-gradient(80deg,var(--light),var(--paper) 15%)}
+ .gDiptych p{font:calc(19px + var(--fd))/2 var(--serif);white-space:pre-wrap;letter-spacing:.04em}
+ .gDiptych .gLine{border-bottom:1px solid var(--goldline);padding-bottom:10px}
+ .gDiptych .link{font-size:13px}
+ .gEcho{padding:18px 22px;border-radius:0 10px 10px 0;border-left:3px solid var(--goldline);background:var(--warm)}
+ .gEcho small{color:var(--ocher)}.gEcho h3{font:700 calc(20px + var(--fd)) var(--serif);margin:6px 0}
+ .gEcho p{line-height:1.9;color:var(--shade)}
+ @container book-surface (min-width:881px){.gVerse{grid-template-columns:minmax(0,1fr) minmax(0,1.9fr)}}
+ @container book-surface (max-width:500px){.gDiptych{grid-template-columns:1fr}}
  @media(prefers-reduced-motion:reduce){button{transition:none}}
  `
  return {mount}

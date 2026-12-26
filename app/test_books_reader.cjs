@@ -1587,6 +1587,21 @@ async function checkGenres(){
       hidden('还需补充依据')
       assert(!JSON.stringify(calls).includes('我猜数值变大'))
     }
+    if(mode==='prose'){
+      shown('由动入静')
+      shown('鱼<mark>撞碎</mark>')
+      await click('gBare')
+      hidden('由动入静')
+      hidden('<mark>撞碎</mark>')
+      await click('gWhole')
+      await click('gBare')
+      shown('🌊一尾鱼<mark>撞碎</mark>')
+      await click('gCite-1')
+      shown('<mark>水纹又合成一面镜子</mark>')
+      await click('gLimit-0')
+      hidden('水纹')
+      shown('需两处选文')
+    }
     if(mode==='people'){
       shown('人物谱')
       await click('gWho-1')

@@ -18,6 +18,11 @@ def step(source, action, before=None, after=None, variable=''):
                 after=ref(after, source) if after else None, variable=variable)
 
 
+def echo():
+    return dict(first=ref('一尾鱼撞碎了夕阳'), second=ref('水纹又合成一面镜子', 's2'),
+                a='撞碎', b='合成', angle='意象', turn='由动入静')
+
+
 class Genres(Fixture):
     def material(self, genre, text, fmt='txt'):
         item = self.add(text, format=fmt, title='书名未授权')
@@ -113,6 +118,21 @@ class Genres(Fixture):
         with self.assertRaisesRegex(ValueError, '丢弃'):
             self.read(d, [two, one])
 
+    def test_prose_requires_two_passages_and_exact_words(self):
+        d = self.material('prose', '🌊一尾鱼撞碎了夕阳。\n水纹又合成一面镜子。')
+        item = echo()
+        pair, = self.read(d, [item])
+        self.assertEqual(pair['first']['anchor']['start'], 1)
+        self.assertEqual(self.read(d, []), [])
+        for bad in (dict(a='跃起'), dict(angle='节奏'), dict(second=item['first']),
+                    dict(first=ref('一尾鱼撞碎了夕阳', 's2'))):
+            with self.subTest(bad=bad), self.assertRaisesRegex(ValueError, '丢弃'):
+                self.read(d, [dict(item, **bad)])
+        for text in ('雨落庭前。', '雨落庭前。\n雨落庭前。'):
+            one = self.material('prose', text)
+            with self.assertRaisesRegex(ValueError, '两处'):
+                self.call('bookGenrePreview', **one)
+
     def test_retelling_cannot_be_quoted(self):
         d = self.material('people', '我的转述', 'retelling')
         with mock_text(''), self.assertRaises(ValueError):
@@ -142,6 +162,7 @@ def specimens():
         'steps': scene('steps', '先清零。写入 x = 1。此时 x < 2。\n令 y = x + 1。',
                        [step('s1', '写入 x = 1', '先清零', '此时 x < 2', 'x'),
                         step('s2', '令 y = x + 1')]),
+        'prose': scene('prose', '🌊一尾鱼撞碎了夕阳。\n水纹又合成一面镜子。', [echo()]),
         'people': scene('people', '林秋向沈白借了把伞。\n沈白在渡口遇见陆伯。',
                         [dict(left='林秋', link='向', right='沈白', ref=ref('林秋向沈白借了把伞')),
                          dict(left='沈白', link='遇见', right='陆伯', ref=ref('沈白在渡口遇见陆伯', 's2'))]),
