@@ -152,3 +152,68 @@ class Outcomes(Fixture):
             with self.assertRaisesRegex(ValueError,'已变'):
                 self.call('bookRecallGenerate', **data,ticket=ticket)
         self.assertFalse(any('review' in h for h in self.call('bookOutcomeOpen', **dict(key,rev=2))['history']))
+
+    def test_markdown_exact_version_safe_copy_and_reviewed_scope(self):
+        key = self.start()
+        self.call('bookOutcomeEdit', **key, judgment='新判断\n![图](file:///x)<script>',pending='',due='')
+        args = dict(key,rev=2,entry=1,all=False,includeAI=False)
+        p = self.call('bookOutcomeMarkdown', **args)
+        self.assertFalse((self.data/'书籍'/'研读导出').exists())
+        for part in ('上次判断','第 1 版','潮水留在石阶上。','仍待核对',key['version'],'纯文本'):
+            self.assertIn(part,p['markdown'])
+        self.assertNotIn('新判断',p['markdown'])
+        self.assertNotIn('其他材料',p['markdown'])
+        for change in (dict(all=True),dict(entry=2),dict(includeAI=True),dict(path='../private')):
+            with self.assertRaises(ValueError):
+                self.call('bookOutcomeExport', **dict(args,**change),confirmation=p['confirmation'])
+        args['all'] = True
+        preview = self.call('bookOutcomeMarkdown', **args)
+        self.assertIn('第 2 版', preview['markdown'])
+        self.assertNotIn('<script>',preview['markdown'])
+        self.assertNotIn('![图]',preview['markdown'])
+        before = self.snap()
+        for _ in range(2):
+            r = self.call('bookOutcomeExport', **args,confirmation=preview['confirmation'])
+            file = self.data/'书籍'/'研读导出'/r['name']
+            self.assertEqual(str(file),r['path'])
+            self.assertEqual(file.read_text(),preview['markdown'])
+        self.assertEqual(len(list(file.parent.iterdir())),2)
+        self.assertEqual(before,self.snap())
+
+    def test_retelling_and_symlink_guard(self):
+        item = self.add('只是转述', format='retelling')
+        key = dict(book=item['book'], version=item['version'])
+        a = self.call('bookOpen',**key,chapter='c1')['paragraphs'][0]['anchor']
+        result = self.call('bookOutcomeSave', **dict(self.data_in,**key,anchors=[a]))
+        key.update(id=result['id'],rev=1,editionRev=1)
+        with self.assertRaises(ValueError):
+            self.call('bookRecallPreview', **key,answer='我的原答')
+        args = dict(key,entry=1,all=True,includeAI=True)
+        p = self.call('bookOutcomeMarkdown', **args)
+        self.assertIn('读者转述 · 待核',p['markdown'])
+        self.assertNotIn('> 只是转述',p['markdown'])
+        (self.data/'书籍'/'研读导出').symlink_to(self.out, target_is_directory=True)
+        with self.assertRaises(ValueError):
+            self.call('bookOutcomeExport',**args,confirmation=p['confirmation'])
+        self.assertFalse(list(self.out.iterdir()))
+
+    def test_linked_map_uses_checked_sources_and_marks_removed_link(self):
+        scope = dict(self.key, chapter='c1', revision=self.opened['revision'],scope=['p1'])
+        guide = dict(schema=1,view='map',nodes=[dict(id='n1',kind='observation',text='石阶水痕',
+                     detail='潮水留痕',ask='如何验证？',refs=[dict(source='s1',quote='石阶上')])],edges=[],missing=[])
+        with mock_text(json.dumps(guide)):
+            p = self.call('bookGuidePreview', **scope,question='如何判断？',anchors=self.data_in['anchors'])
+            g = self.call('bookGuideGenerate', **scope,ticket=p['ticket'],snapshot=p['snapshot'])
+            m = self.call('bookRecordSave',**scope,saveKey=g['saveKey'],doubts=['n1'])['item']
+        with self.assertRaises(ValueError):
+            self.call('bookOutcomeSave',**dict(self.data_in,mapId=m['id'],anchors=[self.opened['paragraphs'][1]['anchor']]))
+        r = self.call('bookOutcomeSave',**dict(self.data_in,mapId=m['id']))
+        key = dict(self.key,editionRev=1,id=r['id'],rev=1,entry=1,all=False,includeAI=True)
+        p = self.call('bookOutcomeMarkdown',**key)
+        self.assertIn('石阶水痕 · 存疑',p['markdown'])
+        self.assertNotIn('石阶水痕',self.call('bookOutcomeMarkdown', **dict(key,includeAI=False))['markdown'])
+        self.assertEqual(self.restore(self.snap())['maps'],1)
+        self.call('bookRecordRemove',**scope,id=m['id'])
+        self.assertIn('原地图已移除', self.call('bookOutcomeMarkdown',**key)['markdown'])
+        with self.assertRaises(ValueError):
+            self.call('bookOutcomeExport',**key,confirmation=p['confirmation'])

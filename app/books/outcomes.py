@@ -1,9 +1,11 @@
 """Local study journals for imported editions. Evidence stays anchored to the source."""
-from datetime import date
+from datetime import date, datetime
 import json
-import time
+import os
+import re
 import secrets
 import threading
+import time
 
 import engine
 
@@ -19,6 +21,8 @@ _FIELDS = {
     'bookOutcomes': set(),
     'bookOutcomeSave': _ADDRESS | _INPUT | {'question', 'anchors', 'mapId'},
     'bookOutcomeOpen': _REF,
+    'bookOutcomeMarkdown': _REF | {'entry','all','includeAI'},
+    'bookOutcomeExport': _REF | {'entry','all','includeAI','confirmation'},
     'bookOutcomeEdit': _REF | _INPUT,
     'bookOutcomeRemove': _REF,
     'bookRecallPlan': _REF | {'due'},
@@ -81,7 +85,7 @@ def validate(row, chapters):
     history = data['history']
     _check(isinstance(history, list) and 1 <= len(history) <= row['rev'] and
            type(row['rev']) is int and row['rev'] < 2**63 and type(row['updated']) is int
-           and 0 < row['updated'] < 2**63, _INVALID)
+           and 0 < row['updated'] < 253402128000000000, _INVALID)
     _due(row['due'])
     last = 0
     for i, entry in enumerate(history):
@@ -199,6 +203,8 @@ def action(d):
                         entry['review'] = _checked_draft(d)
                     row['payload']['history'].append(entry)
         result = _detail(db, d, row, creating)
+        if op in ('bookOutcomeMarkdown','bookOutcomeExport'):
+            return _export(d,result)
         if op == 'bookRecallReveal':
             result['answer'] = _text(d['answer'], True)
         if write:
@@ -233,7 +239,7 @@ def _feedback(data, rows):
             _check(_plain(data[name], 80 if name=='ask' else 180) == data[name])
         sources = {f's{i}':p for i,p in enumerate(rows,1)}
         refs = [_citation(ref, sources) for ref in data['refs']]
-        _check(len(set(ref['source'] for ref in refs)) == len(refs))
+        _check(len({ref['source'] for ref in refs}) == len(refs))
     except ValueError:
         raise ValueError(_BAD) from None
     return data
@@ -294,3 +300,92 @@ def review(d):
             del _reviews[next(iter(_reviews))]
         _reviews[key] = (now+1800, context['binding'], result)
     return dict(review=result,reviewKey=key)
+
+_FORMATS = dict(txt='纯文本', md='Markdown', pdf='PDF', epub='EPUB',
+                excerpt='纸书短摘 · 手录，原页待核', retelling='读者转述 · 待核，非原书引文')
+_LABELS = dict(start='初次研读', edit='修订', recall='主动回想')
+
+
+def _literal(value):
+    # Keep user text and book passages inert even in Markdown viewers allowing HTML.
+    return re.sub(r'([\\`*_\[\]{}()#+.!|>~\-])', r'\\\1',
+                  value.replace('&','&amp;').replace('<','&lt;'))
+
+
+def _markdown(detail, entry, all_entries, ai):
+    item, history = detail['item'], detail['history']
+    _check(type(entry) is int and 1 <= entry <= len(history)
+           and type(all_entries) is bool and type(ai) is bool, '请核对要导出的版本。')
+    fmt = item['format']
+    lines = ['# '+_literal(detail['question']), '',
+             '《'+_literal(item['title'])+'》 · '+_literal(item['edition'])+' · '+_FORMATS[fmt],
+             '', '书籍版本 `'+item['version']+'` · 研读 `'+detail['id']+'`']
+    for name, label in [('author','作者'),('translator','译者'),('page','页码')]:
+        if item[name]:
+            lines.extend(['', label+'　'+_literal(item[name])])
+    for i, h in enumerate(history,1):
+        if not all_entries and entry != i:
+            continue
+        stamp = datetime.fromtimestamp(h['at']/1_000_000).astimezone().isoformat(timespec='seconds')
+        lines.extend(['', f"## 第 {i} 版 · {_LABELS[h['kind']]}", '', stamp])
+        for name, label in [('answer','合书原答'),('judgment','我的判断'),('pending','仍待核对')]:
+            if h[name]:
+                lines.extend(['', '**'+label+'**', '', _literal(h[name])])
+        if ai and 'review' in h:
+            r = h['review']
+            lines.extend(['','### AI 伴读核对'+(' · 离线示例' if r['demo'] else ''),'',
+                          '对应　'+_literal(r['aligned']),'','边界　'+_literal(r['limit']),
+                          '','追问　'+_literal(r['ask'])])
+            for ref in r['refs']:
+                lines.extend(['',ref['source']+'　'+_literal(ref['quote'])])
+    if ai and detail['mapId']:
+        link = detail['companion']
+        lines.extend(['','## 关联共读地图',''])
+        if not link:
+            lines.append('原地图已移除，关联待核。')
+        else:
+            lines.append(('离线示例' if link['demo'] else 'AI 分析')+' · '+_literal(link['question']))
+            for n in link['nodes']:
+                sources = '、'.join(r['source'] for r in n['refs'])
+                flag = ' · 存疑' if n['id'] in link['doubts'] else ''
+                lines.extend(['', '- '+_literal(n['text'])+flag+'　'+sources+'　'+_literal(n['detail'])])
+    lines.extend(['','## 依据与出处' if fmt != 'retelling' else '## 转述材料'])
+    for i,p in enumerate(detail['paragraphs'],1):
+        a = p['anchor']
+        location = (f"文件第 {a['page']} 页" if fmt=='pdf' else
+                    f"第 {a['chapter'][1:]} 节 · {_literal(p['heading'])} · 第 {p['ordinal']} 段")
+        lines.extend(['', f"### s{i} · {location} · 第 {a['start']+1}–{a['end']} 字",''])
+        prefix = '' if fmt=='retelling' else '> '
+        lines.extend(prefix+_literal(line) for line in p['text'].splitlines())
+    return '\n'.join(lines)+'\n'
+
+
+def _export(d,detail):
+    text = _markdown(detail,d['entry'],d['all'],d['includeAI'])
+    folder = desk.root()/'书籍'/'研读导出'
+    _check(not folder.is_symlink(), '导出目录异常，未写入。')
+    digest = lib._stamp([d['practice'], d['rev'], d['entry'], d['all'], d['includeAI'], text])
+    if d['op']=='bookOutcomeMarkdown':
+        return dict(markdown=text, directory=str(folder), confirmation=digest)
+    _check(d['confirmation'] == digest, '导出内容已变化，请重新预览。')
+    tag = '全部' if d['all'] else 'v'+str(d['entry'])
+    name = f"研读-{detail['id'][:8]}-{tag}-{desk.uid()[:8]}.md"
+    try:
+        folder.mkdir(mode=0o700, exist_ok=True)
+        # Never take a user path or overwrite a prior copy.
+        fd = os.open(folder, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+        try:
+            file = os.open(name, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600, dir_fd=fd)
+            try:
+                with os.fdopen(file, 'wb') as stream:
+                    stream.write(text.encode('utf-8'))
+                    stream.flush()
+                    os.fsync(file)
+            except OSError:
+                os.unlink(name,dir_fd=fd)
+                raise
+        finally:
+            os.close(fd)
+    except OSError:
+        raise ValueError('无法导出，请检查目录权限和剩余空间。') from None
+    return dict(path=str(folder/name), name=name)

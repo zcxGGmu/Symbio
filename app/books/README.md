@@ -377,6 +377,7 @@ R02 用 `book`、`version`、`chapter` 和按原文块顺序计算的 `revision`
 | `bookRestorePreview`、`bookRestore` | 前者传本区列表中的 `name`，后者再带 `target` 和对应 `confirmation` | 核对整包摘要、清单和内容。`copy` 恢复到单独目录，`empty` 仅在本区没有书籍目录时可用。恢复前重验。禁止接受文件路径 |
 | `bookOutcomes`、`bookOutcomeSave` | 本区目录，或书籍与版本、`editionRev/question/anchors/mapId/judgment/pending/due` | 读者主动选择的材料，地图关联需与服务端保存的选段完全一致。无计划或无地图时分别传空字符串 |
 | `bookOutcomeOpen`、`bookOutcomeEdit`、`bookOutcomeRemove` | `book/version/editionRev/id/rev`，改写另传判断、待核和日期 | 重读原件，改写追加历史。移除只影响这条研读 |
+| `bookOutcomeMarkdown`、`bookOutcomeExport` | 研读标识和修订、`entry`（从 1 起）、`all`、`includeAI`。写入还需预览的 `confirmation` | 服务端按范围重建同一正文。固定输出目录，不接受路径或客户端回传正文。默认只选当前一版和原文，AI 核对与地图按需勾选 |
 | `bookRecallPreview`、`bookRecallGenerate` | 研读标识、两级修订和本次 `answer`。生成附一次性 `ticket` | 只提供本轮问题、原答和选文。生成后复查版本、路由和引文。`bookRecallSave` 可带 `reviewKey` 附存核对，绑定原答、资料区和版本，30 分钟内有效。转述仅手动回想 |
 | `bookRecallOpen`、`bookRecallReveal`、`bookRecallSave`、`bookRecallPlan` | 同一条研读和修订。揭晓需非空回答，保存再附判断、待核和日期，计划只附日期 | 答前仅问题与标识。揭晓不落库，保存追加原答和核对后判断。改期、取消只影响计划和修订号 |
 
@@ -494,6 +495,7 @@ find app -maxdepth 1 -name 'test_books*.cjs' -print
 | R09 原页共读与地图 | 起点 `ac5dd17`。浏览器临时库实测「跨页划线」、调整结束行、鼠标从第一页句中拖至第二页、预览 9 字与 10 字选文、两页及三页地图、查证回跳和窄窗。65 项阅读与 19 项公共 Python 检查、3 组 Node 通过。`checkEpub` 后半段覆盖 PDF，含缩放、手记、文字层返回原页及历史 | 本机真实 PDF 解析与书库，模型使用离线替身。引文校验只保证文字与位置，观点仍需读者判断。依赖、较大文件、全局备份及安装包见 7.3。下一阶段 R10 |
 | R10 研读版本与回想 | 起点 `96c4e0e`。`outcomes.py` 用独立表保存问题、原句锚点、每次判断和回想，支持跨章选文、到期日与取消。答前接口只返回问题、编号和修订。`test_books_outcomes` 等 29 项通过，含旧库、越区、过期修订、删除、篡改和 ZIP 恢复 | 临时合成库。下一项接入可选的 AI 核对和 Markdown 导出 |
 | R10 回想后的 AI 核对 | 起点 `622c839`。`test_books_outcomes test_books_guide test_ai_contract` 共 15 项通过。验证模型确认、原句回查、旧答及待核项隔离、换答和并发修订拒绝、附带核对的备份还原 | 离线模型替身。下一项实现带版本和来源的 Markdown 导出 |
+| R10 Markdown 导出 | 起点 `c66198d`。`test_books_outcomes test_books_records test_books_backup` 共 20 项通过。检验单版及全部版本、地图存疑标记、已移除关联、转述、转义、越界路径与过期预览。确认后在当前资料区的 `书籍/研读导出` 写入独立 UTF-8 文件 | 临时库真实文件写入，不依赖 WebKit 下载。单独导出的明文副本不进入书库快照，删除研读不会删除已有副本。下一项接入工作台 |
 
 每次交接在此处追加一行，记录任务编号、完成范围、验证命令与结果、模拟与真实验证区别、遗留问题、主控依赖和下一项。提交号以本节 Git 命令核对，在交接消息中提供工作树、分支、基线、最终 SHA 和同步状态。每次只暂存本项文件并检查 `git diff --cached --check`。本批次本地基线与其他会话历史不随功能提交推送，最终集成由主控协调。
 

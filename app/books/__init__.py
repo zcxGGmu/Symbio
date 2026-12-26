@@ -604,6 +604,8 @@ ACTIONS = {
     'bookOutcomeSave': _outcome,
     'bookOutcomeEdit': _outcome,
     'bookOutcomeOpen': _outcome,
+    'bookOutcomeMarkdown': _outcome,
+    'bookOutcomeExport': _outcome,
     'bookOutcomeRemove': _outcome,
     'bookRecallPlan': _outcome,
     'bookRecallPreview': _outcome,
