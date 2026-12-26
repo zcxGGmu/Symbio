@@ -112,10 +112,13 @@ class Organize(Store):
 
     def test_mixed_siblings_shared_item_and_backup(self):
         self.call('Folder',path='甲/课程/子目录')
-        a=self.call('Add',body='共享资料',subject='甲')
-        b=self.call('Add',body='论文',subject='甲')
-        self.call('Add',body='共享资料',subject='乙')
-        c=self.call('Add',body='实验',subject='乙')
+        # Make the move in 乙 a real change even when filesystem iteration order varies.
+        with patch.object(lib,'now',return_value='2026-01-01T09:00:00+08:00'):
+            c=self.call('Add',body='实验',subject='乙')
+        with patch.object(lib,'now',return_value='2026-01-01T09:00:01+08:00'):
+            a=self.call('Add',body='共享资料',subject='甲')
+            b=self.call('Add',body='论文',subject='甲')
+            self.call('Add',body='共享资料',subject='乙')
         ka,kb,kc=['i:'+r['id'] for r in (a,b,c)]
         original=lib.read(a['id'])
         self.sort('乙',[kc],ka)
