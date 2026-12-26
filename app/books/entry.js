@@ -1452,6 +1452,34 @@ const BookReader=(()=>{
        ${f.error?`<p role="alert">${escape(f.error)}</p>`:''}
      </div>`:''}`
  }
+ function searchSpread(w,r){
+   const counts=r.counts
+   if(!counts?.length||r.total<=20&&counts.filter(Boolean).length<3)return ''
+   const unit=isPdf(w)?'页':'节'
+   const n=Math.min(12,counts.length),groups=[],options=[]
+   let rank=0
+   for(let i=0;i<n;i++){
+     const start=Math.floor(i*counts.length/n),end=Math.floor((i+1)*counts.length/n),first=rank
+     for(let j=start;j<end;j++){
+       if(!counts[j])continue
+       options.push(`<option value="${rank}">第 ${j+1} ${unit} · ${counts[j]} 处</option>`)
+       rank+=counts[j]
+     }
+     const name='第 '+(start+1)+(end>start+1?'–'+end:'')+' '+unit
+     groups.push({first,count:rank-first,name,active:first<=r.offset&&r.offset<rank})
+   }
+   const peak=Math.max(...groups.map(g=>g.count))
+   return `<div class="findSpread">
+     <div class="libRow"><small>命中分布</small>${options.length>1?`<select data-field="searchJump" aria-label="按${unit}跳转到首处命中">
+       <option value="">按${unit}跳转</option>${options.join('')}</select>`:''}</div>
+     ${n>1?`<div class="findBars">${groups.map(g=>btn('findPage-'+g.first,
+       `<i style="height:${g.count?Math.max(12,Math.round(100*g.count/peak)):4}%"></i>`,
+       '',g.name+' · '+g.count+' 处',g.count?pressed(g.active):'disabled')).join('')}</div>`:''}
+     <div class="libRow">${btn('findPage-'+Math.max(0,r.offset-20),icon('back',14),'pane','查看上一组命中',r.offset?'':'disabled')}
+       <small>第 ${r.offset+1}–${r.offset+r.hits.length} 处</small>
+       ${btn('findPage-'+(r.offset+20),icon('forward',14),'pane','查看下一组命中',r.offset+20<r.total?'':'disabled')}</div>
+   </div>`
+ }
  function bookFinder(w){
    const f=w.finder,r=f.results,until=f.until
    const kind={alias:'别名',form:'词形',exact:'原词'}
@@ -1472,15 +1500,16 @@ const BookReader=(()=>{
        <div class="findIndex">${indexPanel(f)}</div>`:''}
      <div class="searchResults" aria-live="polite">
      ${!r?`<div class="findIntro">${icon('quote',22)}<p>从一句原文开始</p><small>查找只在本机进行。选好材料，核对后再交给 AI 共读。</small></div>`:
-       `<div class="findCount">${r.total?'找到 '+r.total+' 处 <span>'+(r.offset+1)+'–'+(r.offset+r.hits.length)+'</span>':
+       `<div class="findCount">${r.total?'找到 '+r.total+' 处'+(r.counts&&r.total>20?'':' <span>'+(r.offset+1)+'–'+(r.offset+r.hits.length)+'</span>'):
          (until?'在阅读上限内未找到。':'本版未找到。')+'试试更短的词句。'}</div>
+       ${searchSpread(w,r)}
        ${r.hits.map((h,i)=>`<section class="foundPassage">
          ${btn('hit-'+i,`<small><b>${kind[h.kind]||'原词'}</b>${place(h)}${icon('arrow',14)}</small>
          <span>${escape(h.before)}<mark>${escape(h.word||r.term)}</mark>${escape(h.after)}</span>`,'readHit')}
          <div class="libRow">${btn('hit-'+i,'回原句','link')}
            ${!until?btn('useHit-'+i,isPdf(w)?'共读此行':'共读此段','link'):''}
            ${h.excerpt?btn('quoteHit-'+i,icon('star',14)+' 共读摘句','soft'):''}</div></section>`).join('')}
-       <div class="libRow">${r.offset?btn('findPage-'+(r.offset-20),'上一页','link'):''}
+       <div class="libRow">${r.offset?btn('findPage-'+Math.max(0,r.offset-20),'上一页','link'):''}
         ${r.total>r.offset+20?btn('findPage-'+(r.offset+20),'下一页','link'):''}</div>`}
      </div></div>`
  }
@@ -3195,6 +3224,11 @@ const BookReader=(()=>{
        check(data.book===payload.book&&data.version===payload.version&&data.term===term&&data.offset===offset&&
          Array.isArray(data.hits)&&data.hits.length<=20&&Number.isInteger(data.total)&&data.total>=data.hits.length&&
          (until?sameSpan(data.until,until):!data.until)&&(data.mode===mode||!data.mode&&mode==='exact'))
+       if(data.counts){
+         const size=until?chapterNo(until):isPdf(w)?w.book.paragraphs.length:w.book.contents.length
+         check(Array.isArray(data.counts)&&data.counts.length===size&&
+           data.counts.every(n=>Number.isInteger(n)&&n>=0)&&data.counts.reduce((a,b)=>a+b,0)===data.total)
+       }
        if(data.index&&index===f.index&&!f.building)f.index=indexState(w,data.index)
        for(const h of data.hits){
          const a=h.anchor,word=h.word||term
@@ -5730,6 +5764,10 @@ const BookReader=(()=>{
          if(field)return journalChange(local.journal,field,field==='includeAI'?e.target.checked:e.target.value)
          return
        }
+       if(e.target.dataset.field==='searchJump'&&local.read?.showResults){
+         if(e.target.value!=='')act('findPage-'+e.target.value)
+         return
+       }
        if(['start','end'].includes(e.target.dataset.bound)){
          const w=local.read,c=w?.clip,key=e.target.dataset.bound
          if(!isPdf(w)||!c||c.edit||c.id)return
@@ -6715,6 +6753,17 @@ const BookReader=(()=>{
  .findIntro small{line-height:1.9}
  .findCount{display:flex;justify-content:space-between;color:var(--pine);margin:19px 0 0;font-weight:600}
  .findCount span{color:var(--muted);font-size:13px;font-weight:400;font-variant-numeric:tabular-nums}
+ .findSpread{margin:9px 0 4px;padding:10px 12px 4px;background:var(--light);border:1px solid var(--rule);border-radius:10px}
+ .findSpread small,.findSpread select{font-size:calc(12px + var(--fd));font-variant-numeric:tabular-nums}
+ .findSpread select{color:var(--pine);background:var(--ground);max-width:70%;padding:4px;border-radius:6px}
+ .findSpread .pane:disabled{opacity:.35;cursor:default}
+ .findBars{display:flex;gap:2px;margin:7px 0 3px;border-bottom:1px solid var(--rule)}
+ .findBars button{flex:1;height:28px;align-items:end;min-width:0;border-radius:3px 3px 0 0}
+ .findBars i{width:100%;border-radius:3px 3px 0 0;background:var(--jade);opacity:.42}
+ .findBars button:disabled{cursor:default}
+ .findBars button:disabled i{background:var(--muted)}
+ .findBars [aria-pressed=true] i,.findBars button:enabled:hover i{opacity:1}
+ .findBars button:enabled:hover{background:var(--mist)}
  .foundPassage{padding:18px 0;border-bottom:1px solid var(--rule)}
  .readHit{display:block;text-align:left;width:100%}
  .readHit small{display:flex;align-items:baseline;gap:8px;font-size:calc(12px + var(--fd));color:var(--muted)}

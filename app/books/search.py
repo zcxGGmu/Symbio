@@ -220,9 +220,17 @@ def full_search(d):
     until = d.get('until')
     lib._check('until' not in d or isinstance(until, dict), '请选择阅读上限。')
 
+    last = None
+    if until is not None:
+        chapter = until.get('chapter')
+        lib._check(isinstance(chapter, str) and re.fullmatch(r'c[1-9][0-9]{0,2}', chapter),
+                   '阅读上限已失效，请重新定位。')
+        last = int(chapter[1:])
+
     def accept(seq, bits):
-        return ((until is not None and f'c{seq}' == until.get('chapter'))
-                or any(_possible(bits, p) for p in pairs))
+        if last is not None and seq >= last:
+            return seq == last  # Always validate this anchor, even with no hits.
+        return any(_possible(bits, p) for p in pairs)
 
     with lib._database(d) as db:
         item, raw, binding = _source(db, d)
@@ -230,6 +238,9 @@ def full_search(d):
     if status['state'] != 'ready':
         sections = lib._sections(item, raw)
     limit = _ceiling(item, sections, until) if until is not None else None
+    pdf = item['format'] == 'pdf'
+    size = item['paragraphCount'] if pdf else item['sectionCount']
+    counts = [0] * (limit[1 if pdf else 0] if limit else size)
     hits = []
     total = 0
     for section in sections:
@@ -242,12 +253,15 @@ def full_search(d):
                 break
             if limit and (seq, ordinal) == limit[:2]:
                 text = text[:limit[2]]
+            bucket = (ordinal if pdf else seq) - 1
             if not regex:
                 count = text.count(term)
                 if len(hits) == 20 or total + count <= offset:
                     total += count
+                    counts[bucket] += count
                     continue
             for start, end, kind in _matches(text, term, regex, names):
+                counts[bucket] += 1
                 total += 1
                 if total > offset and len(hits) < 20:
                     anchor = source.anchor(ordinal, block, start, end)
@@ -256,4 +270,4 @@ def full_search(d):
                                      before=text[max(0, start-24):start], after=text[end:end+32],
                                      excerpt=_excerpt(text, start, end)))
     return dict(book=item['book'], version=item['version'], term=term, offset=offset,
-                mode=d.get('mode', 'exact'), until=until, total=total, hits=hits, index=status)
+                mode=d.get('mode', 'exact'), until=until, total=total, counts=counts, hits=hits, index=status)

@@ -23,6 +23,7 @@ class Search(Fixture):
             first = read()
             self.assertEqual(first.pop('index')['state'], 'empty')
             self.assertEqual((first['total'], len(first['hits'])), (106, 6))
+            self.assertEqual(first['counts'], [2]*53)
             self.assertEqual(self.call('bookIndexBuild', **key)['done'], 48)
             self.assertEqual(self.call('bookIndexStatus', **key)['state'], 'partial')
             self.assertEqual(read()['hits'], first['hits'])
@@ -141,6 +142,7 @@ class Search(Fixture):
             r = self.call('bookFullSearch', **query)
             self.assertEqual((r['total'], [h['kind'] for h in r['hits']]), (3, ['exact','alias','alias']))
             self.assertEqual(self.call('bookFullSearch', **dict(query, offset=3))['hits'], [])
+            self.assertEqual(r['counts'], [1, 2])
             self.assertNotIn('后文', str(r))
             self.assertNotIn('结局', str(r))
             single = self.call('bookFullSearch', **key, term='潮起', until=dict(limit, end=2))
@@ -179,6 +181,7 @@ class Search(Fixture):
             self.assertEqual(result['hits'][-1]['anchor']['page'], 2)
             until = result['hits'][1]['anchor']
             first = self.call('bookFullSearch', **key, until=until, term='line')
+            self.assertEqual(first['counts'], [2])
             self.assertEqual(first['total'], 2)
             self.assertEqual(first['hits'][1]['excerpt']['text'], 'Second line')
             self.assertNotIn('Third', str(first))
