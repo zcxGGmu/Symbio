@@ -7,11 +7,12 @@ import hashlib
 import json
 import re
 import sqlite3
+import time
 
 import desk
 
 
-SCHEMA = 1
+SCHEMA = 2
 PARSER = 1
 BYTE_LIMIT = 224 * 1024
 PAPER = ('excerpt', 'retelling')
@@ -70,12 +71,136 @@ def _database(d, write=False):
                 db.execute("""CREATE TABLE sources(
                   version TEXT PRIMARY KEY REFERENCES editions(version) ON DELETE CASCADE,
                   original BLOB NOT NULL, digest TEXT NOT NULL)""")
-                db.execute(f'PRAGMA user_version={SCHEMA}')
+                schema = 1
+            if schema == 1 and write:
+                _upgrade(db)
             else:
-                _check(schema == SCHEMA, '书库格式不兼容，请保留原库并检查版本。')
+                _check(schema in (1, SCHEMA), '书库格式不兼容，请保留原库并检查版本。')
             yield db
     except (sqlite3.Error, OSError):
         raise ValueError('本地书库暂时不可用，请检查存储空间和书库文件。') from None
+
+
+# R06. Leave schema 1 untouched on reads. Create both tables and advance
+# user_version within the caller's write transaction (including its first edit).
+def _upgrade(db):
+    db.execute("""CREATE TABLE marks(
+      id TEXT PRIMARY KEY, version TEXT NOT NULL REFERENCES editions(version) ON DELETE CASCADE,
+      chapter TEXT NOT NULL, kind TEXT NOT NULL, anchors TEXT NOT NULL, color TEXT NOT NULL,
+      thought TEXT NOT NULL, rev INTEGER NOT NULL, updated INTEGER NOT NULL,
+      UNIQUE(version,chapter,kind,anchors))""")
+    db.execute("""CREATE TABLE positions(
+      version TEXT PRIMARY KEY REFERENCES editions(version) ON DELETE CASCADE,
+      anchor TEXT NOT NULL, ordinal INTEGER NOT NULL, position INTEGER NOT NULL,
+      rev INTEGER NOT NULL, updated INTEGER NOT NULL)""")
+    db.execute(f'PRAGMA user_version={SCHEMA}')
+
+
+def _ready(db):
+    return db is not None and db.execute('PRAGMA user_version').fetchone()[0] == SCHEMA
+
+
+def _position(row):
+    return dict(dict(row), anchor=json.loads(row['anchor']))
+
+
+def _mark(row):
+    return dict(dict(row), anchors=json.loads(row['anchors']))
+
+
+def _summary(db, version, sections=None):
+    if not _ready(db):
+        return dict(marks=[], progress=None)
+    marks = db.execute('SELECT * FROM marks WHERE version=? ORDER BY updated DESC', (version,))
+    pos = db.execute('SELECT * FROM positions WHERE version=?', (version,)).fetchone()
+    items = [_mark(m) for m in marks]
+    if sections:
+        by_chapter = {c['chapter']: c['lines'] for c in sections}
+        for m in items:
+            a = m['anchors'][0]
+            line = by_chapter[m['chapter']][int(a['block'][1:])-1]
+            m['snippet'] = line[a['start']:a['end']][:100]
+    return dict(marks=items, progress=_position(pos) if pos else None)
+
+
+def _spans(source, anchors, whole=False):
+    from . import _resolve
+    _check(isinstance(anchors, list) and 1 <= len(anchors) <= (1 if whole else 6),
+           '请在本节内选取连续的文字，最多跨 6 段。')
+    rows = list(source.rows([k for k, _ in source.blocks]))
+    picked = []
+    for anchor in anchors:
+        row = _resolve(rows, anchor)
+        if whole:
+            _check(row['anchor'] == anchor, '请按段记录阅读位置。')
+        if picked:
+            last = picked[-1]
+            _check(row['ordinal'] == last['ordinal']+1 and anchor['start'] == 0
+                   and last['anchor']['end'] == len(rows[last['ordinal']-1]['text']),
+                   '跨段划线必须连续。')
+        picked.append(dict(row, anchor=anchor, text=row['text'][anchor['start']:anchor['end']]))
+    _check(any(p['text'].strip() for p in picked) and sum(len(p['text']) for p in picked) <= 4000,
+           '请选取 1 至 4,000 字有效文字。')
+    return picked
+
+
+def _save_mark(db, source, d, rev, now):
+    kind = d.get('kind')
+    _check(kind in ('highlight', 'bookmark'))
+    picked = _spans(source, d.get('anchors'), kind == 'bookmark')
+    anchors = json.dumps([p['anchor'] for p in picked], sort_keys=True)
+    thought = d.get('thought', '')
+    color = d.get('color', 'amber')
+    _check(isinstance(thought, str) and len(thought) <= 1200 and not _CONTROL.search(thought)
+           and color in ('amber', 'jade', 'rose') and (kind == 'highlight' or not thought),
+           '请核对划线颜色和想法，最多 1,200 字。')
+    values = (source.version, source.chapter, kind, anchors)
+    prior = db.execute('SELECT id,rev FROM marks WHERE version=? AND chapter=? AND kind=? AND anchors=?',
+                       values).fetchone()
+    conflict = '这条记录已经变化，请保留输入并重新打开本节。'
+    if rev == 0:
+        _check(not prior and 'id' not in d, conflict)
+        key = desk.uid()
+        db.execute('INSERT INTO marks VALUES(?,?,?,?,?,?,?,?,?)',
+                   (key, *values, color, thought.strip(), 1, now))
+    else:
+        key = desk.ident(d.get('id'))
+        _check(prior and (prior['id'], prior['rev']) == (key, rev), conflict)
+        db.execute('UPDATE marks SET color=?,thought=?,rev=rev+1,updated=? WHERE id=?',
+                   (color, thought.strip(), now, key))
+    mark = _mark(db.execute('SELECT * FROM marks WHERE id=?', (key,)).fetchone())
+    return dict(mark=dict(mark, snippet=picked[0]['text'][:100]))
+
+
+def reading(d):
+    with _database(d, True) as db:
+        item, sections = _read(db, d.get('book'), d.get('version'))
+        section = next((s for s in sections if s['chapter'] == d.get('chapter')), None)
+        _check(section and type(d.get('editionRev')) is int and item['rev'] == d['editionRev'],
+               '版本状态已变化，请重新打开本书。')
+        source = _chapter(item, section)
+        rev = d.get('rev')
+        _check(source.revision == d.get('revision') and type(rev) is int and rev >= 0)
+        now = time.time_ns() // 1000
+        if d['op'] == 'bookMarkSave':
+            result = _save_mark(db, source, d, rev, now)
+        elif d['op'] == 'bookMarkRemove':
+            key = desk.ident(d.get('id'))
+            cur = db.execute('DELETE FROM marks WHERE version=? AND chapter=? AND id=? AND rev=?',
+                             (source.version, source.chapter, key, rev))
+            _check(cur.rowcount == 1, '记录已经变化，请重新打开本节。')
+            result = dict(removed=key)
+        else:
+            row = _spans(source, [d.get('anchor')], True)[0]
+            previous = db.execute('SELECT rev FROM positions WHERE version=?', (source.version,)).fetchone()
+            _check(rev == (previous[0] if previous else 0), '续读位置在别处已更新，请重新打开本书。')
+            position = sum(len(c['lines']) for c in sections[:sections.index(section)]) + row['ordinal']
+            db.execute('INSERT OR REPLACE INTO positions VALUES(?,?,?,?,?,?)',
+                       (source.version, json.dumps(row['anchor']), row['ordinal'], position, rev+1, now))
+            result = dict(progress=_position(db.execute(
+                'SELECT * FROM positions WHERE version=?', (source.version,)).fetchone()))
+        return dict(source.identity(), **result)
+
 
 
 def _meta(row):
@@ -85,7 +210,9 @@ def _meta(row):
 def shelf(d):
     with _database(d) as db:
         rows = [] if db is None else db.execute(f'SELECT {_META} FROM editions ORDER BY rowid DESC')
-        return dict(items=[_meta(row) for row in rows])
+        positions = db.execute('SELECT * FROM positions') if _ready(db) else ()
+        return dict(items=[_meta(row) for row in rows],
+                    positions={r['version']: _position(r) for r in positions})
 
 
 def _text(d, name, size, required=False):
@@ -215,11 +342,13 @@ def _chapter(item, section):
 def chapter(d):
     with _database(d) as db:
         item, sections = _read(db, d.get('book'), d.get('version'))
+        # Scoped material lookups and AI calls never fetch personal annotations.
+        extra = _summary(db, item['version'], sections) if d.get('op') == 'bookOpen' and 'scope' not in d else {}
     section = next((c for c in sections if c['chapter'] == d.get('chapter')), None)
     _check(section, '未找到这一章。')
     index = [dict(chapter=c['chapter'], heading=c['heading']) for c in sections]
     return _chapter(item, section), dict(item=item, title=item['title'], edition=item['edition'],
-                                         heading=section['heading'], contents=index)
+                                         heading=section['heading'], contents=index, **extra)
 
 
 def relocate(d):
@@ -274,9 +403,14 @@ def manage(d):
             return dict(item=dict(item, archived=archived, rev=rev+1))
         _check(item['archived'], '请先归档这个版本。')
         remaining = db.execute('SELECT COUNT(*) FROM editions WHERE book=?', (item['book'],)).fetchone()[0]-1
-        confirmation = _stamp(['delete', d['practice'], item, remaining])
+        info = _summary(db, version)
+        impact = dict(bookmarks=sum(m['kind'] == 'bookmark' for m in info['marks']),
+                      highlights=sum(m['kind'] == 'highlight' for m in info['marks']),
+                      thoughts=sum(bool(m['thought']) for m in info['marks']),
+                      progress=bool(info['progress']))
+        confirmation = _stamp(['delete', d['practice'], item, remaining, impact])
         if op == 'bookDeletePreview':
-            return dict(item=item, remaining=remaining, confirmation=confirmation)
+            return dict(item=item, remaining=remaining, impact=impact, confirmation=confirmation)
         _check(d.get('confirmation') == confirmation, '请重新核对删除范围。')
         db.execute('DELETE FROM editions WHERE version=?', (version,))
         return dict(deleted=version)

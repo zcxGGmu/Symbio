@@ -268,6 +268,8 @@ R03 要求模型返回下列结构。本例选取 p2 和 p3，依次编号为 `s
 
 ### 6.1 本地存储提案
 
+**R06 阅读状态**　书库格式升级至 `user_version=2`。首次写入在同一事务中增加 `marks` 和 `positions`，旧版只读不升级。每条划线按原书版本和章节保存连续的 Unicode 码点区间、颜色及读者想法。书签和续读位置使用完整段落锚点。更新校验 `editionRev`、正文指纹与各自 `rev`。归档保留记录，删除版本前核对数量，删除后级联清除。AI 预览按锚点截取文字，引用偏移还原到段落坐标，私密想法不附带。
+
 **R05 已落地**　[本地书库](library.py) 使用每个资料区独立的 `书籍/library.sqlite3`。格式 `user_version=1`，`editions` 按不可变版本 ID 保存书目信息、格式、指纹、解析版本、计数和归档状态，`sources` 按版本单独保存输入的 UTF-8 字节及 SHA-256。两表同事务写入，删除版本级联删除原件。未知结构拒绝写入。归档和恢复仅增加状态版本 `rev`，旧段落锚点仍可核对，导读须重新预览。公共备份尚未接入，两个资料区均只试用合成材料。
 
 **当前解析边界**　纯文本识别中文章标题和 Chapter 序号，Markdown 识别行首井号标题。保留标题行、标记、正文空格及原始字节，折行符分段，跳过空行，超长行按 1,600 码点拆段，每节至多 48 段，最多 640 节及 15,000 段。文件按去 BOM 和统一换行后的内容去重，纸书结合书目、录入类型与位置。跨版本定位只在同书中查找唯一匹配及邻文，转述或歧义交给读者重新选取，不改旧锚点。转述只允许生成无引文的待核问题，纸书短摘仅核对录入内容。
@@ -315,7 +317,7 @@ R01 至 R04 只用白名单中的 `entry.js` 和 `__init__.py`。渲染器、局
 
 R02 用 `book`、`version`、`chapter` 和按原文块顺序计算的 `revision` 标识本次阅读的文本。`scope` 先限制可查范围，`anchors` 再指定实际参与本轮的完整段落。查找时优先匹配原句，其次匹配连续关键词，最后尝试练习书内的一小组关联词。每段最多给一处命中，按类型、匹配长度和书中次序排列。未命中不会自动扩大范围。修改问题、范围或资料区后，迟到的旧结果不能改写新页面。
 
-下表除最后两行外均已接入服务。练习书和研读记录仅限练习区。前端调用 `api(op, {...payload, scene:'read'}, zone)`，`zone` 使用挂载时捕获的布尔 `practice`。后端以 `books.ACTIONS` 显式登记 `handler(d)`。每次检查对象归属、版本和输入长度。后台任务显式传递已校验的根路径，不依赖请求线程状态。
+下表除最后一行外均已接入服务。练习书和研读记录仅限练习区。前端调用 `api(op, {...payload, scene:'read'}, zone)`，`zone` 使用挂载时捕获的布尔 `practice`。后端以 `books.ACTIONS` 显式登记 `handler(d)`。每次检查对象归属、版本和输入长度。后台任务显式传递已校验的根路径，不依赖请求线程状态。
 
 | 建议操作 | 最小输入 | 返回和限制 |
 | --- | --- | --- |
@@ -325,13 +327,14 @@ R02 用 `book`、`version`、`chapter` 和按原文块顺序计算的 `revision`
 | `bookRelocate` | 旧 `book/version/chapter/anchor` 和同书目标版本 `target` | `unique` 与新位置建议或 `manual`，无写入 |
 | `bookOpen` | 书库 `book/version/chapter` 或练习书 `shop-diary/v1/credit`，可选 `scope` 块 ID 列表 | 版本、正文指纹 `revision`、章节与带锚点的段落，书库另带目录 `contents` 和版本元数据 `item` |
 | `bookLocate`、`bookSearch` | 同一版本与章节、`revision`、`scope`，另带 `anchor` 或 `question` | 原句和位置，或按短语、关键词、关联线索排序的候选及查阅数量。锚点含版本、指纹、块 ID 和原文 Unicode 码点区间 `[start, end)` |
-| `bookSelection` | 同一版本与章节、`revision`、`scope`、`question`、整段 `anchors` | 重新读取所选原文，按书内顺序返回，最多 6 段、4,000 字。没有模型调用或持久化 |
+| `bookSelection` | 同一版本与章节、`revision`、`scope`、`question`、`anchors`（书库可按区间，练习书限整段） | 重新读取所选原文，按书内顺序返回，最多 6 段、4,000 字。没有模型调用或持久化 |
 | `bookGuidePreview` | 与 `bookSelection` 相同，`scope` 收窄到最终选段 | 实际 `prompt` 和本轮材料、服务、型号、指令。仅在已配置时返回 `snapshot` 和一次性 `ticket`，不附加历史和摘记 |
 | `bookGuideGenerate` | 同一章节版本、正文指纹、最终 `scope`、`snapshot` 和 `ticket` | 服务端重读原文，重建同一请求。返回 `guide` 草稿、所选原文和公开模型信息。重新生成需要再次预览 |
 | `bookStudySave` | 章节、正文指纹、选材范围、问题、整段依据、假设回款比例、原想法、当前判断、待查材料、预期 `rev`。新记录 `rev=0`，再次保存须有原 ID | 仅限练习区，返回 `item`。写入前重新核对范围和原文，按版本追加，不接受据此伪造的原文或模型输出 |
 | `bookStudies` | 章节、正文指纹、允许范围 | 返回 `items`，仅含本版本且原选材完全落在当前范围内的记录，每条显示最新版本 |
-| `bookNoteSave` | 锚点 ID、读者编辑、预期 `rev` | 后续实现正式摘记持久化 |
-| `bookProgressSave`、`bookRecallSave` | 版本与续读位置，或问题 ID、日期和回答。均带预期版本 | 新版本及下次回想状态。重复提交不能重复生成回想记录 |
+| `bookMarkSave`、`bookMarkRemove` | 章节标识、`revision/editionRev/rev`，添加传 `kind/anchors/color/thought`，修改及移除带 `id` | 返回 `mark` 或 `removed`。划线最多跨本节连续 6 段、4,000 字，想法最多 1,200 字 |
+| `bookProgressSave` | 章节标识、`revision/editionRev/rev` 和整段 `anchor` | 本版本 `progress`。书库列表另带 `positions`，不带私密想法。无范围限制的 `bookOpen` 同时取得本版 `marks` 和 `progress` |
+| `bookRecallSave` | 问题 ID、日期和回答 | 待 R10 实现 |
 
 预览与生成共用同一内部 `op='bookGuide'`，`context` 至少包含 `scene='read'`、布尔 `practice`，补上动作、范围摘要、材料与模板版本。原文只进入用户看过的正文。公开路由从引擎取得，不信任前端提供的模型信息。未启用的工具、图像、原生 DSH Web 和多轮对话都不假定可由单轮接口驱动。
 
@@ -375,7 +378,7 @@ git log --oneline baseline/parallel-43a1a3b..HEAD -- app/books 'app/test_books*'
 在仓库根目录运行现有阅读基线检查。
 
 ```sh
-(cd app && python3 -B -m unittest test_books_library test_books_study test_books_guide test_books_sources test_board test_workbench_routes test_ai_contract)
+(cd app && python3 -B -m unittest test_books_reading test_books_library test_books_study test_books_guide test_books_sources test_board test_workbench_routes test_ai_contract)
 node app/test_workbench_routes.cjs
 node app/test_scene_order.cjs
 node app/test_books_reader.cjs
@@ -418,6 +421,7 @@ find app -maxdepth 1 -name 'test_books*.cjs' -print
 | R04 互动讲解和修正 | 起点 `a67e042`。第 8.2 节 38 项 Python 测试及 3 组 Node 检查通过，覆盖全部 101 个整数比例、两条追问、无引文节点、修正和切区。Edge 用临时端口和离线模型替身走通生成地图、演示、返回原文、保存两版、重新加载后重开。另测离线网页和 WebKit 深浅色、窄窗 | 未启动完整 AppKit，未调用真实模型，未接入全局离开保护或公共备份。无新增运行资源。下一项为 R05 |
 | R05 本地书库服务 | 起点 `374014c`。第 8.2 节共 47 项 Python 检查通过。覆盖临时双区、导入确认、重复和并发、中断回滚、重开、原件校验、跨版本定位、归档删除及模型替身 | 仅合成资料，运行包需主控增加 `books/library.py`，公共备份和大文件通道待接入。下一步接入阅读界面 |
 | R05 导入与单书共读 | 起点 `674b4f6`。第 8.2 节 47 项 Python、3 组 Node 通过。Edge 在临时本机服务验证文件与手录、换版定位、归档删除、重复复用、模型替身地图及刷新重开。另验 420–1280 像素七种宽度、离线入口和 WebKit 浅色、深色、窄窗 | 未启动完整 AppKit 客户端、未用真实书籍或真实模型。需主控增加 Python 打包项，备份、关闭保护和原生大文件通道待联调。R06 继续书库浏览、全文检索、书签、划线与进度 |
+| R06 阅读状态与引文 | 起点 `4d0a4b8`。第 8.2 节 51 项 Python 测试通过，覆盖 v1 迁移回滚、双区、跨段划线、进度冲突、删除影响、替身模型只收选句及同句二次出现的精确回跳 | 仅用合成资料，下一步接入选区、共读和阅读控制 |
 
 每次交接在此处追加一行，记录任务编号、完成范围、验证命令与结果、模拟与真实验证区别、遗留问题、主控依赖和下一项。提交号以本节 Git 命令核对，在交接消息中提供工作树、分支、基线、最终 SHA 和同步状态。每次只暂存本项文件并检查 `git diff --cached --check`。本批次本地基线与其他会话历史不随功能提交推送，最终集成由主控协调。
 

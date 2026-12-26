@@ -185,13 +185,16 @@ def _selection(d):
     anchors = d.get('anchors')
     if not isinstance(anchors, list) or not 1 <= len(anchors) <= MAX_ROWS:
         raise ValueError('请选择 1 至 6 段原文。')
-    picked = set()
+    picked = {}
     for anchor in anchors:
         row = _resolve(rows, anchor)
-        if anchor != row['anchor'] or row['ordinal'] in picked:
-            raise ValueError('请按完整段落选材，不能重复。')
-        picked.add(row['ordinal'])
-    paragraphs = [row for row in rows if row['ordinal'] in picked]
+        if (source.kind == 'sample' and anchor != row['anchor']) or row['ordinal'] in picked:
+            raise ValueError('每段只选一个区间，练习示例请按整段选材。')
+        text = row['text'][anchor['start']:anchor['end']]
+        if not text.strip():
+            raise ValueError('选段不能为空。')
+        picked[row['ordinal']] = dict(row, anchor=anchor, text=text)
+    paragraphs = [picked[i] for i in sorted(picked)]
     characters = sum(len(row['text']) for row in paragraphs)
     if characters > MAX_CHARS:
         raise ValueError('本轮超过 4,000 字，请减少段落。')
@@ -290,6 +293,7 @@ def _citation(ref, sources):
     row = sources[source]
     start = row['text'].find(quote)
     _require(start >= 0 and start == row['text'].rfind(quote), error)
+    start += row['anchor']['start']
     anchor = dict(row['anchor'], start=start, end=start + len(quote))
     return dict(source=source, ordinal=row['ordinal'], quote=quote, anchor=anchor)
 
@@ -479,6 +483,9 @@ def _save_study(d):
 
 
 ACTIONS = {
+    'bookMarkSave': lambda d: _library().reading(d),
+    'bookMarkRemove': lambda d: _library().reading(d),
+    'bookProgressSave': lambda d: _library().reading(d),
     'bookLibrary': lambda d: _library().shelf(d),
     'bookImportPreview': lambda d: _library().ingest(d),
     'bookImport': lambda d: _library().ingest(d),
