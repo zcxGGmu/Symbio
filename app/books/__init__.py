@@ -599,7 +599,18 @@ def _outcome(d):
     return outcomes.action(d)
 
 
+def _route(d):
+    try:
+        from . import routes
+    except ImportError:
+        raise ValueError('此版本未包含多书共读组件，请更新后再试。') from None
+    return routes.action(d)
+
+
 ACTIONS = {
+    'bookRouteClues': _route,
+    'bookRoutePreview': _route,
+    'bookRouteGenerate': _route,
     'bookOutcomes': _outcome,
     'bookOutcomeSave': _outcome,
     'bookOutcomeEdit': _outcome,
