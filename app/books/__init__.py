@@ -259,6 +259,9 @@ def _selected(source, rows, d):
     if characters > MAX_CHARS:
         raise ValueError('本轮超过 4,000 字，请减少段落。')
     result = dict(source.identity(), question=question, paragraphs=paragraphs, characters=characters)
+    if source.kind == 'pdf':
+        _require(all(len(p['text'].strip()) >= 2 for p in paragraphs), '请在每个入选页至少选取两个文字。')
+        result.update(cross=len(paragraphs)>1)
     if source.kind != 'sample':
         result.update(format=source.kind, editionRev=source.rev)
         if 'editionRev' in d and d['editionRev'] != source.rev:
@@ -287,7 +290,13 @@ def _guide_request(selection, snapshot, practice):
     materials = [dict(source=f's{i}', text=row['text'])
                  for i, row in enumerate(selection['paragraphs'], 1)]
     guide = _GUIDE
-    if selection.get('cross'):
+    if selection.get('format') == 'pdf':
+        for material, row in zip(materials, selection['paragraphs']):
+            material['page'] = row['ordinal']
+        guide = guide.replace('本轮资料', 'PDF 对读。page 是文件页序，不是印刷页码。逐页辨认观察、条件与结论，'
+                              '指出跨页延续、转折或证据缺口。每个入选页至少一条逐字引文，尽量在同一行内引用。'
+                              '所有节点连成一张图。不根据未提供的图像、表格、页间空白或分栏顺序补写事实。\n本轮资料')
+    elif selection.get('cross'):
         for material, row in zip(materials, selection['paragraphs']):
             material['chapter'] = int(row['anchor']['chapter'][1:])
         guide = guide.replace('本轮资料', '跨章对读。chapter 是目录顺序。围绕读者的问题比较各章证据，'
@@ -402,6 +411,9 @@ def _map(raw, selection):
                      'supports', 'contrast', 'possible_explanation', 'raises'))
         pairs.add((a, b))
     _require(len(nodes) == 1 or {v for pair in pairs for v in pair} == ids)
+    if selection.get('format') == 'pdf':
+        _require({r['ordinal'] for n in nodes for r in n['refs']} ==
+                 {p['ordinal'] for p in selection['paragraphs']}, '地图未逐页引用所选原文，请重新预览。')
     if selection.get('cross'):
         cited = {r['anchor']['chapter'] for n in nodes for r in n['refs']}
         _require(cited == {p['anchor']['chapter'] for p in selection['paragraphs']},
@@ -411,7 +423,7 @@ def _map(raw, selection):
             for a, b in pairs:
                 if a in connected or b in connected:
                     connected.update((a,b))
-        _require(connected == ids, '跨章地图缺少节点之间的关联。')
+        _require(connected == ids, '阅读地图缺少节点之间的关联。')
     data['missing'] = [_plain(text, 40) for text in missing]
     if selection.get('format') == 'retelling':
         prose = data['missing'] + [n[key] for n in nodes for key in ('text', 'detail', 'ask')]
@@ -592,6 +604,7 @@ ACTIONS = {
     'bookMarkRemove': lambda d: _library().reading(d),
     'bookProgressSave': lambda d: _library().reading(d),
     'bookFullSearch': lambda d: _library().full_search(d),
+    'bookPdfClues': lambda d: _library().pdf.clues(d),
     'bookPdfInspect': lambda d: _library().pdf.inspect(d),
     'bookPdfRender': lambda d: _library().pdf.render(d),
     'bookEpubExample': lambda d: _library().epub.example(d),

@@ -104,3 +104,41 @@ class PdfTest(Fixture):
             with self.assertRaises(ValueError):
                 self.call('bookPdfInspect',text=encoded(raw))
         self.assertFalse(self.data.exists())
+
+    def test_map_preserves_page_and_exact_quote_after_restore(self):
+        from ai_mock import mock_text
+        import books
+        self.book()
+        payload = dict(self.key,chapter='c1',revision=self.opened['revision'],scope=['p1','p2'])
+        question = 'Evidence 是否和第四行有关？'
+        guide = dict(schema=1,view='map',nodes=[
+            dict(id='n1',kind='observation',text='左页',detail='上一页的观察。',ask='如何比较？',
+                 refs=[dict(source='s1',quote='Fourth')]),
+            dict(id='n2',kind='inference',text='对照',detail='需要更多证据。',ask='能验证吗？',
+                 refs=[dict(source='s2',quote='Evidence')])],
+            edges=[{'from':'n1','to':'n2','kind':'contrast'}],missing=[])
+        with mock_text(json.dumps(guide)) as send:
+            found = self.call('bookPdfClues',**self.key,editionRev=1,question=question)
+            self.assertEqual([p['anchor']['page'] for p in found['paragraphs']],[1,2])
+            self.assertEqual(found['matched'],1)
+            anchors = [dict(self.a,start=self.a['end']-11),dict(self.b,end=8)]
+            p = self.call('bookGuidePreview',**payload,question=question,anchors=anchors)
+            send.assert_not_called()
+            self.assertTrue(p['cross'])
+            self.assertEqual(json.loads(p['prompt'].splitlines()[-1])['passages'],[
+                dict(source='s1',page=1,text='Fourth line'),dict(source='s2',page=2,text='Evidence')])
+            for text in ('First line','data:image','moves across','雾谷',self.key['version']):
+                self.assertNotIn(text,p['prompt'])
+            with self.assertRaisesRegex(ValueError,'逐页'):
+                books._map(json.dumps(dict(guide,nodes=guide['nodes'][:1],edges=[])),p)
+            with self.assertRaises(ValueError):
+                self.call('bookGuidePreview',**dict(payload,scope=['p3']),question=question,anchors=[self.blank])
+            result = self.call('bookGuideGenerate',**payload,ticket=p['ticket'],snapshot=p['snapshot'])
+            send.assert_called_once()
+        record = self.call('bookRecordSave',**payload,saveKey=result['saveKey'],doubts=['n2'])
+        self.restore(self.zipread(self.snap()))
+        with patch.object(desk,'DATA',self.out), mock_text('') as send:
+            kept = self.call('bookRecordOpen',**payload,id=record['item']['id'])
+            self.assertEqual(kept['guide']['nodes'][1]['refs'][0]['anchor'],anchors[1])
+            self.assertEqual(kept['doubts'],['n2'])
+            send.assert_not_called()

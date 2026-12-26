@@ -71,6 +71,37 @@ def render(d):
                 **_run(raw, 'paint', pages))
 
 
+def clues(d):
+    """Offer a short, editable extract from each of up to three distinct pages."""
+    from . import library as lib
+    _need(set(d) == lib._BASE | {'book','version','editionRev','question'})
+    question = lib._text(d, 'question', 160).lower()
+    with lib._database(d) as db:
+        item, sections = lib._read(db, d['book'], d['version'])
+    _need(item['format']=='pdf' and type(d['editionRev']) is int and d['editionRev']==item['rev'])
+    source = lib._chapter(item, sections[0])
+    terms = {question[i:i+2] for i in range(len(question)-1) if question[i:i+2].isalnum()}
+    terms -= {'一个','如何','是否','哪些','什么','怎么','原文','对照','这些'}
+    candidates = []
+    for row in source.rows([key for key,_ in source.blocks]):
+        start, best = 0, None
+        for line in row['text'].splitlines():
+            if 2 <= len(line) <= 480:
+                low = line.lower()
+                score = (sum(term in low for term in terms), int(len(line)>=12), -start)
+                if best is None or best[0] < score:
+                    best = (score, start, line)
+            start += len(line)+1
+        if best:
+            score, start, line = best
+            anchor = dict(row['anchor'],start=start,end=start+len(line))
+            candidates.append((-score[0],row['ordinal'],dict(row, text=line, anchor=anchor)))
+    chosen = sorted(candidates)[:3]
+    return dict(book=item['book'], version=item['version'], editionRev=item['rev'],
+                paragraphs=[r for _,_,r in sorted(chosen,key=lambda c:c[1])],
+                matched=sum(score<0 for score,_,_ in chosen))
+
+
 def _clean(value, length):
     return ' '.join(''.join(c for c in value or '' if c.isprintable()).split())[:length]
 
