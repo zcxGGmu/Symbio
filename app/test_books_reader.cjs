@@ -1905,6 +1905,62 @@ async function checkReportHistory(){
   console.log('OK: personal report saves, pending writes, reopening, conflicts, comparison, restore, privacy and deletion')
 }
 
+async function checkEvidence(){
+  const data=JSON.parse(require('node:child_process').execFileSync('python3',['-B','-c',
+    'from test_books_evidence import specimen;import json;print(json.dumps(specimen()))'],{cwd:__dirname}))
+  const calls=[],controller=new AbortController()
+  let current=data.saved
+  const mounted=vm.runInContext('BookReader',env).mount({host,practice:false,signal:controller.signal,request:(op,body,practice)=>{
+    assert.equal(practice,false);assert.equal(body.scene,'read')
+    calls.push({op,body})
+    if(op==='bookLibrary')return data.shelf
+    if(op==='bookOpen')return data.books[0]
+    if(op==='bookProgressSave')return {...data.books[0],progress:{anchor:body.anchor,rev:1}}
+    if(op==='bookReports')return data.index
+    if(op==='bookFullSearch')return data.found
+    assert.equal(body.id,current.id)
+    assert.equal(body.rev,current.rev)
+    if(op==='bookReportOpen')return current
+    if(op==='bookReportEvidence'){
+      assert.equal(body.role,'限制');assert.equal(body.point,1)
+      assert.equal(body.quote,data.found.hits[0].excerpt.text)
+      assert.equal(body.anchor.chapter,'c2');assert.equal(body.anchor.start,0)
+      return current=data.added
+    }
+    if(op==='bookReportCite'){
+      const p=current.report.points[body.point]
+      return {ref:p.support.concat(p.limits,current.history.at(-1).evidence)[body.ref],editionRev:1}
+    }
+    assert.equal(op,'bookReportRestore')
+    assert.equal(body.fromRev,1)
+    return current=data.restored
+  }})
+  const page=views.at(-1),click=async key=>{page.fire('click',key);await tick()}
+  const shown=text=>assert(page.innerHTML.includes(text),'Missing '+text)
+  const hidden=text=>assert(!page.innerHTML.includes(text),'Unexpected '+text)
+  for(const k of ['library','open-0','mark-1','rpList','rpFilter-1','rpOpen-0-1','rpFind'])await click(k)
+  shown('原书选文');shown('rpPicked-0-1')
+  page.fire('input','rpWord','水位')
+  await click('rpLookup')
+  shown('rpAdd-0-1')
+  decline(()=>page.fire('click','rpAdd-0-1'),/原批注保留/)
+  page.fire('input','rpNote','未保存批注')
+  await click('rpAdd-0-1');shown('请先保存判断');shown('未保存批注')
+  await click('rpUndo');await click('rpAdd-0-1')
+  shown('后续补证');shown('补证 · 限制');shown('已补充限制原句')
+  assert.equal(calls.filter(v=>v.op==='bookReportEvidence').length,1)
+  await click('rpCite-1-0');await click('rpCite-1-1')
+  await click('rpChecked');shown('已核对 1 / 2')
+  await click('rpCite-1-2');shown('<mark>两次观察之间没有水位记录。</mark>')
+  await click('rpChecked');shown('已核对 2 / 2')
+  assert.equal(mounted.closeState(),'draft')
+  await click('rpUndo');await click('rpHistory');shown('已修改');shown('补证 · 限制');hidden('无需恢复')
+  await click('rpRestore');hidden('后续补证');shown('已恢复为第 3 版')
+  assert(!calls.some(v=>JSON.stringify(v.body).includes('未保存批注')))
+  controller.abort()
+  console.log('OK: evidence selection, exact source supplement, review gate, comparison and restoration')
+}
+
 async function checkGenres(){
   const {execFileSync}=require('node:child_process')
   const scenes=JSON.parse(execFileSync('python3',['-B','-c',
@@ -2027,4 +2083,4 @@ async function checkGenres(){
   console.log('OK: genre selection, local lookup, source bounds, model confirmation and stale responses')
 }
 
-checkReader().then(checkListening).then(checkReports).then(checkReportHistory).then(checkGenres).then(checkMaps).then(checkLesson).then(checkRescue).then(checkLibrary).then(checkEpub).catch(error=>{console.error(error);process.exitCode=1})
+checkReader().then(checkListening).then(checkReports).then(checkReportHistory).then(checkEvidence).then(checkGenres).then(checkMaps).then(checkLesson).then(checkRescue).then(checkLibrary).then(checkEpub).catch(error=>{console.error(error);process.exitCode=1})

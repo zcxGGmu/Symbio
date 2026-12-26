@@ -2622,7 +2622,31 @@ const BookReader=(()=>{
  // R18 · report only the evidence actually selected, even after reopening.
  const reportDefault='选文中有哪些重要判断？哪些原句支持或限制它们？'
  const pointQuotes=point=>point.support.concat(point.limits)
- const reviewed=(r,i)=>pointQuotes(r.result.points[i]).every((_,j)=>r.seen.has(i+'-'+j))
+ const rpRoles=['支持','限制','反例']
+ const rpExtra=(h,i)=>(h?.evidence||[]).filter(v=>v.point===i)
+ const rpProof=(r,i)=>pointQuotes(r.result.points[i]).concat(rpExtra(r.history?.at(-1),i))
+ const rpExcerpt=h=>({anchor:{...h.anchor,start:h.excerpt.start,end:h.excerpt.end},text:h.excerpt.text})
+ const rpAddable=(r,p)=>Array.from(p.text.trim()).length>=2&&Array.from(p.text).length<=272&&
+   !rpProof(r,r.index).some(({anchor:a})=>sameEdition(a,p.anchor)&&a.block===p.anchor.block&&p.anchor.start<a.end&&a.start<p.anchor.end)
+ function extraChoice(r,p,cmd){
+   if(rpExtra(r.history.at(-1),r.index).length>=3)return '<small>本项已有三处补证。</small>'
+   if(!rpAddable(r,p))return '<small>请另选 2–272 字且与本项引文不重叠的原句。</small>'
+   return `<div class="gPills rqChoice"><small>补充为</small>${rpRoles.map((s,j)=>btn(cmd+'-'+j,s)).join('')}</div>`
+ }
+ function extraPaper(r){
+   const refs=rpExtra(r.history?.at(-1),r.index)
+   if(!refs.length||r.inHistory)return ''
+   return `<div class="rqAdded"><h3>后续补证</h3><small>以下原句未计入首次报告的选文覆盖。</small>
+     ${refs.map((v,i)=>`<section class="gText ${v===r.focus?'gLit':''}">
+       <small>补 ${i+1} · ${v.role}　${searchPosition(v.anchor)} · ${posText(v.anchor)}</small>
+       <p>${v===r.focus?`<mark>${escape(v.quote)}</mark>`:escape(v.quote)}</p>
+       ${v===r.focus?`<div class="gLine">${btn('rpReturn','返回判断','link')+btn('rpLocate','回原书 '+icon('forward',14),'link')}</div>`:''}
+     </section>`).join('')}</div>`
+ }
+ function extraHistory(h,i){
+   return rpExtra(h,i).map(v=>`<p class="rqArchive"><small>补证 · ${v.role}　${searchPosition(v.anchor)} · ${posText(v.anchor)}</small><br>${escape(v.quote)}</p>`).join('')
+ }
+ const reviewed=(r,i)=>rpProof(r,i).every((_,j)=>r.seen.has(i+'-'+j))
  function reportPaper(r){
    const c=r.coverage,pdf=r.format==='pdf'
    const metrics=c?[[pdf?'涉及文件页':'涉及章节',pdf?r.rows.length:c.chapters,pdf?c.total:c.sections],
@@ -2641,15 +2665,17 @@ const BookReader=(()=>{
          ${focused?`<div class="gLine">${btn('rpReturn',icon('back',14)+' 返回判断','link')+btn('rpLocate','回原书 '+icon('forward',14),'link')}</div>`:''}
        </section>`
      }).join('')}
+     ${extraPaper(r)}
    </section>`
  }
  // R19 · personal revisions never become part of a model request.
- const rpWriting=op=>['bookReportSave','bookReportRemove','bookReportRestore'].includes(op)
+ const rpWriting=op=>['bookReportEvidence','bookReportSave','bookReportRemove','bookReportRestore'].includes(op)
  const rpReviews=r=>r.result.points.map((_,i)=>({state:r.decisions[i]||'待核',note:r.notes[i]||''}))
  const rpSame=(a,b)=>a.length===b.length&&a.every((v,i)=>v.state===b[i].state&&v.note===b[i].note)
  const rpDirty=r=>!!(r?.result?(!r.id||!rpSame(rpReviews(r),r.history.at(-1).reviews)):r?.edited)
  const rpChecked=(r,i)=>reviewed(r,i)||r.history?.at(-1)?.reviews[i].state==='已核对'
- const rpCanSave=r=>r.saveKey&&rpDirty(r)&&r.decisions.some(Boolean)
+ const rpJudged=r=>r.decisions.some(Boolean)||!!r.history?.at(-1)?.evidence?.length
+ const rpCanSave=r=>r.saveKey&&rpDirty(r)&&rpJudged(r)
  function reportQueue(r){
    if(!r.items.length)return ''
    const points=r.items.flatMap((v,i)=>(v.pending||[]).map(p=>({...p,i})))
@@ -2678,6 +2704,7 @@ const BookReader=(()=>{
        ${reportQueue(r)}
        ${r.filter?'':r.items.map((v,i)=>btn('rpOpen-'+i,`<div><small>${stamp(v.updated/1000)}　·　第 ${v.rev} 版${v.demo?'　·　离线示例':''}</small>
          <h2>${escape(v.question)}</h2><div class="rhBadges"><span>已核对 ${v.checked} / ${v.total}</span>
+         ${v.added?`<span>补证 ${v.added}</span>`:''}
          ${v.doubts?`<span class="rhGold">存疑 ${v.doubts}</span>`:''}
          ${v.total>v.checked+v.doubts?`<small>待核 ${v.total-v.checked-v.doubts}</small>`:''}</div></div>
          ${icon('forward',19)}`,'rhItem')).join('')}
@@ -2696,13 +2723,15 @@ const BookReader=(()=>{
        ${btn('rpLookup','查找','go')}</div>
      <div class="gPills">${pointQuotes(r.result.points[r.index]).map((q,i)=>
        btn('rpSeed-'+i,escape(q.quote),'rqSeed')).join('')}</div>
+     ${f.picked.map((p,i)=>`<section class="rqHit"><small>原书选文　${searchPosition(p.anchor)} · ${posText(p.anchor)}</small>
+       <p>${escape(p.text)}</p>${extraChoice(r,p,'rpPicked-'+i)}</section>`).join('')}
      <div class="rqHits" aria-live="polite">${!result?'':`
        <small>${result.total?'找到 '+result.total+' 处　·　'+(result.offset+1)+'–'+(result.offset+result.hits.length):'范围内没有找到，请试试更短的词句。'}</small>
        ${result.hits.map((h,i)=>{
          const x=h.excerpt,a=h.anchor
          return `<section class="rqHit"><small>${searchPosition(a)}　·　${posText(a)}</small>
            <p>${highlight(x,{start:a.start-x.start,end:a.end-x.start})}</p>
-           <div class="gLine">${btn('rpHit-'+i,'回原书 '+icon('forward',14),'link')}</div>
+           <div class="gLine">${extraChoice(r,rpExcerpt(h),'rpAdd-'+i)}${btn('rpHit-'+i,'回原书 '+icon('forward',14),'link')}</div>
          </section>`
        }).join('')}
        <div class="gLine">${result.offset?btn('rpPrev','上一页','link'):''}
@@ -2716,25 +2745,25 @@ const BookReader=(()=>{
      <textarea id="rhNote" data-field="rpNote" rows="3" maxlength="1200" placeholder="这条判断哪里站得住脚？还要查什么？">${escape(r.notes[r.index]||'')}</textarea>
      <small>批注仅保存在本机和书库备份中，不发给 AI。保存整份报告，未判断的保留待核。核对会话有效 1 小时。</small>
      <div class="gLine">${btn('rpSave',icon('check',16)+' '+label,'go','',rpCanSave(r)?'':'disabled')}
-       <small class="rhStatus" role="status">${r.notice||(!r.decisions.some(Boolean)?'先核对或存疑至少一项':rpDirty(r)?'有未保存的内容':'已保存 · 第 '+r.rev+' 版')}</small>
+       <small class="rhStatus" role="status">${r.notice||(!rpJudged(r)?'先核对或存疑至少一项':rpDirty(r)?'有未保存的内容':'已保存 · 第 '+r.rev+' 版')}</small>
      </div>
      ${r.id?`<div class="gLine">${btn('rpHistory','修订历史 · '+r.rev,'link')+btn('rpList','已存报告','link')+btn('rpUndo','放弃修改','link','',rpDirty(r)?'':'disabled')}</div>`:''}
    </div>`
  }
  function reportHistory(r){
    const active=r.history[r.compare],latest=r.history.at(-1)
-   const changed=!rpSame(active.reviews,latest.reviews)
+   const changed=!rpSame(active.reviews,latest.reviews)||JSON.stringify(active.evidence)!==JSON.stringify(latest.evidence)
    const note=v=>`<div><b>${v.state}</b><p>${escape(v.note||'没有个人批注')}</p></div>`
    return `<div class="rhHistory">
      <div class="gLine"><h2>修订历史</h2>${btn('rpCurrent','返回判断','link')}</div>
      <label>对照版本　<select data-field="rpRevision">${r.history.map((h,i)=>`<option value="${i}" ${r.compare===i?'selected':''}>第 ${i+1} 版　${stamp(h.at/1000)}${h.fromRev?'　恢复自第 '+h.fromRev+' 版':''}</option>`).reverse().join('')}</select></label>
-     <p class="rhInfo">保留原始 AI 判断和证据。恢复会复制所选版本的全部核对状态与批注，追加为第 ${r.rev+1} 版。</p>
+     <p class="rhInfo">保留原始 AI 判断和证据。恢复会复制所选版本的全部核对状态、批注与补证，追加为第 ${r.rev+1} 版。</p>
      ${r.result.points.map((p,i)=>{
-       const a=active.reviews[i],b=latest.reviews[i],diff=!rpSame([a],[b])
+       const a=active.reviews[i],b=latest.reviews[i],diff=!rpSame([a],[b])||extraHistory(active,i)!==extraHistory(latest,i)
        return `<section class="rhDiff"><small>${two(i)}　${p.kind} · ${diff?'已修改':'未变更'}</small>
          <h3>${escape(p.claim)}</h3>
-         <div class="rhCompare"><section><small>第 ${r.compare+1} 版</small>${note(a)}</section>
-           ${diff?`<section><small>当前 · 第 ${r.rev} 版</small>${note(b)}</section>`:''}</div>
+         <div class="rhCompare"><section><small>第 ${r.compare+1} 版</small>${note(a)}${extraHistory(active,i)}</section>
+           ${diff?`<section><small>当前 · 第 ${r.rev} 版</small>${note(b)}${extraHistory(latest,i)}</section>`:''}</div>
          ${btn('rpPoint-'+i,'回查本项原句 '+icon('forward',14),'link')}
        </section>`
      }).join('')}
@@ -2748,8 +2777,9 @@ const BookReader=(()=>{
    const status=r.decisions[i],ready=rpChecked(r,i)
    const count=word=>r.decisions.filter(v=>v===word).length
    const cite=(ref,j)=>{
-     const key=i+'-'+j,limit=j>=p.support.length
-     return btn('rpCite-'+key,`<small>${limit?'限制条件':'支持原句'}　·　${ref.source.toUpperCase()}　·　${posText(ref.anchor)}
+     const key=i+'-'+j,limit=ref.role?ref.role!=='支持':j>=p.support.length
+     const title=ref.role?'补证 · '+ref.role+'　'+searchPosition(ref.anchor):(limit?'限制条件':'支持原句')+'　·　'+ref.source.toUpperCase()
+     return btn('rpCite-'+key,`<small>${title}　·　${posText(ref.anchor)}
        ${r.seen.has(key)?'　已回查':'　查看原文'}</small><span>${escape(ref.quote)}</span>`,
        'rpCite '+(limit?'rpLimit':''),'',pressed(r.focus===ref))
    }
@@ -2759,8 +2789,8 @@ const BookReader=(()=>{
      <nav class="gPills" aria-label="报告判断">${points.map((v,j)=>btn('rpPoint-'+j,two(j)+' '+(r.decisions[j]||v.kind),'','',pressed(j===i))).join('')}</nav>
      <div class="rpClaim"><small>${p.kind}　/　${status||'待核'}</small><h2>${escape(p.claim)}</h2>
        <p>${escape(p.reason)}</p></div>
-     ${pointQuotes(p).map(cite).join('')}
-     ${p.limits.length?'':'<small>此项没有列出限制原句，仍需检查其他解释。</small>'}
+     ${rpProof(r,i).map(cite).join('')}
+     ${p.limits.length?'':'<small>首次报告没有列出限制原句，仍需检查其他解释。</small>'}
      <p class="rpAsk">${icon('idea',17)} ${escape(p.check)}</p>
      <div class="gLine"><div class="gPills">
        ${btn('rpChecked','已核对','','',pressed(status==='已核对')+(ready?'':' disabled'))}
@@ -5336,7 +5366,7 @@ const BookReader=(()=>{
        return 'rpTop'
      })
    }
-   const rpRef=r=>({...searchKey(local.read),id:r.id||'',rev:r.rev||0})
+   const rpRef=r=>({...searchKey(local.read),...rpScope(local.read),id:r.id||'',rev:r.rev||0})
    function rpLoaded(r,data,rev,id,notice=''){
      const w=local.read,rows=data.paragraphs
      check(data.id&&(!id||id===data.id)&&data.rev===rev&&data.version===w.book.version&&
@@ -5344,6 +5374,9 @@ const BookReader=(()=>{
        data.history.length===rev&&data.saveKey&&rows.length>0&&rows.length<=6&&rows.every(p=>
          p.anchor.book===w.book.book&&p.anchor.version===w.book.version&&withinSearch(p.anchor,w.finder?.until)&&
          matches(p,p.anchor,p.text,true)))
+     check(data.history.every(h=>(h.evidence||[]).every(v=>v.anchor.book===w.book.book&&
+       v.anchor.version===w.book.version&&withinSearch(v.anchor,w.finder?.until)&&rpRoles.includes(v.role)&&
+       Array.from(v.quote).length===v.anchor.end-v.anchor.start&&v.anchor.block==='p'+v.ordinal)))
      const latest=data.history.at(-1).reviews
      const decisions=latest.map(v=>v.state==='待核'?'':v.state)
      const index=r.items?Math.max(0,decisions.findIndex(v=>v!=='已核对')):r.index
@@ -5403,7 +5436,7 @@ const BookReader=(()=>{
      }
      if(cmd==='rpCurrent'){r.inHistory=false;return draw('rpNotes')}
      if(!r.inHistory||rpDirty(r))return
-     if(cmd==='rpRestore'&&r.compare<r.rev-1&&window.confirm('将第 '+(r.compare+1)+' 版的全部判断和批注恢复为第 '+(r.rev+1)+' 版？其他版本会保留。')){
+     if(cmd==='rpRestore'&&r.compare<r.rev-1&&window.confirm('将第 '+(r.compare+1)+' 版的全部判断、批注与补证恢复为第 '+(r.rev+1)+' 版？其他版本会保留。')){
        return send('bookReportRestore',{...rpRef(r),fromRev:r.compare+1},data=>
          rpLoaded(r,data,r.rev+1,r.id,'已恢复为第 '+(r.rev+1)+' 版'))
      }
@@ -5416,11 +5449,11 @@ const BookReader=(()=>{
      }
    }
    function rpCite(r,i,j){
-     const ref=pointQuotes(r.result.points[i])[j]
+     const ref=rpProof(r,i)[j]
      if(!ref||!r.saveKey)return
      return send('bookReportCite',{...rpRef(r),saveKey:r.saveKey,point:i,ref:j},data=>{
        check(data.editionRev===local.read.book.item.rev&&data.ref?.source===ref.source&&
-         data.ref.ordinal===ref.ordinal&&data.ref.quote===ref.quote&&sameSpan(data.ref.anchor,ref.anchor)&&
+         data.ref.role===ref.role&&data.ref.ordinal===ref.ordinal&&data.ref.quote===ref.quote&&sameSpan(data.ref.anchor,ref.anchor)&&
          data.ref.anchor.page===ref.anchor.page)
        r.focus=ref;r.seen.add(i+'-'+j)
        return 'rpQuote'
@@ -5500,10 +5533,28 @@ const BookReader=(()=>{
        return 'rpNotes'
      })
    }
+   function rpAdd(r,cmd,i,j){
+     if(!r.id||!r.find||r.inHistory||!rpRoles[j])return
+     if(rpDirty(r)){failure='请先保存判断或放弃本次修改，再补充证据。';return draw()}
+     const h=r.find.result?.hits[i]
+     const p=cmd==='rpPicked'?r.find.picked[i]:h&&rpExcerpt(h)
+     if(!p||!rpAddable(r,p)||!withinSearch(p.anchor,r.find.until)||rpExtra(r.history.at(-1),r.index).length>=3)return
+     const role=rpRoles[j],point=r.index
+     const text=`将以下原文作为「${role}」补充到判断 ${two(point)}，保存为第 ${r.rev+1} 版？\n\n${searchPosition(p.anchor)} · ${posText(p.anchor)}\n${p.text}\n\n原批注保留。已核对的判断将重新待核。此次不调用 AI。`
+     if(!window.confirm(text))return
+     return send('bookReportEvidence',{...rpRef(r),point,role,anchor:p.anchor,quote:p.text},data=>{
+       const proof=data.history.at(-1).evidence.at(-1)
+       check(proof.point===point&&proof.role===role&&proof.quote===p.text&&sameSpan(proof.anchor,p.anchor))
+       rpLoaded(r,data,r.rev+1,r.id,'已补充'+role+'原句 · 第 '+data.rev+' 版')
+       return 'rpExtra'
+     })
+   }
    function rpFind(r,cmd,i){
      if(cmd==='rpFold'){delete r.find;return draw('rpNotes')}
      if(cmd==='rpFind'){
-       r.find={term:'',...rpScope(local.read)}
+       const w=local.read
+       const picked=genreRows(w).filter(p=>withinSearch(p.anchor,w.finder?.until)&&rpAddable(r,p))
+       r.find={term:'',picked,...rpScope(w)}
        return draw('rpWord')
      }
      const f=r.find
@@ -5563,6 +5614,7 @@ const BookReader=(()=>{
      if(cmd==='rpPreview'&&!r.result&&!r.preview&&r.coverage)return rpRequest(r,'Preview')
      if(cmd==='rpGenerate'&&r.preview)return rpRequest(r,'Generate')
      if(!r.result)return
+     if(cmd==='rpAdd'||cmd==='rpPicked')return rpAdd(r,cmd,i,Number(n))
      if(r.id&&!r.inHistory&&['rpFind','rpFold','rpLookup','rpSeed','rpHit','rpPrev','rpNext'].includes(cmd))return rpFind(r,cmd,i)
      if(cmd==='rpCite'&&r.index===i)return rpCite(r,i,Number(n))
      if(cmd==='rpOther'&&r.result.uncited.includes('s'+arg)){
@@ -5591,6 +5643,10 @@ const BookReader=(()=>{
      body.scrollTop=focus==='rpTop'||failure||pending?0:top||0
      if(local.report.items)return
      root.querySelector('.gPaper').scrollTop=paper||0
+     if(focus==='rpExtra'){
+       const r=local.report
+       q('rpCite-'+r.index+'-'+(rpProof(r,r.index).length-1))?.scrollIntoView({block:'center'})
+     }
      if(focus==='rpWord')root.querySelector('[data-field=rpWord]')?.focus()
      if(focus==='rpHits')root.querySelector('.rqFind')?.scrollIntoView({block:'start'})
      if(focus==='rpSaved')root.querySelector('.rhEdit')?.scrollIntoView({block:'nearest'})
@@ -6418,7 +6474,7 @@ const BookReader=(()=>{
            const save=q('rpSave'),undo=q('rpUndo'),status=root.querySelector('.rhStatus')
            if(save)save.disabled=!rpCanSave(r)
            if(undo)undo.disabled=!rpDirty(r)
-           if(status)status.textContent=!r.decisions.some(Boolean)?'先核对或存疑至少一项':rpDirty(r)?'有未保存的内容':'已保存'
+           if(status)status.textContent=!rpJudged(r)?'先核对或存疑至少一项':rpDirty(r)?'有未保存的内容':'已保存'
          }
          if(key==='rpQuestion'&&!r.result&&!r.preview){
            r.question=e.target.value.replace(/[\r\n]+/g,' ')
@@ -8659,6 +8715,10 @@ const BookReader=(()=>{
 
  .readWays .rhLink{flex-basis:100%;padding:5px 10px;justify-content:space-between;border:0;background:none;font-size:13px}
  .rhList{max-width:920px}
+ .rqAdded{border-top:1px solid var(--rule);padding-top:16px;margin-top:14px}
+ .rqAdded h3{color:var(--pine);font:600 calc(17px + var(--fd)) var(--serif);margin-bottom:4px}
+ .rqChoice button:hover{background:var(--mist);color:var(--pine)}
+ .rqArchive{margin-top:10px;padding-top:9px;border-top:1px solid var(--rule)}
  .rqOrigin{display:flex;align-items:center;justify-content:center;gap:8px;padding:10px;background:var(--mist);color:var(--pine);font-weight:600}
  .rqLaunch{display:flex;align-items:center;justify-content:center;gap:6px;margin:16px 0;width:100%}
  .rqFind{margin:20px 0;padding:16px;background:var(--light);border:1px solid var(--rule);border-radius:14px;scroll-margin:16px}
