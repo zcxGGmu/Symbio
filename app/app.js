@@ -77,7 +77,7 @@ function waitForReader(){
 function leaveReader(){
  const state=BookDesk.closeState()
  if(state==='saving')return waitForReader()
- return state!=='draft'||confirm('阅读中还有未保存的内容，确定放弃并离开？')
+ return state!=='draft'||confirm('阅读中还有未保存的内容，离开后可能丢失。确定继续吗？')
 }
 // A cancelled navigation should leave the caret in the reader's shadow tree.
 document.addEventListener('mousedown',e=>{

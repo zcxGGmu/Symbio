@@ -65,6 +65,8 @@ async function test(){
    await run("doAction('"+action+"','invest')")
    unchanged()
    assert.equal(prompts.length,1,action)
+   // The practice book can keep drafts in memory between visits. Other forms cannot.
+   assert.match(prompts[0],/未保存.*可能丢失/)
  }
  for(const name of ['invest','read','home','new','catalog','layout','zone','backup']){
    prompts.length=0
