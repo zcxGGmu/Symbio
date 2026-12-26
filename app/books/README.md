@@ -18,7 +18,7 @@
 | 先读约定 | [根目录 AGENTS.md](../../AGENTS.md)、[并行分工](../../docs/parallel-development.md)、[公共 AI 接口](../../docs/ai-provider-interface.md)。本批次可写 `app/books/`、`app/test_books*.py`、`app/test_books*.cjs`。 |
 | 产品依据 | [场景定义](../scenes.py)、[系统蓝图第 02 节](../../docs/system-blueprint.md)、[运行时阅读指令](../../workspace/.dsh/skills/desk-read/SKILL.md) 要求把作者的主张变成自己能检验的问题。保留原文位置，分清作者、读者和模型，寻找反例，再合书回答。 |
 | 已有前端 | [entry.js](entry.js) 通过 `BookDesk` 注册 `BookReader.mount`，未注册时保留通用画布。已有 [页面容器](../index.html)、[场景切换与返回](../board.js)、原生入口及原任务。正式区提供练习区入口与原组件画布，不创建书籍。 |
-| 已有服务 | [desk.py](../desk.py) 已分派 `book*` 操作并检查场景和资料区。[`__init__.py`](__init__.py) 的 `ACTIONS` 仍为空。可用 [单轮文本引擎](../engine.py) 和 [离线替身](../ai_mock.py)。 |
+| 已有服务 | [desk.py](../desk.py) 已分派 `book*` 操作并检查场景和资料区。[`__init__.py`](__init__.py) 已登记练习书读取、定位、检索、选材四项操作。可用 [单轮文本引擎](../engine.py) 和 [离线替身](../ai_mock.py)。 |
 | 尚待实现 | 通用书库与版本定位、检索、模型生成与证据校验、互动讲解、摘记持久化、回想、跨书研读和备份恢复。通用画布已有的阅读任务继续保留，不能把它们计作已导入的书籍。 |
 
 **体验取向**　前一版的书架、原书、摘记和回看继续承担阅读基础。新版的第一屏围绕阅读问题展开，AI 直接组织中央内容，能把问题变成一张可查证的图、一次练习或一页可编辑的对照。读者可随时回到原书，关闭伴读也能读完一本书。
@@ -278,12 +278,14 @@ R01 仅使用已在白名单中的 `entry.js`。渲染器、局部样式与矢�
 
 ### 7.2 业务操作草案
 
-下列操作**均未注册**。前端调用 `api(op, {...payload, scene:'read'}, zone)`，`zone` 使用挂载时捕获的布尔 `practice`。后端以 `books.ACTIONS` 显式登记 `handler(d)`。每次检查对象归属、版本和输入长度。后台任务显式传递已校验的根路径，不依赖请求线程状态。
+下表中的 `bookOpen`、`bookLocate`、`bookSearch`、`bookSelection` 已在练习区实现，其余为后续计划。前端调用 `api(op, {...payload, scene:'read'}, zone)`，`zone` 使用挂载时捕获的布尔 `practice`。后端以 `books.ACTIONS` 显式登记 `handler(d)`。每次检查对象归属、版本和输入长度。后台任务显式传递已校验的根路径，不依赖请求线程状态。
 
 | 建议操作 | 最小输入 | 返回和限制 |
 | --- | --- | --- |
-| `bookLibrary`、`bookOpen` | 筛选与分页，或版本 ID 和锚点 | 书目列表，或目录、当前位置及一段有限正文。无跨区对象 |
-| `bookLocate`、`bookSearch` | 锚点，或检索串、版本集合、范围上限 | 原句和位置，或按书分组的候选、命中范围与截断提示 |
+| `bookLibrary` | 筛选与分页 | 书目列表。无跨区对象 |
+| `bookOpen` | `book=shop-diary`、`version=v1`、`chapter=credit`，可选 `scope` 块 ID 列表 | 版本、正文指纹 `revision`、章节与带锚点的段落。仅限练习区合成材料 |
+| `bookLocate`、`bookSearch` | 同一版本与章节、`revision`、`scope`，另带 `anchor` 或 `question` | 原句和位置，或按短语、关键词、关联线索排序的候选及查阅数量。锚点含版本、指纹、块 ID 和原文 Unicode 码点区间 `[start, end)` |
+| `bookSelection` | 同一版本与章节、`revision`、`scope`、`question`、整段 `anchors` | 重新读取所选原文，按书内顺序返回，最多 6 段、4,000 字。没有模型调用或持久化 |
 | `bookGuidePreview` | 问题、动作、版本、选区 ID、可选历史 ID | 快照 ID、实际 `prompt`、材料列表及引擎预览字段。未配置时无票据 |
 | `bookGuideGenerate` | 快照 ID、票据、请求标识 | 服务端重建相同请求，返回已校验的短期草稿和来源。客户端不能替换服务、正文或授权 |
 | `bookStudySave`、`bookNoteSave` | 草稿或锚点 ID、读者编辑、预期 `rev` | 新版本及来源状态。用户输入只记作读者内容，不能伪造已核对的引文 |
@@ -365,6 +367,7 @@ find app -maxdepth 1 -name 'test_books*.cjs' -print
 | --- | --- | --- |
 | 规划交接 | 共同基线 `536f675`，本模块已有两个入口文件。现有 19 项 Python 测试、路由及场景顺序两组 Node 检查通过 | 尚未开发 R01–R17，未运行专属阅读界面、真实模型、真实书籍导入或备份往返。下一项为 R01 |
 | R01 单书原型 | 起点 `a4fedfa`。第 8.2 节的 20 项 Python 测试与 3 组 Node 检查通过。WebKit 核对原文往返、窄窗与深色。Edge 用项目原页面和隔离的模拟响应验证切区、画布返回、原文、练习题、摘记及抽屉 | 未启动完整 AppKit 客户端，未调用真实模型或写入真实书籍。R02 待开发。新增资源及公共文件由主控协调 |
+| R02 服务端 | 起点 `177f85d`。`(cd app && python3 -B -m unittest test_books_sources test_workbench_routes test_ai_contract)` 验证重复原句、范围过滤、版本变化、限额与跨区拒绝 | 仅开放只读练习书。下一步将前端选择与回跳接到这四个操作 |
 
 每次交接在此处追加一行，记录任务编号、完成范围、验证命令与结果、模拟与真实验证区别、遗留问题、主控依赖和下一项。提交号以本节 Git 命令核对，在交接消息中提供工作树、分支、基线、最终 SHA 和同步状态。每次只暂存本项文件并检查 `git diff --cached --check`。本批次本地基线与其他会话历史不随功能提交推送，最终集成由主控协调。
 
