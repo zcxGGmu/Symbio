@@ -103,7 +103,12 @@ def _validate_studies(items, practice):
         rev = previous['rev'] + 1 if previous else 1
         _check(rev <= 999999 and len(_encode(item)) <= 32768)
         at = item.get('at')
-        _check(isinstance(at, str) and len(at) <= 40 and datetime.fromisoformat(at).tzinfo is not None)
+        _check(isinstance(at, str) and len(at) <= 40)
+        try:
+            timestamp = datetime.fromisoformat(at)
+        except ValueError:
+            raise ValueError('练习研读记录的时间格式不正确。') from None
+        _check(timestamp.tzinfo is not None)
         rows = list(SAMPLE.rows(_blocks(SAMPLE, item)))
         fields = _study_fields(item, rows)
         expected = dict(fields, id=key, rev=rev, schema=1, at=at, scope=[r['anchor']['block'] for r in rows])
@@ -179,6 +184,11 @@ def snapshot(base, *, practice):
 
 
 def _chapters(meta, members):
+    # Many short lines can expand a small ZIP into millions of Python objects.
+    # Parse and verify every source, retaining only chapters used by saved anchors.
+    needed = {(row['version'], row['chapter']) for key in ('marks', 'records')
+              for row in meta.get(key, []) if row['version'] is not None}
+    needed.update((row['version'], row['anchor']['chapter']) for row in meta['positions'])
     editions, titles, fingerprints = {}, {}, set()
     for item in meta['editions']:
         _check(isinstance(item, dict) and set(item) == set(_TABLES['editions']))
@@ -195,7 +205,8 @@ def _chapters(meta, members):
         offset = 0
         chapters = {}
         for section in sections:
-            chapters[section['chapter']] = (lib._chapter(item, section), offset)
+            if (version, section['chapter']) in needed:
+                chapters[section['chapter']] = (lib._chapter(item, section), offset)
             offset += len(section['lines'])
         editions[version] = chapters
     _check(set(members) == {INDEX, *(_source(k) for k in editions)})

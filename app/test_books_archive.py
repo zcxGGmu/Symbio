@@ -107,6 +107,20 @@ class Archive(Fixture):
             self.restore(live)
         self.assertEqual(self.snap(), live)
 
+    def test_short_lines_only_retain_referenced_chapters(self):
+        self.add('潮\n' * 15000)
+        item = self.add('岸\n' * 14999 + '石阶。')
+        key = dict(book=item['book'], version=item['version'], chapter='c313')
+        opened = self.call('bookOpen', **key)
+        self.call('bookProgressSave', **key, editionRev=1, rev=0, revision=opened['revision'],
+                  anchor=opened['paragraphs'][-1]['anchor'])
+        with patch.object(library, '_chapter', wraps=library._chapter) as make:
+            members = self.snap()
+            self.assertEqual(make.call_count, 1)
+        self.assertEqual(self.restore(members)['versions'], 2)
+        with patch.object(desk, 'DATA', self.out):
+            self.assertEqual(self.call('bookOpen', **key)['progress']['position'], 15000)
+
     def test_legacy_empty_and_v1_read_without_upgrade(self):
         self.assertEqual(self.snap(), {})
         self.assertIsNone(self.restore(self.zipread({})))
@@ -158,6 +172,10 @@ class Archive(Fixture):
             first.write_text(json.dumps(dict(item, **fields)))
             with self.assertRaises(ValueError):
                 self.snap()
+        first.write_text(json.dumps(dict(item, at='私人内容')))
+        with self.assertRaisesRegex(ValueError, '时间格式') as error:
+            self.snap()
+        self.assertNotIn('私人内容', str(error.exception))
         first.unlink()
         with self.assertRaisesRegex(ValueError, '版本不连续'):
             self.snap()
