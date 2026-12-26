@@ -111,6 +111,18 @@ class History(examples.Fixture):
             self.assertNotIn('私人想法', str(self.prepare(self.spans)))
             send.assert_not_called()
 
+    def test_report_questions_and_details_respect_cutoff_to_last_character(self):
+        saved = self.create()
+        end = self.spans[-1]
+        for cutoff in (self.spans[0], dict(end, end=end['end']-1)):
+            self.assertEqual(self.call('bookReports', **self.address, until=cutoff)['items'], [])
+            with self.assertRaises(ValueError):
+                self.call('bookReportOpen', **self.ref(saved), until=cutoff)
+        with self.assertRaises(ValueError):
+            self.call('bookReports', **self.address, until=dict(end, version='wrong'))
+        self.assertEqual(self.call('bookReports', **self.address, until=end)['items'][0]['until'], end)
+        self.assertEqual(self.call('bookReportOpen', **self.ref(saved), until=end)['report'], saved['report'])
+
     def test_wrong_zone_edition_expired_key_archive_and_cascade(self):
         saved = self.create()
         other = self.add('其他版', title='绝不能发送的标题', book=self.address['book'], edition='其他版')

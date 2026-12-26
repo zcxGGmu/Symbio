@@ -239,7 +239,7 @@ def _summary(row):
     data = row['payload']
     states = [v['state'] for v in data['history'][-1]['reviews']]
     return dict(id=row['id'], version=row['version'], rev=row['rev'], updated=row['updated'],
-                question=data['question'], demo=data['demo'], total=len(states),
+                question=data['question'], demo=data['demo'], until=data['anchors'][-1], total=len(states),
                 checked=states.count('已核对'), doubts=states.count('存疑'))
 
 
@@ -269,6 +269,17 @@ def _book(d, db):
     return item
 
 
+def _limit(d, item, sections):
+    if 'until' in d:
+        from .search import _ceiling
+        _check(isinstance(d['until'], dict), '请选择阅读上限。')
+        return _ceiling(item, sections, d['until'])
+
+
+def _within(anchor, limit):
+    return limit is None or (int(anchor['chapter'][1:]), int(anchor['block'][1:]), anchor['end']) <= limit
+
+
 def _operate(d):
     op = d['op']
     saving = op == 'bookReportSave'
@@ -277,9 +288,12 @@ def _operate(d):
         item = _book(d, db)
         if op == 'bookReports':
             items = []
+            limit = _limit(d, *lib._read(db, d['book'], d['version'])) if 'until' in d else None
             if lib._reports_ready(db):
                 for row in db.execute('SELECT * FROM reports WHERE version=? ORDER BY updated DESC', (d['version'],)):
-                    items.append(_summary(_unpack(row)))
+                    summary = _summary(_unpack(row))
+                    if _within(summary['until'], limit):
+                        items.append(summary)
             return dict(items=items, version=d['version'], editionRev=item['rev'])
         key, rev = d['id'], d['rev']
         _check(type(rev) is int and 0 <= rev < 2**63 and isinstance(key, str), _STALE)
@@ -298,6 +312,7 @@ def _operate(d):
                 _check(all(row['payload'][k] == v for k,v in original.items()), _STALE)
         data = row['payload']
         item, sections = lib._read(db, d['book'], d['version'])
+        _check(_within(data['anchors'][-1], _limit(d, item, sections)), '报告超出阅读上限。')
         chapters = lib.selected_chapters(item, sections, data['anchors'])
         picked = _resolve(data['anchors'], chapters) if creating else validate(row, chapters)
         if op == 'bookReportRemove':
@@ -345,7 +360,10 @@ def _operate(d):
 
 
 def history(d):
-    _check(set(d) == lib._BASE | _OPERATIONS[d['op']], '请核对报告请求。')
+    fields = lib._BASE | _OPERATIONS[d['op']]
+    if d['op'] in ('bookReports', 'bookReportOpen') and 'until' in d:
+        fields = fields | {'until'}
+    _check(set(d) == fields, '请核对报告请求。')
     try:
         with _lock:
             return _operate(d)

@@ -1111,7 +1111,7 @@ const BookReader=(()=>{
  function copyCounts(n){
    const rows=[['书籍版本',n.versions],['已归档',n.archived],['划线',n.highlights],
      ['读书笔记',n.thoughts+n.notes],['AI 共读',n.maps],['书签',n.bookmarks],['续读位置',n.progress],
-     ['练习修订',n.revisions],...(n.roundtables?[['跨书圆桌',n.roundtables],['研读稿版本',n.tableRevisions]]:[]),...(n.comparisons?[['双书精读',n.comparisons],['观点版本',n.pairRevisions]]:[]),...(n.routes?[['多书路线',n.routes]]:[]),...(n.outcomes?[['研读成果',n.outcomes],['回答版本',n.entries],['主动回想',n.recalls],['回想计划',n.plans]]:[])]
+     ['练习修订',n.revisions],...(n.reports?[['阅读报告',n.reports],['报告修订',n.reportRevisions]]:[]),...(n.roundtables?[['跨书圆桌',n.roundtables],['研读稿版本',n.tableRevisions]]:[]),...(n.comparisons?[['双书精读',n.comparisons],['观点版本',n.pairRevisions]]:[]),...(n.routes?[['多书路线',n.routes]]:[]),...(n.outcomes?[['研读成果',n.outcomes],['回答版本',n.entries],['主动回想',n.recalls],['回想计划',n.plans]]:[])]
    return `<div class="copyCounts">${rows.map(([label,value])=>
      `<div><b>${value}</b><small>${label}</small></div>`).join('')}</div>`
  }
@@ -1151,7 +1151,7 @@ const BookReader=(()=>{
       <div class="vaultInfo"><b>${r?'恢复目录':'备份目录'}</b><p>${escape(place)}</p>
         ${p||b.created?`<details><summary>备份文件与 SHA-256</summary><p>${escape(p?.name||b.created)}</p>
           <p>${escape(p?.digest||b.created.slice(-68,-4))}</p></details>`:''}
-        <p>ZIP 未加密，请妥善保管。仅包含已保存的书库内容，不含草稿、模型凭据或其他场景资料。全局备份暂未包含书库。</p>
+        <p>ZIP 未加密，含已存报告和私人批注，请妥善保管。仅包含已保存的书库内容，不含草稿、模型凭据或其他场景资料。全局备份暂未包含书库。</p>
       </div>
     </section></div>`
  }
@@ -1211,7 +1211,7 @@ const BookReader=(()=>{
    return `<div class="deleteSheet"><div class="where danger">不可撤销</div>
      <h1>删除这个本地版本？</h1><h2>${escape(item.title)}</h2><p>${material(item)}　·　${escape(item.version.slice(0,6))}</p>
      <p>将删除此版本的书目和${paper(item.format)?'手录材料':'本地正文副本'}，共 ${item.format==='pdf'?item.paragraphCount+' 页':item.sectionCount+' 节、'+item.paragraphCount+' 段'}。${remaining?'同书另外 '+remaining+' 个版本会保留。':'这是本书最后一个版本。'}</p>
-     <p>将同时移除 ${l.removal.impact?.highlights||0} 处划线、${l.removal.impact?.thoughts||0} 条想法、${l.removal.impact?.bookmarks||0} 个书签、${l.removal.impact?.maps||0} 条共读记录${l.removal.impact?.progress?'和续读位置':''}。${l.removal.impact?.outcomes?`同时删除 ${l.removal.impact.outcomes} 条研读及全部历史，含 ${l.removal.impact.plans} 个回想计划。已导出的文件仍会保留。`:''}${l.removal.impact?.routes?`另有 ${l.removal.impact.routes} 条引用此书的多书路线及其中的判断会一并删除。`:''}${l.removal.impact?.roundtables?`同时删除 ${l.removal.impact.roundtables} 场关联圆桌、全部发言及 ${l.removal.impact.tableRevisions} 版研读稿。`:''}${l.removal.impact?.comparisons?`同时删除 ${l.removal.impact.comparisons} 份双书精读及其 ${l.removal.impact.pairRevisions} 版个人观点。`:''}</p>
+     <p>将同时移除 ${l.removal.impact?.highlights||0} 处划线、${l.removal.impact?.thoughts||0} 条想法、${l.removal.impact?.bookmarks||0} 个书签、${l.removal.impact?.maps||0} 条共读记录${l.removal.impact?.progress?'和续读位置':''}。${l.removal.impact?.outcomes?`同时删除 ${l.removal.impact.outcomes} 条研读及全部历史，含 ${l.removal.impact.plans} 个回想计划。已导出的文件仍会保留。`:''}${l.removal.impact?.routes?`另有 ${l.removal.impact.routes} 条引用此书的多书路线及其中的判断会一并删除。`:''}${l.removal.impact?.reports?`同时删除 ${l.removal.impact.reports} 份阅读报告及 ${l.removal.impact.reportRevisions} 版修订与私人批注。`:''}${l.removal.impact?.roundtables?`同时删除 ${l.removal.impact.roundtables} 场关联圆桌、全部发言及 ${l.removal.impact.tableRevisions} 版研读稿。`:''}${l.removal.impact?.comparisons?`同时删除 ${l.removal.impact.comparisons} 份双书精读及其 ${l.removal.impact.pairRevisions} 版个人观点。`:''}</p>
      <p>此版本的段落链接将失效。不会删除电脑上的源文件、已有导出或备份。已发协作及授权仍保留，需要时请先到协作箱撤回授权。</p>
      <div class="libTools">${btn('backShelf','保留版本','soft')+btn('delete','确认删除本地版本','go erase')}</div></div>`
  }
@@ -1497,7 +1497,7 @@ const BookReader=(()=>{
           <small>支持英文原形和最多 5 个别名，请核对所指。</small></div>`:''}
        <div class="findScope">${btn('limitFind',icon(until?'check':'shield',16)+' 读到此处','', '',pressed(!!until)+(!until&&!f.spot?' disabled':''))}
        <small>${escape(scope)}</small></div>
-       ${until?`<div class="findHint">只限制查找和摘句，原书仍可翻阅。${f.spot&&!sameSpan(until,f.spot)?btn('updateLimit','改到当前位置','link'):''}</div>`:''}
+       ${until?`<div class="findHint">限制查找、摘句和阅读报告，原书仍可翻阅。${f.spot&&!sameSpan(until,f.spot)?btn('updateLimit','改到当前位置','link'):''}</div>`:''}
        <div class="findIndex">${indexPanel(f)}</div>`:''}
      <div class="searchResults" aria-live="polite">
      ${!r?`<div class="findIntro">${icon('quote',22)}<p>从一句原文开始</p><small>查找只在本机进行。选好材料，核对后再交给 AI 共读。</small></div>`:
@@ -2537,7 +2537,7 @@ const BookReader=(()=>{
 
  const genreEntry=w=>!w.journals||w.book.item.format==='retelling'?'':btn('gStart',
    icon('star',18)+`<span><b>AI 研读室</b><small>${!w.clip&&!materialRows(w).length?'先点段号选文，按书的类型共读':'人物 · 时间线 · 步骤 · 散文对读'}</small></span>`+icon('forward',16),'gEntry')+
-     '<div class="readWays">'+btn('lsStart',icon('sound',17)+' 选段听读')+btn('rpStart',icon('note',17)+' AI 阅读报告')+'</div>'
+     '<div class="readWays">'+btn('lsStart',icon('sound',17)+' 选段听读')+btn('rpStart',icon('note',17)+' AI 阅读报告')+btn('rpList','已存报告 '+icon('forward',15),'rhLink')+'</div>'
  // R18 · cues are anchored to exact selected spans, never to a search for the same words.
  const listenRates=[.8,1,1.25,1.5]
  const posText=a=>'第 '+(a.start+1)+'–'+a.end+' 字'
@@ -2618,7 +2618,7 @@ const BookReader=(()=>{
      </div></div></div>`
  }
 
- // R18 · the report has no implied full-book coverage or durable verdicts.
+ // R18 · report only the evidence actually selected, even after reopening.
  const reportDefault='选文中有哪些重要判断？哪些原句支持或限制它们？'
  const pointQuotes=point=>point.support.concat(point.limits)
  const reviewed=(r,i)=>pointQuotes(r.result.points[i]).every((_,j)=>r.seen.has(i+'-'+j))
@@ -2642,9 +2642,69 @@ const BookReader=(()=>{
      }).join('')}
    </section>`
  }
+ // R19 · personal revisions never become part of a model request.
+ const rpWriting=op=>['bookReportSave','bookReportRemove','bookReportRestore'].includes(op)
+ const rpReviews=r=>r.result.points.map((_,i)=>({state:r.decisions[i]||'待核',note:r.notes[i]||''}))
+ const rpSame=(a,b)=>a.length===b.length&&a.every((v,i)=>v.state===b[i].state&&v.note===b[i].note)
+ const rpDirty=r=>!!(r?.result?(!r.id||!rpSame(rpReviews(r),r.history.at(-1).reviews)):r?.edited)
+ const rpChecked=(r,i)=>reviewed(r,i)||r.history?.at(-1)?.reviews[i].state==='已核对'
+ const rpCanSave=r=>r.saveKey&&rpDirty(r)&&r.decisions.some(Boolean)
+ function reportList(r,pending,failure){
+   return `<div class="desk lib studyDesk gDesk rpDesk" style="--gTone:#164e43">
+     <header class="libBar">${btn('rpBack',icon('back',16)+' 返回原书','link')}<strong>已存报告</strong>
+       <small>${icon('shield',16)} 本版 · 本机</small></header>
+     <div class="libBody"><div class="gPage rhList">
+       <section class="gHero">${bookplate()}<div><h1>已存报告</h1><p>${escape(r.title)}　·　${escape(r.edition)}</p></div>
+         ${pending?btn('cancel','停止等待','soft'):btn('rpList','刷新','soft')}</section>
+       ${failure?`<div class="alert" role="alert">${escape(failure)}</div>`:''}
+       <div class="gLine"><small>${r.items.length} 份报告　·　按最近修订排序${r.limited?'　·　已按阅读上限筛选':''}</small>
+         <small role="status">${pending?'正在核对本版原文…':r.notice||'重新打开不会调用模型'}</small></div>
+       ${r.items.map((v,i)=>btn('rpOpen-'+i,`<div><small>${stamp(v.updated/1000)}　·　第 ${v.rev} 版${v.demo?'　·　离线示例':''}</small>
+         <h2>${escape(v.question)}</h2><div class="rhBadges"><span>已核对 ${v.checked} / ${v.total}</span>
+         ${v.doubts?`<span class="rhGold">存疑 ${v.doubts}</span>`:''}
+         ${v.total>v.checked+v.doubts?`<small>待核 ${v.total-v.checked-v.doubts}</small>`:''}</div></div>
+         ${icon('forward',19)}`,'rhItem')).join('')}
+       ${!pending&&!r.items.length&&!failure?`<div class="gNotes gBlank"><h2>暂无可显示的报告</h2>
+         <p>${r.limited?'仅展示截止位置以内的材料。可在全书查找调整上限。':'返回原书选择文字，生成报告后，核对或存疑至少一项即可保存。'}</p></div>`:''}
+     </div></div></div>`
+ }
+ function reviewEditor(r){
+   const label=r.id?'保存修订':'保存报告'
+   return `<div class="rhEdit">
+     <label for="rhNote">我的判断与存疑</label>
+     <textarea id="rhNote" data-field="rpNote" rows="3" maxlength="1200" placeholder="这条判断哪里站得住脚？还要查什么？">${escape(r.notes[r.index]||'')}</textarea>
+     <small>批注仅保存在本机和书库备份中，不发给 AI。保存整份报告，未判断的保留待核。核对会话有效 1 小时。</small>
+     <div class="gLine">${btn('rpSave',icon('check',16)+' '+label,'go','',rpCanSave(r)?'':'disabled')}
+       <small class="rhStatus" role="status">${r.notice||(!r.decisions.some(Boolean)?'先核对或存疑至少一项':rpDirty(r)?'有未保存的内容':'已保存 · 第 '+r.rev+' 版')}</small>
+     </div>
+     ${r.id?`<div class="gLine">${btn('rpHistory','修订历史 · '+r.rev,'link')+btn('rpList','已存报告','link')+btn('rpUndo','放弃修改','link','',rpDirty(r)?'':'disabled')}</div>`:''}
+   </div>`
+ }
+ function reportHistory(r){
+   const active=r.history[r.compare],latest=r.history.at(-1)
+   const changed=!rpSame(active.reviews,latest.reviews)
+   const note=v=>`<div><b>${v.state}</b><p>${escape(v.note||'没有个人批注')}</p></div>`
+   return `<div class="rhHistory">
+     <div class="gLine"><h2>修订历史</h2>${btn('rpCurrent','返回判断','link')}</div>
+     <label>对照版本　<select data-field="rpRevision">${r.history.map((h,i)=>`<option value="${i}" ${r.compare===i?'selected':''}>第 ${i+1} 版　${stamp(h.at/1000)}${h.fromRev?'　恢复自第 '+h.fromRev+' 版':''}</option>`).reverse().join('')}</select></label>
+     <p class="rhInfo">保留原始 AI 判断和证据。恢复会复制所选版本的全部核对状态与批注，追加为第 ${r.rev+1} 版。</p>
+     ${r.result.points.map((p,i)=>{
+       const a=active.reviews[i],b=latest.reviews[i],diff=!rpSame([a],[b])
+       return `<section class="rhDiff"><small>${two(i)}　${p.kind} · ${diff?'已修改':'未变更'}</small>
+         <h3>${escape(p.claim)}</h3>
+         <div class="rhCompare"><section><small>第 ${r.compare+1} 版</small>${note(a)}</section>
+           ${diff?`<section><small>当前 · 第 ${r.rev} 版</small>${note(b)}</section>`:''}</div>
+         ${btn('rpPoint-'+i,'回查本项原句 '+icon('forward',14),'link')}
+       </section>`
+     }).join('')}
+     <div class="gLine">${btn('rpRestore','恢复为新版','go','',changed?'':'disabled')}
+       ${btn('rpRemove','删除整份报告','link danger')}</div>
+     <small>${changed?'其他修订会保留。':'和当前版本一致，无需恢复。'} 删除报告将一并删除全部修订，旧备份仍保留。</small>
+   </div>`
+ }
  function reportPoint(r){
    const {points,uncited,gaps}=r.result,i=r.index,p=points[i]
-   const status=r.decisions[i],ready=reviewed(r,i)
+   const status=r.decisions[i],ready=rpChecked(r,i)
    const count=word=>r.decisions.filter(v=>v===word).length
    const cite=(ref,j)=>{
      const key=i+'-'+j,limit=j>=p.support.length
@@ -2652,7 +2712,7 @@ const BookReader=(()=>{
        ${r.seen.has(key)?'　已回查':'　查看原文'}</small><span>${escape(ref.quote)}</span>`,
        'rpCite '+(limit?'rpLimit':''),'',pressed(r.focus===ref))
    }
-   const delivered=offline(r.runtime)?'离线演示材料':'本轮已发送'
+   const delivered=r.id?'存档选文':offline(r.runtime)?'离线演示材料':'本轮已发送'
    return `<div class="rpPoints">
      <div class="gLine"><h2>逐项查证</h2><small>已核对 ${count('已核对')} / ${points.length}　·　存疑 ${count('存疑')}</small></div>
      <nav class="gPills" aria-label="报告判断">${points.map((v,j)=>btn('rpPoint-'+j,two(j)+' '+(r.decisions[j]||v.kind),'','',pressed(j===i))).join('')}</nav>
@@ -2666,31 +2726,37 @@ const BookReader=(()=>{
        ${btn('rpDoubt','存疑','','',pressed(status==='存疑'))}</div>
        ${points.length>1?btn('rpPoint-'+((i+1)%points.length),i+1<points.length?'下一项 '+icon('forward',14):'回到首项','link'):''}</div>
      <small>${ready?'已查看本项引句。是否支持判断，仍由你决定。':'逐条回查本项引句后可标为已核对，也可直接存疑。'}</small>
+     ${reviewEditor(r)}
      <div class="rpRest"><small>${delivered} ${r.rows.length} 处 · ${rowLength(r.rows)} 字</small><b>实际引用 ${r.rows.length-uncited.length} / ${r.rows.length} 处选文</b>
        ${uncited.length?`<div class="gPills"><small>未引用</small>${uncited.map(s=>btn('rpOther-'+s.slice(1),s.toUpperCase()+' 查看')).join('')}</div>`:''}
        ${gaps.length?`<p><b>还需补查</b>　${gaps.map(escape).join('、')}</p>`:''}
-       <small>本次由 ${escape(modelName(r.runtime))} 生成。报告和核对标记仅在此页保留。</small>
+       <small>本次由 ${escape(r.id&&!r.demo?'AI':modelName(r.runtime))} 生成。未保存的修改仅在此页保留。</small>
      </div>
    </div>`
  }
  function reportDesk(r,pending,failure){
-   const state=r.result?(offline(r.runtime)?'离线示例':'AI 生成')+' · 引句已定位':r.preview?'待确认':'仅本机选文'
-   const status=pending==='bookReportGenerate'?'正在生成报告，停止等待无法撤回已发请求。':'正在核对版本与原文…'
+   if(r.items)return reportList(r,pending,failure)
+   const state=r.id?'已存报告 · 第 '+r.rev+' 版':r.result?(offline(r.runtime)?'离线示例':'AI 生成')+' · 引句已定位':r.preview?'待确认':'仅本机选文'
+   const status=rpWriting(pending)?'正在写入本机书库…':pending==='bookReportGenerate'?'正在生成报告，停止等待无法撤回已发请求。':'正在核对版本与原文…'
    return `<div class="desk lib studyDesk gDesk rpDesk" style="--gTone:#164e43">
      <header class="libBar">${btn('rpBack',icon('back',16)+' 返回原书','link')}<strong>AI 阅读报告</strong>
        <small>${icon('shield',16)} ${state}</small></header>
      <div class="libBody"><div class="gPage">
        <section class="gHero">${seascape()}<div><h1>选文报告</h1>
          <p>${escape(r.title)}　·　${escape(r.edition)}</p></div>
-         ${pending?btn('cancel','停止等待','soft'):r.preview||r.result?btn('rpEdit','调整选文','soft'):''}</section>
-       <div class="gLimit"><b>截止到</b><div class="gPills">${r.all.map((p,i)=>btn('rpRange-'+i,genreTag(p,i),'','',pressed(i===r.rows.length-1))).join('')}</div>
-         <small>${r.rows.length} / ${r.all.length} 处 · 调整后清空报告</small></div>
+         ${pending?(rpWriting(pending)?'':btn('cancel','停止等待','soft')):`<div class="rhActions">
+           ${r.id?btn('rpList','已存报告','soft')+(r.inHistory?btn('rpCurrent','返回判断','soft'):btn('rpHistory','修订历史','soft')):r.preview||r.result?btn('rpEdit','调整选文','soft'):''}</div>`}</section>
+       ${r.id?`<div class="gLimit"><b>第 ${r.rev} 版</b><small>${stamp(r.history.at(-1).at/1000)}　·　选文与原始判断已固定${r.demo?'　·　离线示例':''}</small></div>`:
+         `<div class="gLimit"><b>截止到</b><div class="gPills">${r.all.map((p,i)=>btn('rpRange-'+i,genreTag(p,i),'','',pressed(i===r.rows.length-1))).join('')}</div>
+         <small>${r.rows.length} / ${r.all.length} 处 · 调整后清空报告</small></div>`}
        ${failure?`<div class="alert" role="alert">${escape(failure)}</div>`:''}
+       ${r.renew&&!pending&&!r.inHistory?`<div class="gLine">
+         ${btn('rpRenew','重新核对本版','soft')}<small>保留批注和存疑。新标为已核对的条目需重新回查引句。</small></div>`:''}
        ${pending?`<div class="libProgress" role="status">${status}</div>`:''}
        <div class="gSpread">${reportPaper(r)}
          <section class="gNotes">
            ${r.result||r.preview?`<div class="rpQuestion">${escape(r.question)}</div>`:''}
-           ${r.result?reportPoint(r):r.preview?genreReview(r,pending,true):`<div class="gReview">
+           ${r.inHistory?reportHistory(r):r.result?reportPoint(r):r.preview?genreReview(r,pending,true):`<div class="gReview">
              <h2>带着问题读</h2>
              <textarea rows="3" data-field="rpQuestion" maxlength="160" aria-label="报告问题" placeholder="你想从这些选文中核实什么？">${escape(r.question)}</textarea>
              <p>逐项区分观察与推断，对照支持原句、限制条件和证据缺口。报告只基于当前选文，无法替你验证观点。</p>
@@ -2915,8 +2981,8 @@ const BookReader=(()=>{
      if(signal.aborted)return 'ready'
      const w=local?.read
      commitScroll(w)
-     if(positionRequests.size||['bookLetterSend','bookLetterWithdraw','bookRouteUpdate','bookOutcomeEdit','bookRecallPlan','bookOutcomeExport'].includes(pending)||/^(book(Backup|Restore|Import|Archive|Delete)|book\w+(Save|Remove))$/.test(pending))return 'saving'
-     return local?.report?.result||local?.report?.edited||hasPredictions(local?.genre)||local?.dispatch?.dirty||local?.trail?.table?.dirty||local?.trail?.table?.ask.trim()||local?.trail?.duo?.dirty||local?.trail?.dirty||local?.away?.dirty||local?.journal?.dirty||changedForm()||changedThought(w?.clip)||unsavedMap(w)||changedPractice()?'draft':'ready'
+     if(positionRequests.size||rpWriting(pending)||['bookLetterSend','bookLetterWithdraw','bookRouteUpdate','bookOutcomeEdit','bookRecallPlan','bookOutcomeExport'].includes(pending)||/^(book(Backup|Restore|Import|Archive|Delete)|book\w+(Save|Remove))$/.test(pending))return 'saving'
+     return rpDirty(local?.report)||hasPredictions(local?.genre)||local?.dispatch?.dirty||local?.trail?.table?.dirty||local?.trail?.table?.ask.trim()||local?.trail?.duo?.dirty||local?.trail?.dirty||local?.away?.dirty||local?.journal?.dirty||changedForm()||changedThought(w?.clip)||unsavedMap(w)||changedPractice()?'draft':'ready'
    }
    signal.addEventListener('abort',()=>local?.read?.resize?.disconnect(),{once:true})
    window.addEventListener?.('beforeunload',event=>{
@@ -5215,6 +5281,97 @@ const BookReader=(()=>{
      if(focused)(q(focused)||q('lsPause')||q('lsPlay'))?.focus({preventScroll:true})
    }
 
+   const rpScope=w=>w.finder?.until?{until:w.finder.until}:{}
+   function rpList(w,origin){
+     if(rpDirty(origin)&&!window.confirm('尚有未保存内容，确定放弃并查看已存报告？'))return
+     w.resize?.disconnect()
+     const r=local.report={items:[],title:w.book.title,edition:w.book.edition,limited:!!w.finder?.until,
+       scroll:origin?origin.scroll:root.querySelector('main')?.scrollTop,
+       side:origin?origin.side:root.querySelector('.right')?.scrollTop}
+     return send('bookReports',{...searchKey(w),...rpScope(w)},data=>{
+       check(data.version===w.book.version&&data.editionRev===w.book.item.rev&&Array.isArray(data.items))
+       r.items=data.items.filter(v=>v.version===data.version&&v.until&&withinSearch(v.until,w.finder?.until))
+       return 'rpTop'
+     })
+   }
+   const rpRef=r=>({...searchKey(local.read),id:r.id||'',rev:r.rev||0})
+   function rpLoaded(r,data,rev,id,notice=''){
+     const w=local.read,rows=data.paragraphs
+     check(data.id&&(!id||id===data.id)&&data.rev===rev&&data.version===w.book.version&&
+       data.editionRev===w.book.item.rev&&data.format===w.book.item.format&&Array.isArray(data.history)&&
+       data.history.length===rev&&data.saveKey&&rows.length>0&&rows.length<=6&&rows.every(p=>
+         p.anchor.book===w.book.book&&p.anchor.version===w.book.version&&withinSearch(p.anchor,w.finder?.until)&&
+         matches(p,p.anchor,p.text,true)))
+     const latest=data.history.at(-1).reviews
+     const decisions=latest.map(v=>v.state==='待核'?'':v.state)
+     const index=r.items?Math.max(0,decisions.findIndex(v=>v!=='已核对')):r.index
+     const loaded={title:r.title,edition:r.edition,scroll:r.scroll,side:r.side,format:data.format,all:rows,rows,
+       id:data.id,rev,demo:data.demo,saveKey:data.saveKey,history:data.history,question:data.question,coverage:data.coverage,
+       result:data.report,runtime:{provider:data.demo?'mock':'saved'},index,decisions,
+       notes:latest.map(v=>v.note),seen:new Set(),notice}
+     rpValidate(loaded,loaded.result)
+     check(latest.length===loaded.result.points.length)
+     if(r.id&&r.rev===rev){
+       // A replacement handle has no evidence visits. Carry drafts only across an unchanged report.
+       check(data.question===r.question&&rpSame(latest,r.history.at(-1).reviews)&&
+         JSON.stringify(data.report)===JSON.stringify(r.result)&&rows.length===r.rows.length&&
+         rows.every((p,i)=>matches(r.rows[i],p.anchor,p.text,true)))
+       loaded.notes=r.notes.slice()
+       loaded.decisions=r.decisions.map((v,i)=>v==='已核对'?decisions[i]:v)
+       loaded.notice=rpDirty(loaded)?'已重新核对 · 有未保存的内容':'已重新核对本版'
+     }
+     local.report=loaded
+     return notice?'rpSaved':'rpNotes'
+   }
+   function rpStorage(r,cmd,i){
+     if(cmd==='rpList')return rpList(local.read,r)
+     if(cmd==='rpOpen'||cmd==='rpRenew'){
+       const entry=cmd==='rpRenew'&&r.renew?r:r.items?.[i]
+       if(entry)return send('bookReportOpen',{...rpRef(entry),...rpScope(local.read)},data=>rpLoaded(r,data,entry.rev,entry.id))
+       return
+     }
+     if(!r.result)return
+     if(cmd==='rpSave'&&rpCanSave(r)&&!r.inHistory){
+       const payload={...rpRef(r),saveKey:r.saveKey,reviews:rpReviews(r)}
+       return send('bookReportSave',payload,data=>rpLoaded(r,data,payload.rev+1,r.id,'已保存 · 第 '+(payload.rev+1)+' 版'))
+     }
+     if(!r.id)return
+     if(cmd==='rpUndo'&&rpDirty(r)&&window.confirm('放弃未保存的修改，恢复本次打开时的判断和批注？')){
+       const last=r.history.at(-1).reviews
+       r.notes=last.map(v=>v.note);r.decisions=last.map(v=>v.state==='待核'?'':v.state)
+       r.notice='已放弃本次修改'
+       return draw('rpSaved')
+     }
+     if(cmd==='rpHistory'){
+       if(rpDirty(r)){failure='请先保存修订或放弃修改，再查看历史。';return draw()}
+       r.inHistory=true;r.compare=Math.max(0,r.rev-2);r.focus=null
+       return draw('rpNotes')
+     }
+     if(cmd==='rpCurrent'){r.inHistory=false;return draw('rpNotes')}
+     if(!r.inHistory||rpDirty(r))return
+     if(cmd==='rpRestore'&&r.compare<r.rev-1&&window.confirm('将第 '+(r.compare+1)+' 版的全部判断和批注恢复为第 '+(r.rev+1)+' 版？其他版本会保留。')){
+       return send('bookReportRestore',{...rpRef(r),fromRev:r.compare+1},data=>
+         rpLoaded(r,data,r.rev+1,r.id,'已恢复为第 '+(r.rev+1)+' 版'))
+     }
+     if(cmd==='rpRemove'&&window.confirm('删除这份报告及其全部 '+r.rev+' 版修订？原书、其他报告和已有备份仍会保留。')){
+       return send('bookReportRemove',rpRef(r),data=>{
+         check(data.removed===r.id)
+         delete local.report
+         return 'position'
+       })
+     }
+   }
+   function rpCite(r,i,j){
+     const ref=pointQuotes(r.result.points[i])[j]
+     if(!ref||!r.saveKey)return
+     return send('bookReportCite',{...rpRef(r),saveKey:r.saveKey,point:i,ref:j},data=>{
+       check(data.editionRev===local.read.book.item.rev&&data.ref?.source===ref.source&&
+         data.ref.ordinal===ref.ordinal&&data.ref.quote===ref.quote&&sameSpan(data.ref.anchor,ref.anchor)&&
+         data.ref.anchor.page===ref.anchor.page)
+       r.focus=ref;r.seen.add(i+'-'+j)
+       return 'rpQuote'
+     })
+   }
    function rpStart(w){
      const all=genreRows(w)
      if(!all.length||all.length>6||rowLength(all)>4000||all.some(p=>Array.from(p.text.trim()).length<2)){
@@ -5230,7 +5387,7 @@ const BookReader=(()=>{
        format:w.book.item.format,scroll:root.querySelector('main')?.scrollTop,side:root.querySelector('.right')?.scrollTop},all.length)
    }
    function rpReset(r,count){
-     if(r.result&&!window.confirm('调整后将清空报告和核对标记，确定继续？'))return
+     if(r.id||r.result&&!window.confirm('调整后将清空报告、核对标记和未存批注，确定继续？'))return
      const {all,question,title,edition,format,scroll,side,edited}=r
      local.report={all,question,title,edition,format,scroll,side,edited,retryCount:count,rows:all.slice(0,count)}
      return rpRequest(local.report,'Inspect')
@@ -5249,7 +5406,7 @@ const BookReader=(()=>{
      }
      check(Array.isArray(result.uncited)&&[...refs].join('|')===result.uncited.join('|'))
    }
-   function rpRequest(r,op,focus,seen){
+   function rpRequest(r,op,focus){
      const anchors=r.rows.map(p=>p.anchor)
      const payload={...sourceRange(anchors),anchors,until:anchors.at(-1),editionRev:local.read.book.item.rev}
      if(op!=='Inspect'){
@@ -5274,7 +5431,6 @@ const BookReader=(()=>{
        if(op==='Inspect'){
          if(!focus)return 'rpTop'
          r.focus=focus
-         if(seen)r.seen.add(seen)
          return 'rpQuote'
        }
        check(data.runtime&&data.question===payload.question)
@@ -5283,7 +5439,9 @@ const BookReader=(()=>{
          r.preview=data
        }else{
          rpValidate(r,data.report)
-         Object.assign(r,{result:data.report,runtime:data.runtime,index:0,preview:null,seen:new Set(),decisions:[]})
+         check(typeof data.saveKey==='string'&&data.saveKey)
+         Object.assign(r,{result:data.report,runtime:data.runtime,index:0,preview:null,seen:new Set(),
+           decisions:[],notes:[],saveKey:data.saveKey})
        }
        return 'rpNotes'
      })
@@ -5292,11 +5450,12 @@ const BookReader=(()=>{
      const [cmd,arg,n]=key.split('-'),i=Number(arg)
      if(cmd==='cancel'){
        r.preview=null
+       if(r.items)return draw()
        if(!r.coverage){delete local.report;return draw()}
        return draw('rpTop')
      }
      if(cmd==='rpBack'||cmd==='rpLocate'){
-       if((r.result||r.edited)&&!window.confirm('离开后本次报告、问题编辑和核对标记会清空，确定离开？'))return
+       if(rpDirty(r)&&!window.confirm('离开后未保存的问题、判断和批注将丢失，确定离开？'))return
        delete local.report
        if(cmd==='rpLocate'&&r.focus){
          local.read.clip=null
@@ -5308,24 +5467,24 @@ const BookReader=(()=>{
        if(side)side.scrollTop=r.side||0
        return
      }
+     if(['rpOpen','rpRenew','rpList','rpSave','rpUndo','rpHistory','rpCurrent','rpRestore','rpRemove'].includes(cmd))return rpStorage(r,cmd,i)
+     if(r.items)return
      if(cmd==='rpRange'&&r.all[i]&&i+1!==r.rows.length)return rpReset(r,i+1)
      if(cmd==='rpEdit'||cmd==='rpRetry')return rpReset(r,r.rows.length||r.retryCount)
      if(cmd==='rpPreview'&&!r.result&&!r.preview&&r.coverage)return rpRequest(r,'Preview')
      if(cmd==='rpGenerate'&&r.preview)return rpRequest(r,'Generate')
      if(!r.result)return
-     if(cmd==='rpCite'&&r.index===i){
-       const ref=pointQuotes(r.result.points[i])[Number(n)]
-       if(ref)return rpRequest(r,'Inspect',ref,i+'-'+n)
-     }
+     if(cmd==='rpCite'&&r.index===i)return rpCite(r,i,Number(n))
      if(cmd==='rpOther'&&r.result.uncited.includes('s'+arg)){
        return rpRequest(r,'Inspect',{...r.rows[i-1],source:'s'+arg})
      }
      if(cmd==='rpReturn')return draw('rpNotes')
      if(cmd==='rpPoint'&&r.result.points[i]){
-       r.index=i;r.focus=null
+       r.index=i;r.focus=null;r.inHistory=false
        return draw('rpNotes')
      }
-     if(cmd==='rpDoubt'||cmd==='rpChecked'&&reviewed(r,r.index)){
+     if(!r.inHistory&&(cmd==='rpDoubt'||cmd==='rpChecked'&&rpChecked(r,r.index))){
+       r.notice=''
        const value=cmd==='rpDoubt'?'存疑':'已核对'
        r.decisions[r.index]=r.decisions[r.index]===value?'':value
        draw()
@@ -5336,11 +5495,13 @@ const BookReader=(()=>{
      const paper=root.querySelector('.rpDesk .gPaper')?.scrollTop
      wiring.disconnect()
      root.innerHTML=style+reportDesk(local.report,pending,failure)
-     if(pending)root.querySelectorAll?.('button:not([data-do=cancel]),textarea').forEach(el=>el.disabled=true)
+     if(pending)root.querySelectorAll?.('button:not([data-do=cancel]),textarea,select').forEach(el=>el.disabled=true)
      const body=root.querySelector('.rpDesk .libBody')
      if(!body)return
      body.scrollTop=focus==='rpTop'||failure||pending?0:top||0
+     if(local.report.items)return
      root.querySelector('.gPaper').scrollTop=paper||0
+     if(focus==='rpSaved')root.querySelector('.rhEdit')?.scrollIntoView({block:'nearest'})
      if(focus==='rpQuote')root.querySelector('.gLit mark')?.scrollIntoView({block:'center'})
      if(focus==='rpNotes'){
        const panel=root.querySelector('.gNotes')
@@ -5500,7 +5661,7 @@ const BookReader=(()=>{
    }
 
    function localAction(key){
-     if(pending&&key!=='cancel')return
+     if(pending&&(key!=='cancel'||rpWriting(pending)))return
      invalidate()
      const l=local
      if(key==='dismissError')return draw()
@@ -5519,6 +5680,7 @@ const BookReader=(()=>{
        return draw('thoughtField')
      }
      commitScroll(l.read)
+     if(key==='rpList'&&l.read?.journals&&l.read.book.item.format!=='retelling')return rpList(l.read)
      if(key==='rpStart'&&l.read?.journals&&l.read.book.item.format!=='retelling')return rpStart(l.read)
      if(key==='lsStart'&&l.read?.journals&&l.read.book.item.format!=='retelling')return lsStart(l.read)
      if(key==='gStart'&&l.read?.journals&&l.read.book.item.format!=='retelling')return genreStart(l.read)
@@ -5645,7 +5807,11 @@ const BookReader=(()=>{
        if(local?.report){
          const r=local.report
          r.preview=null
-         if(op==='bookReportInspect'){
+         if(r.id&&['bookReportInspect','bookReportCite','bookReportSave'].includes(op)){
+           r.renew=true
+           r.focus=null
+         }
+         if(op==='bookReportInspect'&&!r.id&&!r.notes?.some(Boolean)){
            r.result=r.coverage=r.focus=r.seen=r.decisions=null
            r.rows=[]
            failure='无法核对选文，已清空报告。请重新核对或返回原书。'
@@ -6094,7 +6260,7 @@ const BookReader=(()=>{
    root.addEventListener('keydown',e=>{
      if(local){
        if(local.report){
-         if(e.key==='Escape'){e.preventDefault();act(pending?'cancel':local.report.preview?'rpEdit':'rpBack')}
+         if(e.key==='Escape'){e.preventDefault();act(pending?'cancel':local.report.inHistory?'rpCurrent':local.report.preview?'rpEdit':'rpBack')}
          return
        }
        if(local.listen){
@@ -6138,6 +6304,13 @@ const BookReader=(()=>{
        ++serial
        if(local.report){
          const r=local.report
+         if(key==='rpNote'&&r.result&&!r.inHistory){
+           r.notes[r.index]=e.target.value;r.notice=''
+           const save=q('rpSave'),undo=q('rpUndo'),status=root.querySelector('.rhStatus')
+           if(save)save.disabled=!rpCanSave(r)
+           if(undo)undo.disabled=!rpDirty(r)
+           if(status)status.textContent=!r.decisions.some(Boolean)?'先核对或存疑至少一项':rpDirty(r)?'有未保存的内容':'已保存'
+         }
          if(key==='rpQuestion'&&!r.result&&!r.preview){
            r.question=e.target.value.replace(/[\r\n]+/g,' ')
            r.edited=true
@@ -6227,7 +6400,12 @@ const BookReader=(()=>{
          if(e.target.dataset.field==='lsVoice')act('lsVoice-'+e.target.value)
          return
        }
-       if(local.report||local.genre)return
+       if(local.report){
+         const r=local.report,i=Number(e.target.value)
+         if(e.target.dataset.field==='rpRevision'&&r.inHistory&&r.history[i]){r.compare=i;draw('rpNotes')}
+         return
+       }
+       if(local.genre)return
        if(local.dispatch){
          const k=e.target.dataset.xselect
          if(k)return dispatchChange(local.dispatch,k,e.target.type==='checkbox'?e.target.checked:e.target.value)
@@ -8370,6 +8548,40 @@ const BookReader=(()=>{
    .rpDesk .libBar{gap:6px}
  }
 
+ .readWays .rhLink{flex-basis:100%;padding:5px 10px;justify-content:space-between;border:0;background:none;font-size:13px}
+ .rhList{max-width:920px}
+ .rhList>.gLine{margin:20px 4px}
+ .rpDesk .rhList .gHero>svg{right:16%;opacity:.72}
+ .rhItem{display:flex;justify-content:space-between;text-align:left;width:100%;gap:16px;padding:22px clamp(16px,3vw,32px);
+   background:linear-gradient(115deg,var(--paper),var(--ground));border:1px solid var(--rule);border-radius:16px;
+   box-shadow:0 6px 20px #0e291409;margin-bottom:14px;color:var(--pine)}
+ .rhItem:hover{border-color:var(--jade)}
+ .rhItem h2{color:var(--text);margin:8px 0 14px;overflow-wrap:anywhere;font-size:calc(19px + var(--fd))}
+ .rhBadges{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
+ .rhBadges span{padding:4px 11px;color:var(--pine);background:var(--mist);border-radius:18px;font-size:13px}
+ .rhBadges .rhGold{color:var(--ocher);background:var(--warm)}
+ .rhEdit{border-top:1px solid var(--rule);margin:16px 0;padding-top:16px}
+ .rhEdit label{color:var(--pine);font-weight:600}
+ .rpDesk .rhEdit textarea{display:block;margin:10px 0 6px;background:var(--paper);padding:12px}
+ .rhEdit .gLine{margin:12px 0 0}
+ .rhEdit button:disabled,.rhHistory button:disabled{cursor:default;opacity:.48}
+ .rhHistory select{padding:8px 12px;max-width:100%;border-radius:8px;border:1px solid var(--rule);background:var(--light)}
+ .rhInfo{font-size:13px;line-height:1.8;color:var(--shade);margin:14px 0}
+ .rhDiff{border-top:1px solid var(--rule);padding:15px 0}
+ .rhDiff h3{font:600 calc(17px + var(--fd))/1.6 var(--serif);margin:6px 0 10px}
+ .rhCompare{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:10px}
+ .rhCompare section{padding:12px 14px;border-radius:10px;background:var(--warm)}
+ .rhCompare section:last-child{background:var(--mist)}
+ .rhCompare b{display:block;margin:5px 0;color:var(--pine)}
+ .rhCompare p{white-space:pre-wrap;line-height:1.8;overflow-wrap:anywhere}
+ .rhDiff .link{margin-top:8px;font-size:13px}
+ .rpDesk .gHero .rhActions{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+ .rpDesk .gHero .rhActions .soft{padding:8px 13px}
+ .rpDesk .gHero>svg{pointer-events:none}
+ @container book-surface (max-width:660px){
+   .rpDesk .rhList .gHero>svg{opacity:.24;right:8%}
+   .rhList .rhItem{gap:8px}
+ }
  @media(prefers-reduced-motion:reduce){button{transition:none}}
  `
  return {mount}

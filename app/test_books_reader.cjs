@@ -1721,6 +1721,10 @@ async function checkReports(){
     if(op==='bookOpen')return data.books.find(b=>b.chapter===body.chapter)
     if(op==='bookProgressSave')return {...data.books[Number(body.chapter.slice(1))-1],progress:{anchor:body.anchor,rev:1}}
     assert.equal(body.editionRev,1)
+    if(op==='bookReportCite'){
+      const p=data.result.report.points[body.point]
+      return {editionRev:1,ref:p.support.concat(p.limits)[body.ref]}
+    }
     assert.equal(body.until,body.anchors.at(-1))
     assert(!body.anchors.some(a=>'text' in a))
     const p=data.preview
@@ -1777,7 +1781,7 @@ async function checkReports(){
   env.window.confirm=()=>false
   try{await click('rpBack');shown('逐项查证')}finally{env.window.confirm=()=>true}
   stale=true
-  await click('rpCite-1-0')
+  await click('rpOther-4')
   hidden('逐项查证');hidden('实际引用');hidden('已核对 1 / 2');hidden('昨夜下过雨')
   stale=false
   await click('rpRetry')
@@ -1785,6 +1789,105 @@ async function checkReports(){
   await click('rpBack')
   controller.abort()
   console.log('OK: report scope, confirmation, cancellation, literal evidence, limitations, decisions and stale edition')
+}
+
+async function checkReportHistory(){
+  const data=JSON.parse(require('node:child_process').execFileSync('python3',['-B','-c',
+    'from test_books_report_history import specimen;import json;print(json.dumps(specimen()))'],{cwd:__dirname}))
+  const calls=[],controller=new AbortController()
+  const first=data.saved.history[0].reviews,second=data.revised.history[1].reviews
+  let current=null,release,stale=false,wrongEdition=false
+  const mounted=vm.runInContext('BookReader',env).mount({host,practice:false,signal:controller.signal,request:(op,body,practice)=>{
+    calls.push({op,body})
+    assert.equal(practice,false);assert.equal(body.scene,'read')
+    if(op==='bookLibrary')return data.shelf
+    if(op==='bookOpen')return data.books.find(b=>b.chapter===body.chapter)
+    if(op==='bookProgressSave')return {...data.books[Number(body.chapter.slice(1))-1],progress:{anchor:body.anchor,rev:1}}
+    assert.equal(body.version,data.saved.version)
+    assert.equal(body.editionRev,1)
+    if(op==='bookReportInspect')return data.preview
+    if(op==='bookReportPreview')return {...data.preview}
+    if(op==='bookReportGenerate')return data.result
+    if(op==='bookReports')return {...data.index,items:current?[{...data.index.items[0],rev:current.rev}]:[]}
+    assert.equal(body.id,current?.id||'')
+    assert.equal(body.rev,current?.rev||0)
+    if(op==='bookReportOpen')return wrongEdition?{...current,editionRev:2}:current
+    if(op==='bookReportRemove'){current=null;return {removed:body.id}}
+    if(op==='bookReportRestore'){
+      assert.equal(body.fromRev,1)
+      return current=data.restored
+    }
+    assert.equal(body.saveKey,(current||data.result).saveKey)
+    if(op==='bookReportCite'){
+      const p=data.result.report.points[body.point]
+      return {editionRev:1,ref:p.support.concat(p.limits)[body.ref]}
+    }
+    assert.equal(op,'bookReportSave')
+    assert.deepEqual(Object.keys(body).sort(),['book','editionRev','id','rev','reviews','saveKey','scene','version'])
+    if(stale)throw Error('报告或原书已变化')
+    assert.deepEqual(JSON.parse(JSON.stringify(body.reviews)),current?second:first)
+    if(!current)return new Promise(resolve=>{release=()=>resolve(current=data.saved)})
+    return current=data.revised
+  }})
+  const page=views.at(-1),click=async key=>{page.fire('click',key);await tick()}
+  const shown=text=>assert(page.innerHTML.includes(text),'Missing '+text)
+  const hidden=text=>assert(!page.innerHTML.includes(text),'Unexpected '+text)
+  await click('library');await click('open-0')
+  await click('fullText');await click('limitFind');await click('fullText')
+  await click('rpList');shown('暂无可显示的报告');shown('已按阅读上限筛选')
+  assert.equal(calls.at(-1).body.until.chapter,'c1')
+  await click('rpBack')
+  await click('fullText');await click('limitFind');await click('fullText')
+  for(const key of ['mark-1','mark-2','section-1','mark-1','mark-2','rpStart'])await click(key)
+  page.fire('input','rpQuestion',data.preview.question)
+  await click('rpPreview');await click('rpGenerate')
+  shown('先核对或存疑至少一项')
+  await click('rpSave');assert.equal(calls.at(-1).op,'bookReportGenerate')
+  for(const key of ['rpCite-0-0','rpCite-0-1','rpChecked','rpPoint-1','rpDoubt'])await click(key)
+  page.fire('input','rpNote',first[1].note)
+  await click('rpSave');shown('正在写入本机书库')
+  await click('cancel');await click('rpBack')
+  assert.equal(mounted.closeState(),'saving')
+  release();await tick()
+  shown('已保存 · 第 1 版');shown(first[1].note)
+  assert.notEqual(mounted.closeState(),'draft')
+  await click('rpBack');await click('rpList')
+  shown('已核对 1 / 2');shown('存疑 1');hidden(first[1].note)
+  wrongEdition=true;await click('rpOpen-0')
+  shown('位置或版本已变化');hidden('逐项查证')
+  wrongEdition=false;await click('rpOpen-0')
+  shown(first[1].note);shown('限制条件')
+  await click('rpChecked');shown('已核对 1 / 2')
+  page.fire('input','rpNote','<i>临时</i>')
+  assert.equal(mounted.closeState(),'draft')
+  decline(()=>page.fire('click','rpList'),/未保存/)
+  await click('rpHistory');shown('请先保存修订');shown('&lt;i&gt;临时')
+  await click('rpUndo');shown(first[1].note);hidden('临时')
+  await click('rpCite-1-0');await click('rpCite-1-1');shown('<mark>昨夜下过雨</mark>')
+  await click('rpChecked')
+  page.fire('input','rpNote',second[1].note)
+  await click('rpPoint-0');page.fire('input','rpNote',second[0].note)
+  stale=true;await click('rpSave');shown('报告或原书已变化');shown(second[0].note)
+  wrongEdition=true;await click('rpRenew');shown('位置或版本已变化');shown(second[0].note)
+  wrongEdition=false;stale=false
+  await click('rpRenew');shown(second[0].note);shown('已核对 1 / 2')
+  await click('rpPoint-1');shown(second[1].note)
+  await click('rpCite-1-0');await click('rpCite-1-1');await click('rpChecked')
+  await click('rpSave');shown('已保存 · 第 2 版')
+  await click('rpHistory');shown('已修改');shown(first[1].note);shown(second[1].note)
+  page.fire('change','rpRevision','1');shown('无需恢复')
+  page.fire('change','rpRevision','0')
+  decline(()=>page.fire('click','rpRestore'),/第 3 版/)
+  await click('rpRestore');shown('已恢复为第 3 版')
+  await click('rpHistory');shown('恢复自第 1 版')
+  await click('rpPoint-1');shown(first[1].note);hidden(second[1].note)
+  await click('rpHistory')
+  decline(()=>page.fire('click','rpRemove'),/全部 3 版/)
+  await click('rpRemove');await click('rpList');shown('暂无可显示的报告')
+  assert.equal(calls.filter(c=>c.op==='bookReportGenerate').length,1)
+  assert(calls.filter(c=>c.op!=='bookReportSave').every(c=>!JSON.stringify(c.body).includes('私人想法')))
+  controller.abort()
+  console.log('OK: personal report saves, pending writes, reopening, conflicts, comparison, restore, privacy and deletion')
 }
 
 async function checkGenres(){
@@ -1909,4 +2012,4 @@ async function checkGenres(){
   console.log('OK: genre selection, local lookup, source bounds, model confirmation and stale responses')
 }
 
-checkReader().then(checkListening).then(checkReports).then(checkGenres).then(checkMaps).then(checkLesson).then(checkRescue).then(checkLibrary).then(checkEpub).catch(error=>{console.error(error);process.exitCode=1})
+checkReader().then(checkListening).then(checkReports).then(checkReportHistory).then(checkGenres).then(checkMaps).then(checkLesson).then(checkRescue).then(checkLibrary).then(checkEpub).catch(error=>{console.error(error);process.exitCode=1})
