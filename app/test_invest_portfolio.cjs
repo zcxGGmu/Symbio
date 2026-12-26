@@ -163,5 +163,50 @@ finally:
   assert.doesNotMatch(JSON.stringify(ctx.v),/私人判断|一次性交付|增速低于|600123/)
   await act('bkLock')
   assert.deepEqual(P.memo(ctx),{})
+  const linked=JSON.parse(execFileSync('python3',['-B','-c',`
+from test_invest_impact import Personal,fixture,OTHER,CODE,answer,mock_text,json
+t=Personal()
+t.setUp()
+try:
+    x=t.seed()
+    for code in (CODE,OTHER):
+        fixture.call('investWireLink',code=code,link=True,**x)
+    t.prefs(sources=['news'])
+    with mock_text(answer()):
+        _,args=t.preview()
+        t.call('DailyGenerate',**args)
+    print(json.dumps(dict(account=t.position,plan=t.prefs())))
+finally:t.doCleanups()
+`],{cwd:__dirname,encoding:'utf8'}))
+  const news=linked.plan.items.find(x=>x.wire&&x.held)
+  global.api=async(op,args,zone)=>{
+    if(op==='investLedgerOpen')return {...response,accounts:[linked.account]}
+    if(op==='investLedgerFocus')return linked.plan
+    if(op==='investFilingImage'){
+      assert.equal(args.page,1)
+      assert.equal(args.expectedDigest,news.path.proofs[0].refs[0].digest)
+      return {image:'data:image/jpeg;base64,AA=='}
+    }
+    return realApi(op,args,zone)
+  }
+  await act('bkEnter');await act('bkStart');await act('bkOpen');await act('bkPriority',news.id)
+  assert.match(markup,/试运行阶段的瓶颈/)
+  assert.match(markup,/缺本股依据/)
+  assert.match(markup,/削弱/)
+  assert.match(markup,/私人判断新产线/)
+  await act('bkImpactPage','-1/'+news.id+'/0/0')
+  assert.match(modal.body,/原件页/)
+  ctx.pop.close()
+  await act('bkImpactPeer',news.path.others[0].card)
+  assert.match(markup,/尚无匹配的本股原页证据/)
+  assert.doesNotMatch(markup,/私人判断新产线|已有终止或延期原话/)
+  ctx.v.live=true;ctx.v.pool=[{code:news.code}]
+  ctx.focus=code=>({v:ctx.v,s:{code},go:page=>{ctx.v.page=page}})
+  await act('bkEventTime',news.id)
+  assert.equal(ctx.v.page,'资讯')
+  assert.equal(P.privateView(ctx.v),false)
+  assert.equal(calls.at(-1),'investLedgerLock')
+  assert.deepEqual(ctx.v.work.event,{uid:news.evidence[0].uid,windowVersion:news.path.version})
+  assert.doesNotMatch(JSON.stringify(ctx.v),/私人判断|试运行阶段|opaque|合成账本/)
   console.log('OK: private ledger, review filters, original pages, encrypted decisions, masking and lock')
 })().catch(e=>{console.error(e);process.exit(1)})

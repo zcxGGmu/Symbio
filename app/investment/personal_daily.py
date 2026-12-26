@@ -9,7 +9,7 @@ from desk import check
 import engine
 import invest_reading as reading
 import invest_store as store
-from . import as_of, fingerprint, ledger, relevance, theses, thesis_review, vault
+from . import as_of, fingerprint, impact, ledger, relevance, theses, thesis_review, vault
 
 SOURCES = ('event','report','signal','news')
 DEFAULT = dict(limit=3,sources=list(SOURCES),topics=[])
@@ -87,6 +87,8 @@ def public_reviews(db):
 
 
 def key_of(card):
+    if card.get('wire'):
+        return fingerprint(['wire',card['evidence'][0]['evidence']['version']])
     if card['kind']=='news':
         e = card['evidence'][0]
         return fingerprint(['news',e.get('url') or e['source'],e['date'],e['title'],e['text']])
@@ -101,7 +103,7 @@ def match(card,ideas,prefs):
     text = ' '.join(x.get('title','')+' '+x.get('text','') for x in card['evidence'][:1]+card.get('spans',[]))
     topics = list(theses.METRICS) if card.get('metrics') else [
         k for k in TOPIC if k!='其他' and re.search(TOPIC[k],text)]
-    card['topics'] = topics or ['其他']
+    card['topics'] = card.get('paths') or topics or ['其他']
     if set(prefs['topics']).intersection(card['topics']):
         card['score'] += 20
         card['reasons'].append('优先主题')
@@ -186,7 +188,9 @@ def build(db,book):
         if card['kind']=='idea':
             card['score'] += 55
         cards.append(card)
+    cards = impact.consolidate(cards)
     thesis_review.enrich_cards(cards,result['checks'])
+    impact.connect(cards,result['checks'],book)
     thesis_review.attach(result['checks'],records)
     relevance.order(cards)
     batch,seen = [],set()
@@ -251,6 +255,8 @@ PROMPT = """为匿名资料安排核验顺序。只依据给出的材料类别�
 该条另加 refs 数组，严格列出所选主题的全部事实编号，例如 ["E1.F1","E1.F2"]。
 同时用 focus 指定其中最应核查的一个编号，用 challenge 指定其中能提出反例的另一编号，
 未发现相反资料时 challenge 填空字符串。问题应围绕所选证据的持续性与竞争解释，不得替本人改判。
+若条目含 paths，选最值得检验的传导环节，另加 path 字段且只填本条对应主题的路径编号。
+结合 test 提问，并用 counter 追问 alternative 如何推翻假设。不得假设消息适用于任何公司。
 """
 TYPES = dict(report='累计财务摘要',signal='市场异动',event='披露索引',news='资讯线索')
 
@@ -277,7 +283,8 @@ def compose(d,plan):
                 for change in data['changes']:
                     facts[f'E{i}.F{len(facts)+1}'] = dict(topic=topic,change=change)
             safe = dict(kind='原页变化',topics=sorted(card['verified']),facts=facts)
-        cases['E'+str(i)] = safe
+        ref = 'E'+str(i)
+        cases[ref] = impact.offer(card,ref) if card.get('wire') else safe
     prompt = PROMPT+json.dumps(cases,ensure_ascii=False,separators=(',',':'))
     ctx = dict(op='investDailyPrivate',scene='invest',practice=d['practice'],
                snapshot=fingerprint([plan['snapshot'],d['token']]))
@@ -293,7 +300,11 @@ def interpret(raw,cases,selected):
             ref = x['ref']
             check(ref in cases and x['topic'] in cases[ref]['topics'],'')
             wanted = [k for k,v in cases[ref].get('facts',{}).items() if v['topic']==x['topic']]
-            check(set(x)=={'ref','topic','question','counter'}|({'refs','focus','challenge'} if wanted else set()),'')
+            extra = {'refs','focus','challenge'} if wanted else set()
+            if cases[ref].get('paths'):
+                extra.add('path')
+                check(cases[ref]['paths'][x['path']]['topic']==x['topic'],'')
+            check(set(x)=={'ref','topic','question','counter'}|extra,'')
             if wanted:
                 check(isinstance(x['refs'],list) and sorted(x['refs'])==sorted(wanted),'')
                 check(x['focus'] in wanted and x['challenge'] in ['',*wanted] and x['focus']!=x['challenge'],'')

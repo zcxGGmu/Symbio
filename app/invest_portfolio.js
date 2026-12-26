@@ -90,11 +90,46 @@ const InvestPortfolio=(()=>{
  }
  const focusNames={news:'本机资讯',event:'公开披露',report:'财报摘要',signal:'异动提醒',gap:'资料缺口',task:'任务复查',idea:'判断复查'}
  function sources(items){
-   return items.map(x=>`<section><b>${html([x.id,x.title,x.source,x.date,x.time].filter(Boolean).join('　'))}</b>
+   return items.map(x=>`<section><b>${html([x.id,x.title,x.source,x.date,x.evidence?.precision==='date'?'':x.time].filter(Boolean).join('　'))}</b>
      <p>${html(x.text||x.due)} ${html(x.formula)}</p>
      ${x.page?`<small>PDF 第 ${Number(x.page)} 页 · 字符 ${Number(x.offset)} · ${x.ocr?'OCR · ':''}${html(x.digest)}</small>`:''}
      ${x.evidence?`<small>披露 v${Number(x.evidence.revision)} · 可见于 ${html(x.evidence.visible)}<br>${html(x.evidence.version)}</small>`:''}
      ${x.inputs||x.bars?`<details><summary>计算原始输入</summary><pre>${html(JSON.stringify(x.inputs||x.bars,null,2))}</pre></details>`:''}</section>`).join('')
+ }
+
+ function impactPath(c,x,history=-1){
+   const p=x.path
+   if(!p)return ''
+   const e=x.evidence[0],a=x.answer
+   const plan=p.scenarios[p.topic],date=e.evidence.published?.replace('T',' ')||'发布日期未知'
+   const url=e.url&&/^https:\/\/[a-zA-Z0-9.-]+\//.test(e.url)?`<a href="${html(e.url)}" target="_blank" rel="noreferrer noopener">来源原文 ↗</a>`:''
+   const issue=i=>`<div><small>初始买入逻辑　·　${html(i.at.slice(0,10))}　/　当前 v${i.version}</small><b>${html(i.initial)}</b></div>`
+   const proof=(f,i)=>`<div class="bkEventProof">
+     <small>${html(f.at.slice(0,10))}　/　${html(f.topic)}　·　${html(x.code)}　·　核对本人条件</small>
+     <p><b class="vrBadge ${checkTone(f.state)}">${html(f.state)}</b>　${html(f.reason)}</p>
+     ${f.counter?`<p class="vrCounter">反向证据　${html(f.counter)}</p>`:''}
+     ${f.refs.map((r,j)=>`<div>${c.btn('bkImpactPage','第 '+Number(r.page)+' 页 ↗',history+'/'+x.id+'/'+i+'/'+j,'accent')} ${html(r.title)}　<small>${html(r.source)} · ${html(r.digest.slice(0,12))}</small></div>`).join('')}
+     ${history<0?c.btn('bkImpactCheck','核对原话与逻辑版本 ↗',f.check,'accent'):''}
+     <details><summary>原话、行号与版本</summary>${f.refs.map(r=>`<p>${html(r.text)}<br><small>${html(r.code)}　第 ${Number(r.page)} 页　行 ${Number(r.line)}<br>${html(r.digest)}<br>${html(r.version)}</small></p>`).join('')}</details>
+   </div>`
+   return `<div class="bkImpact">
+    <div class="bkImpactTop"><b>事件影响　/　${html(p.topic)}</b><i></i><small>${html(x.association||'本股材料')} · 待核实</small></div>
+    <div class="bkImpactIntro"><small>${html(date)}　/　${html(e.source)}　·　v${e.evidence.revision}</small>
+      <b>${html(e.title)}</b>${x.wire?`<p>${html(e.text||'仅有标题，不判断正文。')}</p>`:''}
+      <div>${url} ${history<0&&e.evidence.visible?c.btn('bkEventTime','锁定并看公开时间线 ↗',x.id,'accent'):''}</div>
+      <details><summary>本机收录与版本</summary><small>${html(e.evidence.visible)}<br>${html(p.version)}</small></details>
+    </div>
+    ${p.ideas.map(issue).join('')}
+    <div class="bkImpactGrid"><div><small>待验证路径</small><b>${html(plan[0])}</b></div><div><small>下一步查什么</small><b>${html(plan[1])}</b></div><div><small>竞争解释</small><b>${html(plan[2])}</b></div></div>
+    ${a?.path?`<div class="vrAI"><b>✦　AI 核查顺序 ${Number(a.rank)}　·　${html(a.path)}　/　${html(p.scenarios[a.topic]?.[0])}</b>
+     <p>${html(a.question)}<br>反证　${html(a.counter)}</p><small>仅依据匿名事件分类。引用 ${html(a.ref)} → ${html(p.version.slice(0,12))}</small>
+     ${history<0?c.btn('bkEdition','当时依据 ↗',x.edition,'accent'):''}</div>`:''}
+    ${p.proofs.length?`<small>本股同主题原页 · 与市场线索分开核验，不能据此认定因果</small>${p.proofs.map(proof).join('')}`:
+        '<p>尚无匹配的本股原页证据，影响方向未知。</p>'}
+    ${p.others?.length?`<div class="bkImpactPeers"><small>同一资讯 · 各股独立核对</small>${p.others.map(o=>{
+      const text=html(o.code)+'　'+(o.proofs?o.proofs+' 组原页':'缺本股依据')
+      return history<0?c.btn('bkImpactPeer',text+' ↗',o.card,'active'):text
+    }).join('　')}</div>`:''}</div>`
  }
  function focusProof(c,b,row){
    const a=row.analysis
@@ -103,7 +138,9 @@ const InvestPortfolio=(()=>{
      const ids=new Set(r.refs)
      return `<p>${html(account.alias)}　${account.entries.filter(x=>ids.has(x.id)).map(x=>html('#'+x.order+' v'+x.version+' '+x.at+' '+kinds[x.kind])).join('<br>')}</p>`
    }).join('')
-   return `<div class="bkSources"><p>${html(row.reasons.join(' · '))}</p>
+   return `<div class="bkSources">${row.path?`<details><summary>为什么排在这里</summary>${html(row.reasons.join(' · '))}</details>`:`<p>${html(row.reasons.join(' · '))}</p>`}
+     ${impactPath(c,row)}
+     ${row.copies?.length?`<details><summary>同题合并 · ${row.copies.length} 条</summary>${sources(row.copies)}</details>`:''}
      ${(row.theses||[]).map(x=>`<div class="bkThesis"><small>本人判断 v${x.version} · 复查 ${html(x.due)}</small><b>　${html(x.logic)}</b>
        <p class="accent">${html(x.comparison||[x.status,x.trigger].filter(Boolean).join(' · '))}</p>
        <p>观察　${html(x.measure)}<br>失效　${html(x.failure)}<br>竞争解释　${html(x.alternative||'见原始判断')}</p>
@@ -133,7 +170,7 @@ const InvestPortfolio=(()=>{
  function dailyDetail(c,row){
    const a=row.answer,p=row.public
    return `${row.status?`<p><span class="tag">${html(row.status)}</span>　${html(row.topics?.join(' · '))}</p>`:''}
-     ${a?`<div class="bkThesis"><small>AI 排序 ${a.rank} · ${a.ref} · ${html(a.topic)} · 核验问题</small>
+     ${a&&!a.path?`<div class="bkThesis"><small>AI 排序 ${a.rank} · ${a.ref} · ${html(a.topic)} · 核验问题</small>
        <p>${html(a.question)}<br>反证　${html(a.counter)}</p>${c.btn('bkEdition','当时依据 ↗',row.edition,'accent')}</div>`:''}
      ${p?`<div class="bkThesis"><small>复用公开简报 · ${html(p.brief)} · ${html(p.finding.refs.join('、'))}</small>
        <p>${html(p.finding.fact)}<br>待核推断　${html(p.finding.why)}<br>${html(p.finding.question)}</p></div>`:''}
@@ -155,7 +192,7 @@ const InvestPortfolio=(()=>{
  function dailyPreview(c,b,r){
    b.ticket=r.ticket
    const rt=r.runtime
-   form(c,b,'个人简报 · 本轮授权',`<p>本轮发送匿名材料类别、公开主题与变化类别。模型可能推知研究方向。证券身份、持仓、交易、买入理由、阈值及笔记不会进入正文。</p>
+   form(c,b,'个人简报 · 本轮授权',`<p>本轮发送匿名材料类别、公开主题、变化类别及固定的备选影响路径。模型可能推知研究方向。证券身份、持仓、交易、买入理由、阈值及笔记不会进入正文。</p>
      <p>${html([rt.provider,rt.model,rt.host].filter(Boolean).join(' · ')||rt.error)}</p>
      <details><summary>本机对应材料 · 不发送</summary>${b.focus.batch.map((id,i)=>`<p>E${i+1}　${html(b.focus.items.find(x=>x.id===id).title)}</p>`).join('')}</details>
      <small>服务指令</small><pre>${html(r.instructions)}</pre><small>实际发送正文</small><pre>${html(r.prompt)}</pre>
@@ -170,6 +207,7 @@ const InvestPortfolio=(()=>{
          ${a?`<p>核实　${html(a.question)}<br>反证　${html(a.counter)}</p>`:''}
          <pre>${html(JSON.stringify(r.packet['E'+(i+1)]))}</pre><p>${html(x.reasons.join(' · '))}</p>
          ${x.theses.map(t=>`<p>本人判断 v${t.version} · ${html(t.logic)}<br>失效条件　${html(t.failure)}</p>`).join('')}
+         ${impactPath(c,{...x,answer:a},i)}
          ${sources([...x.evidence,...x.spans||[]])}
          ${Object.entries(x.verified||{}).map(([topic,v])=>`<b>${html(topic)}　${html(v.changes.join(' · '))}</b>${sources(v.refs)}
           ${v.refs.map((r,j)=>c.btn('bkVerifyPage','第 '+r.page+' 页 ↗','read/'+i+'/'+topic+'/'+j,'accent')).join('')}`).join('')}
@@ -272,7 +310,7 @@ const InvestPortfolio=(()=>{
      <small>${html(x.reasons.join(' · '))}</small>`,x.id,'bkStory '+(x===row?'active':''))).join('')||'<p>所选范围暂无可核验项目。</p>'}
      </section><aside class="scroll"><small>持仓 ${f.held} 只 · 跟踪 ${f.watched} 只 · 近 30 日披露及 7 日提醒</small>
      ${f.errors?`<p class="up">${f.errors} 只标的材料校验失败，已跳过。</p>`:''}
-     ${row?`<h2>${html(row.name||row.code)} · ${html(row.headline||row.title)}</h2>${['event','signal','report','news','task'].includes(row.kind)?c.btn('bkLogFocus','记录判断',row.id,'primary'):''}${focusProof(c,b,row)}`:'<p>不自动查询未跟踪的持仓。请先核对本机行情库和披露同步范围。</p>'}
+     ${row?`<div class="bkImpactTitle"><h2>${html(row.name||row.code)} · ${html(row.headline||row.title)}</h2>${['event','signal','report','news','task'].includes(row.kind)?c.btn('bkLogFocus','记录判断',row.id,'primary'):''}</div>${focusProof(c,b,row)}`:'<p>不自动查询未跟踪的持仓。请先核对本机行情库和披露同步范围。</p>'}
      </aside></div></div>`
  }
  async function paper(c,b,file,page){
@@ -651,6 +689,25 @@ const InvestPortfolio=(()=>{
    case 'bkCard':{
      const pos=c.q('.bkColumns section').scrollTop
      b.card=k;c.render();c.q('.bkColumns section').scrollTop=pos;return
+   }
+   case 'bkImpactPage':{
+     const [history,id,i,j]=k.split('/')
+     const row=+history<0?b.focus.items.find(x=>x.id===id):b.edition.sources[+history]
+     const r=row.path.proofs[+i].refs[+j]
+     if(r.code!==row.code||!r.file||!r.page)throw Error('该原件与当前标的不符。')
+     return paper(c,b,{id:r.file,digest:r.digest,pages:r.pages},r.page)
+   }
+   case 'bkImpactPeer':b.card=k;b.filter='';c.render();c.q('.bkStory.active')?.scrollIntoView({block:'nearest'});return
+   case 'bkImpactCheck':b.checkId=k;b.checkMode=true;b.checkFilter='';c.render();return
+   case 'bkEventTime':{
+     const row=b.focus.items.find(x=>x.id===k)
+     if(!row?.path||!c.v.live||!c.v.pool.some(x=>x.code===row.code)){toast('请在行情库打开该标的。');return}
+     const event={uid:row.evidence[0].uid,windowVersion:row.path.version}
+     leave(c.v)
+     c.v.cut=''
+     const next=c.focus(row.code)
+     if(next.s.code===row.code){next.v.work.event=event;next.go('资讯')}
+     return
    }
    case 'bkPaper':return paper(c,b,b.focus.items.find(x=>x.id===k).file,1)
    case 'bkSheet':return paper(c,b,b.paper,Number(k))

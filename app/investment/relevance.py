@@ -117,7 +117,7 @@ def order(cards):
 
 
 def scan(db,book,*,include_checks=False):
-    from . import theses
+    from . import theses, wire, impact
     now = store.clock()
     day = now.date().isoformat()
     watched = {r['code']:r['name'] for r in db.execute(
@@ -134,6 +134,12 @@ def scan(db,book,*,include_checks=False):
     for idea in theses.latest(book):
         active.setdefault(idea['code'],[]).append(idea)
     cards,errors = [],0
+    market = []
+    if 'news' in book.get('dailyPrefs',{}).get('sources',['news']):
+        try:
+            market = wire.market(db,now)
+        except (ValueError,KeyError,TypeError,IndexError):
+            errors += 1
     muted_codes = set()
     for code in sorted(set(watched)|set(held)|set(active)):
         rules = alerts.tracker(db,code)['rules']
@@ -147,6 +153,8 @@ def scan(db,book,*,include_checks=False):
                 entries.extend(disclosures(db,code,now))
                 by_version = {c['evidence'][0]['evidence']['version']:c for c in entries}
                 entries.extend(signals(db,code,now,by_version))
+                if market:
+                    entries.extend(impact.leads(db,code,now,market,code in held,active.get(code,[])))
             except (ValueError,KeyError,TypeError,IndexError):
                 errors += 1
                 entries = []

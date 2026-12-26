@@ -203,8 +203,9 @@ def validate(db):
 
 def market(db,until=None):
     """A revision must never move the previous edition out of a replay's source window."""
-    rows = db.execute('SELECT * FROM notes WHERE kind=? ORDER BY created DESC,id',(NOTE,))
+    rows = db.execute('SELECT * FROM notes WHERE kind=? ORDER BY created DESC,asof DESC,id',(NOTE,))
     result = []
+    settled = 0
     for row in rows:
         series = versions(row)
         x = as_of(series,until) if until else series[-1]
@@ -216,9 +217,12 @@ def market(db,until=None):
             kind = '行业'
         result.append(dict(x,channel=kind,earlier=[p for p in series[:x['evidence']['revision']-1]
             if not until or p['evidence']['visible']<=until.isoformat()]))
-        if not until and len(result)>=450:
+        if x['evidence']['revision']==len(series):
+            settled += 1
+        if settled>=450:
             break
-    return sorted(result,key=lambda x:x['evidence']['acquired'],reverse=True)[:450]
+    result.sort(key=lambda x:x['uid'])
+    return sorted(result,key=lambda x:(x['evidence']['acquired'],x['date']),reverse=True)[:450]
 
 
 def associate(batch,code,linked):

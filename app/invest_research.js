@@ -745,17 +745,20 @@ const InvestResearch=(()=>{
    return events(c).slice(0,8).map((e,i)=>c.btn('event',e.date+'　'+html(e.title),i,'note')).join('')||c.btn('page','添加资讯 ↗','资讯','accent')
  }
  function active(c){
-   if(c.v.live)return wireList(wireState(c))
+   if(c.v.live)return wireState(c).timeline?{e:wireState(c).timeline.target}:wireList(wireState(c))
    const list=events(c).filter(x=>!c.v.work.filter||c.v.work.filter==='全部'||x.kind===c.v.work.filter)
    return {list,e:list.includes(c.v.work.event)?c.v.work.event:list[0]}
  }
  function closeTime(s){return currency(s.code)==='HKD'?'16:00':'15:00'}
  function flags(c){
    const out=[],seen=new Set(),cut=closeTime(c.s)
+   const z=wires.get(c.v)
+   const chosen=z?.stock===c.s&&z.cut===c.v.cut?z.marker:null
+   if(chosen&&c.bars.some(x=>x.date===chosen.date)){seen.add(chosen.date);out.push(chosen)}
    for(const e of events(c)){
      if(e.start)continue
-     const at=e.date+' '+e.time
-     const b=c.bars.find(x=>x.date+' '+cut>=at)
+     const at=e.evidence?.revision>1?e.evidence.visible?.slice(0,16).replace('T',' '):e.date+' '+e.time
+     const b=at&&c.bars.find(x=>x.date+' '+cut>at)
      if(b&&!seen.has(b.date)&&e.date>=c.bars[0].date){
        seen.add(b.date);out.push({date:b.date,label:e.label,item:e})
      }
@@ -796,6 +799,9 @@ const InvestResearch=(()=>{
    }
    if(c.v.work.event){
      z.id=c.v.work.event.uid;z.filter='全部';z.query=''
+     z.timeline=null;z.job=null;z.timeBusy=false
+     z.pending=c.v.work.event.windowVersion
+     if(z.pending)z.packet=null
      delete c.v.work.event
    }
    return z
@@ -817,7 +823,13 @@ const InvestResearch=(()=>{
        op='investWire'
      }
      const packet=await api(op,{...request,...extra},c.zone)
-     if(wireCurrent(c,z))z.packet=packet
+     if(wireCurrent(c,z)){
+       z.packet=packet
+       if(z.pending){
+         const version=z.pending;z.pending=null
+         openTime(c,z,version,'then')
+       }
+     }
    }catch(e){if(wireCurrent(c,z))z.error=e.message}
    finally{
      z.busy=''
@@ -831,7 +843,7 @@ const InvestResearch=(()=>{
    if(!z.packet&&!z.error&&!z.busy)wireLoad(c,z)
    const input=c.q('#wireQuery')
    if(input)input.onkeydown=e=>{if(e.key==='Enter')wireAction(c,'wireFind')}
-   if(!c.v.work.wireAuto||z.cut)return
+   if(!c.v.work.wireAuto||z.cut||z.timeline||z.timeBusy)return
    const t=setInterval(()=>{
      if(!document.hidden&&!c.pop.open&&wireCurrent(c,z)&&!z.busy&&Date.now()>=c.v.work.wireNext)
        wireLoad(c,z,'investWireSync')
@@ -850,7 +862,21 @@ const InvestResearch=(()=>{
  function wireAction(c,a,k){
    if(!c.v.live)return false
    const z=wireState(c)
+   if(!['wireThen','wireLatest'].includes(a)){z.job=null;z.timeBusy=false}
    switch(a){
+   case 'wireThen':case 'wireLatest':
+     if(!z.busy)openTime(c,z,k,a==='wireThen'?'then':'latest')
+     return true
+   case 'wireExit':z.timeline=null;z.job=null;z.timeBusy=false;break
+   case 'wireK':{
+     const r=z.timeline,x=r.graph.points[1]
+     const i=c.bars.findIndex(b=>b.date===x.day)
+     if(i<0){toast('本机图表未覆盖该交易日。');return true}
+     z.marker={date:x.day,label:'事',item:{uid:r.target.uid,windowVersion:r.target.evidence.version}}
+     c.v.period='日K';c.v.line=false
+     c.v.offset=Math.max(0,Math.min(c.bars.length-c.v.count,c.bars.length-i-Math.ceil(c.v.count/2)))
+     c.go('盯盘');return true
+   }
    case 'wireLoad':wireLoad(c,z);return true
    case 'wireSync':wireLoad(c,z,'investWireSync');return true
    case 'wireAuto':
@@ -877,7 +903,68 @@ const InvestResearch=(()=>{
    c.render()
    return true
  }
+
+ async function openTime(c,z,version,mode){
+   const x=(z.packet?.groups||[]).flatMap(g=>g.members).flatMap(x=>[...x.earlier,x]).find(x=>x.evidence.version===version)
+   if(!x){z.error='当前快照未收录此版，请核对原始记录。';c.render();return}
+   const job=z.job={}
+   z.timeBusy=true;c.render()
+   try{
+     const r=await api('investEventWindow',{scene:'invest',code:c.s.code,uid:x.uid,version,mode,until:z.cut?M.closeAt(c.s,z.cut):''},c.zone)
+     if(!wireCurrent(c,z)||z.job!==job||r.target.evidence.version!==version)return
+     z.timeline=r
+   }catch(e){if(wireCurrent(c,z)&&z.job===job)toast(e.message)}
+   finally{
+     if(z.job===job){
+       z.timeBusy=false
+       if(wireCurrent(c,z))c.render()
+     }
+   }
+ }
+ function timePlot(c,r){
+   const {points:p,benchmark}=r.graph
+   if(!p.length)return `<p class="timeMissing">${!r.related?'此时尚无本股关联，仅保留公共线索。':r.target.start?'累计财报缺少具体交易时点，请选择原始披露。':'当时可见的日线尚未覆盖前收盘和事件后的首个收盘。'}</p>`
+   const ref=benchmark==='HSI.HK'?'恒生指数':'沪深 300'
+   const aligned=p[0].market!=null
+   const all=p.flatMap(x=>[x.change,x.market||0]),lo=Math.min(-.5,...all),hi=Math.max(.5,...all)
+   const xx=i=>4+i/(p.length-1)*792,y=n=>11+(hi-n)/(hi-lo)*140
+   const line=(k,clr)=>`<polyline points="${p.map((t,i)=>xx(i)+','+y(t[k])).join(' ')}" stroke="var(--${clr})" vector-effect="non-scaling-stroke" fill="none" stroke-width="2"/>`
+   const end=last(p)
+   return `<div class="timeChart"><header><b class="legend">${html(c.s.name)}　${c.colored(end.change)}</b>
+    <b class="legend blue">${ref}　${aligned?c.colored(end.market):'缺少同日行情'}</b>
+    <i></i>${r.mode==='latest'?c.btn('wireK','定位日 K ↗','','accent'):''}</header>
+    <svg viewBox="0 0 800 160" preserveAspectRatio="none"><path d="M0 ${y(0)}H800 M${xx(1)} 0V160" stroke="var(--dim)" stroke-dasharray="3 5"/>
+    ${aligned?line('market','ref'):''}${line('change','a')}</svg>
+    <div><small>前收　${p[0].day}</small><small>T　${p[1].day}</small><small>${end.day}　T+${end.step}</small></div>
+    <details><summary>${aligned?'相差 '+c.signed(end.gap,' 个百分点')+'　·　':''}逐日核对原值与来源</summary>
+    <table><thead><tr><th>日期</th><th>本股</th><th>较前收</th><th>${ref}</th><th>差值 / 百分点</th></tr></thead>
+    <tbody>${p.map(x=>`<tr><td>${x.day}</td><td>${c.fmt(x.stock.close,3)}<br><small>${html(x.stock.source)}　${html(x.stock.acquired.slice(0,16))}</small></td><td>${c.colored(x.change)}</td>
+      <td>${x.index?c.fmt(x.index.close,3)+'<br><small>'+html(x.index.source)+'　'+html(x.index.acquired.slice(0,16))+'</small>':'—'}</td><td>${c.fmt(x.gap)}</td></tr>`).join('')}</tbody></table></details>
+    <small>不复权 · 各自相对事件前收盘，差值为两者涨跌幅之差。最多 21 个可见收盘，缺交易日、除权或停牌可能干扰比较。</small></div>`
+ }
+ function timeDesk(c,z){
+   const r=z.timeline,e=r.target,ver=e.evidence.version,then=r.mode==='then'
+   const stamp=t=>html(t.slice(0,16).replace('T',' '))
+   return `<main class="wireDesk timeDesk"><header>${c.btn('wireExit','‹ 资讯','','accent')}<em></em><strong>事件时间线</strong>
+    <small>${html(c.s.name)}　${c.s.code}</small><i></i>${z.timeBusy?'核对中…':''}
+    ${c.btn('wireThen','收录当时',ver,then?'active':'')}${c.btn('wireLatest',z.cut?'截至回放日':'截至当前',ver,then?'':'active')}</header>
+    <section class="timeRail scroll"><header><strong>本股前后事件</strong><i></i><small>${r.events.length} 组</small></header>
+    <small>截至 ${stamp(r.asOf)}　UTC+8</small>
+    ${r.events.map(x=>`<div class="timeItem ${x.selected?'selected':''}"><small>${stamp(x.at)}　${x.selected?'所选事件':x.overlap?'窗口重叠':'在先材料'}</small>
+       ${x.selected?`<b>${html(x.title)}</b>`:c.btn('wireThen',html(x.title)+'　↗',x.version,'timeJump')}<details><summary>${html(x.source)} · ${x.count} 份</summary>
+       <small>${html(x.version)}<br>可见　${stamp(x.visible)}</small> ${wireUrl(x)}</details></div>`).join('')||'<p>没有同期材料</p>'}</section>
+    <section class="wireDetail scroll"><div class="wireLead"><small class="accent">${then?'收录时快照':'后续观察'}　 /　${stamp(r.anchor)}　·　${e.evidence.revision>1?'修订可见':e.evidence.precision==='date'?'发布次日':'发布时间'}</small>
+     <h2>${html(e.title)}</h2><p>${html(e.text||'仅有标题，请核对原文。')}</p>
+     <small>${html(e.source)}　·　${html(provenance(e))}　${wireUrl(e)}</small>
+     <div class="timeNotice">${r.overlap?'截至 '+r.stop+' 的观察窗口另有 '+r.overlap+' 组事件。仅报告共现，不单独归因。':'同日价格变化不能证明事件影响。其他事项及除权可能未收录。'}</div>
+     ${timePlot(c,r)}
+     <header><strong>影响路径与竞争解释</strong><i></i><small>主题线索　·　待核实</small></header>
+     ${r.routes.map(x=>`<div class="timePath"><b>${html(x.topic)}　 /　${html(x.path[0])}</b><p>${html(x.path[1])}　·　${html(x.path[2])}</p></div>`).join('')}
+     <small>左侧展示事件前 30 日到 T+5 的资料。收盘不足时最多展示后 8 个自然日，受所选时点限制。个人影响请在「与我有关」解锁查看。</small>
+    </div></section></main>`
+ }
  function wireDesk(c){
+   if(wireState(c).timeline)return timeDesk(c,wireState(c))
    const {btn,s,v}=c,z=wireState(c),{group:g,e,list}=wireList(z)
    const feeds=z.packet?.feeds||[],ok=feeds.filter(f=>f.count).length
    const story=b=>{
@@ -905,7 +992,7 @@ const InvestResearch=(()=>{
       <h2>${html(e.title)}</h2>
       <p>${html(e.text||'仅有标题和发布索引。请核对原文。')}</p>
       <small>${html(e.source)}　·　${e.channel==='公司'&&/^(cn-|hk-)/.test(e.uid)||!e.text?'仅标题，不作正文判断':e.kind==='订阅'?'来源节选，影响待核':'本机材料'}　·　${html(provenance(e))}</small>
-      <div class="wireOps">${wireUrl(e)}
+      <div class="wireOps">${e.evidence.visible?btn('wireLatest',z.timeBusy?'核对中…':'事件时间线 ↗',e.evidence.version,'primary'):''}${wireUrl(e)}
        ${z.cut?'':(e.uid.startsWith('wire-')?btn('wireLink',e.linked?'解除关联':'关联至 '+s.code,'','active'):'')+
         (s.library?.some(x=>x.uid===e.uid)?btn('pdfCollect','读取 PDF',e.uid,'active'):'')+
         (e.uid.startsWith('manual-')?btn('removeEvent','移除材料'):'')}
@@ -914,10 +1001,10 @@ const InvestResearch=(()=>{
       <div class="wirePath"><header><strong>来源与更正</strong><i></i><small>${versions.length} 条记录　·　同题转载待核</small></header>
         ${versions.map(({x,m},i)=>`<div class="wireStep"><small>${html(stampWire(x).replace('T',' '))}</small>
           <div>${btn('wirePick',html(m.source)+'　'+(x===m&&m===e?'● ':''),m.uid,m===e?'accent':'')}
-          <small>${x.evidence.revision>1?'同源更新':x.uid===g.id?'主来源':/更正|修订|修訂/.test(x.title)?'关联更正':'同题来源'}　v${x.evidence.revision}</small>
+          <small>${x.evidence.revision>1?'同源更新':x.uid===g.id?'主来源':/更正|修订|修訂/.test(x.title)?'关联更正':'同题来源'}　v${x.evidence.revision}</small> ${x.evidence.visible?btn('wireThen','收录当时 ↗',x.evidence.version,'dim'):''}
           <details><summary>${html(x.title)}</summary><p>${html(x.text||'仅有标题')}<br>${html(release(x))}　·　${html(provenance(x))}　${wireUrl(x)}</p></details></div></div>`).join('')}
       </div>
-      ${g.related?eventPlot(c,e):'<div class="wireBlank">市场资讯尚未关联本股，不推断公司影响。</div>'}`:
+      <div class="wireBlank">${g.related?'在事件时间线查看同期披露、基准与原始收盘。':'市场资讯尚未关联本股，不推断公司影响。'}</div>`:
       '<div class="empty">选择一条材料查看来源。公开资讯需要单独刷新。</div>'}</section></main>`
  }
  function wireUrl(e){

@@ -288,6 +288,7 @@ const InvestAlerts=(()=>{
      <p>${html(x.formula||'原文节选')}<br>${event?'可见时间':x.file?'原件获取时间':html(x.phase)}　${html(time(x.at))} UTC+8</p>
      ${x.file?c.btn('alertPDF','打开第 '+Number(x.page)+' 页'+(x.ocr?' · OCR':''),x.id,'active'):link}
      ${link&&c.v.inbox.settings[x.code]?c.btn('alertCollect','核对并收录 PDF',x.id,'accent'):''}
+     ${event?.evidence?.visible&&c.v.inbox.settings[x.code]?c.btn('alertTimeline','收录当时 ↗',x.id,'accent'):''}
      ${input?`<table><thead><tr><th>证券</th><th>日期</th><th>收盘</th><th>成交股数</th><th>来源</th></tr></thead><tbody>${input}</tbody></table>`:''}
      <small>版本　${html(x.version)}</small>
      ${x.inputs?`<details><summary>原始观测字段</summary><pre>${html(JSON.stringify(x.inputs,null,2))}</pre></details>`:''}
@@ -359,6 +360,14 @@ const InvestAlerts=(()=>{
      const el=q('#proof-'+CSS.escape(k));el.open=true;el.scrollIntoView({block:'nearest'});return
    }
    if(a==='alertStock'){const next=c.focus(k);next.go('AI 投研');return}
+   if(a==='alertTimeline'){
+     const event=doc.packet.items.find(x=>x.id===k&&x.kind==='event')?.inputs[0]
+     if(!event)return
+     const next=c.focus(doc.packet.code)
+     if(next.s.code!==doc.packet.code)return
+     next.v.work.event={uid:event.uid,windowVersion:event.evidence.version}
+     next.go('资讯');return
+   }
    if(a==='alertPDF'){
      const item=doc.review.items.find(x=>x.id===k)
      return InvestFilings.open(c.focus(doc.packet.code),'pdfOpen',item.file,item.page,item)

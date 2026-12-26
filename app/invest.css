@@ -827,3 +827,45 @@ dialog:has(.finProof,.finPreview,.finOriginal){width:min(830px,95vw)}
 .wireStep summary{cursor:pointer;margin:4px 0;color:var(--dim)}
 .wireDetail>.comparison{height:300px}
 @media(max-width:1120px){.wireDesk>header{gap:2px;padding:0 8px}.wireDesk>header button{padding:5px}.wireStep{grid-template-columns:115px 1fr}}
+
+/* Evidence known at the event vs the later observation window */
+.timeRail{border-right:1px solid var(--edge);padding:12px clamp(18px,2vw,36px);overflow-wrap:anywhere}
+.timeRail header{background:transparent;border:0;padding:10px 0}
+.timeRail>small{display:block;margin-bottom:28px}
+.timeItem{position:relative;padding:0 0 24px 22px;margin-left:4px;border-left:1px solid var(--edge)}
+.timeItem:before{content:'';position:absolute;left:-4px;top:5px;width:7px;height:7px;border-radius:50%;background:var(--dim);box-shadow:0 0 0 4px var(--bg)}
+.timeItem.selected:before{background:var(--a);box-shadow:0 0 0 5px color-mix(in srgb,var(--a) 17%,var(--bg))}
+.timeItem b,.timeJump{display:block;font-size:1.06em;margin:7px 0;line-height:1.5}
+.timeJump{text-align:left;padding:0;white-space:normal;font-weight:550}
+.timeJump:hover{color:var(--a)}
+.timeItem.selected b,.timeItem.selected>small,.timeNotice,.timeChart summary{color:var(--a)}
+.timeDesk summary{cursor:pointer}
+.timeItem summary{color:var(--dim);font-size:.91em}
+.timeNotice,.timeMissing,.timePath{margin:18px 0;padding:14px 17px;background:var(--panel);border:1px solid var(--line);border-radius:6px}
+.timeNotice{background:color-mix(in srgb,var(--a) 6%,transparent);border-color:color-mix(in srgb,var(--a) 22%,transparent)}
+.timeMissing{color:var(--dim)}
+.timeChart{padding-bottom:18px;border-bottom:1px solid var(--line)}
+.timeChart header{height:auto;min-height:38px;gap:26px;white-space:normal}
+.timeChart svg{display:block;width:100%;height:clamp(118px,17vh,230px);margin-block:8px;background:repeating-linear-gradient(to top,var(--line) 0 1px,transparent 1px 25%)}
+.timeChart>div{display:flex;justify-content:space-between}
+.timeChart details{margin:14px 0 7px;overflow:auto}
+.timePath{margin:0 0 12px;border-left:2px solid var(--ref)}
+.timePath p{margin:5px 0 0}
+.bkImpact{margin:14px 0 24px;padding:2px 22px 18px;border:1px solid var(--edge);border-radius:8px;background:linear-gradient(135deg,#ffffff04,transparent)}
+.bkImpactTop,.bkImpactPeers{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:11px 0}
+.bkImpactTop{border-bottom:1px solid var(--line);color:var(--a)}
+.bkImpact>div:not(.bkImpactTop){margin-top:14px}
+.bkImpact>div>small+b,.bkImpactGrid b{display:block}
+.bkImpactIntro>div{display:flex;gap:15px;align-items:center;flex-wrap:wrap}
+.bkImpactIntro p,.bkEventProof p,.bkImpact .vrAI p{margin:6px 0}
+.bkImpactGrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border-radius:5px;background:var(--panel);margin-bottom:12px}
+.bkImpactGrid>div{padding:12px 15px;border-left:2px solid var(--ref)}
+.bkImpactGrid>div+div{border-left:1px solid var(--edge)}
+.bkImpactGrid small{color:var(--ref)}
+.bkEventProof,.bkImpactPeers{border-top:1px solid var(--line);padding-top:12px}
+.bkImpact .vrAI{padding:12px 16px}
+.bkImpactTitle{display:flex;gap:10px;align-items:center;margin:10px 0}
+.bkImpactTitle h2{flex:1;margin:0}
+.bkImpactTitle+div>details:first-child{margin-top:0}
+.bkImpact .bkImpactIntro small{overflow-wrap:anywhere}
+@media(max-width:1100px){.timeChart header{gap:9px}.bkImpactGrid{grid-template-columns:1fr}.bkImpactGrid>div{padding:6px 14px}}

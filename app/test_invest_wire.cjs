@@ -67,6 +67,50 @@ async function test(){
  done({groups:[],feeds:[]})
  await tick()
  assert.match(c.view,/回放至/)
+ const history=JSON.parse(execFileSync('python3',['-B','-c',`
+from test_invest_impact import CODE,event,history,fixture,timeline,json,NOW,patch,store
+t=fixture.Local()
+t.setUp()
+try:
+ with patch.object(store,'clock',return_value=NOW.replace(day=15,hour=12)):
+  x=event(title='项目投产公告',day='2026-05-15')
+ history()
+ event(title='后续更正',day='2026-05-16')
+ args=dict(uid=x['uid'],version=x['evidence']['version'])
+ print(json.dumps(dict(packet=fixture.call(code=CODE),then=timeline(args,mode='then'),latest=timeline(args))))
+finally:t.doCleanups()
+`],{cwd:__dirname,encoding:'utf8'}))
+ v.cut='';s.code=v.code=history.latest.code
+ c.fmt=c.signed=c.colored=String
+ c.bars=history.latest.graph.points.map(x=>x.stock)
+ global.api=async(op,args)=>{
+   if(op==='investWire')return history.packet
+   assert.equal(op,'investEventWindow')
+   assert.equal(args.scene,'invest')
+   assert.equal(args.code,s.code)
+   return history[args.mode]
+ }
+ c.render();await tick()
+ const ver=history.then.target.evidence.version
+ act('wireThen',ver);await tick()
+ assert.match(c.view,/收录时快照/)
+ assert.doesNotMatch(c.view,/后续更正|逐日核对/)
+ act('wireLatest',ver);await tick()
+ assert.match(c.view,/逐日核对/)
+ assert.match(c.view,/后续更正/)
+ assert.match(c.view,/沪深 300/)
+ assert.match(c.view,/仅报告共现/)
+ v.count=38
+ c.go=k=>{v.page=k}
+ act('wireK')
+ assert.equal(v.page,'盯盘')
+ assert.equal(R.flags(c)[0].item.windowVersion,ver)
+ R.select(c,R.flags(c)[0].item)
+ c.render();await tick()
+ assert.match(c.view,/收录时快照/)
+ assert.doesNotMatch(c.view,/后续更正/)
+ act('wireExit')
+ assert.match(c.view,/后续更正/)
  console.log('OK: market feeds, source chain, local filters, disclosure links, replay and stale responses')
 }
 test().catch(err=>{console.error(err);process.exitCode=1})

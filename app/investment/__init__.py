@@ -85,6 +85,9 @@ def statement(d):
 
 
 def news(d):
+    if d['op']=='investEventWindow':
+        from . import impact
+        return impact.event_window(d)
     from . import wire
     return wire.action(d)
 
@@ -114,6 +117,7 @@ def alert(d):
 
 ACTIONS = {'investCapacity':capacity,'investSources':market,'investDirectory':market,'investQuotes':market,
            'investWire':news,'investWireSync':news,'investWireLink':news,
+           'investEventWindow':news,
            'investStatements':statement,'investStatementSync':statement,'investStatementLocate':statement,
            'investFinancialPreview':statement,'investFinancialGenerate':statement,
            'investCommitmentPreview':statement,'investCommitmentGenerate':statement,
