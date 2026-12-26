@@ -13,7 +13,7 @@ function element(){
      options?.signal?.addEventListener('abort',()=>delete handlers[name])
    },
    fire(name,key,value=''){
-     const target={dataset:{do:key},value,closest:()=>target}
+     const target={dataset:{do:key,field:key},value,checked:value===true,closest:()=>target}
      handlers[name]?.({target})
    }
  }
@@ -506,4 +506,110 @@ async function checkLesson(){
   console.log('OK: interactive transaction, both branches, citation round trip, scoped edits and zone isolation')
 }
 
-checkReader().then(checkMaps).then(checkLesson).catch(error=>{console.error(error);process.exitCode=1})
+async function checkLibrary(){
+  host.clientWidth=1300
+  const bookReader=vm.runInContext('BookReader',env)
+  const calls=[]
+  let release,delay=false
+  const controller=new AbortController()
+  // The actual desktop uses desk.action. Feed the preview's synthetic replies
+  // here and verify the real renderer sends the captured zone and scoped IDs.
+  bookReader.mount({host,practice:false,signal:controller.signal,request:(op,body,zone)=>{
+    assert.equal(zone,false)
+    assert.equal(body.scene,'read')
+    assert.notEqual(body.book,'shop-diary')
+    calls.push({op,body})
+    const data=sample(op,body,true)
+    if(delay&&op==='bookGuideGenerate')return new Promise(resolve=>{release=()=>resolve(data)})
+    return data
+  }})
+  const page=views.at(-1)
+  const click=async key=>{page.fire('click',key);await tick()}
+  const shown=re=>assert.match(page.innerHTML,re)
+  const missing=re=>assert.doesNotMatch(page.innerHTML,re)
+  const input=(key,value)=>page.fire('input',key,value)
+  shown(/本地书库/)
+  await click('library')
+  assert.equal(calls.at(-1).op,'bookLibrary')
+  missing(/小店日记|研读记录|潮汐手记/)
+  await click('add')
+  input('title','<script>标题</script>')
+  input('text','</textarea><img src=x>')
+  await click('fmt-retelling')
+  shown(/&lt;script&gt;标题/)
+  shown(/&lt;\/textarea&gt;&lt;img src=x&gt;/)
+  missing(/<script>|<img/)
+  await click('inspectImport')
+  shown(/请先确认/)
+  assert.equal(calls.length,1)
+  await click('backShelf')
+  await click('example')
+  shown(/核对书目与分段/)
+  assert.equal(calls.at(-1).op,'bookImportPreview')
+  assert(!calls.some(x=>x.op==='bookImport'))
+  await click('import')
+  shown(/清晨的潮线/)
+  missing(/小店日记|用一笔买卖演示|记在纸上|赊账的熟客|第二天，我回到/)
+  assert.equal(calls.at(-2).body.confirmation,'example')
+  input('question','石阶')
+  await click('findText')
+  shown(/<mark>石阶<\/mark>/)
+  await click('mark-3')
+  await click('mark-4')
+  input('question','今天的潮水真的来得更晚吗？')
+  await click('localPreview')
+  assert.equal(calls.at(-1).op,'bookGuidePreview')
+  assert.equal(calls.at(-1).body.scope.join(','),'p3,p4')
+  shown(/今天的潮水真的来得更晚吗？/)
+  missing(/小店日记|天刚亮|左页|利润/)
+  assert(!calls.some(x=>x.op==='bookGuideGenerate'))
+  await click('generate')
+  shown(/比较缺少依据/)
+  missing(/小店日记|用一笔买卖演示|钱箱|天刚亮/)
+  assert.equal(calls.at(-1).body.scope.join(','),'p3,p4')
+  assert.equal(calls.at(-1).body.question,undefined)
+  await click('cite-0')
+  shown(/<mark>只有一行天气<\/mark>/)
+  await click('map')
+  await click('follow')
+  shown(/明天在同一段石阶/)
+  await click('section-1')
+  shown(/第二天，我回到/)
+  missing(/只有一行天气|比较缺少依据/)
+  await click('backShelf')
+  await click('archive-0')
+  await click('archived')
+  await click('remove-0')
+  shown(/最后一个版本/)
+  assert.equal(calls.at(-1).op,'bookDeletePreview')
+  await click('backShelf')
+  assert(!calls.some(x=>x.op==='bookDelete'))
+  await click('restore-0')
+  await click('active')
+  await click('add')
+  await click('example')
+  input('synthetic',true)
+  await click('inspectImport')
+  shown(/书库已有这份材料/)
+  await click('reuse')
+  await click('mark-2')
+  await click('localPreview')
+  delay=true
+  await click('generate')
+  await click('cancel')
+  release()
+  await tick()
+  shown(/清晨的潮线/)
+  missing(/还缺哪些记录/)
+  await click('localPreview')
+  await click('generate')
+  const before=page.innerHTML
+  controller.abort()
+  release()
+  await tick()
+  assert.equal(page.innerHTML,before)
+  console.log('OK: local library import, duplicate, escaped form, map, versioned sources, archive and stale responses')
+}
+
+
+checkReader().then(checkMaps).then(checkLesson).then(checkLibrary).catch(error=>{console.error(error);process.exitCode=1})

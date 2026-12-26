@@ -51,20 +51,21 @@ const BookReader=(()=>{
   replies:['对，有了同一口径的收入和成本，才有条件比较。','照片只能告诉你当时有多少现金。试着找两个月的账目。'],correct:0}
  const at=id=>id===4?gap:passages[id-1]
  const edition={book:'shop-diary',version:'v1',chapter:'credit'}
- const sameEdition=x=>x?.book===edition.book&&x.version===edition.version&&x.chapter===edition.chapter
+ const sameEdition=(x,base=edition)=>x?.book===base.book&&x.version===base.version&&x.chapter===base.chapter
  const check=valid=>{if(!valid)throw Error('位置或版本已变化，请重新打开本章。')}
  function matches(row,anchor,text,whole=false){
    const base=row?.anchor
-   if(!base||!sameEdition(anchor)||anchor.revision!==base.revision||anchor.block!==base.block)return false
+   if(!base||!sameEdition(anchor,base)||anchor.revision!==base.revision||anchor.block!==base.block)return false
    const {start,end}=anchor
    if(!Number.isInteger(start)||!Number.isInteger(end)||start<0||end<=start||end>base.end)return false
    if(whole&&(start!==0||end!==base.end))return false
    return Array.from(row.text).slice(start,end).join('')===text
  }
- function readChapter(book){
-   check(sameEdition(book)&&book.revision&&book.paragraphs?.length===passages.length)
+ function readChapter(book,base=edition){
+   check(sameEdition(book,base)&&book.revision&&book.paragraphs?.length>0&&
+     (base===edition?book.paragraphs.length===passages.length:book.item?.version===base.version&&book.paragraphs.length<=48))
    book.paragraphs.forEach((row,i)=>{
-     check(row.ordinal===i+1&&row.anchor.block==='p'+row.ordinal&&row.anchor.revision===book.revision)
+     check(sameEdition(row.anchor,base)&&row.ordinal===i+1&&row.anchor.block==='p'+row.ordinal&&row.anchor.revision===book.revision)
      check(typeof row.text==='string'&&Array.from(row.text).length===row.anchor.end)
      check(matches(row,row.anchor,row.text,true))
    })
@@ -359,10 +360,10 @@ const BookReader=(()=>{
     <div>${btn('left',icon('left',20),'pane','目录与查阅范围')}<strong>小店日记</strong><small>练习版</small></div>
     <div class="tabs">${[['map','AI 导读','star'],['source','原书','book'],['notes','摘记','note']].map(([id,text,key])=>
       btn(id,icon(key,16)+text,'','',pressed(s.view===id))).join('')}</div>
-    <div>${hasBoard?btn('board',icon('board',16)+'<span>组件画布</span>','pane','组件画布'):''}
+    <div>${btn('library',icon('book',16)+'<span>本地书库</span>','pane','本地书库')}${hasBoard?btn('board',icon('board',16)+'<span>组件画布</span>','pane','组件画布'):''}
      ${btn('right',icon('right',20),'pane',panelName(s))}</div></div>`
  }
- // The real library stays empty. Use the shell's zone action, which preserves its leave checks.
+ // Keep the shell's own zone action and its leave checks.
  function welcome(){
    const art=svg('0 0 480 320',`<g stroke-width="1.1">
     ${repeat(32,i=>`<path d="M240 265Q${188+i} ${102+i*4} ${83-i*2} ${43+i*6}Q135 ${79+i*6} 240 265Q345 ${79+i*6} ${397+i*2} ${43+i*6}Q${292-i} ${102+i*4} 240 265" opacity="${.35+i*.018}"/>`)}
@@ -371,8 +372,8 @@ const BookReader=(()=>{
     <div class="brand">${symbol()} AI 共读</div>
     <h1>今天想读懂什么？</h1>
     <p>从一个问题出发，沿阅读地图回到原句，<br>再用自己的话检验理解。</p>
-    <slot></slot></div>${art}</div>
-    <div class="foot"><span>切换到练习区后，选择「书籍阅读」体验离线共读。</span>
+    <div class="welcomeActions">${btn('library',icon('book',17)+' 本地书库','soft')}<slot></slot></div></div>${art}</div>
+    <div class="foot"><span>书库试用仅限合成材料。切换到练习区可体验离线共读。</span>
       ${btn('board',icon('board',17)+' 打开组件画布','soft')}</div></div>`
  }
 
@@ -591,7 +592,7 @@ const BookReader=(()=>{
  }
  const offline=r=>r?.provider==='mock'||r?.provider==='sample'
  const modelName=r=>offline(r)?'离线示例':r?.model||'未配置'
- function reviewPage(r,pending,failure){
+ function reviewPage(r,pending,failure,item){
    const ready=r.ticket&&r.snapshot&&!failure&&!pending, demo=offline(r.runtime)
    const running=pending==='bookGuideGenerate'
    const blocked=r.runtime&&!ready&&!pending&&!failure
@@ -601,7 +602,7 @@ const BookReader=(()=>{
     <div class="questionBox">
       <div class="where">${icon('star',17)} ${running?'正在生成阅读地图':'AI 阅读地图'}</div>
       <h1>${escape(r.question)}</h1>
-      <div class="meta">${icon('book',16)} 小店日记　·　第三章　·　${r.paragraphs.length} 段原文</div>
+      <div class="meta">${icon('book',16)} ${item?escape(item.title+' · '+item.edition+' · '+formats[item.format]):'小店日记　·　第三章'}　·　${r.paragraphs.length} 段</div>
     </div>
     <div class="lineTitle"><span>本轮材料</span>${running?'':btn('adjust','调整选材 '+icon('arrow',15),'link')}</div>
     ${r.paragraphs.map((p,i)=>`<div class="proofRow"><small>${two(i)}</small><div><b>${label(p.ordinal)}</b>
@@ -642,19 +643,22 @@ const BookReader=(()=>{
    }
    return rows
  }
- function vignette(n){
+ function vignette(n,local){
    if(n.kind==='question')return svg('0 0 92 76',`<g stroke-width="2.2">
      <circle cx="39" cy="33" r="25"/><circle cx="39" cy="33" r="21"/>
      <path d="M57 51l5 5m-3 2 5-5 15 13q3 3 0 6t-6 0zM31 28a8 8 0 1 1 12 7q-4 2-4 7m0 4v1"/>
      <path d="M70 10q0 8 8 8-8 0-8 8 0-8-8-8 8 0 8-8z" fill="currentColor"/></g>`)
    if(n.kind==='hypothesis')return svg('0 0 92 76',`<g stroke-width="2"><path d="M46 6v56M27 70q19-16 38 0zM9 24l74-10M8 50l13-27 13 27H8q13 20 26 0M58 43l13-27 13 27H58q13 20 26 0"/><circle cx="46" cy="19" r="4" fill="var(--paper)"/></g>`)
+   if(local)return svg('0 0 92 76',n.kind==='observation'?
+     '<g stroke-width="2"><path d="M46 19Q26 8 7 15v43q18-7 39 4 20-11 39-4V15Q66 8 46 19v43M15 24q11-4 23 2M15 33q11-4 23 2M15 42q11-4 23 2M54 45l7 5 15-19"/></g>':
+     '<g stroke-width="2"><circle cx="46" cy="36" r="32"/><circle cx="46" cy="36" r="28"/><path d="M60 16L39 30l-7 26 21-14zM39 30l14 12" fill="currentColor" fill-opacity=".14"/></g>')
    const id=n.refs[0]?.ordinal
    return id===1?shop():id===2?cash():ledger()
  }
  function card(a,n){
    const i=a.nodes.indexOf(n)
    const ref=n.refs.map(r=>r.ordinal).sort().join('、')
-   return btn('point-'+i,`<span class="engraving">${vignette(n)}</span>
+   return btn('point-'+i,`<span class="engraving">${vignette(n,a.local)}</span>
      <span class="cardBody"><small>${two(i)}<i></i>${n.doubt?'依据存疑':kinds[n.kind]}</small>
      <strong>${escape(n.text)}</strong>${ref?`<span>第 ${ref} 段 ${icon('arrow',13)}</span>`:''}</span>`,
      'point '+n.kind+(Array.from(n.text).length>7?' verbose':''),'',pressed(a.active===i))
@@ -672,8 +676,8 @@ const BookReader=(()=>{
      <div class="source">${icon('idea',17)} ${n.kind==='hypothesis'?'假设情境，非原文':'待查证，暂无直接引文'}</div>
      <p>${escape(n.ask)}</p></section>`
    return n.refs.map((r,i)=>`<section class="trace">
-     <div class="source">${icon('quote',17)} ${label(r.ordinal)} · 原文
-       ${btn('cite-'+i,'定位原文 '+icon('arrow',15),'link')}</div>
+     <div class="source">${icon('quote',17)} ${label(r.ordinal)} · ${s.book.item?.format==='excerpt'?'录入短摘':'原文'}
+       ${btn('cite-'+i,(s.book.item?.format==='excerpt'?'定位短摘 ':'定位原文 ')+icon('arrow',15),'link')}</div>
      <p>${highlight(rowAt(s,r.ordinal),r.anchor)}</p></section>`).join('')
  }
  function atlasPage(s){
@@ -686,17 +690,17 @@ const BookReader=(()=>{
         ${btn('list',icon('list',16),'','顺序列表',pressed(s.list))}
        </div></div></div>
     <div class="intro"><h1>${escape(a.question)}</h1>
-      <div>${escape(modelName(a.runtime))} · 第三章<i></i>${a.nodes.length} 个节点 · ${a.edges.length} 条关系</div>
+      <div>${escape(modelName(a.runtime))} · ${s.book.item?escape((paper(s.book.item.format)?formats[s.book.item.format]+' · ':'')+s.book.heading):'第三章'}<i></i>${a.nodes.length} 个节点 · ${a.edges.length} 条关系</div>
     </div>
     ${s.list?`<div class="atlasList">${a.nodes.map(item=>`<div>${card(a,item)}${connections(a,item)}</div>`).join('')}</div>`:
       `<div class="constellation" role="group" aria-label="阅读地图，选中节点查看解释和原文">
        <svg aria-hidden="true" class="wires"></svg>
        ${rows.map(row=>`<div class="tier">${row.map(item=>card(a,item)).join('')}</div>`).join('')}
       </div>`}
-    <div class="underMap">${demoButton('soft fromMap')}<span>${icon('shield',15)} ${n.refs.length?'引文已逐字核对':'需要更多依据'}</span>
+    <div class="underMap">${s.book.item?'':demoButton('soft fromMap')}<span>${icon('shield',15)} ${n.refs.length?(s.book.item?.format==='excerpt'?'仅核对录入文字':'引文已逐字核对'):'需要更多依据'}</span>
       ${n.refs.length?btn('doubt',n.doubt?'撤销存疑':'依据不支持？','link doubt','',pressed(!!n.doubt)):''}
       ${btn('explain','伴读解析 '+icon('right',16),'link')}
-      ${btn('source','阅读原书 '+icon('forward',15),'link')}</div>
+      ${btn('source',(s.book.item?'返回材料 ':'阅读原书 ')+icon('forward',15),'link')}</div>
     <div class="proof" aria-live="polite">${n.doubt?`<div class="caution">你已对这个节点的依据存疑。可回到原文查证，或${btn('adjust','调整选材','link')}。</div>`:''}${proof(s)}</div>
    </div>`
  }
@@ -714,10 +718,10 @@ const BookReader=(()=>{
       <h2>${escape(n.text)}</h2><p>${escape(n.detail)}</p>
       ${n.refs.map((r,i)=>btn('cite-'+i,'核对第 '+r.ordinal+' 段 '+icon('arrow',14),'link')).join('')}
     </div>
-    <div class="inquiry"><div class="where">${icon('idea',18)} 想一想</div><h3>${escape(n.ask)}</h3>${demoButton()}</div>
+    <div class="inquiry"><div class="where">${icon('idea',18)} 想一想</div><h3>${escape(n.ask)}</h3>${s.book.item?btn('follow','用这个问题再读 '+icon('arrow',15),'link'):demoButton()}</div>
     ${a.edges.length?`<div class="chain"><div class="where">${icon('map',16)} 关联节点</div>${connections(a,n)}</div>`:''}
     ${a.missing.length?`<div class="missing"><b>还缺哪些材料</b><p>${a.missing.map(escape).join('、')}</p></div>`:''}
-    </div>${n.refs.length||s.view!=='map'?memo(selected(s),s):
+    </div>${s.book.item?'':n.refs.length||s.view!=='map'?memo(selected(s),s):
       `<div class="noRef">${icon('shield',17)} 这个节点没有直接引文。选择一段原文再记摘记。</div>`}`
  }
  // Draw against measured button boxes so type size and wrapping cannot desync links.
@@ -753,13 +757,456 @@ const BookReader=(()=>{
      `<text x="${t.x}" y="${t.y+4}" text-anchor="middle">${t.text}</text>`).join('')
  }
 
- function mount({host,practice,signal,components,request,offlineFile=false}){
+ // R05. The file-only tour uses the same synthetic text as the desktop's
+ // optional example. No book is inserted until the reader confirms a preview.
+ const formats={md:'Markdown',txt:'纯文本',excerpt:'纸书短摘',retelling:'读者转述'}
+ const paper=fmt=>['excerpt','retelling'].includes(fmt)
+ const tide=()=>({title:'潮汐手记',author:'林屿',translator:'',edition:'观测版',format:'md',heading:'',page:'',
+   text:['# 清晨的潮线','天刚亮，灯塔的光还在水面上。我把一根细竹竿插在潮水刚刚抵达的地方。',
+    '六点，水退到了竹竿下方，露出一条发亮的石阶。七点再来时，石阶已经没入水里。',
+    '老船长说，今天的潮水来得比昨天晚。可是昨天的本子上，只有一行天气。',
+    '我把听来的话写在左页，把亲眼看见的水位画在右页。空白的地方，留给明天。',
+    '# 另一把尺','第二天，我回到同一段石阶，把手表和钟楼的时间对了一遍。','潮水漫过第三阶的时候，钟楼刚敲过七下。'].join('\n')})
+ const material=item=>[item.author,item.translator&&item.translator+' 译',item.edition,formats[item.format]].filter(Boolean).map(escape).join('　·　')
+ const sourceLabel=item=>paper(item.format)?'读者录入 · '+formats[item.format]+' · '+escape(item.page?'页码 '+item.page:'页码未知'):'本地文本 · '+formats[item.format]
+ const stateRef=({book,version,rev})=>({book,version,rev})
+ const blankImport=item=>({title:item?.title||'',author:item?.author||'',translator:item?.translator||'',edition:'',
+   format:'md',heading:'',page:'',text:'',...(item?{book:item.book}:{})})
+
+ // Engraved sea chart. Curves and constellations stay local to the reading surface.
+ function seascape(){
+   return svg('0 0 540 226',`<g stroke="#c7f0df">
+     <circle cx="342" cy="91" r="52" fill="#f8daa0" stroke="#ffe3b5"/>
+     ${repeat(6,i=>`<circle cx="342" cy="91" r="${62+i*11}" opacity="${.36-i*.052}" stroke-dasharray="${i%2?'2 4':'none'}"/>`)}
+     <path d="M50 129L126 83 180 101 245 48 289 55" stroke-dasharray="3 4" opacity=".7"/>
+     ${[[50,129],[126,83],[180,101],[245,48],[289,55],[460,47],[499,102],[167,32]].map(([x,y],i)=>`<g transform="translate(${x} ${y})" fill="#ffe5ae" stroke="#ffe5ae">
+       ${i%3===0?'<path d="M0-9Q0 0 7 0Q0 0 0 9Q0 0-7 0Q0 0 0-9Z"/>':'<circle r="2"/>'}</g>`).join('')}
+     <path d="M18 185Q166 96 277 150T534 117V226H0" fill="#195854" stroke="none"/>
+     ${repeat(19,i=>`<path d="M${14+2*i} ${184+3*i}Q163 ${96+3*i} 280 ${150+2.6*i}T545 ${112+4*i}" opacity=".42"/>`)}
+     <path d="M66 218Q178 203 284 157T559 180V232H68" fill="#0c4140" stroke="none"/>
+     ${repeat(23,i=>`<path d="M${62+2*i} ${216+2*i}Q178 ${203+3*i} 284 ${157+3.6*i}T559 ${180+2*i}" opacity=".58"/>`)}
+     <g fill="#ffe5ae" stroke="#0c4140" stroke-width="1.5"><path d="M395 159L401 94H415L422 161ZM396 94V88H420V94ZM398 77L408 67 418 77ZM400 88V77H416V88Z"/>
+     <path d="M400 106L416 113V124L399 118ZM398 132L420 140V149L397 141Z" fill="#20554d"/></g>
+     <path d="M308 173L356 155 384 156 397 144 433 148 487 179 551 186V226H300" fill="#103d3c" stroke="none"/>
+     ${repeat(14,i=>`<path d="M0 ${224+i*4}Q173 ${147+i*4} 324 ${185+i*3}T551 ${194+i*4}" stroke="#a4d8c5" opacity=".67"/>`)}
+     </g>`)
+ }
+ function jacket(item){
+   return `<div class="binding"><div class="cover bound"><div class="edition">${formats[item.format]}</div>
+     <strong>${escape(item.title)}</strong><div class="coverArt">${seascape()}</div></div></div>`
+ }
+ function catalogue(l){
+   const count=l.items.filter(i=>i.archived).length
+   return `<div class="stacks">
+     <section class="seaHero"><div><div class="where">${icon('star',18)} AI 共读</div>
+      <h1>从一段文字，读到一个问题</h1><p>选出在意的段落，让 AI 梳理线索。每条引文都能回到书里。</p>
+      ${l.offline?btn('example',icon('book',18)+(l.items.length?' 重开合成样本':' 试读合成样本'),'soft'):btn('add',icon('book',18)+' 添加阅读材料','soft')}
+      ${!l.items.length&&!l.offline?btn('example','试读合成样本 '+icon('forward',15),'link'):''}</div>${seascape()}</section>
+     <div class="libRow"><h2>本地书库</h2><div class="switch">
+      ${btn('active','在读　'+(l.items.length-count),'','',pressed(!l.archive))}
+      ${btn('archived','已归档　'+count,'','',pressed(l.archive))}</div></div>
+     ${l.items.map((item,i)=>{
+       if(item.archived!==l.archive)return ''
+       const versions=l.items.filter(v=>v.book===item.book).length
+       return `<div class="libItem">${jacket(item)}<div><h2>${escape(item.title)}</h2><p>${material(item)}</p>
+         <small>${item.sectionCount} 节　·　${item.paragraphCount} 段　·　${item.characters} 字符${versions>1?'　·　同书 '+versions+' 版':''}　·　${escape(item.version.slice(0,6))}</small></div>
+         <div class="libTools">${item.archived?btn('restore-'+i,'恢复在读','soft')+btn('remove-'+i,'删除…','link danger'):
+          btn('open-'+i,'打开共读 '+icon('forward',15),'soft')+(l.offline?'':btn('edition-'+i,'添加版本','link'))+btn('archive-'+i,'归档','link')}</div></div>`
+     }).join('')}
+     ${!l.items.some(i=>i.archived===l.archive)?`<div class="emptyShelf">${l.archive?'归档后可在这里恢复或核对删除范围。':l.offline?'选择「试读合成样本」，预览《潮汐手记》的章节与段落。':'还没有在读材料。先添加一份合成文本，或录入纸书短摘。'}</div>`:''}
+     <p class="libNotice">${icon('shield',16)} ${l.offline?'离线预览只演示合成样本，刷新后重置。':'试用书库按资料区保存在本机，尚未接入备份。请只使用合成材料。'}</p>
+   </div>`
+ }
+ function intake(l){
+   const f=l.form,manual=paper(f.format)
+   const field=(k,name,n,tip='选填')=>`<label>${name}<input data-field="${k}" maxlength="${n}" placeholder="${tip}" value="${escape(f[k])}" ${k==='title'&&f.book?'readonly':''}></label>`
+   return `<div class="libSheet"><div class="libArt">
+     <div class="where">${icon('star',18)} AI 共读</div><h1>${f.book?'添加新版本':'添加阅读材料'}</h1>
+     <p>${f.book?'同一本书的不同译本或修订稿会并列保留。换版后可以重新定位段落。':'先在本机预览分段。入库后再挑选想读懂的句子，交给 AI 一起研读。'}</p>
+     ${seascape()}</div>
+     <div class="libForm"><div class="libRow"><h2>材料来源</h2>${f.book?'':btn('example','填入合成样本','link')}</div>
+       <div class="libTypes">${Object.entries(formats).map(([key,name])=>btn('fmt-'+key,name,'','',pressed(key===f.format))).join('')}</div>
+       <div class="libFields">${field('title','书名',100,'必填')+field('edition','版本',60,'如 初版、手录一')+field('author','作者',60)+field('translator','译者',60)}
+       ${manual?field('heading','章节',80)+field('page','页码',24,'未填显示未知'):''}</div>
+       <div class="libRow"><b>${manual?formats[f.format]:'正文'}</b>${manual?'<small>最多 4,000 字</small>':
+         `<label class="link fileLabel">${icon('up',15)} 选择 UTF-8 文件<input data-file type="file" accept=".txt,.md,.markdown"></label>`}</div>
+       <textarea data-field="text" rows="6" aria-label="录入正文" placeholder="${manual?'请使用合成文字演示…':'粘贴合成文本，或选择 TXT / Markdown 文件，最多 224 KiB…'}">${escape(f.text)}</textarea>
+       <p class="libNotice">${f.format==='retelling'?'转述只用于提出待核问题，不会显示为引文。':manual?'仅核对手工录入的文字，无法验证纸书原页。':'按标题和换行分段，保留标记，不加载图片、网页或脚本。'}</p>
+       <label class="assent"><input type="checkbox" data-field="synthetic" ${f.synthetic?'checked':''}>仅使用合成材料试用，了解书库尚未接入备份</label>
+       <div class="libTools">${btn('backShelf','取消','link')+btn('inspectImport','预览分段 '+icon('forward',16),'go')}</div>
+     </div></div>`
+ }
+ function inspectImport(l){
+   const p=l.preview,t=p.item||p.duplicate
+   return `<div class="libSheet"><div class="libArt">${jacket(t)}<h2>${escape(t.title)}</h2>
+     <p>${material(t)}</p>${paper(t.format)?`<p>${sourceLabel(t)}</p>`:''}</div><div class="libForm">
+     <div class="where">${icon('shield')} 本机预览　·　未调用 AI</div>
+     <h1>${p.duplicate?'书库已有这份材料':'核对书目与分段'}</h1>
+     <div class="libCounts">${[[t.sectionCount,'节'],[t.paragraphCount,'段'],[t.characters,'字符']].map(([v,k])=>`<span><b>${v}</b> ${k}</span>`).join('')}</div>
+     ${p.duplicate?`<p>相同材料已经${t.archived?'归档':'在读'}，本次不会新增副本。</p>`:
+     `<small>开头节选　·　${formats[t.format]}</small><div class="specimen">${escape(p.sample)}</div>`}
+     <p class="libNotice">${l.offline?'合成样本只在当前预览页面保留。':'仅在本机当前资料区登记，尚未接入公共备份。'}</p>
+     <div class="libTools">${btn(l.offline?'backShelf':'editImport',l.offline?'取消':'返回编辑','link')}
+       ${p.duplicate?btn('reuse',t.archived?'恢复并打开':'打开已有版本','go'):btn('import','确认入库并打开 '+icon('forward',16),'go')}</div>
+    </div></div>`
+ }
+ function deletion(l){
+   const {item,remaining}=l.removal
+   return `<div class="deleteSheet"><div class="where danger">不可撤销</div>
+     <h1>删除这个本地版本？</h1><h2>${escape(item.title)}</h2><p>${material(item)}　·　${escape(item.version.slice(0,6))}</p>
+     <p>将删除此版本的书目和${paper(item.format)?'手录材料':'本地正文副本'}，共 ${item.sectionCount} 节、${item.paragraphCount} 段。${remaining?'同书另外 '+remaining+' 个版本会保留。':'这是本书最后一个版本。'}</p>
+     <p>此版本的段落链接将失效。地图只在本次阅读中显示，尚无持久摘记或回想。不会删除电脑上的源文件、已有导出或备份，无法撤回已经发送的内容。</p>
+     <div class="libTools">${btn('backShelf','保留版本','soft')+btn('delete','确认删除本地版本','go erase')}</div></div>`
+ }
+
+ function localIndex(l){
+   const w=l.read,b=w.book,t=b.item
+   const options=l.items.map((item,i)=>item.book===b.book&&!item.archived?
+     `<option value="${i}" ${item.version===b.version?'selected':''}>${escape(item.edition)} · ${escape(item.version.slice(0,6))}</option>`:'').join('')
+   return `<aside class="left indexPane" aria-label="书籍目录">${jacket(t)}
+      <h2>${escape(t.title)}</h2><p>${material(t)}</p>
+      ${l.items.filter(i=>i.book===t.book&&!i.archived).length>1?
+        `<label>切换版本，查找第 ${w.source} 段<select data-edition>${options}</select></label>`:''}
+      <div class="chapters"><div class="libRow"><b>目录</b><small>${b.contents.length} 节</small></div>
+       ${b.contents.map((c,i)=>btn('section-'+i,`<small>${two(i)}</small><span>${escape(c.heading)}</span>`,
+        'chapter'+(c.chapter===b.chapter?' current':''),'',pressed(c.chapter===b.chapter))).join('')}</div>
+     </aside>`
+ }
+ function folio(w){
+   const b=w.book,t=b.item
+   const i=b.contents.findIndex(c=>c.chapter===b.chapter)
+   const heading=b.paragraphs[0].text.replace(/^ {0,3}#{1,6}\s+/,'').trim()===b.heading
+   const titleLine=heading&&!(w.source===1&&w.highlight)
+   const suggestion=w.moved==='manual'?'需要重新定位。未找到唯一对应的原句，请在本版重新选段。':
+     w.moved==='unique'?'在本版找到一处相同文字。请核对高亮处再选材。':''
+   return `<div class="folio">
+     <div class="libRow"><span class="where">${icon('book',16)} ${sourceLabel(t)}</span>
+     <small>${two(i)} / ${String(b.contents.length).padStart(2,'0')}</small></div>
+     <h1 class="folioTitle ${titleLine&&w.picked.includes(1)?'chosen':''}" ${titleLine?'id="line1"':''}>
+       ${titleLine?btn('mark-1',w.picked.includes(1)?icon('check',15):'01','markPara','选取标题行',pressed(w.picked.includes(1))):''}
+       <span>${escape(b.heading)}</span></h1>
+     <div class="bookRule"><i></i></div>
+     ${suggestion?`<div class="caution">${suggestion}</div>`:''}
+     <div class="lines">${b.paragraphs.map(({ordinal:id,text,anchor},j)=>{
+       const picked=w.picked.includes(id),marked=w.source===id&&w.highlight
+       if(j===0&&titleLine)return ''
+       return `<div class="textLine ${picked?'chosen':''} ${marked?'located':''} ${heading&&!j?'headingLine':''}" id="line${id}">
+         ${btn('mark-'+id,picked?icon('check',15):two(id-1),'markPara','选取第 '+id+' 段',pressed(picked))}
+         <p>${marked?highlight({text,anchor},w.highlight):escape(text)}</p></div>`
+     }).join('')}</div>
+     <div class="libRow endPage">${i?btn('section-'+(i-1),icon('back',15)+' 上一节','link'):'<span></span>'}
+       <small>本节共 ${b.paragraphs.length} 段</small>
+       ${i+1<b.contents.length?btn('section-'+(i+1),'下一节 '+icon('forward',15),'link'):'<span></span>'}</div>
+   </div>`
+ }
+ function readingPrompt(w){
+   const t=w.book.item,retelling=t.format==='retelling'
+   const rows=w.book.paragraphs.filter(p=>w.picked.includes(p.ordinal))
+   const chars=rows.reduce((n,p)=>n+p.anchor.end,0)
+   return `<div class="inkPanel"><div class="aiPlate"><div class="where">${icon('star',18)} AI 共读</div>
+    <h2>${retelling?'把转述变成问题':'绘制阅读地图'}</h2>
+    <p>${retelling?'只提出待核问题，暂不下结论。':'从选中的文字里，辨认事实与推断。'}</p>${seascape()}</div>
+    <div class="questions"><label for="readerQuestion">想读懂什么？</label>
+     <textarea id="readerQuestion" rows="3" maxlength="160" data-field="question" placeholder="写下问题，或让 AI 帮你梳理线索…">${escape(w.question)}</textarea>
+     <div class="libRow">${btn('ideas','换个问题','link')+btn('findText',icon('search',15)+' 本节找线索','link')}</div>
+     <div class="libRow selectedLines"><b>本轮材料</b><small>${rows.length} / 6 段 · ${chars} 字</small></div>
+     ${w.findMessage?`<div class="foundLines"><p class="libNotice">${escape(w.findMessage)}</p>
+       ${w.hits.map(h=>btn('line-'+h.ordinal,label(h.ordinal)+' · '+escape(h.word),'link found')).join('')}</div>`:''}
+     ${rows.length?rows.map(p=>`<div class="pickedLine">
+        ${btn('line-'+p.ordinal,`<small>${two(p.ordinal-1)}</small><span>${escape(p.text)}</span>`,'peek')}
+        ${btn('mark-'+p.ordinal,icon('close',15),'pane','移除第 '+p.ordinal+' 段')}</div>`).join(''):
+      `<p class="libNotice">点段号选材，或用问题在本节查找。只有勾选的段落会进入预览。</p>`}
+     ${btn('localPreview',icon('star',17)+' 预览 AI 阅读地图','go','',rows.length?'':'disabled')}
+     <p class="libNotice">${icon('shield',15)} 只发送确认过的问题与选段</p>
+    </div></div>`
+ }
+ function localReader(l,pending,failure){
+   const w=l.read,review=w.review,map=w.view==='map'&&!review
+   const middle=review?reviewPage(review,pending,failure,w.book.item):map?atlasPage(w):folio(w)
+   const right=review?`<div class="mentor"><div class="brand">${symbol()} 发送前核对</div>
+     <div class="turn"><h2>${escape(w.book.heading)}</h2><p>${sourceLabel(w.book.item)}</p>
+      <p>${w.book.item.format==='retelling'?'这些文字是读者转述。只生成待查问题，不会当成引文。':'仅使用勾选的材料生成一张地图。可回到对应段落核对引文。'}</p></div></div>`:
+     map?atlasSide(w):readingPrompt(w)
+   return `<div class="localSpread ${w.panel?'panelOpen':''} ${w.toc?'tocOpen':''} ${review?'reviewing':''}">
+     ${localIndex(l)}<main>${middle}</main><aside class="right">${right}</aside>
+     </div>`
+ }
+ function localDesk(l,pending,failure){
+   const w=l.read
+   const body=w?localReader(l,pending,failure):l.removal?deletion(l):l.preview?inspectImport(l):l.form?intake(l):catalogue(l)
+   const sub=w||l.form||l.preview||l.removal
+   return `<div class="desk lib">
+    <header class="libBar">${btn(sub?'backShelf':'exitLibrary',icon('back',16)+(sub?' 书库':' 返回共读'),'link')}
+     ${w?`${btn('toc',icon('list',17)+' 目录','pane miniToc','',pressed(w.toc))}<strong>${escape(w.book.title)}</strong>
+       ${w.atlas&&!w.review?btn(w.view==='map'?'source':'map',w.view==='map'?'读材料':'返回地图','soft'):''}
+       ${w.review?'':btn('panel',icon('star',16)+(w.panel?' 读材料':w.view==='map'?' 伴读解析':' AI 共读 · '+w.picked.length),'ask miniPanel')}`:
+       `<strong>${l.practice?'练习区':'正式区'}　/　书籍阅读</strong><small>${l.offline?'离线示例':'本机试用'}</small>`}
+    </header>
+    ${failure&&!w?.review?`<div class="alert" role="alert">${escape(failure)} ${btn('dismissError','知道了','link')}</div>`:''}
+    ${pending&&!w?.review?'<div role="status" class="libProgress">正在本机核对…</div>':''}
+    ${w?body:`<div class="libBody">${body}</div>`}</div>`
+ }
+
+
+ function mount({host,practice,signal,components,request,offlineFile=false,startLibrary=false}){
    if(signal.aborted)return
    const shell=document.createElement('div')
    const root=shell.attachShadow({mode:'open'})
    host.replaceChildren(shell)
    // Only the last action on the live mount may change the reading session.
    let s,serial=0,pending='',failure='',review=null
+   // Keep imported books outside the resumable shop exercise. A fresh mount
+   // never inherits text, model tickets or selected paragraphs from another zone.
+   let local=null
+   function drawLocal(style,focus){
+     const main=root.querySelector('main'),side=root.querySelector('.right')
+     const keep=!focus||focus.startsWith('mark-')||focus==='panel'||focus==='doubt'||focus.startsWith('point-')
+     const scroll=keep?main?.scrollTop:0,scrollSide=keep?side?.scrollTop:0
+     const scrollForm=root.querySelector('.libBody')?.scrollTop
+     wiring.disconnect()
+     root.innerHTML=style+localDesk(local,pending,failure)
+     const w=local.read
+     if(w&&scroll)root.querySelector('main').scrollTop=scroll
+     if(w&&scrollSide)root.querySelector('.right').scrollTop=scrollSide
+     if(!focus&&scrollForm&&root.querySelector('.libBody'))root.querySelector('.libBody').scrollTop=scrollForm
+     if(pending)root.querySelectorAll?.('button:not([data-do=cancel]), input, textarea, select').forEach(el=>el.disabled=true)
+     const box=root.querySelector('.constellation')
+     if(box&&w?.atlas){connect(box,w.atlas);wiring.observe(box)}
+     if(focus==='position')root.querySelector('#line'+w.source)?.scrollIntoView({block:'center'})
+     else if(focus==='question')root.querySelector('#readerQuestion')?.focus()
+     else if(focus)q(focus)?.focus({preventScroll:true})
+   }
+   function localShelf(refresh=false){
+     const archive=local?.archive||false,items=local?.items||[]
+     local={practice,offline:offlineFile,archive,items}
+     if(refresh)return send('bookLibrary',{},data=>{
+       check(Array.isArray(data.items))
+       local.items=data.items
+       return offlineFile?'example':'add'
+     })
+     draw(offlineFile?'example':'add')
+   }
+   function updateEdition(item){
+     const i=local.items.findIndex(t=>t.version===item.version)
+     if(i<0)local.items.unshift(item)
+     else local.items[i]=item
+   }
+   const address=({book,version,chapter})=>({book,version,chapter})
+   function readLocal(item,chapter='c1',move){
+     const key={book:item.book,version:item.version,chapter}
+     return send('bookOpen',key,data=>{
+       const book=readChapter(data,key)
+       const w=makeSession(book)
+       Object.assign(w,{view:'source',source:1,question:'',picked:[],moved:move?.status})
+       if(move?.anchor){
+         const row=rowAt(w,move.ordinal)
+         check(matches(row,move.anchor,move.text))
+         w.source=move.ordinal;w.highlight=move.anchor
+       }
+       updateEdition(data.item)
+       local={...local,form:null,preview:null,read:w,archive:false}
+       return move?.anchor?'position':'toc'
+     })
+   }
+   function switchVersion(target){
+     const w=local.read,anchor=w.highlight||rowAt(w,w.source).anchor
+     const text=Array.from(rowAt(w,w.source).text).slice(anchor.start,anchor.end).join('')
+     return send('bookRelocate',{...address(w.book),anchor,target:target.version},data=>{
+       check(data.status==='unique'||data.status==='manual')
+       readLocal(target,data.anchor?.chapter,{...data,text})
+     })
+   }
+   function archiveEdition(item,open=false){
+     return send('bookArchive',{...stateRef(item),archived:!item.archived},data=>{
+       updateEdition(data.item)
+       if(open)readLocal(data.item)
+       else localShelf()
+     })
+   }
+   function parseImport(commit=false){
+     const data={...local.form}
+     if(!paper(data.format)){delete data.heading;delete data.page}
+     if(!data.synthetic){failure='请先确认本次只使用合成材料。';return draw()}
+     if(commit)data.confirmation=local.preview.confirmation
+     return send(commit?'bookImport':'bookImportPreview',data,result=>{
+       if(commit&&result.item){
+         updateEdition(result.item)
+         local.form=null;local.preview=null
+         readLocal(result.item)
+       }else{
+         check(result.duplicate||result.item&&result.confirmation)
+         local.preview=result
+         return result.duplicate?'reuse':'import'
+       }
+     })
+   }
+   async function readFile(file){
+     if(!file||!local.form||pending||offlineFile)return
+     const token=++serial
+     try{
+       if(!/\.(txt|md|markdown)$/i.test(file.name)||file.size>224*1024)throw Error('请选择 224 KiB 以内的 TXT 或 Markdown 文件。')
+       const bytes=await file.arrayBuffer()
+       if(token!==serial||signal.aborted)return
+       const text=new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(bytes)
+       if(!text.trim()||text.includes('\0'))throw Error('没有可读文本，请检查文件。')
+       const f=local.form
+       f.text=text;f.format=/\.txt$/i.test(file.name)?'txt':'md'
+       if(!f.title)f.title=Array.from(file.name.replace(/\.[^.]+$/,'')).slice(0,100).join('')
+       failure=''
+     }catch(e){
+       if(token!==serial||signal.aborted)return
+       failure=e instanceof TypeError?'无法读取 UTF-8 文本，请检查文件编码。':e.message
+     }
+     draw()
+   }
+   function bookPayload(w,rows=w.book.paragraphs){
+     return {...address(w.book),revision:w.book.revision,scope:rows.map(p=>p.anchor.block)}
+   }
+   function checkLocal(w,result){
+     check(sameEdition(result,w.book)&&result.revision===w.book.revision)
+   }
+   function goLine(w,id,anchor=rowAt(w,id).anchor){
+     return send('bookLocate',{...bookPayload(w),anchor},result=>{
+       check(result.ordinal===id&&matches(rowAt(w,id),result.anchor,result.text)&&
+         result.anchor.start===anchor.start&&result.anchor.end===anchor.end)
+       w.source=id;w.highlight=result.anchor;w.view='source';w.panel=false;w.toc=false;w.moved=null
+       return 'position'
+     })
+   }
+   function findText(w){
+     const question=w.question.trim()
+     if(!question){failure='先写下想在本节查找的问题。';return draw('question')}
+     return send('bookSearch',{...bookPayload(w),question},result=>{
+       checkLocal(w,result)
+       check(result.question===question&&result.searched===w.book.paragraphs.length)
+       for(const hit of result.hits)check(matches(rowAt(w,hit.ordinal),hit.anchor,hit.word))
+       const first=result.hits[0]
+       w.findMessage=first?'本节找到 '+result.total+' 段。已高亮首处，点段号加入本轮。':'本节未找到匹配文字。可以换词或直接选段。'
+       w.hits=result.hits
+       if(first){w.source=first.ordinal;w.highlight=first.anchor;w.panel=false;return 'position'}
+     })
+   }
+   function resetHits(w){
+     if(!w.findMessage)return
+     w.findMessage='';w.hits=[]
+     root.querySelector('.foundLines')?.remove()
+   }
+   function localPreview(w){
+     if(!w.picked.length){failure='请先点段号选取一至六段材料。';return draw()}
+     const paragraphs=w.book.paragraphs.filter(p=>w.picked.includes(p.ordinal))
+     const question=w.question.trim()||(w.book.item.format==='retelling'?'要核对这段转述，还需要查哪些材料？':'哪些是直接观察，哪些是推断？还需要查证什么？')
+     w.question=question;w.panel=false;w.toc=false
+     w.review={question,paragraphs}
+     const payload={...bookPayload(w,paragraphs),question,anchors:paragraphs.map(p=>p.anchor)}
+     return send('bookGuidePreview',payload,data=>{
+       checkLocal(w,data);checkStudy(w.review,data)
+       check(data.runtime&&typeof data.prompt==='string')
+       w.review=data
+       return 'cancel'
+     })
+   }
+   function localGenerate(w){
+     if(!w.review?.ticket||!w.review.snapshot||!w.review.runtime?.configured)return
+     const {snapshot,ticket,paragraphs}=w.review
+     delete w.review.ticket
+     return send('bookGuideGenerate',{...bookPayload(w,paragraphs),snapshot,ticket},data=>{
+       checkLocal(w,data)
+       const atlas=checkedGuide(w.review,data)
+       if(w.book.item.format==='retelling')check(atlas.nodes.every(n=>n.kind==='question'&&!n.refs.length))
+       w.atlas={...atlas,local:true}
+       w.list=false;w.view='map';w.review=null
+       return 'point-'+atlas.active
+     })
+   }
+   function readerAction(key,w){
+     const [cmd,num]=key.split('-'),id=Number(num)
+     if(key==='cancel'){w.review=null;w.toc=false;return draw('localPreview')}
+     if(key==='toc'){w.toc=!w.toc;w.panel=false;return draw('toc')}
+     if(key==='panel'||key==='explain'){w.panel=!w.panel;w.toc=false;return draw('panel')}
+     if(cmd==='section')return readLocal(w.book.item,w.book.contents[id].chapter)
+     if(cmd==='line')return goLine(w,id,w.hits?.find(h=>h.ordinal===id)?.anchor)
+     if(cmd==='mark'&&rowAt(w,id)){
+       const picks=w.picked.includes(id)?w.picked.filter(i=>i!==id):[...w.picked,id]
+       if(picks.length>6||picks.reduce((n,i)=>n+rowAt(w,i).anchor.end,0)>4000){
+         failure='每轮最多 6 段、4,000 字。请先移除一段。'
+       }else{
+         w.picked=picks;w.source=id;w.highlight=null;w.atlas=null;w.moved=null
+       }
+       return draw(key)
+     }
+     if(key==='ideas'){
+       const ideas=w.book.item.format==='retelling'?['要核对这段转述，还需要查哪些材料？','哪些说法需要回到书里确认？']:
+        ['哪些是直接观察，哪些是推断？','哪两处细节值得放在一起读？','如果结论不成立，还可能有什么解释？']
+       resetHits(w)
+       w.question=ideas[(ideas.indexOf(w.question)+1)%ideas.length]
+       return draw('question')
+     }
+     if(key==='findText')return findText(w)
+     if(key==='localPreview'||key==='preview')return localPreview(w)
+     if(key==='generate')return localGenerate(w)
+     if(key==='adjust'||key==='follow'){
+       if(key==='follow'){resetHits(w);w.question=currentNode(w).ask}
+       w.review=null;w.view='source';w.panel=key==='follow'&&host.clientWidth<=850;w.toc=false;w.atlas=null
+       return draw('question')
+     }
+     if(!w.atlas)return
+     if(key==='source'){w.view='source';w.panel=false;w.toc=false;return draw('position')}
+     if(cmd==='cite'){
+       const ref=currentNode(w).refs[id]
+       return goLine(w,ref.ordinal,ref.anchor)
+     }
+     if(cmd==='jump'||cmd==='point'){
+       w.atlas.active=id
+       if(cmd==='point')w.panel=false
+     }else if(key==='doubt')currentNode(w).doubt=!currentNode(w).doubt
+     else if(key==='list'||key==='diagram')w.list=key==='list'
+     else if(key!=='map')return
+     w.view='map';w.toc=false
+     if(key==='map')w.panel=false
+     draw(key)
+   }
+   function localAction(key){
+     if(pending&&key!=='cancel')return
+     invalidate()
+     const l=local
+     if(key==='dismissError')return draw()
+     if(key==='backShelf')return localShelf(true)
+     if(key==='exitLibrary'){local=null;return practice&&!s?openChapter():draw('library')}
+     if(l.read)return readerAction(key,l.read)
+     const [cmd,num]=key.split('-'),i=Number(num),item=l.items[i]
+     if(key==='active'||key==='archived'){l.archive=key==='archived';return draw(key)}
+     if(cmd==='open')return readLocal(item)
+     if(key==='example'){
+       const editing=!!l.form
+       l.form={...tide(),synthetic:!editing}
+       if(!editing)return parseImport()
+       return draw('inspectImport')
+     }
+     if(key==='add'||cmd==='edition'){l.form=blankImport(item);return draw('fmt-md')}
+     if(cmd==='fmt'&&Object.hasOwn(formats,num)){l.form.format=num;return draw(key)}
+     if(key==='inspectImport')return parseImport()
+     if(key==='editImport'){l.preview=null;return draw('inspectImport')}
+     if(key==='import')return parseImport(true)
+     if(key==='reuse'){
+       const t=l.preview.duplicate
+       return t.archived?archiveEdition(t,true):readLocal(t)
+     }
+     if(cmd==='archive'||cmd==='restore')return archiveEdition(item)
+     if(cmd==='remove')return send('bookDeletePreview',stateRef(item),data=>{
+       check(data.item.version===item.version&&data.confirmation)
+       l.removal=data;return 'backShelf'
+     })
+     if(key==='delete'){
+       const {item,confirmation}=l.removal
+       return send('bookDelete',{...stateRef(item),confirmation},data=>{
+         check(data.deleted===item.version)
+         l.items=l.items.filter(t=>t.version!==item.version)
+         localShelf()
+       })
+     }
+   }
+
+
    function invalidate(){
      ++serial
      pending='';failure=''
@@ -769,8 +1216,8 @@ const BookReader=(()=>{
      pending=op;failure=''
      if(op!=='bookLocate')draw()
      try{
-       const body={...edition,scene:'read',...data}
-       if(s){
+       const body=local?{scene:'read',...data}:{...edition,scene:'read',...data}
+       if(!local&&s){
          const scope=refs(s).map(id=>rowAt(s,id).anchor.block)
          if(data.scope)check(data.scope.every(k=>scope.includes(k)))
          Object.assign(body,{revision:s.book.revision,scope:data.scope||scope})
@@ -778,12 +1225,13 @@ const BookReader=(()=>{
        const result=await request(op,body,practice)
        if(signal.aborted||token!==serial)return
        pending=''
-       if(s&&op!=='bookLocate')check(sameEdition(result)&&result.revision===s.book.revision)
+       if(!local&&s&&op!=='bookLocate')check(sameEdition(result)&&result.revision===s.book.revision)
        const focus=accept(result)
        draw(focus)
      }catch(error){
        if(signal.aborted||token!==serial)return
        pending=''
+       if(local?.read?.review)delete local.read.review.ticket
        if(review)delete review.ticket
        failure=error.message||'读取失败，请重新尝试。'
        draw()
@@ -964,6 +1412,7 @@ const BookReader=(()=>{
    function draw(focus){
      if(signal.aborted)return
      const style=`<style>${css}</style>`
+     if(local)return drawLocal(style,focus)
      if(!practice){
        root.innerHTML=style+welcome()
        return
@@ -1035,6 +1484,8 @@ const BookReader=(()=>{
    }
    function act(key){
      if(signal.aborted)return
+     if(local)return localAction(key)
+     if(key==='library'&&!pending){invalidate();review=null;drawer='';return localShelf(true)}
      if(key==='board')return components?.()
      if(!practice)return
      if(key==='retry')return openChapter()
@@ -1179,6 +1630,10 @@ const BookReader=(()=>{
      if(button&&!['draft','range','searchRange','query','rate','initial','conclusion','missing'].includes(button.dataset.do))act(button.dataset.do)
    },{signal})
    root.addEventListener('keydown',e=>{
+     if(local){
+       if(e.key==='Escape'&&local.read?.review){e.preventDefault();act('cancel')}
+       return
+     }
      if(e.key==='Enter'&&!e.isComposing&&e.target.dataset.do==='query'){
        e.preventDefault();act('submit')
      }
@@ -1186,6 +1641,16 @@ const BookReader=(()=>{
      else if(e.key==='Escape'&&review){e.preventDefault();act('cancel')}
    },{signal})
    root.addEventListener('input',e=>{
+     if(local){
+       const key=e.target.dataset.field
+       if(!key||pending)return
+       ++serial
+       if(local.read&&key==='question'){
+         resetHits(local.read)
+         local.read.question=e.target.value.replace(/[\r\n]+/g,' ')
+       }else if(local.form&&!local.preview)local.form[key]=key==='synthetic'?e.target.checked:e.target.value
+       return
+     }
      if(!s)return
      if(s.view==='lesson'){
        const field=e.target.dataset.do
@@ -1207,6 +1672,12 @@ const BookReader=(()=>{
      }
    },{signal})
    root.addEventListener('change',e=>{
+     if(local){
+       if(pending)return
+       if(e.target.hasAttribute('data-file'))return readFile(e.target.files[0])
+       if(e.target.hasAttribute('data-edition'))return switchVersion(local.items[Number(e.target.value)])
+       return
+     }
      const id=Number(e.target.value)
      if(!s||!['range','searchRange'].includes(e.target.dataset.do)||![0,1,2,3].includes(id))return
      invalidate()
@@ -1223,13 +1694,15 @@ const BookReader=(()=>{
    syncTheme()
    themeObserver.observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']})
    const wiring=new ResizeObserver(()=>{
-     if(!signal.aborted&&s?.atlas)connect(root.querySelector('.constellation'),s.atlas)
+     const atlas=local?local.read?.atlas:s?.atlas
+     if(!signal.aborted&&atlas)connect(root.querySelector('.constellation'),atlas)
    })
    const observer=new ResizeObserver(layout)
-   signal.addEventListener('abort',()=>{observer.disconnect();themeObserver.disconnect();wiring.disconnect();review=null;if(s){s.atlas=null;if(s.lesson)s.lesson.prompt=null;for(const l of s.exercises.values())l.prompt=null}},{once:true})
+   signal.addEventListener('abort',()=>{observer.disconnect();themeObserver.disconnect();wiring.disconnect();review=null;local=null;if(s){s.atlas=null;if(s.lesson)s.lesson.prompt=null;for(const l of s.exercises.values())l.prompt=null}},{once:true})
    layout()
    observer.observe(host)
-   if(practice)openChapter()
+   if(offlineFile&&startLibrary)localShelf(true)
+   else if(practice)openChapter()
  }
 
  const css=`
@@ -1859,6 +2332,173 @@ const BookReader=(()=>{
  @container (max-width:370px){
     .crossRef{display:none}
  }
+ /* R05 · local editions */
+ .welcomeActions,.libBar,.libRow,.libTools,.libNotice,.assent,.pickedLine,.libCounts{display:flex;align-items:center;gap:12px}
+ .welcomeActions{margin-top:29px;flex-wrap:wrap}
+ .welcomeActions ::slotted(button){margin:0!important;background:transparent!important;color:#cbeadd!important}
+ .welcomeActions .soft{background:#e3f7eb;color:#134235;padding:13px 22px;font-size:15px}
+ .lib{background:var(--light);overflow-wrap:anywhere}
+ .libBar,.libRow{justify-content:space-between}
+ .libBar{min-height:56px;padding:9px 24px;background:var(--ground);border-bottom:1px solid var(--rule)}
+ .libBar strong{font:600 calc(17px + var(--fd)) var(--serif);text-align:center;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ .libBar strong:has(+.miniPanel){flex:1}
+ .libBar button{white-space:nowrap;flex:none}
+ .libBar .soft{padding:6px 12px}
+ .miniPanel,.miniToc{display:none}
+ :where(.lib) small,.libNotice,.libProgress{font-size:calc(13px + var(--fd));color:var(--muted)}
+ .libProgress{padding:5px 24px;background:var(--mist);color:var(--pine)}
+ .libBody{flex:1;overflow:auto;overscroll-behavior:contain}
+ .stacks,.libSheet,.deleteSheet{width:92%;max-width:1100px;margin:clamp(24px,5vh,58px) auto}
+ .seaHero,.libArt,.aiPlate{background:radial-gradient(ellipse at 80% 80%,#217769,#104e45 54%,#092e2b);color:#fffae9;position:relative;overflow:hidden}
+ .seaHero{padding:clamp(26px,4cqw,50px);border-radius:19px;margin-bottom:34px}
+ .seaHero>div,.aiPlate>*:not(svg){position:relative;z-index:1}
+ .seaHero>svg,.libArt>svg,.aiPlate>svg{position:absolute;right:0;bottom:0;width:54%;pointer-events:none}
+ .seaHero .where,.libArt .where,.aiPlate .where{color:#b7e6d5;letter-spacing:.11em}
+ .seaHero h1,.libArt h1{margin:16px 0 9px;font-size:calc(clamp(25px,3.2cqw,37px) + var(--fd))}
+ .seaHero p,.libArt p{color:#d6ebe1;line-height:1.95;font-size:calc(15px + var(--fd))}
+ .seaHero .soft{margin:26px 16px 0 0;background:#eff6df;color:#173d33}
+ .seaHero .link{color:#e4f6e9}
+ .lib .switch button{padding:6px 13px}
+ .libItem{padding:20px 0;display:flex;align-items:center;gap:20px;border-bottom:1px solid var(--rule)}
+ .libItem .binding{width:70px;flex:none;padding:0}
+ .libItem h2{font-size:calc(20px + var(--fd))}
+ .libItem p,.deleteSheet p{color:var(--shade);margin:5px 0}
+ .libTools{margin-left:auto;justify-content:flex-end;gap:18px;flex:none;flex-wrap:wrap}
+ .libTools .link{white-space:nowrap}
+ .lib .danger{color:#b3482b}
+ :host([data-theme=dark]) .lib .danger{color:#ffb59c}
+ .lib .erase{background:#993f2b;color:white}
+ .emptyShelf{text-align:center;color:var(--shade);padding:48px 0;border-bottom:1px solid var(--rule)}
+ .libNotice{line-height:1.7;margin:16px 0;gap:7px}
+ .libSheet,.deleteSheet{max-width:1000px;border-radius:18px;border:1px solid var(--rule);overflow:hidden;
+   background:var(--ground);box-shadow:0 15px 40px -30px #1833293b}
+ .libSheet{display:grid;grid-template-columns:37% minmax(0,1fr)}
+ .libArt{padding:50px 11% 150px;isolation:isolate}
+ .libArt>svg{width:112%;z-index:-1}
+ .libArt h1{font-size:calc(28px + var(--fd))}
+ .libArt:has(.binding){padding-block:40px;display:flex;flex-direction:column;justify-content:center}
+ .libArt .binding{padding:0 0 28px}.libArt .binding .cover{width:68%}
+  .libArt h2,.libArt .binding~p{text-align:center}
+ .libArt h2{font-size:calc(25px + var(--fd));margin:0 0 16px}
+ .libForm,.deleteSheet{padding:clamp(22px,3cqw,40px);align-self:center}
+ .libForm h1,.deleteSheet h1{margin:10px 0 28px}
+ .libTypes,.libFields{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px;margin:16px 0 20px}
+ .libTypes button{padding:8px 3px;font-size:calc(13px + var(--fd));border:1px solid var(--rule);color:var(--shade)}
+ .libTypes button[aria-pressed=true],.libTypes button:hover{border-color:var(--jade);background:var(--mist);color:var(--pine)}
+ .libFields{grid-template-columns:1fr 1fr;gap:14px}
+ .libForm label,.questions label,.indexPane label{font-size:calc(13px + var(--fd));color:var(--shade);font-weight:600}
+ .libFields input,.lib textarea,.lib select{display:block;width:100%;background:var(--light);padding:9px 11px;
+   margin-top:5px;color:var(--text);font:400 calc(14px + var(--fd))/1.55 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;
+   border:1px solid var(--rule);border-radius:8px;resize:vertical}
+ .lib textarea:focus,.lib input:focus,.fileLabel:focus-within{outline:2px solid var(--jade);outline-offset:1px}
+ .lib .fileLabel{display:flex;align-items:center;cursor:pointer;position:relative;color:var(--pine)}
+ .fileLabel input{width:100%;position:absolute;inset:0;opacity:0;cursor:pointer}
+ .libForm .libNotice{margin:9px 0 12px}
+ .assent{gap:7px}.assent input{accent-color:var(--pine);width:16px;height:16px;margin:0}
+ .libForm .libTools,.deleteSheet .libTools{margin-top:22px}
+ .libCounts{margin:10px 0 24px;gap:22px;color:var(--muted)}
+ .libCounts b{font:600 calc(24px + var(--fd)) var(--serif);color:var(--pine)}
+ .specimen{white-space:pre-wrap;padding:15px 20px;margin:6px 0 22px;border-left:2px solid var(--goldline);background:var(--paper);
+   font:calc(17px + var(--fd))/1.9 var(--serif);max-height:320px;overflow:auto}
+ .deleteSheet{max-width:630px}.deleteSheet p{margin:12px 0;line-height:1.9}
+ .localSpread{min-height:0;flex:1;display:flex;position:relative;background:var(--paper)}
+ .localSpread main{background:var(--paper);scrollbar-gutter:stable}
+ .localSpread .left{width:clamp(215px,19.5%,265px)}
+ .indexPane>*{flex:none}
+ .indexPane .binding{padding:32px 0 22px}
+ .bound{background:repeating-linear-gradient(88deg,#fffded0a 0px,transparent 1px,transparent 3px),
+   repeating-linear-gradient(8deg,#d9e1c80a 0px,transparent 1px,transparent 2px),linear-gradient(155deg,#0a3634,#176354 63%,#092e2b);
+   color:#f7d697;overflow:hidden;max-width:100%;width:clamp(110px,18vh,180px)}
+ .bound:after{border-color:#f7d6978f}
+ .bound .coverArt{bottom:0;width:148%;left:-36%}
+ .bound strong{font:600 13cqw/1.4 var(--serif);color:#fff3cc;margin:10% 12% 0 16%;display:-webkit-box;
+   -webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
+ .indexPane h2{font-size:calc(19px + var(--fd))}
+ .indexPane p{color:var(--muted);font-size:calc(13px + var(--fd));margin:5px 0 20px}
+ .indexPane label{margin-bottom:14px}
+ .indexPane .libRow{margin:4px 0 10px}
+ .indexPane .chapter{text-align:left;margin:3px 0}
+ .folio{max-width:815px;margin:0 auto;padding:clamp(23px,5cqw,52px) clamp(20px,6cqw,55px)}
+ .folio h1{margin:clamp(26px,5vh,54px) 0 18px;font-size:calc(clamp(25px,5cqw,36px) + var(--fd));text-align:center}
+ .folioTitle{display:flex;align-items:center;position:relative;border-radius:10px;padding:5px 46px;justify-content:center}
+ .folioTitle .markPara{position:absolute;left:6px;top:50%;transform:translateY(-50%);margin:0}
+ .bookRule{display:flex;align-items:center;gap:8px;max-width:98px;margin:0 auto 28px}
+ .bookRule:before,.bookRule:after{content:"";height:1px;flex:1;background:var(--goldline)}
+ .bookRule i{width:6px;height:6px;background:var(--goldline);transform:rotate(45deg)}
+ .textLine{display:flex;align-items:baseline;gap:13px;border-radius:10px;padding:11px 15px 11px 9px;margin:6px -4px;border:1px solid transparent}
+ .textLine:focus-within,.textLine:hover{border-color:var(--rule)}
+ .textLine p{font:calc(clamp(17px,3.1cqw,21px) + var(--fd))/1.96 var(--serif);letter-spacing:.045em;white-space:pre-wrap}
+ .headingLine p{font:calc(13px + var(--fd))/1.6 -apple-system,sans-serif;color:var(--muted)}
+ .markPara{width:28px;height:28px;font-size:12px;color:var(--muted);border:1px solid var(--rule);border-radius:50%;flex:none;align-self:flex-start;margin-top:4px}
+ .chosen,.textLine:focus-within{background:var(--bloom)}
+ .chosen .markPara,.markPara:hover{background:var(--pine);border-color:var(--pine);color:var(--ground)}
+ .located mark{background:var(--warm);color:inherit;border-bottom:1px solid var(--goldline)}
+ .endPage{margin:30px 0 10px;padding-top:20px;border-top:1px solid var(--rule)}
+ .localSpread .right{width:clamp(310px,28%,390px);background:var(--ground)}
+ .inkPanel{padding:20px}
+ .aiPlate{border-radius:14px;padding:22px 18px 70px}
+ .aiPlate h2{margin:10px 0 5px;color:#fff8e1;font-size:calc(24px + var(--fd))}
+ .aiPlate p{font-size:calc(13px + var(--fd));color:#cde6da}
+ .aiPlate>svg{width:72%;bottom:-9%}
+ .questions{padding:22px 2px}
+ .questions label,.questions b{font-size:calc(15px + var(--fd));color:var(--text)}
+ .questions textarea{margin:10px 0 6px;line-height:1.75;min-height:72px}
+ .questions .selectedLines{margin:20px 0 10px;padding-top:21px;border-top:1px solid var(--rule)}
+ .pickedLine{margin:8px 0;background:var(--side);padding:4px 2px 4px 11px;border-radius:8px;gap:3px}
+ .peek{flex:1;justify-content:flex-start;min-width:0;text-align:left;gap:10px}
+ .peek small{flex:none;white-space:nowrap;font:600 13px var(--serif);color:var(--jade)}
+ .peek span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ .questions .go{width:100%;padding:12px;margin-top:12px}
+ .questions .go+.libNotice{justify-content:center;margin:10px auto 0}
+ .questions .found{margin-right:10px;max-width:100%;overflow-wrap:anywhere}
+ .lib .review .meta{overflow-wrap:anywhere}
+ .lib .live [data-do=explain]{display:none}
+ .lib .review .proofRow p,.lib .proof p{white-space:pre-wrap}
+ @container book-surface (max-width:1070px){
+   .miniToc{display:inline-flex}
+   .localSpread .left{display:none}
+   .localSpread.tocOpen .left{display:flex;width:100%}
+   .localSpread.tocOpen main,.localSpread.tocOpen .right{display:none}
+   .tocOpen .binding{display:none}.tocOpen .indexPane{padding:22px}
+   .seaHero>svg{width:46%}
+ }
+ @container book-surface (max-width:850px){
+   .miniPanel,.lib .live [data-do=explain]{display:inline-flex}
+   .localSpread .right{display:none}
+   .localSpread.panelOpen .right{display:flex;width:100%}
+   .localSpread.panelOpen main{display:none}
+   .libBar{padding:8px 14px;gap:8px}
+   .seaHero>svg{opacity:.42}
+   .libItem{gap:14px;flex-wrap:wrap}
+   .libSheet{grid-template-columns:1fr}
+   .libArt,.libArt:has(.binding){padding:21px 25px}
+   .libArt .binding,.libArt>svg{display:none}
+   .libArt .binding~p{text-align:left}
+   .libArt h1,.libArt h2{margin:5px 0;text-align:left;font-size:23px}
+   .libArt p{font-size:14px}
+   .inkPanel{display:grid;grid-template-columns:38% 1fr;gap:22px}
+   .aiPlate>svg{bottom:0;width:120%}
+   .questions{min-width:0;padding:6px 0}
+   .questions .selectedLines{margin:10px 0;padding-top:12px}
+   .lib .bar strong{display:block}
+ }
+ @container book-surface (max-width:550px){
+   .libBar strong{display:none}
+   .lib .switch button{padding:5px 8px}
+   .libItem .libTools{gap:14px}
+   .libFields,.libTypes{grid-template-columns:1fr 1fr}
+   .inkPanel{display:block}
+   .aiPlate{padding:15px 17px;margin-bottom:16px}
+   .aiPlate>svg{width:45%;opacity:.32}
+   .aiPlate h2{margin:4px 0}
+   .libArt:not(:has(.binding)) p{display:none}
+   .libBar{padding-inline:8px}
+   .libBar .pane{padding-inline:3px}
+   .seaHero .link{display:block;margin-top:13px}
+   .textLine{gap:10px;padding-inline:4px}
+ }
+
+
  @media(prefers-reduced-motion:reduce){button{transition:none}}
  `
  return {mount}

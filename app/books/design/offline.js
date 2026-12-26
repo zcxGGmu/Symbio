@@ -56,10 +56,73 @@ const BookSample=(()=>{
    return {schema:1,view:'map',nodes,edges,missing:amount?['商品单价','收款记录']:['同期收入','成本明细']}
  }
 
+ // The R05 file tour accepts just the built-in example. No disk access.
+ let tideItem=null,chapters=[]
+ function tour(op,d){
+   if(op==='bookLibrary')return {items:tideItem?[tideItem]:[]}
+   if(op==='bookImportPreview'||op==='bookImport'){
+     if(tideItem)return {duplicate:tideItem}
+     const {title,author,edition,format,text}=d
+     if(title!=='潮汐手记'||format!=='md')throw Error('离线预览仅使用合成样本。')
+     const book='tour',version='sample-v1'
+     chapters=text.split(/\n(?=# )/).map((section,i)=>{
+       const id={book,version,chapter:'c'+(i+1),revision:'tour-'+i}
+       const paragraphs=section.split('\n').map((text,j)=>({ordinal:j+1,text,
+         anchor:{...id,block:'p'+(j+1),start:0,end:Array.from(text).length}}))
+       return {...id,title,edition,heading:paragraphs[0].text.slice(2),paragraphs}
+     })
+     const item={book,version,title,author,edition,format,archived:false,rev:1,
+       sectionCount:chapters.length,paragraphCount:text.split('\n').length,characters:Array.from(text).length}
+     if(op==='bookImportPreview')return {item,confirmation:'example',sample:text.split('\n').slice(0,4).join('\n')}
+     tideItem=item
+     return {item}
+   }
+   if(!tideItem||d.version!==tideItem.version)throw Error('请重新打开合成样本。')
+   if(op==='bookArchive'){
+     tideItem={...tideItem,archived:d.archived,rev:tideItem.rev+1}
+     return {item:tideItem}
+   }
+   if(op==='bookDeletePreview')return {item:tideItem,remaining:0,confirmation:'tour'}
+   if(op==='bookDelete'){tideItem=null;chapters=[];return {deleted:d.version}}
+   const c=chapters.find(i=>i.chapter===d.chapter)
+   return {...c,item:tideItem,contents:chapters.map(({chapter,heading})=>({chapter,heading}))}
+ }
+ function tideMap(rows){
+   const nodes=[],edges=[]
+   function add(kind,text,detail,ask,row,quote){
+     const id='n'+(nodes.length+1)
+     const refs=[]
+     if(row){
+       const start=row.text.indexOf(quote)
+       refs.push({ordinal:row.ordinal,quote,source:'s'+(rows.indexOf(row)+1),
+         anchor:{...row.anchor,start,end:start+quote.length}})
+     }
+     nodes.push({id,kind,text,detail,ask,refs})
+     return id
+   }
+   const tide=rows.find(p=>p.text.includes('石阶已经没入水里'))
+   const log=rows.find(p=>p.text.includes('只有一行天气'))
+   if(tide)add('observation','石阶被淹没','六点石阶露出，七点已经没入水中。','观察者用了什么固定参照？',tide,'石阶已经没入水里')
+   if(log)add('observation','船长的判断','涨潮来得更晚，是船长的说法。','昨天记下了什么？',log,'老船长说')
+   if(tide&&log){
+     add('inference','比较缺少依据','水位有变化，但昨天的记录没有可比的观测时间。仅凭今天的石阶，还不能判断两次涨潮的早晚。','明天在同一段石阶，可以补记哪些数据？',log,'只有一行天气')
+     edges.push({from:'n1',to:'n3',kind:'contrast'},{from:'n2',to:'n3',kind:'raises'})
+   }else{
+     const id=add('question','还缺哪些记录？','先看所选文字里能核对的细节。','哪些地方还需要查证？')
+     if(id==='n2')edges.push({from:'n1',to:id,kind:'raises'})
+   }
+   return {schema:1,view:'map',nodes,edges,missing:log?['昨天的水位和时间']:[]}
+ }
+
+
  function request(op,body,practice){
    if(!practice||body.scene!=='read')throw Error('仅供练习。')
-   if(op==='bookOpen')return {...identity,title:'小店日记',edition:'练习版 v1',heading:'赊账的熟客',paragraphs}
-   const rows=paragraphs.filter(p=>body.scope.includes(p.anchor.block))
+   const local=body.book!==identity.book
+   const opened=local?tour(op,body):{...identity,title:'小店日记',edition:'练习版 v1',heading:'赊账的熟客',paragraphs}
+   if(op==='bookOpen'||!opened.paragraphs)return opened
+   const {book,version,chapter,revision}=opened
+   const address={book,version,chapter,revision}
+   const rows=opened.paragraphs.filter(p=>body.scope.includes(p.anchor.block))
    const question=body.question?.trim()
    if(op==='bookLocate'){
      const anchor=body.anchor,row=rows.find(p=>p.anchor.block===anchor.block)
@@ -69,17 +132,17 @@ const BookSample=(()=>{
      const hits=[]
      for(const row of rows){
        const result=match(row.text,question)
-       if(!result)continue
+       if(!result||local&&result.kind==='related')continue
        const start=Array.from(row.text.slice(0,row.text.indexOf(result.word))).length
        hits.push({...result,ordinal:row.ordinal,anchor:{...row.anchor,start,end:start+Array.from(result.word).length}})
      }
      const rank={phrase:0,keyword:1,related:2}
      hits.sort((a,b)=>rank[a.kind]-rank[b.kind]||b.word.length-a.word.length)
-     return {...identity,question,hits,searched:rows.length,total:hits.length}
+     return {...address,question,hits,searched:rows.length,total:hits.length}
    }
    if(op==='bookSelection'){
      const picked=rows.filter(p=>body.anchors.some(a=>a.block===p.anchor.block))
-     return {...identity,question,paragraphs:picked,characters:picked.reduce((n,p)=>n+Array.from(p.text).length,0)}
+     return {...address,question,paragraphs:picked,characters:picked.reduce((n,p)=>n+Array.from(p.text).length,0)}
    }
    if(op==='bookStudies')return {...identity,items:studies.filter(s=>s.scope.every(k=>body.scope.includes(k)))}
    if(op==='bookStudySave'){
@@ -104,7 +167,7 @@ const BookSample=(()=>{
      if(!pending||body.ticket!==pending.ticket||body.snapshot!==pending.snapshot)throw Error('请重新预览。')
      const {selection}=pending
      pending=null
-     return {...selection,runtime,guide:sampleMap(selection.paragraphs,selection.question)}
+     return {...selection,runtime,guide:local?tideMap(selection.paragraphs):sampleMap(selection.paragraphs,selection.question)}
    }
    throw Error('未知的练习操作。')
  }
