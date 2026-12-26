@@ -403,6 +403,7 @@ R02 用 `book`、`version`、`chapter` 和按原文块顺序计算的 `revision`
 
 | 时点 | 需要协调的最小变更 | 复现或交付依据 |
 | --- | --- | --- |
+| R12 打包待主控 | 增加 `books/comparison.py`。首次保存双书精读才升级 SQLite v6。有双书记录时使用快照格式 6，否则沿用 1–5。删除引用版本一并移除对应手稿和版本 | `(cd app && python3 -B -m unittest test_books_comparison)`，联调公共备份、删除范围与打包清单 |
 | R11 打包待主控 | 增加 `books/routes.py`。首次保存路线才升级 SQLite v5。快照含路线用格式 5，否则按内容沿用 1–4。删除被引用的版本会删除整条关联路线，确认页显示条数 | `(cd app && python3 -B -m unittest test_books_routes)`。与主控联调打包及全局备份白名单 |
 | R10 打包待主控 | 增加 `books/outcomes.py`。首次写入研读才建立 SQLite v4，含研读的快照使用格式 4，保留 1–3 读取与无研读时的旧格式输出 | `(cd app && python3 -B -m unittest test_books_outcomes)`。与主控核对公共备份恢复、删除影响及入口资源 |
 | R09 打包待主控 | 增加 `books/pdf.py` 和固定样书 `books/mist.pdf`，评估 PyMuPDF 依赖许可、安装包隔离运行时加载原生库和签名。源码验证使用已有 PyMuPDF 1.26.5，缺失时仅 PDF 操作不可用。公共备份使用书库 `limit` 和格式 3 校验 | `(cd app && python3 -B -m unittest test_books_pdf)`。未配备依赖时该套件跳过，需在已配备环境验证。禁止借用其他模块资料或文件服务 |
@@ -516,6 +517,7 @@ find app -maxdepth 1 -name 'test_books*.cjs' -print
 | R11 多书共读工作台 | 起点 `0e6fec9`。实测三选二、重新选材后三站三组对照、点击引文回书、重载后找回判断、680 和 598 像素窄窗。`checkEpub` 验证真实前后端选材、重排、标记读完、从两书查证不改变进度、恢复和移除。82 项阅读、19 项公共测试、3 组 Node 通过 | 合成书库，离线模型替身。未改公共导航或启动主客户端。下一项 R12 细化双书比较 |
 | R11 选材理由 | 起点 `e3c2803`。排除跨助词的中文片段和仅有今天、昨天等时间重合的弱命中。英文按整词忽略大小写，显示原文大小写。更换问题后手选段不再显示上次问题的命中词。`test_books_routes` 9 项及 `node app/test_books_reader.cjs` 通过 | 本地字词匹配有漏召回，仍可手选。下一项 R12 |
 | R12 分歧与证据 | 起点 `a991ce5`。`bookPairPreview/Generate` 重取双书选段、去重，按同一命题核对支持、反驳、限定与待核。直接冲突需对象、条件、时间可比并有两方相反的独立引句。`test_books_comparison test_books_routes test_ai_contract` 共 16 项通过 | 仅合成数据和离线替身。机器校验范围和结构，语义仍需回书判断。下一项接入双书手稿历史 |
+| R12 个人观点和未解问题 | 起点 `37f0cf4`。双书手稿保存两侧选段、阅读位置、已核验的 AI 意见、个人判断和修订理由。缺证只能存未解问题，补证后可追加新版本。`test_books_comparison test_books_routes test_books_outcomes test_books_archive test_books_backup test_books_library` 50 项、入口语法检查通过 | 合成书库。验证跨区、并发修订、归档、删除、篡改、ZIP 往返。下一项双书精读界面 |
 
 每次交接在此处追加一行，记录任务编号、完成范围、验证命令与结果、模拟与真实验证区别、遗留问题、主控依赖和下一项。提交号以本节 Git 命令核对，在交接消息中提供工作树、分支、基线、最终 SHA 和同步状态。每次只暂存本项文件并检查 `git diff --cached --check`。本批次本地基线与其他会话历史不随功能提交推送，最终集成由主控协调。
 

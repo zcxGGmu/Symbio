@@ -14,7 +14,12 @@ from . import library as lib, outcomes, routes
 _check = lib._check
 _REF = {'id','rev'}
 _SCOPE = _REF | {'sides','question'}
+_NOTE = {'stance','view','reason','pending'}
 _FIELDS = {
+    'bookPairs': set(),
+    'bookPairOpen': _REF,
+    'bookPairRemove': _REF,
+    'bookPairSave': _SCOPE | _NOTE | {'positions','reviewKey'},
     'bookPairPreview': _SCOPE | {'hypothesis'},
     'bookPairGenerate': _SCOPE | {'hypothesis','ticket'},
 }
@@ -74,8 +79,13 @@ def _scope(db,d):
         versions.append(item['version'])
         groups.append(g['anchors'])
         chapters.update({(item['version'],s['chapter']):lib._chapter(item,s) for s in sections})
-    _check(d['id']=='' and d['rev']==0,_STALE)
-    return question,versions,groups,chapters
+    prior = None
+    if d['id']!='':
+        prior = _row(db,d)
+        _check([prior['first'],prior['second']]==versions and prior['payload']['question']==question,_STALE)
+    else:
+        _check(d['rev']==0,_STALE)
+    return question,versions,groups,chapters,prior
 
 
 def _binding(d):
@@ -91,7 +101,7 @@ relation 只能是直接冲突、条件不同、互补、呼应、不可比、�
 
 def _request(d):
     with lib._database(d) as db:
-        q,versions,groups,chapters = _scope(db,d)
+        q,versions,groups,chapters,_ = _scope(db,d)
         _, unique = _collect(versions,groups,chapters)
     _check(_both(unique),_NEED)
     hypothesis = outcomes._text(d['hypothesis'])
@@ -175,4 +185,128 @@ def _generate(d):
 
 def action(d):
     _check(set(d)==lib._BASE | _FIELDS[d['op']], '请核对双书精读的请求范围。')
-    return _generate(d)
+    if d['op'] in ('bookPairPreview','bookPairGenerate'):
+        return _generate(d)
+    with lib._database(d,d['op'] in ('bookPairSave','bookPairRemove')) as db:
+        return _local(db,d)
+
+
+def ensure(db):
+    if not lib._pairs_ready(db):
+        routes.ensure(db)
+        db.execute("""CREATE TABLE comparisons(
+            id TEXT PRIMARY KEY, rev INTEGER NOT NULL, updated INTEGER NOT NULL,
+            first TEXT NOT NULL REFERENCES editions(version) ON DELETE CASCADE,
+            second TEXT NOT NULL REFERENCES editions(version) ON DELETE CASCADE,
+            payload TEXT NOT NULL)""")
+        db.execute('PRAGMA user_version=6')
+
+
+def _row(db,d):
+    old = lib._pairs_ready(db) and db.execute('SELECT * FROM comparisons WHERE id=?',(desk.ident(d['id']),)).fetchone()
+    _check(old and type(d['rev']) is int and old['rev']==d['rev'],_STALE)
+    return dict(old,payload=json.loads(old['payload'],object_pairs_hook=_unique_fields))
+
+
+def _positions(versions, positions, chapters):
+    _check(isinstance(positions,list) and len(positions)==2,_BAD)
+    books = set()
+    for v,p in zip(versions,positions):
+        _check(isinstance(p,dict) and set(p)=={'chapter','ordinal','fraction','image'}
+               and isinstance(p['chapter'],str),_BAD)
+        chapter = chapters.get((v,p['chapter']))
+        _check(chapter and chapter.kind!='retelling' and chapter.book not in books and
+               type(p['ordinal']) is int and 1<=p['ordinal']<=len(chapter.blocks) and
+               type(p['image']) is bool and (not p['image'] or chapter.kind=='pdf') and
+               type(p['fraction']) is int and 0<=p['fraction']<=10000,_BAD)
+        books.add(chapter.book)
+
+
+def validate(row, chapters):
+    """Rebuild evidence and checked quote intervals for every edition of the reader's view."""
+    payload = row['payload']
+    versions = [row['first'],row['second']]
+    _check(isinstance(payload,dict) and set(payload)=={'question','history'}
+           and _question(payload)==payload['question'],_BAD)
+    history = payload['history']
+    _check(isinstance(history,list) and type(row['rev']) is int and 0<len(history)==row['rev'],_BAD)
+    at, result = 0,[]
+    for e in history:
+        _check(isinstance(e,dict) and set(e)==_NOTE | {'positions','anchors','at','review'}
+               and type(e['at']) is int and at<e['at']<253402128000000000,_BAD)
+        at = e['at']
+        _positions(versions,e['positions'],chapters)
+        rows, unique = _collect(versions,e['anchors'],chapters)
+        _check(e['stance'] in ('倾向左书','倾向右书','综合两方','另有判断','未解问题'),_BAD)
+        for k in ('view','reason','pending'):
+            _check(outcomes._text(e[k])==e[k],_BAD)
+        if e['stance']=='未解问题':
+            _check(e['pending'],'请记下仍需查证的问题。')
+        else:
+            _check(_both(unique),_NEED)
+            _check(e['view'],'请写下自己的判断。')
+        review = None if e['review'] is None else _review(e['review'],unique)
+        result.append(dict(e,review=review,rows=list(rows.values()),unique=len(unique)))
+    _check(row['updated']==at,_BAD)
+    return dict(id=row['id'],rev=row['rev'],versions=versions,question=payload['question'],history=result)
+
+
+def _chosen_review(d,prior,groups):
+    key = d['reviewKey']
+    if key=='':
+        return None
+    _check(isinstance(key,str),_BAD)
+    if prior and re.fullmatch('version-[1-9][0-9]{0,8}',key):
+        i = int(key[8:])-1
+        history = prior['payload']['history']
+        _check(i<len(history) and history[i]['anchors']==groups and history[i]['review'],_STALE)
+        return history[i]['review']
+    with _lock:
+        record = _reviews.get(key)
+    _check(record and time.monotonic()<record[0] and record[1]==_binding(d),
+           '辨析已过期或选文已变，请重新核对，或移除本轮辨析再保存。')
+    return json.loads(record[2])
+
+
+def _save(db,d):
+    q,versions,groups,chapters,old = _scope(db,d)
+    row = old or dict(id=desk.uid(),rev=0,updated=0,first=versions[0],second=versions[1],
+                      payload=dict(question=q,history=[]))
+    entry = dict(stance=d['stance'],at=outcomes._now(row['updated']),anchors=groups,
+                 positions=d['positions'],review=_chosen_review(d,old,groups))
+    entry.update({k:outcomes._text(d[k]) for k in ('view','reason','pending')})
+    row['payload']['history'].append(entry)
+    row.update(updated=entry['at'],rev=row['rev']+1)
+    detail = validate(row,chapters)
+    row['payload'] = json.dumps(row['payload'],ensure_ascii=False)
+    if old:
+        db.execute('UPDATE comparisons SET payload=:payload,rev=:rev,updated=:updated WHERE id=:id',row)
+    else:
+        ensure(db)
+        db.execute('INSERT INTO comparisons VALUES(:id,:rev,:updated,:first,:second,:payload)',row)
+    return detail
+
+
+def _local(db,d):
+    op = d['op']
+    if op=='bookPairSave':
+        return _save(db,d)
+    if op=='bookPairs':
+        items = []
+        if lib._pairs_ready(db):
+            for r in db.execute('SELECT * FROM comparisons ORDER BY updated DESC'):
+                p = json.loads(r['payload'])
+                items.append(dict(id=r['id'],rev=r['rev'],versions=[r['first'],r['second']],
+                                  question=p['question'],updated=r['updated'],stance=p['history'][-1]['stance']))
+        return dict(items=items)
+    row = _row(db,d)
+    if op=='bookPairRemove':
+        db.execute('DELETE FROM comparisons WHERE id=?',(row['id'],))
+        return dict(removed=row['id'])
+    chapters = {}
+    for v in (row['first'],row['second']):
+        book = db.execute('SELECT book FROM editions WHERE version=?',(v,)).fetchone()
+        _check(book,_STALE)
+        item, sections = lib._read(db,book[0],v)
+        chapters.update({(v,s['chapter']):lib._chapter(item,s) for s in sections})
+    return validate(row,chapters)

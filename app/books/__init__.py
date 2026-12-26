@@ -616,6 +616,10 @@ def _pair(d):
 
 
 ACTIONS = {
+    'bookPairs': _pair,
+    'bookPairOpen': _pair,
+    'bookPairSave': _pair,
+    'bookPairRemove': _pair,
     'bookPairPreview': _pair,
     'bookPairGenerate': _pair,
     'bookRoutes': _route,
