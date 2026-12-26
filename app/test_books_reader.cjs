@@ -528,6 +528,27 @@ async function checkLesson(){
   console.log('OK: interactive transaction, both branches, citation round trip, scoped edits and zone isolation')
 }
 
+async function checkRescue(){
+  const reader=vm.runInContext('BookReader',env)
+  const calls=[],controller=new AbortController()
+  reader.mount({host,practice:true,signal:controller.signal,request:(op,body,practice)=>{
+    assert.equal(practice,true)
+    calls.push(op)
+    if(op==='bookOpen')throw Error('无法读取原库')
+    if(op==='bookBackups')return {items:[],count:0,directory:'练习备份目录'}
+    throw Error('意外的原库访问')
+  }})
+  await tick()
+  const page=views.at(-1)
+  assert.match(page.innerHTML,/无法读取原库/)
+  assert.match(page.innerHTML,/data-do="rescue"/)
+  page.fire('click','rescue')
+  await tick()
+  assert.deepEqual(calls,['bookOpen','bookBackups'])
+  assert.match(page.innerHTML,/练习备份目录/)
+  controller.abort()
+}
+
 async function checkLibrary(){
   host.clientWidth=1300
   const bookReader=vm.runInContext('BookReader',env)
@@ -763,4 +784,4 @@ async function checkLibrary(){
 }
 
 
-checkReader().then(checkMaps).then(checkLesson).then(checkLibrary).catch(error=>{console.error(error);process.exitCode=1})
+checkReader().then(checkMaps).then(checkLesson).then(checkRescue).then(checkLibrary).catch(error=>{console.error(error);process.exitCode=1})

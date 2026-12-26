@@ -51,6 +51,25 @@ class Backup(Fixture):
         self.assertEqual(self.snap(),later)
         self.assertEqual(self.call('bookBackups', offset=0)['count'],1)
 
+    def test_recover_copy_with_damaged_live_database(self):
+        self.practice = True
+        key, _ = self.populate()
+        expected = self.call('bookOpen', **key, history=True)
+        path = self.create()
+        damaged = library._file(self.data / '练习区')
+        damaged.write_bytes(b'broken database')
+        with self.assertRaises(ValueError):
+            self.call('bookOpen', **key, history=True)
+        self.assertEqual(self.call('bookBackups', offset=0)['items'][0]['name'], path.name)
+        preview = self.preview(path)
+        self.assertEqual(set(preview['confirmations']), {'copy'})
+        out = Path(self.recover(preview)['directory'])
+        self.assertEqual(damaged.read_bytes(), b'broken database')
+        self.assertEqual(arc._snapshot(out.parent, True), backup._unpack(path.read_bytes(), True))
+        shutil.copytree(out, self.out / '练习区' / '书籍')
+        with patch.object(desk, 'DATA', self.out):
+            self.assertEqual(self.call('bookOpen', **key, history=True), expected)
+
     def test_fresh_root_restore_and_reopen(self):
         key, _ = self.populate()
         expected = self.call('bookOpen', **key)

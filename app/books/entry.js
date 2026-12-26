@@ -2188,7 +2188,8 @@ const BookReader=(()=>{
      }
      if(!s){
        root.innerHTML=style+`<div class="loading" role="status">${failure?escape(failure):'正在打开练习书…'}
-        ${failure?btn('retry','重新打开','soft')+btn('board','组件画布','link'):''}</div>`
+        ${failure?btn('retry','重新打开','soft')+
+          (offlineFile?'':btn('rescue',icon('shield',16)+' 备份与恢复','soft'))+btn('board','组件画布','link'):''}</div>`
        return
      }
      if(s.view==='lesson'){
@@ -2258,6 +2259,11 @@ const BookReader=(()=>{
      if(key==='board')return components?.()
      if(!practice)return
      if(key==='retry')return openChapter()
+     // History can fail to open with a damaged library. List ZIPs without reading it.
+     if(key==='rescue'&&!s&&failure&&!offlineFile){
+       localShelf()
+       return localAction('backups')
+     }
      if(!s)return
      if(key==='close'||key==='dismiss')return close()
      if(key==='left'||key==='right'){
@@ -2767,7 +2773,7 @@ const BookReader=(()=>{
  .ask:hover,.go:not(:disabled):hover{filter:brightness(1.1);box-shadow:0 4px 10px #174e3320}
  .go{padding:10px 16px;border-radius:10px}
  .go:disabled{opacity:.56;cursor:default}
- .loading{height:var(--available);justify-content:center;gap:14px;color:var(--shade)}
+ .loading{height:var(--available);justify-content:center;flex-wrap:wrap;align-content:center;padding:24px;gap:14px;color:var(--shade)}
  .alert{color:var(--ocher);background:var(--warm);padding:12px 18px;font-size:calc(14px + var(--fd))}
  .finder{max-width:920px;margin:auto;padding:22px clamp(18px,4cqw,42px) 0}
  .mapTop .local{font-size:calc(13px + var(--fd));font-weight:500;color:var(--muted);gap:5px}
