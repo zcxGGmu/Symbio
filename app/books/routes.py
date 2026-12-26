@@ -39,18 +39,42 @@ def _read(db, key):
     return item, sections
 
 
+# Split common question words before matching. A join across 的 (e.g. 的潮)
+# is neither a useful reason for the reader nor permission to preselect text.
+_BREAK = re.compile(r'为什么|如何|怎么|哪些|怎样|什么|为何|能否|是否|可以|一个|之间|真的|比(?=今天|昨天|明天)|[的了吗呢与和或]')
+_WEAK = {'今天','昨天','明天','这次','那个','这个','这些','那些'}
+
+
+def _terms(q):
+    parts = re.findall(r'[一-鿿]+|[a-zA-Z0-9]+', _BREAK.sub(' ',q))
+    chinese = [t for t in parts if len(t)>1 and not t.isascii()]
+    latin = {t.casefold() for t in parts if len(t)>1 and t.isascii()}
+    latin.difference_update(('is','of','the','to','for','in','are','how','do','does','and','what','why'))
+    words = {t[i:i+2] for t in chinese for i in range(len(t)-1)}
+    words.update(t for t in chinese if 2<len(t)<=16)
+    if words-_WEAK or latin:
+        words -= _WEAK
+    return sorted(words,key=lambda w:(-len(w),q.index(w))), latin
+
+
+def _hits(fragment, words, latin):
+    hits = []
+    for word in words:
+        if word in fragment and not any(word in old for old in hits):
+            hits.append(word)
+    if latin:
+        for word in re.findall('[a-zA-Z0-9]+',fragment):
+            if word.casefold() in latin and word not in hits:
+                hits.append(word)
+    return hits
+
+
 def _clues(db, d):
     """Rank real lexical matches. Keep browsable text and highlights distinct from hits."""
     item, sections = _read(db, d)
     q, offset = _question(d), d['offset']
     _check(type(offset) is int and offset >= 0)
-    terms = re.findall(r'[一-鿿]+|[a-zA-Z0-9]+', q)
-    words = {t for t in terms if len(t) >= 2 and t.isascii()}
-    for term in terms:
-        if not term.isascii():
-            words.update(term[i:i+2] for i in range(len(term)-1))
-    words.difference_update(('是否','如何','一个','什么','怎么','哪些','为何','为什么','可以','之间'))
-    words = sorted(words, key=lambda w:(q.index(w), -len(w)))
+    words, latin = _terms(q)
     marks = {}
     if lib._ready(db):
         for r in db.execute("SELECT anchors FROM marks WHERE version=? AND kind='highlight' ORDER BY updated DESC",
@@ -79,10 +103,8 @@ def _clues(db, d):
                 fragment = text[a:b]
                 if len(fragment.strip()) < 2:
                     continue
-                hits = [w for w in words if w in fragment]
-                if q in fragment:
-                    hits = [q]
-                rank = (q in fragment, len(hits), ink)
+                hits = [q] if q in fragment else _hits(fragment,words,latin)
+                rank = (q in fragment, sum(map(len,hits)), ink)
                 candidates.append((rank, dict(anchor=chapter.anchor(i,block,a,b), ordinal=i, text=fragment,
                     heading=section['heading'], matches=hits[:4], highlight=ink)))
     candidates.sort(key=lambda x:x[0], reverse=True)

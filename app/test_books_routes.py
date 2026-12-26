@@ -57,6 +57,15 @@ class Routes(Fixture):
             self.assertEqual(self.clues(self.add('\n'.join(f'第{i}行' for i in range(10))),8)['rows'][0]['text'],'第8行')
             send.assert_not_called()
 
+    def test_selection_reasons_ignore_joining_particles_and_keep_original_case(self):
+        self.q = '今天的潮水真的比昨天更晚吗？'
+        item = self.add('今天的天气晴朗。\n今天的潮水比昨天晚。')
+        clues = self.clues(item)
+        self.assertEqual((clues['matched'],clues['rows'][0]['matches']),(1,['潮水']))
+        self.q = 'How do TIDE gauges work?'
+        latin = self.clues(self.add('Tide rises.\nNo riptide today.'))
+        self.assertEqual((latin['matched'],latin['rows'][0]['matches']),(1,['Tide']))
+
     def test_confirm_only_selections_no_unrelated_book_in_stops(self):
         with mock_text(json.dumps(self.plan)) as send:
             preview = self.call('bookRoutePreview',**self.args)

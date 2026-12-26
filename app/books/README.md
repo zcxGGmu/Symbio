@@ -514,6 +514,7 @@ find app -maxdepth 1 -name 'test_books*.cjs' -print
 | R11 多书选材、生成与对照 | 起点 `89f4f29`。`bookRouteClues` 按指定版本在本机找词、列出已有划线与可手选原文。`bookRoutePreview/Generate` 仅使用经确认的问题和至多三本书各两段文字，逐站校验唯一引文并检查每对书的关系。`test_books_routes test_books_guide test_ai_contract` 14 项通过 | 临时库和离线替身。下一项接入按站保存、恢复和备份 |
 | R11 按站保存 | 起点 `e2e0eb0`。保存已核验的站点和两两对照、顺序、停留位置、读完状态、逐站回答和总判断。测试覆盖旧票据、版本冲突、归档、删除影响、跨区和 ZIP 重建。`test_books_routes test_books_outcomes test_books_archive test_books_backup test_books_library` 40 项及 `node app/test_books_reader.cjs` 通过 | 仅合成资料。下一项接入多书界面和原文跳转 |
 | R11 多书共读工作台 | 起点 `0e6fec9`。实测三选二、重新选材后三站三组对照、点击引文回书、重载后找回判断、680 和 598 像素窄窗。`checkEpub` 验证真实前后端选材、重排、标记读完、从两书查证不改变进度、恢复和移除。82 项阅读、19 项公共测试、3 组 Node 通过 | 合成书库，离线模型替身。未改公共导航或启动主客户端。下一项 R12 细化双书比较 |
+| R11 选材理由 | 起点 `e3c2803`。排除跨助词的中文片段和仅有今天、昨天等时间重合的弱命中。英文按整词忽略大小写，显示原文大小写。更换问题后手选段不再显示上次问题的命中词。`test_books_routes` 9 项及 `node app/test_books_reader.cjs` 通过 | 本地字词匹配有漏召回，仍可手选。下一项 R12 |
 
 每次交接在此处追加一行，记录任务编号、完成范围、验证命令与结果、模拟与真实验证区别、遗留问题、主控依赖和下一项。提交号以本节 Git 命令核对，在交接消息中提供工作树、分支、基线、最终 SHA 和同步状态。每次只暂存本项文件并检查 `git diff --cached --check`。本批次本地基线与其他会话历史不随功能提交推送，最终集成由主控协调。
 

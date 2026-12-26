@@ -3138,6 +3138,8 @@ const BookReader=(()=>{
          const locked=c.rows.filter(p=>p.manual)
          c.rows=locked.length?locked:data.rows.filter(p=>p.matches.length).slice(0,1)
        }
+       // A manually retained passage may have matched the previous question only.
+       for(const p of c.rows)if(p.manual)p.matches=data.rows.find(r=>trailSame(p,r))?.matches||[]
        if(i+1<o.chosen.length){trailSearch(o,i+1);return}
        o.mode='material'
        return 'rPreview'
