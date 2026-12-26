@@ -39,10 +39,16 @@ class Chapter:
         return dict(book=self.book, version=self.version, chapter=self.chapter,
                     revision=self.revision)
 
+    def anchor(self, ordinal, block, start, end):
+        anchor = dict(self.identity(), block=block, start=start, end=end)
+        if self.kind == 'pdf':
+            anchor['page'] = ordinal
+        return anchor
+
     def rows(self, scope):
         for ordinal, (block, text) in enumerate(self.blocks, 1):
             if block in scope:
-                anchor = dict(self.identity(), block=block, start=0, end=len(text))
+                anchor = self.anchor(ordinal, block, 0, len(text))
                 yield dict(ordinal=ordinal, text=text, anchor=anchor)
 
 
@@ -137,6 +143,7 @@ def _resolve(rows, anchor):
     start, end = anchor.get('start'), anchor.get('end')
     for row in rows:
         if (type(start) is int and type(end) is int and 0 <= start < end <= len(row['text'])
+                and ('page' not in anchor or type(anchor['page']) is int)
                 and anchor == dict(row['anchor'], start=start, end=end)):
             return row
     raise ValueError('原文位置无效或超出查阅范围，请重新选段。')
@@ -585,6 +592,8 @@ ACTIONS = {
     'bookMarkRemove': lambda d: _library().reading(d),
     'bookProgressSave': lambda d: _library().reading(d),
     'bookFullSearch': lambda d: _library().full_search(d),
+    'bookPdfInspect': lambda d: _library().pdf.inspect(d),
+    'bookPdfRender': lambda d: _library().pdf.render(d),
     'bookEpubExample': lambda d: _library().epub.example(d),
     'bookEpubClues': lambda d: _library().epub_clues(d),
     'bookEpubInspect': lambda d: _library().epub.inspect(d),

@@ -322,6 +322,8 @@ R03 要求模型返回下列结构。本例选取 p2 和 p3，依次编号为 `s
 
 **R07 书库快照**　[archive.py](archive.py) 的 `snapshot(base, practice=布尔值)` 只接受本区数据根。返回相对路径到字节串的映射。`书籍/书库.json` 是格式 1 的规范 JSON，登记资料区、版本、原件长度和 SHA-256、划线与想法、书签、进度、主动保存的共读地图、练习摘记及练习研读全部修订。每版原件放在 `书籍/原件/<16位版本ID>.utf8`。源库 v1、v2、v3 都按逻辑记录导出，含已归档版本，不拷贝 SQLite 文件。单次最多 4096 项、解压后共 64 MiB，书库 JSON 上限 16 MiB。超限中止，不截断。摘要用于检查损坏，不能认证来源。仅恢复可信备份。
 
+**R09 PDF 原件**　含 PDF 的快照写格式 3，按 `书籍/原件/<16位版本ID>.pdf` 校验原件和重建定位。新版本仍可读取格式 1、2。每本 PDF 使用单个 `c1`，`pN` 表示文件第 N 页，锚点附 `page=N`，区间按本页文字的 Unicode 码点计算。连续划线要求前页选到末尾、后页从开头起，中间页完整。无可靠文字时只允许整页手记、书签及进度。`bookPdfInspect` 接收 Base64 原件，`bookOpen` 返回页标签、旋转、缩略图及相对裁切框的万分位字形坐标，`bookPdfRender` 仅接受本区 `book/version/editionRev` 与一至两个文件页序 `pages`。不接受文件路径，原页在本机按需渲染，不运行脚本、不打开链接。
+
 **R08 电子书原件**　书库包含 EPUB 时写入快照格式 2，文件名为 `书籍/原件/<16位版本ID>.epub`，其余原件仍为 `.utf8`。不含 EPUB 时继续写格式 1。两种格式都按原件 SHA-256 和书目格式复核，恢复前重新解析书内阅读顺序、锚点与内容。旧程序无法恢复格式 2，迁移时请保留原件和已有备份。共享恢复请调用 `archive.limit(name)` 判断每个成员的大小上限。
 
 **书库专用 ZIP**　[backup.py](backup.py) 将已验证的快照和 `清单.json` 写入 `desk.backup_folder()/书籍阅读/正式` 或 `练习`。保留原文件名，末尾 64 位是整包 SHA-256。要迁移到另一份相同资料区，原样复制 ZIP 到对应专属目录后刷新列表。现有书库始终保留，恢复副本在该备份目录的 `已恢复-日期-时间-标识/书籍`。只有目标完全没有 `书籍` 目录时才提供直接恢复。不要将副本文件混入使用中的数据库。ZIP 和恢复目录未经加密，妥善保管并另存一份到受保护的独立存储。
@@ -377,6 +379,7 @@ R02 用 `book`、`version`、`chapter` 和按原文块顺序计算的 `revision`
 
 | 时点 | 需要协调的最小变更 | 复现或交付依据 |
 | --- | --- | --- |
+| R09 打包待主控 | 增加 `books/pdf.py`，评估 PyMuPDF 依赖许可、安装包隔离运行时加载原生库和签名。源码验证使用已有 PyMuPDF 1.26.5，缺失时仅 PDF 操作不可用。公共备份使用书库 `limit` 和格式 3 校验 | `(cd app && python3 -B -m unittest test_books_pdf)`。未配备依赖时该套件跳过，需在已配备环境验证。禁止借用其他模块资料或文件服务 |
 | R08 打包待主控 | 保持现有 `books/entry.js` 在 `app.js` 前加载，静态资源白名单不变。[构建清单](../packaging/build.py) 在已有 `books/__init__.py` 之外增加 `books/library.py`、`books/records.py`、`books/archive.py`、`books/backup.py`、`books/epub.py` 与固定样书 `books/shore.epub` | 运行 `node app/test_workbench_routes.cjs`。打包副本打开书库，添加合成材料，保存地图并做一次备份恢复。文档图不打包 |
 | R07 离开待主控 | 在 [app.js](../app.js) 切场景与切区前、`SymbioDesktop.closeState()` 中读取同步的 `BookDesk.closeState()`。`saving` 时等待写入后重试，`draft` 时要求确认，`ready` 或未挂载时沿用公共检查。已有书籍侧返回画布确认，避免重复提示 | 输入一半的想法，依次切场景、切资料区、[关闭窗口](../Symbio.m)。取消后文字和焦点还在。另测恢复中关闭窗口、进度写入中切区 |
 | 大文件通道 | 普通 `/api` 在基线只接收最多 512,000 字节。与主控约定本机原生文件选择或受限上传，返回分区、临时句柄、大小和指纹，模块消费一次 | 合成一个超过限制的 EPUB，验证可导入、取消、错区及句柄过期。不得借用 `/knowledge-region` 或 `/maker-file` |
@@ -412,7 +415,7 @@ git log --oneline baseline/parallel-43a1a3b..HEAD -- app/books 'app/test_books*'
 在仓库根目录运行现有阅读基线检查。
 
 ```sh
-(cd app && python3 -B -m unittest test_books_epub test_books_backup test_books_records test_books_archive test_books_reading test_books_library test_books_study test_books_guide test_books_sources test_board test_workbench_routes test_ai_contract)
+(cd app && python3 -B -m unittest test_books_pdf test_books_epub test_books_backup test_books_records test_books_archive test_books_reading test_books_library test_books_study test_books_guide test_books_sources test_board test_workbench_routes test_ai_contract)
 node app/test_workbench_routes.cjs
 node app/test_scene_order.cjs
 node app/test_books_reader.cjs
@@ -473,6 +476,7 @@ find app -maxdepth 1 -name 'test_books*.cjs' -print
 | R08 图文书架与正文 | 起点 `625547b`。新增原创合成样书 `shore.epub`，三幅海岸插画、三个章节与脚注。`checkEpub` 连接前端事件与隔离 Python 书库，验证预览、登记、图片顺序、字号和续读。58 项阅读测试与 19 项公共 Python 测试、3 组 Node 通过 | 安装包需增加固定样书，禁止开放任意书籍路径。下一步对接跨章材料区与地图 |
 | R08 跨章地图与引证 | 起点 `3834d37`。临时书库从文件选择器导入样书，核对首屏图文、插图放大、脚注、本机推荐、三节请求、章节插图与引证跳转、保存。59 项阅读、19 项公共 Python 测试和 3 组 Node 通过。`checkEpub` 另测从第二节倒选第一节、存疑后离线重开及移除选段 | 模型使用离线替身，未接触私人资料。大文件、安装包、全局备份与关闭流程见 7.3。下一阶段 R09 文字型 PDF |
 | R08 封面与引文边界 | 起点 `e250ae4`。验证独立封面、封底和章名脚注按顺序出现，替代文字不会变成可引用段落，整本纯图时提示缺少正文。60 项阅读与 19 项公共 Python 检查、3 组 Node 通过 | 图片保留在原件中。没有做图片识别，AI 只读用户确认的文字 |
+| R09 原页和文字定位 | 起点 `4b23bda`。合成双栏、旋转、标签偏移、空文字层与加密样本。验证跨页选区连续性、手记、书签定位、还原后原件字节和位置一致 | 源码使用本机已有的 PyMuPDF 1.26.5。独立进程隔离，未修改依赖或公共 PDF 工具。下一步联动 AI 与原页 |
 
 每次交接在此处追加一行，记录任务编号、完成范围、验证命令与结果、模拟与真实验证区别、遗留问题、主控依赖和下一项。提交号以本节 Git 命令核对，在交接消息中提供工作树、分支、基线、最终 SHA 和同步状态。每次只暂存本项文件并检查 `git diff --cached --check`。本批次本地基线与其他会话历史不随功能提交推送，最终集成由主控协调。
 

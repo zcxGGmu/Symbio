@@ -1,5 +1,5 @@
 """R05 local editions. Import previews are stateless. An edition and its
-unaltered UTF-8 or EPUB source are committed in one SQLite transaction, per zone.
+unaltered UTF-8, EPUB or PDF source are committed in one SQLite transaction, per zone.
 No file paths, HTML rendering, model calls or shared task storage here.
 """
 from contextlib import closing, contextmanager
@@ -10,14 +10,15 @@ import sqlite3
 import time
 
 import desk
-from . import epub
+from . import epub, pdf
 
 
 SCHEMA = 3
 PARSER = 1
 BYTE_LIMIT = 224 * 1024
 PAPER = ('excerpt', 'retelling')
-FORMATS = ('txt', 'md', 'epub') + PAPER
+BINARY = {'epub':epub, 'pdf':pdf}
+FORMATS = ('txt', 'md', *BINARY) + PAPER
 _BASE = {'op', 'scene', 'practice'}
 _FIELDS = {'title', 'author', 'translator', 'edition', 'format', 'heading', 'page', 'text', 'book'}
 _HEADING = re.compile(r'^(?:第[〇零一二三四五六七八九十百千万两\d]+[章回节卷部篇]|chapter\s+\d+\b)', re.I)
@@ -145,6 +146,11 @@ def _spans(source, anchors, whole=False):
     rows = list(source.rows([k for k, _ in source.blocks]))
     picked = []
     for anchor in anchors:
+        if whole and source.kind == 'pdf':
+            # Page notes, bookmarks and progress need no text layer.
+            match = next((r for r in rows if anchor == r['anchor']), None)
+            _check(match and all(type(anchor[k]) is int for k in ('page','start','end')))
+            return [match]
         row = _resolve(rows, anchor)
         if whole:
             _check(row['anchor'] == anchor, '请按段记录阅读位置。')
@@ -161,8 +167,8 @@ def _spans(source, anchors, whole=False):
 
 def _save_mark(db, source, d, rev, now):
     kind = d.get('kind')
-    _check(kind in ('highlight', 'bookmark'))
-    picked = _spans(source, d.get('anchors'), kind == 'bookmark')
+    _check(kind in ('highlight', 'bookmark') or (source.kind=='pdf' and kind=='pageNote'))
+    picked = _spans(source, d.get('anchors'), kind != 'highlight')
     anchors = json.dumps([p['anchor'] for p in picked], sort_keys=True)
     thought, color = _annotation(d, kind)
     values = (source.version, source.chapter, kind, anchors)
@@ -187,7 +193,8 @@ def _annotation(d, kind):
     thought = d.get('thought', '')
     color = d.get('color', 'amber')
     _check(isinstance(thought, str) and len(thought) <= 1200 and not _CONTROL.search(thought)
-           and color in ('amber', 'jade', 'rose') and (kind == 'highlight' or not thought),
+           and color in ('amber', 'jade', 'rose') and (kind == 'highlight' or (kind=='bookmark' and not thought) or
+           (kind=='pageNote' and thought.strip())),
            '请核对划线颜色和想法，最多 1,200 字。')
     return thought.strip(), color
 
@@ -296,9 +303,9 @@ def _prepare(d):
                   translator=_text(d, 'translator', 60), edition=_text(d, 'edition', 60, True),
                   format=fmt, heading=_text(d, 'heading', 80), page=_text(d, 'page', 24))
     _check(fmt in PAPER or not (fields['heading'] or fields['page']))
-    if fmt == 'epub':
-        raw = epub.decode(text)
-        result = epub.parse(raw)
+    if fmt in BINARY:
+        raw = BINARY[fmt].decode(text)
+        result = BINARY[fmt].parse(raw)
         sections = result['sections']
         fields.update(sectionCount=len(sections), paragraphCount=sum(len(c['lines']) for c in sections),
                       characters=result['characters'], fingerprint=_digest(raw), parser=PARSER)
@@ -350,15 +357,22 @@ def _edition(db, book, version):
     return _meta(row)
 
 
-def _read(db, book, version):
+def original(db, book, version):
     item = _edition(db, book, version)
     _check(not item['archived'], '此版本已归档，请先恢复在读。')
     source = db.execute('SELECT original,digest FROM sources WHERE version=?', (version,)).fetchone()
     _check(source and item['parser'] == PARSER and _digest(source['original']) == source['digest'],
            '本地原件或解析版本已变化，请保留原库并重新核对。')
+    return item, source['original']
+
+
+def _read(db, book, version, *, layout=False):
+    item, raw = original(db, book, version)
+    if item['format'] == 'pdf':
+        return item, pdf.parse(raw, layout=layout)['sections']
     if item['format'] == 'epub':
-        return item, epub.parse(source['original'])['sections']
-    return item, _parse(source['original'].decode(), item['format'], item['heading'])
+        return item, epub.parse(raw)['sections']
+    return item, _parse(raw.decode(), item['format'], item['heading'])
 
 
 def _chapter(item, section):
@@ -375,14 +389,15 @@ def selected_chapters(item, sections, anchors):
 
 def chapter(d):
     with _database(d) as db:
-        item, sections = _read(db, d.get('book'), d.get('version'))
+        opened = d.get('op') == 'bookOpen' and 'scope' not in d
+        item, sections = _read(db, d.get('book'), d.get('version'), layout=opened)
         # Scoped material lookups and AI calls never fetch personal annotations.
         extra = _summary(db, item['version'], sections) if d.get('op') == 'bookOpen' and 'scope' not in d else {}
     section = next((c for c in sections if c['chapter'] == d.get('chapter')), None)
     _check(section, '未找到这一章。')
     index = [dict(chapter=c['chapter'], heading=c['heading']) for c in sections]
-    if 'layout' in section and d.get('op') == 'bookOpen' and 'scope' not in d:
-        extra['layout'] = section['layout']
+    if opened:
+        extra.update({key:section[key] for key in ('layout','sheets') if key in section})
     return _chapter(item, section), dict(item=item, title=item['title'], edition=item['edition'],
                                          heading=section['heading'], contents=index, **extra)
 
@@ -459,7 +474,7 @@ def full_search(d):
                     start = text.index(term, start)
                     end = start + len(term)
                     if total + index >= offset:
-                        anchor = dict(source.identity(), block=block, start=start, end=end)
+                        anchor = source.anchor(ordinal, block, start, end)
                         hits.append(dict(anchor=anchor, ordinal=ordinal, heading=section['heading'],
                                          before=text[max(0, start-24):start], after=text[end:end+32]))
                         if len(hits) == 20:
@@ -506,7 +521,7 @@ def relocate(d):
     before, after = text[max(0, start-16):start], text[end:end+16]
     if not line[:pos].endswith(before) or not line[pos+len(excerpt):].startswith(after):
         return dict(status='manual')
-    match = dict(_chapter(target, c).identity(), block=f'p{i+1}', start=pos, end=pos+len(excerpt))
+    match = _chapter(target, c).anchor(i+1, f'p{i+1}', pos, pos+len(excerpt))
     return dict(status='unique', anchor=match, ordinal=i+1, heading=c['heading'])
 
 

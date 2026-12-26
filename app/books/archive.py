@@ -12,12 +12,13 @@ from . import SAMPLE, _blocks, _study_fields, _unique_fields
 from . import library as lib, records
 
 INDEX = '书籍/书库.json'
-SOURCE = re.compile(r'书籍/原件/([0-9a-f]{16})\.(utf8|epub)')
+SOURCE = re.compile(r'书籍/原件/([0-9a-f]{16})\.(utf8|epub|pdf)')
 MAX_INDEX = 16 * 1024**2
 MAX_BYTES = 64 * 1024**2
 MAX_FILES = 4096
 FORMAT = 1
 EPUB_FORMAT = 2
+PDF_FORMAT = 3
 _TABLES = {
     'editions': tuple(s.strip() for s in lib._META.split(',')),
     'sources': ('version', 'original', 'digest'),
@@ -53,7 +54,7 @@ def _decode(raw):
 
 
 def _source(version, fmt='txt'):
-    suffix = 'epub' if fmt == 'epub' else 'utf8'
+    suffix = fmt if fmt in lib.BINARY else 'utf8'
     return f'书籍/原件/{desk.ident(version)}.{suffix}'
 
 
@@ -64,7 +65,7 @@ def limit(name):
     match = SOURCE.fullmatch(name)
     if not match:
         return 0
-    return lib.epub.LIMIT if match[2] == 'epub' else lib.BYTE_LIMIT
+    return lib.BINARY[match[2]].LIMIT if match[2] in lib.BINARY else lib.BYTE_LIMIT
 
 
 def _studies(root, practice):
@@ -156,8 +157,10 @@ def _snapshot(root, practice):
                        '原件校验失败，请保留原书库。')
                 size += len(data)
                 _check(size <= MAX_BYTES and len(members) < MAX_FILES-1, '书库超过单次备份上限。')
-                if row['format'] == 'epub':
-                    meta['schema'] = EPUB_FORMAT
+                if row['format'] == 'pdf':
+                    meta['schema'] = PDF_FORMAT
+                elif row['format'] == 'epub':
+                    meta['schema'] = max(meta['schema'], EPUB_FORMAT)
                 members[_source(row['version'], row['format'])] = data
                 meta['sources'].append(dict(version=row['version'], digest=row['digest'], size=len(data)))
             metadata_size = len(_encode(meta))
@@ -207,7 +210,7 @@ def _chapters(meta, members, paths):
         _check(version not in editions and _positive(item['rev']) and type(item['archived']) is int
                and item['archived'] == (item['rev']-1) % 2)
         raw = members[paths[version]]
-        text = base64.b64encode(raw).decode('ascii') if item['format'] == 'epub' else raw.decode('utf-8')
+        text = base64.b64encode(raw).decode('ascii') if item['format'] in lib.BINARY else raw.decode('utf-8')
         fields, _, sections = lib._prepare(dict({k:item[k] for k in lib._FIELDS - {'book','text'}},
                                                 synthetic=True, text=text))
         _check(_encode(fields) == _encode({k:item[k] for k in fields})
@@ -231,12 +234,13 @@ def _validate(members, practice):
            and sum(map(len, members.values())) <= MAX_BYTES)
     meta = _decode(members[INDEX])
     _check(isinstance(meta, dict) and set(meta) | {'records'} == {'schema','practice','studies', *_TABLES}
-           and type(meta['schema']) is int and meta['schema'] in (FORMAT, EPUB_FORMAT)
+           and type(meta['schema']) is int and meta['schema'] in (FORMAT, EPUB_FORMAT, PDF_FORMAT)
            and all(isinstance(meta.get(k, []), list) for k in _TABLES), '书库备份版本不兼容或缺少记录。')
     _check(meta['practice'] is practice, '备份与当前资料区不匹配。')
     _check(len(meta['sources']) == len(meta['editions']) == len(members)-1)
     paths = {item['version']:_source(item['version'], item['format']) for item in meta['editions']}
-    _check(meta['schema'] == (EPUB_FORMAT if any(k.endswith('.epub') for k in paths.values()) else FORMAT))
+    _check(meta['schema'] == (PDF_FORMAT if any(k.endswith('.pdf') for k in paths.values()) else
+                              EPUB_FORMAT if any(k.endswith('.epub') for k in paths.values()) else FORMAT))
     seen = set()
     for row in meta['sources']:
         _check(isinstance(row, dict))
@@ -258,9 +262,10 @@ def _validate(members, practice):
             source, offset = editions[version][chapter]
             if mark:
                 key, kind = desk.ident(row['id']), row['kind']
-                _check(key not in ids and kind in ('highlight','bookmark')
+                _check(key not in ids and (kind in ('highlight','bookmark') or
+                       (kind=='pageNote' and source.kind=='pdf'))
                        and lib._annotation(row, kind)[0] == row['thought'])
-                lib._spans(source, row['anchors'], kind == 'bookmark')
+                lib._spans(source, row['anchors'], kind != 'highlight')
                 span = (kind, _encode(row['anchors']))
                 _check(span not in spans)
                 ids.add(key)
