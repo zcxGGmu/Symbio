@@ -6,7 +6,11 @@ global.toast=msg=>{throw Error(msg)}
 const calls=[],password={value:'synthetic passphrase'}
 let markup='',modal,late
 const account={id:'account',alias:'private alias',currency:'CNY',entries:[],balance:{cash:'47832.51'}}
-const response={rev:'r1',accounts:[account],ttl:300,token:'opaque'}
+const t={...account,currency:'CNY',cash:'47832.51',day:'2026-05-19',positions:[
+  {code:'600123.SH',qty:'37',cost:'5167.49',weight:'10.00',value:'5021.92',mark:{day:'2026-05-19',price:'135.728'}}],
+  cases:[{key:'cap',id:'R1',label:'单股权重超限',code:'600123.SH',observed:'10.00',limit:'8'}]}
+const response={rev:'r1',accounts:[account],ttl:300,token:'opaque',snapshot:'hash',
+  report:{accounts:[t],day:t.day,weights:{},rules:{cap:'8'}}}
 global.api=async(op,data,zone)=>{
   calls.push(op)
   assert.equal(zone,true)
@@ -14,20 +18,40 @@ global.api=async(op,data,zone)=>{
   if(op==='investLedgerStatus')return {exists:true}
   if(op==='investLedgerOpen')return late||response
   if(op==='investLedgerLock')return {}
+  if(op==='investLedgerAIPreview'){
+    assert.equal(data.snapshot,'hash')
+    return {ticket:'once',runtime:{model:'mock'},instructions:'服务指令测试',prompt:'匿名复核内容'}
+  }
+  if(op==='investLedgerAIGenerate'){
+    assert.equal(data.ticket,'once')
+    return {items:[{ref:'R1',question:'是否跨户集中？',counter:'是否权重失真？'}],runtime:{model:'mock'}}
+  }
   throw Error(op)
 }
 const ctx={v:{work:{}},zone:true,active:()=>true,go(page){ctx.v.page=page;ctx.render()},
   btn:(a,t)=>'<button>'+t+'</button>',render(){markup=P.view(ctx)},
   pop:{open:false,close(){this.open=false},replaceChildren(){modal=null},addEventListener(){},removeEventListener(){}},
-  dialog(){modal={};ctx.pop.open=true},q:s=>s==='.bookForm'?modal:s==='#bkPassword'?password:null}
+  dialog(title,body){modal={body};ctx.pop.open=true},q:s=>s==='.bookForm'?modal:s==='#bkPassword'?password:s.includes('bkSend')?{}:null}
 const act=async a=>{assert.ok(P.action(ctx,a,''));await new Promise(resolve=>setImmediate(resolve))}
 ;(async()=>{
   await act('bkEnter');await act('bkStart');await act('bkOpen')
   assert.equal(password.value,'')
   assert.ok(!modal)
-  assert.doesNotMatch(markup,/47832|private alias/)
+  assert.doesNotMatch(markup,/47,?832|private alias|600123|5167|权重超限/)
   await act('bkHide')
-  assert.match(markup,/47832/)
+  assert.match(markup,/47,832/)
+  assert.match(markup,/权重超限/)
+  assert.match(markup,/600123.SH/)
+  await act('bkReview')
+  assert.match(modal.body,/匿名复核内容/)
+  assert.match(modal.body,/服务指令测试/)
+  assert.doesNotMatch(modal.body,/600123|private alias/)
+  assert.equal(calls.at(-1),'investLedgerAIPreview')
+  await act('bkSend')
+  assert.match(markup,/是否跨户集中/)
+  assert.match(markup,/是否权重失真/)
+  await act('bkHide')
+  assert.doesNotMatch(markup,/47,?832|private alias|600123|5,?167|权重超限|是否跨户集中|是否权重失真/)
   assert.deepEqual(P.memo(ctx),{})
   assert.doesNotMatch(JSON.stringify(ctx.v),/47832|private alias|opaque/)
   await act('bkLock')

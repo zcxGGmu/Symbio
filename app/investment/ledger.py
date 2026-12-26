@@ -7,7 +7,7 @@ import secrets
 import desk
 from desk import check
 import invest_store as store
-from . import vault
+from . import fingerprint, vault
 
 ZERO = Decimal('0.00')
 CASH = ('initial','deposit','withdraw','fee','refund')
@@ -193,10 +193,16 @@ def cash_summary(book, accounts, cutoff):
     return dict(at=cutoff, totals=totals, rate=rate, converted=converted)
 
 
-def snapshot(book):
+def valuation(db, book, day=None):
+    from . import portfolio
+    report = portfolio.report(db,book,day)
+    return dict(report=report,snapshot=fingerprint(report))
+
+
+def snapshot(db, book, day=None):
     accounts = [dict(a, balance=replay(a)) for a in book['accounts']]
     now = store.clock().strftime('%Y-%m-%d %H:%M:%S')
-    return serial(dict(rev=book['rev'], accounts=accounts, rates=book.get('rates',[]),
+    return serial(dict(valuation(db,book,day),rev=book['rev'], accounts=accounts, rates=book.get('rates',[]),
                        cash=cash_summary(book,accounts,now)))
 
 
@@ -216,7 +222,7 @@ def unlock(d, db, envelope):
         vault.save(db, d['practice'], key, salt, book)
     else:
         book = vault.load(d['practice'], key, envelope)
-    return dict(snapshot(book), token=vault.start(key, salt), ttl=vault.TTL)
+    return dict(snapshot(db,book), token=vault.start(key, salt), ttl=vault.TTL)
 
 
 def read_book(d, envelope):
@@ -229,6 +235,9 @@ def read_book(d, envelope):
 
 def action(d):
     op = d['op']
+    if op in ('investLedgerAIPreview','investLedgerAIGenerate'):
+        from . import portfolio
+        return portfolio.review(d)
     if op=='investLedgerLock':
         vault.expire(desk.root(), d.get('token'))
         return {}
@@ -240,7 +249,12 @@ def action(d):
         if op=='investLedgerOpen':
             return unlock(d, db, env)
         book = read_book(d, env)
-        if op=='investLedgerAccount':
+        if op=='investLedgerValue':
+            return valuation(db,book,d.get('day'))
+        if op in ('investLedgerRules','investLedgerMark'):
+            from . import portfolio
+            portfolio.update(d,book)
+        elif op=='investLedgerAccount':
             alias = desk.clean(d.get('alias'), 24)
             check(alias and not re.search(r'[\x00-\x1f]|\d{6}', alias), '请用简短别名，不填真实账号。')
             check(d.get('currency') in ('CNY','HKD'), '请选择账户币种。')
@@ -266,7 +280,7 @@ def action(d):
         else:
             raise ValueError('未知账本操作。')
         book['rev'] = desk.uid()
-        result = snapshot(book)  # Invalid replay aborts the whole change before writing.
+        result = snapshot(db,book,d.get('day'))  # Invalid replay aborts the whole change before writing.
         s = vault.session(d['token'])
         vault.save(db, d['practice'], s['key'], s['salt'], book)
         return result

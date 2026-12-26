@@ -75,7 +75,7 @@ const InvestPortfolio=(()=>{
  }
  function clearForm(c,b){
    b.dispose?.()
-   delete b.dispose;delete b.csv;delete b.edit;delete b.permit;delete b.mapping
+   delete b.dispose;delete b.ticket;delete b.csv;delete b.edit;delete b.permit;delete b.mapping
  }
  function form(c,b,title,body){
    c.dialog(title,'<div class="bookForm">'+body+'<p class="up" role="alert"></p></div>')
@@ -101,13 +101,106 @@ const InvestPortfolio=(()=>{
    else body=workspace(c,b,a)
    return `<main class="personal">${header(c,b)}${body}</main>`
  }
+ function cashText(n,places=2){
+   if(n==null)return '—'
+   const [whole,frac='']=String(n).split('.'),decimal=frac.replace(/0+$/,'').padEnd(places,'0')
+   return whole.replace(/\B(?=(\d{3})+(?!\d))/g,',')+(decimal?'.'+decimal:'')
+ }
+ const percent=n=>n==null?'—':cashText(n)+'%'
+ const signedMoney=n=>n==null?'—':`<span class="${Number(n)>0?'up':Number(n)<0?'down':''}">${Number(n)>0?'+':''}${cashText(n)}</span>`
+ const valuation=b=>b.report?.accounts.find(a=>a.id===b.account)
+ const prompts={missing:'先核对价格日期、拆并股和未复权价。',stale:'核对停牌、休市或数据延迟。',fx:'原币仍可核对，合计等待有效汇率。',basis:'核对每笔出入金当时适用的汇率。',cap:'按全部账户合并同一证券后计算。',floor:'检查近期提款和独立费用。',loss:'复核单位成本、公司行为和最新价格。',largest:'按当前账户市值排序，未判定违规。'}
+ function dashboard(c,b,a){
+   const t=valuation(b),report=b.report
+   if(!t)return ''
+   const open=t.positions.filter(p=>Number(p.qty)>0).sort((a,b)=>Number(b.value)-Number(a.value))
+   const closed=t.positions.filter(p=>!Number(p.qty))
+   const stats=[['现金',cashText(t.cash)],['持仓成本',cashText(t.cost)],['净入金',cashText(t.net)],['已实现',signedMoney(t.realized)],['未实现',signedMoney(t.unrealized)]]
+   const bar=open.filter(p=>p.weight).map((p,i)=>`<b style="width:${Number(p.weight)}%;background:${palette[i%palette.length]}"></b>`).join('')
+   const lines=[...open,...closed].map((p,i)=>`<tr>
+     <td>${c.btn('bkEvidence',`<b style="background:${i<open.length?palette[i%palette.length]:'var(--dim)'}"></b>${html(p.code)}`,p.code,'bkSymbol')}</td>
+     <td>${cashText(p.qty,0)}<small>${cashText(p.cost)}</small></td>
+     <td>${p.mark?cashText(p.mark.price):Number(p.qty)?'缺价':'清仓'}<small>${p.mark?html(p.mark.day):'—'}</small></td>
+     <td>${cashText(p.value)}<small>${percent(p.weight)}</small></td>
+     <td>${signedMoney(p.unrealized)}<small>${signedMoney(p.realized)}</small></td>
+     <td>${signedMoney(p.contribution)}<small>${percent(report.weights[p.code])}</small></td>
+     <td>${c.btn('bkResearch','研究 ↗',p.code,'accent')}${Number(p.qty)?c.btn('bkPrice','核价',p.code):''}</td></tr>`).join('')
+   const issues=t.unpriced?`<div class="bkGap">${t.unpriced} 只未估值 · 账面成本 ${cashText(t.exposure)} ${t.currency}。已覆盖股票市值 ${cashText(t.covered)}，合计与权重暂缺。</div>`:''
+   return `<div class="bkTools"><strong>持仓透视</strong><i></i><small>估值日 · 未复权</small><input aria-label="估值日" id="bkDay" type="date" value="${t.day}">${c.btn('bkRefresh','重算','','accent')}${c.btn('bkToday','今天')}</div>
+    <div class="bkGrid"><section><div class="bkTotal">
+      <div><small>账户资产 · ${t.currency}</small><strong>${cashText(t.nav)}</strong></div>
+      <div><small>累计盈亏</small><strong>${signedMoney(t.gain)}</strong></div>
+      <div><small>全账户资产 · CNY</small><strong>${cashText(report.nav)}</strong></div>
+      ${report.accounts.length>1?`<div><small>全账户盈亏 · CNY</small><strong>${signedMoney(report.profit)}</strong></div>`:''}</div>
+    <div class="stats">${stats.map(([k,v])=>`<div><small>${k}</small><strong>${v}</strong></div>`).join('')}</div>${issues}
+    <div class="bkMix"><div>${bar}</div><small>现金 ${percent(t.cashPct)}</small></div>
+    <div class="scroll"><table class="bkHold"><thead><tr>${['标的 / 证据','股数 · 成本','价格 · 日期','市值 · 仓位','浮盈亏 · 已实现','累计贡献 · 总仓位',''].map(x=>'<th>'+x+'</th>').join('')}</tr></thead>
+    <tbody>${lines}</tbody></table></div>
+    ${lines?'':'<p class="empty">此日没有持仓记录，可先记一笔期初或导入成交。</p>'}
+    <div class="bkAttribution">${[['期初资产',cashText(t.initial)],['费用前价差',signedMoney(t.grossPrice)],['税后分红',cashText(t.dividends)],['累计费用',cashText(t.fees)],['本币盈亏折 CNY',signedMoney(t.local)],['汇率影响 CNY',signedMoney(t.fx)]].map(([key,val])=>`<div><small>${key}</small>${val}</div>`).join('')}</div>
+    <div class="bkFoot">${c.btn('bkProof','口径与汇率依据 ↗','','accent')}<small>总仓位按全部账户合并。持仓贡献含分红，不含独立扣费。</small></div>
+    </section>${riskQueue(c,b,t)}</div>`
+ }
+ function riskQueue(c,b,t){
+   const answers=b.review?.items||[]
+   const other=b.report.accounts.filter(a=>a.id!==t.id&&a.cases.some(x=>x.key!=='largest'))
+   const ranked=answers.map(x=>x.ref)
+   const cards=[...t.cases].sort((x,y)=>(ranked.indexOf(x.id)+1||99)-(ranked.indexOf(y.id)+1||99))
+   return `<aside class="bkQueue"><header><strong>风险复核</strong><i></i>${c.btn('bkLimits','规则','','accent')}</header>
+     <div class="bkScan"><small>${b.review?'AI 核验顺序 · '+html(b.review.runtime.model):'本机扫描 · '+cards.length+' 项'} </small>
+     ${cards.length?c.btn('bkReview','✦ AI 预览','','primary'):''}</div>
+     ${!Object.keys(b.report.rules).length?'<p>尚未设定个人阈值。仅检查资料缺口与最大持仓。</p>':''}
+     ${b.report.nav==null?'<p>缺价或缺汇率，全账户集中度暂停计算。</p>':''}
+     ${other.length?`<div class="bkOther"><small>其他待核账户</small>${other.map(a=>c.btn('bkSwitch',html(b.accounts.find(x=>x.id===a.id).alias)+' · '+a.cases.length,a.id,'accent')).join('')}</div>`:''}
+     ${b.review&&!answers.length?'<p>模型没有补充核验问题。</p>':''}
+     ${cards.map(item=>{
+       const ai=answers.find(x=>x.ref===item.id)
+       return `<section><small>${item.id}　${html(item.code)||'账户'}${ai?'　·　AI 待核实':''}</small>
+       <h3>${item.label} ${item.observed!=null?percent(item.observed):''}</h3>
+       ${item.limit?`<small>规则线 ${percent(item.limit)}</small>`:''}<p>${prompts[item.key]}</p>
+       ${ai?`<p class="bkQuestion">${html(ai.question)}</p><p>反证　${html(ai.counter)}</p>`:''}
+       ${c.btn('bkCase','核对依据 ↗',item.id,'accent')}</section>`
+     }).join('')||'<p>当前没有可列出的复核事项。</p>'}
+   </aside>`
+ }
+ function proof(c,b,a,code,issue){
+   const t=valuation(b),p=t.positions.find(p=>p.code===code)
+   const refs=new Set(p?.refs),past=new Set(a.entries.map(e=>e.replaces))
+   const tx=a.entries.filter(x=>p?refs.has(x.id):x.at.slice(0,10)<=t.day&&x.kind!=='void'&&!past.has(x.id))
+   const list=tx.map(e=>{
+     const fx=t.flows.find(x=>x.id===e.id)
+     return `<p>#${e.order} v${e.version}　${html(e.at)}　${kinds[e.kind]} ${html([e.code,e.qty,e.price,e.amount,e.old&&e.old+' → '+e.new,e.fee&&'费用 '+e.fee,e.tax&&'股息税 '+e.tax].filter(Boolean).join(' '))}${e.line?' · CSV 第 '+e.line+' 行':''}
+       ${fx?(fx.rate?' · 汇率 '+fx.rate.value+' / '+fx.rate.at:' · 缺当时汇率'):''}</p>`
+   }).join('')
+   const quote=p?.mark
+   form(c,b,html(code||'账户')+' · '+t.day,`${issue?`<p>${issue.id}　${issue.label} · ${prompts[issue.key]}</p>`:''}
+     <p>账本版本 ${b.rev} · 期初与净入金均排除在盈亏外。已实现含税后分红、扣独立费用。未实现为市值减移动平均剩余成本。</p>
+     ${p?`<p>${p.qty} 股 · 剩余成本 ${p.cost} · 市值 ${cashText(p.value)} · 累计贡献 ${cashText(p.contribution)}</p>`:''}
+     ${quote?`<p>${html(quote.provider)} · ${quote.day} 未复权价 ${quote.price}，取得于 ${html(quote.acquired)}</p>`:''}
+     <p>折算采用 ${b.report.rate?b.report.rate.at+' 每港元 '+b.report.rate.value+' 元':'原币，暂无可用汇率'}。汇率影响为期末折算资产减历史折算本金与期末汇率折算的本币盈亏。</p>
+     <p>全账户盈亏 ${signedMoney(b.report.profit)} CNY，其中汇率影响 ${signedMoney(b.report.fx)} CNY。缺本金日汇率时暂不计算。</p>
+     <div class="bookLines scroll">${b.report.accounts.map(x=>{
+       const held=x.positions.find(y=>y.code===code)
+       return `<p>${html(b.accounts.find(y=>y.id===x.id).alias)} · ${x.currency}　资产 ${cashText(x.nav)}　折 CNY ${cashText(x.base)} ${held?' · 此股市值 '+cashText(held.value):''}</p>`
+     }).join('')}</div>
+     <p>本账户有效流水 · 截至估值日</p><div class="bookLines scroll">${list||'无'}</div>`)
+ }
+ function reviewPreview(c,b,r){
+   const rt=r.runtime
+   b.ticket=r.ticket
+   form(c,b,'仅本轮 · 匿名风险复核',`<p>最多发送前八个风险类别与临时编号。服务方可获知这些类别和数量。代码、账户、金额、日期与个人阈值留在本机。结果只在本次解锁期间显示。</p>
+   <p>${html([rt.provider,rt.model,rt.host].filter(Boolean).join(' · ')||rt.error)}</p>
+   ${r.ticket?`<small>服务指令</small><pre>${html(r.instructions)}</pre>`:''}
+   <small>实际发送正文</small><pre>${html(r.prompt)}</pre>
+   ${r.ticket?c.btn('bkSend','确认本次发送','','primary'):'<p>模型不可用，本机复核照常工作。</p>'}`)
+ }
  function workspace(c,b,a){
-   const balance=a.balance
    return `<div class="scroll bookBody"><div class="bookBar">
    <select id="bkAccount" aria-label="切换账户">${opts(b.accounts.map((x,i)=>[x.id,(b.hidden?'账户 '+(i+1):x.alias)+' · '+x.currency]),a.id)}</select>
    ${c.btn('bkNew','＋ 账户')}<i></i>${c.btn('bkHide',b.hidden?'显示明细':'隐藏金额','','accent')}
    ${b.hidden?'':c.btn('bkCsv','导入 CSV')+c.btn('bkManual','＋ 记一笔','','primary')}</div>
-   ${b.hidden?'<div class="bookStart"><h2>••••••</h2><p>金额、持仓和流水已隐藏</p></div>':`<div class="stats">${[['现金',balance.cash],['期初资产',balance.initial],['净入金',balance.net],['已实现',balance.realized],['累计费用',balance.fees]].map(([s,n])=>`<div><small>${s}</small><strong>${n}</strong></div>`).join('')}</div>
+   ${b.hidden?'<div class="bookStart"><h2>••••••</h2><p>金额、持仓和流水已隐藏</p></div>':`${dashboard(c,b,a)}
+   <header><strong>当下对账</strong><i></i><small>最新余额 · 不随估值日切换</small></header>
    ${currencies(c,b,a)}${history(c,a)}`}</div>`
  }
  function currencies(c,b,a){
@@ -166,7 +259,12 @@ const InvestPortfolio=(()=>{
  }
  function bind(c){
    const b=books.get(c.v),el=c.q('#bkAccount')
-   if(b&&el)el.onchange=()=>{b.account=el.value;c.render()}
+   if(b&&el)el.onchange=()=>{if(b.busy){el.value=b.account;return}b.account=el.value;delete b.review;c.render()}
+   const day=c.q('#bkDay')
+   if(b&&day)day.onchange=()=>{
+     if(!b.busy&&day.value)personal(c,'bkRefresh')
+     day.value=b.report.day
+   }
  }
  async function handle(c,b,a,k){
    const ask=async(name,args)=>{
@@ -179,7 +277,44 @@ const InvestPortfolio=(()=>{
      return r
    }
    let r
+   const account=selected(b),day=b.report?.day
    switch(a){
+   case 'bkSwitch':b.account=k;delete b.review;c.render();return
+   case 'bkToday':case 'bkRefresh':
+     r=await ask('Value',{day:a==='bkToday'?undefined:value(c,'Day')});break
+   case 'bkLimits':{
+     const fields=[['cap','全账户单股上限 %'],['loss','单股浮亏警戒线 %'],['floor','单账户现金下限 %']]
+     return form(c,b,'个人风险规则',fields.map(([k,label])=>field(k,label,b.report.rules[k])).join('')+
+       '<p>采用当前规则复核所有账户。填正数，留空关闭。单股浮亏按未实现亏损占剩余成本计算。</p>'+c.btn('bkRules','保存并重算','','primary'))
+   }
+   case 'bkRules':
+     r=await ask('Rules',{day,rules:Object.fromEntries(['cap','floor','loss'].map(k=>[k,value(c,k)]))});break
+   case 'bkPrice':
+     return form(c,b,'本机核价 · '+html(k),field('Quote',day+' 未复权价')+'<p>取自你核对过的交割单或行情，仅用于当天，优先于本机日线。留空取消该日手工价。不会同步到行情库。</p>'+c.btn('bkMark','确认价格',k,'primary'))
+   case 'bkMark':
+     r=await ask('Mark',{day,code:k,price:value(c,'Quote')});break
+   case 'bkProof':case 'bkEvidence':return proof(c,b,account,k)
+   case 'bkCase':{
+     const issue=valuation(b).cases.find(x=>x.id===k)
+     return proof(c,b,account,issue.code,issue)
+   }
+   case 'bkResearch':
+     if(c.v.live&&c.v.pool.some(s=>s.code===k))return form(c,b,'转到公开行情研究',`<p>将锁定个人账本，在研究页选择 ${html(k)}。研究页使用独立的公开行情和更新设置，不传递持仓、成本或账户。</p>${c.btn('bkGo','锁定并打开研究',k,'primary')}`)
+     return form(c,b,'本机持仓研究',`<p>${html(k)} 尚未在当前行情库启用。为避免泄露持仓，未联网查询。可自行在行情页添加后进入个股研究。</p>${c.btn('bkEvidence','查看本机持仓依据',k,'accent')}`)
+   case 'bkGo':
+     if(c.v.live&&c.v.pool.some(s=>s.code===k)){leave(c.v);c.v.code=k;c.v.offset=0;c.v.cut='';c.go('研究')}
+     return
+   case 'bkReview':
+     return reviewPreview(c,b,await ask('AIPreview',{day,snapshot:b.snapshot}))
+   case 'bkSend':{
+     const btn=c.q('[data-i="bkSend"]')
+     btn.disabled=true;btn.textContent='正在核验…'
+     try{
+       b.review=await ask('AIGenerate',{day,snapshot:b.snapshot,ticket:b.ticket})
+       clearForm(c,b);c.render()
+     }finally{btn.textContent='请关闭后重新预览'}
+     return
+   }
    case 'bkStart':{
      const {exists}=await ask('Status')
      b.create=!exists
@@ -201,7 +336,7 @@ const InvestPortfolio=(()=>{
      '<label>结算币种<select id="bkUnit"><option>CNY</option><option>HKD</option></select></label><p>同一券商的人民币和港币请分别建账。</p>'+c.btn('bkCreate','确认创建','','primary'))
    case 'bkCreate':
      r=await ask('Account',{alias:value(c,'Alias'),currency:value(c,'Unit')})
-     b.account=r.accounts.at(-1).id;b.hidden=false;break
+     b.account=r.accounts.at(-1).id;if(r.accounts.length===1)b.hidden=false;break
    case 'bkHide':b.hidden=!b.hidden;c.render();return
    case 'bkFX':
      return form(c,b,'汇率 · HKD → CNY',`<div class="bookFields">${field('Rate','1 港元折合人民币')}${timeField()}</div>
@@ -238,14 +373,16 @@ const InvestPortfolio=(()=>{
      r=await ask('Import',{csv:b.csv,mapping:b.mapping.mapping,permit:b.permit});break
    default:return
    }
-   clearForm(c,b);b.accounts=r.accounts;b.rev=r.rev;b.cash=r.cash;b.rates=r.rates;c.render()
+   clearForm(c,b);delete b.review
+   if(r.accounts){b.accounts=r.accounts;b.rev=r.rev;b.cash=r.cash;b.rates=r.rates}
+   b.report=r.report;b.snapshot=r.snapshot;c.render()
  }
  function personal(c,a,k){
    if(a==='bkEnter'){books.set(c.v,{ctx:c});c.go('组合');return}
    const b=books.get(c.v)
    if(!b)return
    if(a==='bkSim'){leave(c.v);c.render();return}
-   if(a==='bkLock'){reset(c);return}
+   if(a==='bkLock'||(b.busy&&a==='bkHide')){reset(c);return}
    if(b.busy)return
    b.busy=true
    handle(c,b,a,k).catch(e=>{

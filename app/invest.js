@@ -74,6 +74,7 @@ const Invest=(()=>{
    else if(shown&&v?.ready&&v.page==='盯盘'&&InvestData.bindQuotes(context()))paintQuotes()
  })
  function components(){custom=true;home()}
+ window.addEventListener('pagehide',protect)
  function back(){custom=false;home()}
  function go(page){v.page=page;v.full=false;render()}
  function dialog(title,body){
