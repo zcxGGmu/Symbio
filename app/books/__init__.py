@@ -97,6 +97,13 @@ def _open(d):
     else:
         source, meta = _library().chapter(d)
     blocks = _blocks(source, d) if 'scope' in d else [key for key, _ in source.blocks]
+    if 'scope' not in d and d.get('history') is True:
+        try:
+            from . import records
+        except ImportError:
+            pass  # existing practice-only builds lack the new library modules
+        else:
+            meta.update(records.summaries(d, source))
     return dict(source.identity(), **meta, paragraphs=list(source.rows(blocks)))
 
 
@@ -181,6 +188,10 @@ def _search(d):
 
 def _selection(d):
     source, rows = _scope(d)
+    return _selected(source, rows, d)
+
+
+def _selected(source, rows, d):
     question = _question(d)
     anchors = d.get('anchors')
     if not isinstance(anchors, list) or not 1 <= len(anchors) <= MAX_ROWS:
@@ -366,7 +377,12 @@ def _generate(d):
     route = engine.status()
     _require(route.get('configured') and all(route.get(k) == trace.get(k)
              for k in ('backend','provider','host','model')), '模型已变化，请重新预览。')
-    return dict(selection, guide=_map(raw, selection), runtime=trace)
+    result = dict(selection, guide=_map(raw, selection), runtime=trace)
+    try:
+        from . import records
+    except ImportError:
+        return result
+    return dict(result, saveKey=records.remember(result, frozen['practice']))
 
 
 # R04. Reader-written practice reflections only. Never store a model draft,
@@ -482,7 +498,19 @@ def _save_study(d):
     return dict(source.identity(), item=item)
 
 
+def _record(d):
+    try:
+        from . import records
+    except ImportError:
+        raise ValueError('此安装包缺少共读记录模块，请更新后再试。') from None
+    return records.action(d)
+
+
 ACTIONS = {
+    'bookRecordSave': _record,
+    'bookRecordOpen': _record,
+    'bookRecordRemove': _record,
+    'bookNoteSave': _record,
     'bookMarkSave': lambda d: _library().reading(d),
     'bookMarkRemove': lambda d: _library().reading(d),
     'bookProgressSave': lambda d: _library().reading(d),

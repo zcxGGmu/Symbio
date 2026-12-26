@@ -12,7 +12,7 @@ import time
 import desk
 
 
-SCHEMA = 2
+SCHEMA = 3
 PARSER = 1
 BYTE_LIMIT = 224 * 1024
 PAPER = ('excerpt', 'retelling')
@@ -85,7 +85,7 @@ def _connect(path, write=False):
             if schema == 1 and write:
                 _upgrade(db)
             else:
-                _check(schema in (1, SCHEMA), '书库格式不兼容，请保留原库并检查版本。')
+                _check(schema in (1, 2, SCHEMA), '书库格式不兼容，请保留原库并检查版本。')
             yield db
     except (sqlite3.Error, OSError):
         raise ValueError('本地书库暂时不可用，请检查存储空间和书库文件。') from None
@@ -103,11 +103,15 @@ def _upgrade(db):
       version TEXT PRIMARY KEY REFERENCES editions(version) ON DELETE CASCADE,
       anchor TEXT NOT NULL, ordinal INTEGER NOT NULL, position INTEGER NOT NULL,
       rev INTEGER NOT NULL, updated INTEGER NOT NULL)""")
-    db.execute(f'PRAGMA user_version={SCHEMA}')
+    db.execute('PRAGMA user_version=2')
+
+
+def _records_ready(db):
+    return db is not None and db.execute('PRAGMA user_version').fetchone()[0] == SCHEMA
 
 
 def _ready(db):
-    return db is not None and db.execute('PRAGMA user_version').fetchone()[0] == SCHEMA
+    return db is not None and db.execute('PRAGMA user_version').fetchone()[0] >= 2
 
 
 def _position(row):
@@ -455,6 +459,10 @@ def manage(d):
                       highlights=sum(m['kind'] == 'highlight' for m in info['marks']),
                       thoughts=sum(bool(m['thought']) for m in info['marks']),
                       progress=bool(info['progress']))
+        if _records_ready(db):
+            count = db.execute('SELECT COUNT(*) FROM records WHERE version=?', (version,)).fetchone()[0]
+            if count:
+                impact['maps'] = count
         confirmation = _stamp(['delete', d['practice'], item, remaining, impact])
         if op == 'bookDeletePreview':
             return dict(item=item, remaining=remaining, impact=impact, confirmation=confirmation)

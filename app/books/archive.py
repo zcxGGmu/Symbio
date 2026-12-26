@@ -8,7 +8,7 @@ import tempfile
 
 import desk
 from . import SAMPLE, _blocks, _study_fields, _unique_fields
-from . import library as lib
+from . import library as lib, records
 
 INDEX = '书籍/书库.json'
 SOURCE = re.compile(r'书籍/原件/([0-9a-f]{16})\.utf8')
@@ -20,6 +20,7 @@ _TABLES = {
     'editions': tuple(s.strip() for s in lib._META.split(',')),
     'sources': ('version', 'original', 'digest'),
     'marks': ('id', 'version', 'chapter', 'kind', 'anchors', 'color', 'thought', 'rev', 'updated'),
+    'records': ('id', 'version', 'chapter', 'updated', 'payload'),
     'positions': ('version', 'anchor', 'ordinal', 'position', 'rev', 'updated'),
 }
 _INVALID = '书库备份内容不完整或格式不正确，未恢复。'
@@ -117,7 +118,11 @@ def _check_db(db):
     _check(db.execute('PRAGMA quick_check').fetchone()[0] == 'ok'
            and not db.execute('PRAGMA foreign_key_check').fetchone(), '书库文件或关联记录损坏。')
     schema = db.execute('PRAGMA user_version').fetchone()[0]
-    expected = set(_TABLES) if schema == 2 else {'editions', 'sources'}
+    expected = {'editions','sources'}
+    if schema >= 2:
+        expected.update(('marks','positions'))
+    if schema == 3:
+        expected.add('records')
     names = {r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
     _check(names == expected and all(tuple(r[1] for r in db.execute(f'PRAGMA table_info({t})'))
                                      == _TABLES[t] for t in expected), '书库表结构不兼容。')
@@ -128,7 +133,7 @@ def _snapshot(root, practice):
     path = lib._file(root)
     members = {}
     meta = dict(schema=FORMAT, practice=practice, studies=_studies(root, practice),
-                editions=[], sources=[], marks=[], positions=[])
+                editions=[], sources=[], marks=[], positions=[], records=[])
     with lib._connect(path) as db:
         if db is not None:
             tables = _check_db(db)
@@ -145,7 +150,7 @@ def _snapshot(root, practice):
             for table in tables - {'sources'}:
                 for row in db.execute(f'SELECT * FROM {table} ORDER BY rowid'):
                     item = dict(row)
-                    for key in ('anchors', 'anchor'):
+                    for key in ('anchors', 'anchor', 'payload'):
                         if key in item:
                             _check(isinstance(item[key], str))
                             item[key] = _decode(item[key].encode())
@@ -156,6 +161,8 @@ def _snapshot(root, practice):
             raise ValueError('书库文件为空或未初始化，请核对原库。')
     if not any(meta[k] for k in (*_TABLES, 'studies')):
         return {}
+    if not meta['records']:
+        del meta['records']
     members[INDEX] = _encode(meta)
     return members
 
@@ -200,9 +207,9 @@ def _validate(members, practice):
            and all(isinstance(v, bytes) and 0 < len(v) <= limit(k) for k,v in members.items())
            and sum(map(len, members.values())) <= MAX_BYTES)
     meta = _decode(members[INDEX])
-    _check(isinstance(meta, dict) and set(meta) == {'schema','practice','studies', *_TABLES}
+    _check(isinstance(meta, dict) and set(meta) | {'records'} == {'schema','practice','studies', *_TABLES}
            and type(meta['schema']) is int and meta['schema'] == FORMAT
-           and all(isinstance(meta[k], list) for k in _TABLES), '书库备份版本不兼容或缺少记录。')
+           and all(isinstance(meta.get(k, []), list) for k in _TABLES), '书库备份版本不兼容或缺少记录。')
     _check(meta['practice'] is practice, '备份与当前资料区不匹配。')
     _check(len(meta['sources']) == len(meta['editions']) == len(members)-1)
     seen = set()
@@ -238,8 +245,23 @@ def _validate(members, practice):
                 _check(version not in positions and _positive(row['ordinal']) and _positive(row['position'])
                        and row['ordinal'] == ordinal and row['position'] == ordinal + offset)
                 positions.add(version)
+    notes = maps = 0
+    for row in meta.get('records', []):
+        _check(isinstance(row, dict) and set(row) == set(_TABLES['records'])
+               and _positive(row['updated']) and desk.ident(row['id']) not in ids)
+        ids.add(row['id'])
+        if row['version'] is None:
+            _check(practice and row['chapter'] == SAMPLE.chapter)
+            source = SAMPLE
+        else:
+            source, _ = editions[row['version']][row['chapter']]
+        records.validate(source, row['payload'])
+        if 'text' in row['payload']:
+            notes += 1
+        else:
+            maps += 1
     studies = _validate_studies(meta['studies'], practice)
-    counts = dict(versions=len(editions), archived=sum(e['archived'] for e in meta['editions']),
+    counts = dict(maps=maps, notes=notes, versions=len(editions), archived=sum(e['archived'] for e in meta['editions']),
                   highlights=sum(r['kind']=='highlight' for r in meta['marks']),
                   thoughts=sum(bool(r['thought']) for r in meta['marks']),
                   bookmarks=sum(r['kind']=='bookmark' for r in meta['marks']),
@@ -277,15 +299,19 @@ def read_members(archive, entries, *, practice):
 
 
 def _rebuild(folder, members, meta):
-    if meta['editions']:
+    if meta['editions'] or meta.get('records'):
         path = lib._file(folder)
         with lib._connect(path, True) as db:
+            if meta.get('records'):
+                records.ensure(db)
             for table, columns in _TABLES.items():
                 sql = f"INSERT INTO {table} ({','.join(columns)}) VALUES ({','.join('?' for _ in columns)})"
-                for item in meta[table]:
+                for item in meta.get(table, []):
                     row = dict(item)
                     if table == 'sources':
                         row['original'] = members[_source(row['version'])]
+                    if table == 'records':
+                        row['payload'] = json.dumps(row['payload'], ensure_ascii=False)
                     if table == 'marks':
                         row['anchors'] = json.dumps(row['anchors'], sort_keys=True)
                     if table == 'positions':
