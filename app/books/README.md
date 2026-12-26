@@ -409,6 +409,7 @@ R02 用 `book`、`version`、`chapter` 和按原文块顺序计算的 `revision`
 
 | 时点 | 需要协调的最小变更 | 复现或交付依据 |
 | --- | --- | --- |
+| R13 打包待主控 | 增加 `books/roundtable.py`。由 `books/__init__.py` 注册 `bookTables`、`bookTableOpen/Save/Remove`、`bookTablePreview/Generate`。首存圆桌升级 SQLite v7，含圆桌的书库专用快照使用格式 7，无圆桌沿用 1–6 | `(cd app && python3 -B -m unittest test_books_roundtable)`，联调清单、公共备份与恢复 |
 | R12 打包待主控 | 增加 `books/comparison.py`，由 `books/__init__.py` 接入 `bookPairs`、`bookPairOpen/Save/Remove` 和 `bookPairPreview/Generate`。首次保存双书精读才升级 SQLite v6。有双书记录时使用快照格式 6，否则沿用 1–5。删除引用版本一并移除对应手稿和版本 | `(cd app && python3 -B -m unittest test_books_comparison)`，联调公共备份、删除范围与打包清单 |
 | R11 打包待主控 | 增加 `books/routes.py`。首次保存路线才升级 SQLite v5。快照含路线用格式 5，否则按内容沿用 1–4。删除被引用的版本会删除整条关联路线，确认页显示条数 | `(cd app && python3 -B -m unittest test_books_routes)`。与主控联调打包及全局备份白名单 |
 | R10 打包待主控 | 增加 `books/outcomes.py`。首次写入研读才建立 SQLite v4，含研读的快照使用格式 4，保留 1–3 读取与无研读时的旧格式输出 | `(cd app && python3 -B -m unittest test_books_outcomes)`。与主控核对公共备份恢复、删除影响及入口资源 |
@@ -525,6 +526,7 @@ find app -maxdepth 1 -name 'test_books*.cjs' -print
 | R12 分歧与证据 | 起点 `a991ce5`。`bookPairPreview/Generate` 重取双书选段、去重，按同一命题核对支持、反驳、限定与待核。直接冲突需对象、条件、时间可比并有两方相反的独立引句。`test_books_comparison test_books_routes test_ai_contract` 共 16 项通过 | 仅合成数据和离线替身。机器校验范围和结构，语义仍需回书判断。下一项接入双书手稿历史 |
 | R12 个人观点和未解问题 | 起点 `37f0cf4`。双书手稿保存两侧选段、阅读位置、已核验的 AI 意见、个人判断和修订理由。缺证只能存未解问题，补证后可追加新版本。`test_books_comparison test_books_routes test_books_outcomes test_books_archive test_books_backup test_books_library` 50 项、入口语法检查通过 | 合成书库。验证跨区、并发修订、归档、删除、篡改、ZIP 往返。下一项双书精读界面 |
 | R12 双书精读工作台 | 起点 `8e5b524`。选材和路线对照进入双栏，可划线、跨章节取证、对齐引句、检验个人判断、取回旧版并追加。`checkEpub` 实测手稿与单书进度隔离、变更选文后撤旧辨析、EPUB 和 PDF 原页恢复。92 项阅读、19 项公共 Python 测试及 3 组 Node 通过 | 浏览器实测合成双书、划线、离线辨析、引文定位、重载、二次修订、760/568 像素窄窗。未重启主客户端。下一项 R13 跨书圆桌 |
+| R13 圆桌发言、证据与手稿 | 起点 `6d4dd04`。每轮单次确认，按三种视角校验指向、引句和未解问题。续轮核对新段与新增引用。个人稿分三项，保存轮次与逐项取舍，支持归档、删除及书库专用备份。`test_books_roundtable test_books_comparison test_books_routes test_books_archive test_books_backup test_books_library test_ai_contract` 50 项和 JS 语法检查通过 | 合成书库与离线替身，未发真实请求。下一项圆桌交互界面 |
 
 每次交接在此处追加一行，记录任务编号、完成范围、验证命令与结果、模拟与真实验证区别、遗留问题、主控依赖和下一项。提交号以本节 Git 命令核对，在交接消息中提供工作树、分支、基线、最终 SHA 和同步状态。每次只暂存本项文件并检查 `git diff --cached --check`。本批次本地基线与其他会话历史不随功能提交推送，最终集成由主控协调。
 

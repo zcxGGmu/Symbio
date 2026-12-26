@@ -22,10 +22,12 @@ PDF_FORMAT = 3
 OUTCOME_FORMAT = 4
 ROUTE_FORMAT = 5
 PAIR_FORMAT = 6
+TABLE_FORMAT = 7
 _TABLES = {
     'editions': tuple(s.strip() for s in lib._META.split(',')),
     'sources': ('version', 'original', 'digest'),
     'marks': ('id', 'version', 'chapter', 'kind', 'anchors', 'color', 'thought', 'rev', 'updated'),
+    'roundtables': ('id','rev','updated','first','second','third','payload'),
     'comparisons': ('id','rev','updated','first','second','payload'),
     'routes': ('id','rev','updated','first','second','third','payload'),
     'outcomes': ('id','version','rev','updated','due','payload'),
@@ -141,6 +143,8 @@ def _check_db(db):
         expected.update(('marks','positions'))
     if schema >= 3:
         expected.add('records')
+    if schema >= 7:
+        expected.add('roundtables')
     if schema >= 6:
         expected.add('comparisons')
     if schema >= 5:
@@ -157,7 +161,7 @@ def _snapshot(root, practice):
     path = lib._file(root)
     members = {}
     meta = dict(schema=FORMAT, practice=practice, studies=_studies(root, practice),
-                editions=[], sources=[], marks=[], positions=[], records=[], outcomes=[], routes=[], comparisons=[])
+                editions=[], sources=[], marks=[], positions=[], records=[], outcomes=[], routes=[], comparisons=[], roundtables=[])
     with lib._connect(path) as db:
         if db is not None:
             tables = _check_db(db)
@@ -202,6 +206,10 @@ def _snapshot(root, practice):
         meta['schema'] = PAIR_FORMAT
     else:
         del meta['comparisons']
+    if meta['roundtables']:
+        meta['schema'] = TABLE_FORMAT
+    else:
+        del meta['roundtables']
     if not meta['records']:
         del meta['records']
     members[INDEX] = _encode(meta)
@@ -236,6 +244,10 @@ def _chapters(meta, members, paths):
             for i,v in enumerate((row['first'],row['second'])):
                 needed.add((v,e['positions'][i]['chapter']))
                 needed.update((v,a['chapter']) for a in e['anchors'][i])
+    for row in meta.get('roundtables', []):
+        for e in row['payload']['history']:
+            for group in e['anchors']:
+                needed.update((a['version'], a['chapter']) for a in group)
     editions, titles, fingerprints = {}, {}, set()
     for item in meta['editions']:
         _check(isinstance(item, dict) and set(item) == set(_TABLES['editions']))
@@ -266,8 +278,8 @@ def _validate(members, practice):
            and all(isinstance(v, bytes) and 0 < len(v) <= limit(k) for k,v in members.items())
            and sum(map(len, members.values())) <= MAX_BYTES)
     meta = _decode(members[INDEX])
-    _check(isinstance(meta, dict) and set(meta) | {'records','outcomes','routes','comparisons'} == {'schema','practice','studies', *_TABLES}
-           and type(meta['schema']) is int and meta['schema'] in (FORMAT, EPUB_FORMAT, PDF_FORMAT, OUTCOME_FORMAT, ROUTE_FORMAT, PAIR_FORMAT)
+    _check(isinstance(meta, dict) and set(meta) | {'records','outcomes','routes','comparisons','roundtables'} == {'schema','practice','studies', *_TABLES}
+           and type(meta['schema']) is int and meta['schema'] in (FORMAT, EPUB_FORMAT, PDF_FORMAT, OUTCOME_FORMAT, ROUTE_FORMAT, PAIR_FORMAT, TABLE_FORMAT)
            and all(isinstance(meta.get(k, []), list) for k in _TABLES), '书库备份版本不兼容或缺少记录。')
     _check(meta['practice'] is practice, '备份与当前资料区不匹配。')
     _check(len(meta['sources']) == len(meta['editions']) == len(members)-1)
@@ -275,7 +287,8 @@ def _validate(members, practice):
     _check('outcomes' not in meta or meta['outcomes'])
     _check('routes' not in meta or meta['routes'])
     _check('comparisons' not in meta or meta['comparisons'])
-    _check(meta['schema'] == (PAIR_FORMAT if meta.get('comparisons') else
+    _check('roundtables' not in meta or meta['roundtables'])
+    _check(meta['schema'] == (TABLE_FORMAT if meta.get('roundtables') else PAIR_FORMAT if meta.get('comparisons') else
                               ROUTE_FORMAT if meta.get('routes') else OUTCOME_FORMAT if meta.get('outcomes') else PDF_FORMAT if any(k.endswith('.pdf') for k in paths.values()) else
                               EPUB_FORMAT if any(k.endswith('.epub') for k in paths.values()) else FORMAT))
     seen = set()
@@ -364,6 +377,15 @@ def _validate(members, practice):
                    desk.ident(row['id']) not in ids and _positive(row['rev']) and _positive(row['updated']))
             ids.add(row['id'])
             comparison.validate(row,chapters)
+    tables = meta.get('roundtables', [])
+    if tables:
+        from . import roundtable
+        chapters = {(v,k):source for v,sections in editions.items() for k,(source,_) in sections.items()}
+        for row in tables:
+            _check(isinstance(row, dict) and set(row) == set(_TABLES['roundtables']) and
+                   desk.ident(row['id']) not in ids and _positive(row['rev']) and _positive(row['updated']))
+            ids.add(row['id'])
+            roundtable.validate(row, chapters)
     studies = _validate_studies(meta['studies'], practice)
     counts = dict(maps=maps, notes=notes, versions=len(editions), archived=sum(e['archived'] for e in meta['editions']),
                   highlights=sum(r['kind']=='highlight' for r in meta['marks']),
@@ -378,6 +400,8 @@ def _validate(members, practice):
         counts['routes'] = len(plans)
     if pairs:
         counts.update(comparisons=len(pairs),pairRevisions=sum(p['rev'] for p in pairs))
+    if tables:
+        counts.update(roundtables=len(tables), tableRevisions=sum(r['rev'] for r in tables))
     _check(any(counts.values()) and _encode(meta) == members[INDEX])
     return meta, counts
 
@@ -426,13 +450,16 @@ def _rebuild(folder, members, meta):
             if meta.get('comparisons'):
                 from . import comparison
                 comparison.ensure(db)
+            if meta.get('roundtables'):
+                from . import roundtable
+                roundtable.ensure(db)
             for table, columns in _TABLES.items():
                 sql = f"INSERT INTO {table} ({','.join(columns)}) VALUES ({','.join('?' for _ in columns)})"
                 for item in meta.get(table, []):
                     row = dict(item)
                     if table == 'sources':
                         row['original'] = members[paths[row['version']]]
-                    if table in ('records','outcomes','routes','comparisons'):
+                    if table in ('records','outcomes','routes','comparisons','roundtables'):
                         row['payload'] = json.dumps(row['payload'], ensure_ascii=False)
                     if table == 'marks':
                         row['anchors'] = json.dumps(row['anchors'], sort_keys=True)

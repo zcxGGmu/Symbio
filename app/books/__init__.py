@@ -615,7 +615,21 @@ def _pair(d):
     return comparison.action(d)
 
 
+def _table(d):
+    try:
+        from . import roundtable
+    except ImportError:
+        raise ValueError('此版本未包含跨书圆桌组件，请更新后再试。') from None
+    return roundtable.action(d)
+
+
 ACTIONS = {
+    'bookTables': _table,
+    'bookTableOpen': _table,
+    'bookTableRemove': _table,
+    'bookTablePreview': _table,
+    'bookTableGenerate': _table,
+    'bookTableSave': _table,
     'bookPairs': _pair,
     'bookPairOpen': _pair,
     'bookPairSave': _pair,
