@@ -506,7 +506,19 @@ def _record(d):
     return records.action(d)
 
 
+def _backup(d):
+    try:
+        from . import backup
+    except ImportError:
+        raise ValueError('此安装包缺少书库备份模块，请更新后再试。') from None
+    return backup.action(d)
+
+
 ACTIONS = {
+    'bookBackups': _backup,
+    'bookBackup': _backup,
+    'bookRestorePreview': _backup,
+    'bookRestore': _backup,
     'bookRecordSave': _record,
     'bookRecordOpen': _record,
     'bookRecordRemove': _record,
