@@ -2,12 +2,12 @@
 const InvestChart=(()=>{
  const up='#ff6876',down='#20c6a2',ref='#94a6ff',dim='#9ba3b1'
  const color=n=>n>=0?up:down
- function mount(el,{bars,count,offset,ma,volume,macd,line,zoom,move,events=[],select}){
+ function mount(el,{bars,count,offset,ma,volume,macd,line,zoom,move,events=[],select,intraday=false}){
    const canvas=el.querySelector('canvas'),ctx=canvas.getContext('2d')
    const data=InvestMarket.indicators(bars)
    const accent=getComputedStyle(el).getPropertyValue('--a').trim()||'#ebc67e'
    let cursor,drag,step,flags=[],hover
-   const num=v=>v==null?'—':v.toFixed(2)
+   const num=v=>v==null?'—':v.toFixed(intraday?3:2)
    const text=(s,x,y,c=dim,align='left',size=12)=>{
      ctx.fillStyle=c;ctx.textAlign=align;ctx.textBaseline='middle'
      ctx.font=size+'px -apple-system, "PingFang SC", sans-serif';ctx.fillText(s,x,y)
@@ -34,7 +34,7 @@ const InvestChart=(()=>{
      const top=33,volH=volume?bottom*.14:0,macH=macd?bottom*.19:0,base=bottom-macH-volH
      step=(right-18)/Math.max(N,5)
      const x=i=>right-18-(N-i-.5)*step
-     const vals=series.flatMap(b=>[b.high,b.low,...(ma?b.ma.filter(n=>n!=null):[])])
+     const vals=series.flatMap(b=>[b.high,b.low,...(ma?b.ma.filter(n=>n!=null):[]),...(b.average?[b.average]:[])])
      const min=Math.min(...vals),max=Math.max(...vals),span=max-min||max*.04
      const lo=min-span*.09,hi=max+span*.05
      const y=n=>top+(hi-n)/(hi-lo)*(base-top)
@@ -52,24 +52,34 @@ const InvestChart=(()=>{
      const labelStep=Math.max(1,Math.ceil(N*94/right))
      const bw=Math.min(34,Math.max(1,step*.68))
      for(let i=0;i<N;i++){
-       const b=series[i],xx=x(i),c=color(b.close-b.open)
+       const b=series[i],xx=x(i),c=color(b.close-(intraday&&line&&i?series[i-1].close:b.open))
+       if(i&&b.breakBefore){
+         const gap=xx-step/2
+         path([[gap,top],[gap,bottom]],accent,1,true)
+         text(series[i-1].minute<780&&b.minute>780?'午休':'缺口',gap,top+6,accent,'center',10)
+       }
        if((N-1-i)%labelStep===0&&xx>=22){
          path([[xx,top-33],[xx,bottom]],grid)
-         text(b.date.slice(2),xx,bottom+14,dim,'center',11)
+         text(intraday?b.date:b.date.slice(2),xx,bottom+14,dim,'center',11)
        }
        if(!line){
          path([[xx,y(b.high)],[xx,y(b.low)]],c)
          rect(xx-bw/2,Math.min(y(b.open),y(b.close)),bw,Math.max(1,Math.abs(y(b.open)-y(b.close))),c)
        }
-       if(volume)rect(xx-bw/2,bottom-macH,bw,-volH*.83*b.volume/volMax,c+'a9')
+       if(volume&&b.volume!=null)rect(xx-bw/2,bottom-macH,bw,-volH*.83*b.volume/volMax,c+'a9')
        if(macd)rect(xx-bw*.35,ym(0),bw*.7,ym(b.macd)-ym(0),color(b.macd)+'c5')
      }
      function curve(fn,c,Y=y,width=1.4){
        const points=[]
-       series.forEach((b,i)=>{const v=fn(b);if(v!=null)points.push([x(i),Y(v)])})
+       series.forEach((b,i)=>{
+         const v=fn(b)
+         if(intraday&&(b.breakBefore||v==null)){path(points,c,width);points.length=0}
+         if(v!=null)points.push([x(i),Y(v)])
+       })
        path(points,c,width)
      }
      if(line)curve(b=>b.close,'#ecf1ff',y,1.8)
+     if(line&&intraday)curve(b=>b.average,accent)
      if(ma){curve(b=>b.ma[0],accent);curve(b=>b.ma[1],ref)}
      if(macd){
        path([[0,bottom-macH],[right,bottom-macH]],grid)
@@ -101,9 +111,14 @@ const InvestChart=(()=>{
        rect(right,yy-10,w-right,20,'#474f60');text(num(hi-(yy-top)/(base-top)*(hi-lo)),(w+right)/2,yy,'white','center')
        const at=Math.min(right-42,Math.max(xx,43))
        rect(at-42,bottom,84,25,'#404858');text(b.date,at,bottom+13,'white','center')
-       text('开 '+num(b.open)+'   高 '+num(b.high)+'   低 '+num(b.low)+'   收 '+num(b.close)+'   量 '+b.volume.toLocaleString(),10,15,'#e9edf7')
+       if(!intraday)text('开 '+num(b.open)+'   高 '+num(b.high)+'   低 '+num(b.low)+'   收 '+num(b.close)+'   量 '+b.volume.toLocaleString(),10,15,'#e9edf7')
      }else if(ma){
        text('MA',12,16,'#ddd');text('20   '+num(b.ma[0]),48,16,accent);text('60   '+num(b.ma[1]),159,16,ref)
+     }
+     if(intraday){
+       const values=line?'价格 '+num(b.close)+'   均价 '+num(b.average)+'   累计 '+b.cumulative.toLocaleString():
+         '开 '+num(b.open)+'   高 '+num(b.high)+'   低 '+num(b.low)+'   收 '+num(b.close)
+       text(b.date+'   '+values+'   量 '+(b.volume?.toLocaleString()??'—'),10,15,'#e9edf7')
      }
    }
    const observer=new ResizeObserver(draw)
@@ -127,5 +142,91 @@ const InvestChart=(()=>{
    canvas.onwheel=e=>{e.preventDefault();zoom(e.deltaY<0?-10:10)}
    return ()=>observer.disconnect()
  }
- return {mount}
+ function minutes(c){
+   const {s,v,q,pop,fmt}=c
+   const labels=['分时','1 分','5 分','15 分']
+   c.dialog(html(s.name)+'　'+s.code+'　<span class="dim">日内行情</span>',`<div class="minuteDesk">
+     <div class="controls">${labels.map((x,i)=>`<button data-period="${[0,1,5,15][i]}">${x}</button>`).join('')}
+     <em></em><small class="minuteMeta"></small><i></i><button class="local">粘贴 CSV</button><button class="reload accent">刷新</button></div>
+     <div class="minuteInput" hidden><p>本机临时查看 · 一只股票、一个交易日，UTC+8 分钟结束时间，股数。首行和示例</p>
+     <textarea rows="4" placeholder="code,time,open,high,low,close,volume&#10;${s.code},2026-05-19 09:31,10,11,9,10,200"></textarea>
+     <button class="apply primary">载入分钟数据</button></div>
+     <div class="graph"><canvas aria-label="日内行情，移动查看量价，滚轮缩放"></canvas></div>
+     <div class="minuteStatus" role="status"></div>
+     <div class="scrub"><button class="play accent">回放</button><button class="prev" aria-label="前一根">‹</button>
+     <input type="range" min="1" max="1" value="1" aria-label="日内回放进度"><button class="next" aria-label="后一根">›</button>
+     <b></b><button class="end">到末尾</button></div></div>`)
+   const scope=q('.minuteDesk'),node=x=>scope.querySelector(x),slider=node('input'),cache={}
+   let period=0,series=[],packet,dispose,play,seq=0,count=380,offset=0,deadline
+   const current=()=>scope.isConnected&&pop.open&&c.active()&&v.code===s.code&&v.page==='盯盘'&&!v.cut
+   const status=x=>node('.minuteStatus').textContent=x
+   const stop=()=>{clearInterval(play);play=null;node('.play').textContent='回放'}
+   function draw(){
+     dispose?.()
+     const bars=series.slice(0,Number(slider.value))
+     if(!bars.length)return
+     const move=n=>offset=Math.max(0,Math.min(n,bars.length-count))
+     const zoom=step=>{count=Math.max(12,Math.min(bars.length,count)+step);move(offset);draw()}
+     node('.scrub b').textContent=bars.at(-1).date+'　'+fmt(bars.at(-1).close,3)
+     dispose=mount(node('.graph'),{bars,count,offset,move,zoom,line:!period,volume:true,intraday:true})
+   }
+   function step(n){
+     if(!series.length)return
+     slider.value=String(Math.max(1,Math.min(n,series.length)))
+     offset=0;draw()
+     if(n>=series.length)stop()
+   }
+   function show(message=''){
+     node('.scrub').hidden=false
+     series=packet?InvestMarket.intraday(packet,period):[]
+     const meta=node('.minuteMeta')
+     meta.textContent=packet?packet.source+' · '+packet.day+(packet.half?' 半日市':'')+' · '+(packet.approx?'约数':'股'):''
+     slider.max=String(series.length||1)
+     for(const el of scope.querySelectorAll('.scrub button,.scrub input'))el.disabled=!series.length
+     node('.graph').hidden=!series.length
+     if(!series.length){status(message||'缺少完整周期，未合成 K 线。');node('.scrub b').textContent='';return}
+     const info=period?'分钟末标记 · 不含独立开盘竞价 · 缺分钟不合成':'白线为价格 · 金线为累计成交额与股数计算的均价（如有）'
+     status(message||info+'　/　UTC+8 · '+(packet.source==='CSV'?'本地临时数据':'按需刷新 · 延迟未知'))
+     step(series.length)
+   }
+   async function load(n,fresh=false,csv){
+     stop();dispose?.();clearTimeout(deadline)
+     period=n;count=380
+     const id=++seq,kind=n?'bars':'line'
+     for(const el of scope.querySelectorAll('[data-period]'))el.classList.toggle('active',Number(el.dataset.period)===n)
+     packet=cache[kind]
+     if(!fresh&&packet){show();return}
+     node('.scrub').hidden=true
+     node('.graph').hidden=true
+     node('.minuteMeta').textContent=''
+     status('正在读取 '+(n?'分钟 K 线':'分时量价')+'…')
+     try{
+       const timeout=new Promise((_,reject)=>{deadline=setTimeout(()=>reject(Error('分钟查询超时。')),14000)})
+       const result=await Promise.race([api('investMinutes',{scene:'invest',code:s.code,kind,csv},c.zone),timeout])
+       if(!current()||id!==seq||result.code!==s.code||result.kind!==kind)return
+       if(packet&&csv===undefined&&packet.source!=='CSV'&&result.rows.at(-1).at<packet.rows.at(-1).at)throw Error('来源时间倒退。')
+       cache[kind]=packet=result
+       node('.minuteInput').hidden=true
+       show()
+     }catch(e){if(current()&&id===seq)show(e.message+(packet?'　沿用窗口缓存。':''))}
+     finally{if(id===seq){clearTimeout(deadline);node('.scrub').hidden=false}}
+   }
+   for(const el of scope.querySelectorAll('[data-period]'))el.onclick=()=>load(Number(el.dataset.period))
+   node('.reload').onclick=()=>load(period,true)
+   node('.local').onclick=()=>{stop();node('.minuteInput').hidden=!node('.minuteInput').hidden}
+   node('.apply').onclick=()=>load(period||1,true,node('textarea').value)
+   slider.oninput=()=>{stop();step(+slider.value)}
+   node('.prev').onclick=()=>{stop();step(+slider.value-1)}
+   node('.next').onclick=()=>{stop();step(+slider.value+1)}
+   node('.end').onclick=()=>step(series.length)
+   node('.play').onclick=()=>{
+     if(play)return stop()
+     if(+slider.value===series.length)step(1)
+     node('.play').textContent='暂停'
+     play=setInterval(()=>current()?step(+slider.value+1):stop(),650)
+   }
+   pop.addEventListener('close',()=>{seq++;clearTimeout(deadline);stop();dispose?.()},{once:true})
+   load(0)
+ }
+ return {mount,minutes}
 })()

@@ -241,6 +241,11 @@ def validate(day, opening, high, low, close, volume):
                and 0 <= volume <= 2**53-1, '日线数值无效')
 
 
+def share_factor(code, provider):
+    # Tencent STAR Market responses already use shares, even in their daily feed.
+    return 1 if code.endswith('.HK') or (provider=='腾讯证券' and code.startswith('68') and code.endswith('.SH')) else 100
+
+
 def parse(code, provider, data, now):
     num, market = symbol(code)
     if provider == '腾讯证券':
@@ -265,9 +270,7 @@ def parse(code, provider, data, now):
         seen.add(day)
         if observed > cutoff:
             continue
-        # Provider uses lots on mainland stocks, shares in Hong Kong. Index volumes
-        # are not comparable and are never used in the stock pool.
-        amount = Decimal(str(volume)) * (1 if market == 'HK' else 100)
+        amount = Decimal(str(volume)) * share_factor(code,provider)
         desk.check(amount.is_finite() and 0 <= amount <= 2**53-1 and amount == amount.to_integral_value(), '成交量口径异常')
         bar = (day, float(opening), float(high), float(low), float(close), int(amount))
         validate(*bar)

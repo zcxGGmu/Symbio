@@ -53,6 +53,8 @@ def market(d):
         return sources.search(d)
     if d['op']=='investQuotes':
         return sources.quotes(d)
+    if d['op']=='investMinutes':
+        return sources.intraday(d)
     return sources.capabilities(d)
 
 
@@ -62,4 +64,4 @@ def watch(d):
 
 
 ACTIONS = {'investCapacity':capacity,'investSources':market,'investDirectory':market,'investQuotes':market,
-           'investWatch':watch}
+           'investWatch':watch,'investMinutes':market}

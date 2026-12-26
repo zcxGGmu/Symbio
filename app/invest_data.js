@@ -371,7 +371,8 @@ const InvestData=(()=>{
      if(!c.active()||!field.isConnected)return
      field.innerHTML=`<p>${html(x.now.slice(0,16).replace('T',' '))} UTC+8　·　A 股 ${html(x.sessions.CN.label)}　·　港股 ${html(x.sessions.HK.label)}
        <br>报价　${html(x.quotes.join(' → '))} · ${html(x.delay)}　　目录　${html(x.directory.join(' → '))}
-       <br>分时样本　${html(x.minutes.join('、'))}　·　交易日历 ${x.calendar.map(Number).join(' / ')}，按计划时段，不含临时调整或个股停牌。
+       <br>分时　${html(x.minutes.join('、'))} · 分钟 K 线按标的可用性提供，缺失时可粘贴 CSV。
+       <br>交易日历 ${x.calendar.map(Number).join(' / ')}，按计划时段，不含临时调整或个股停牌。
        <br>未接入　${html(x.disabled.join('、'))}。报价来源按单只证券回退，具体时间以来源记录为准。</p>`
    }catch(e){if(field.isConnected)field.textContent=e.message}
  }

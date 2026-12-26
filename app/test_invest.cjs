@@ -1,6 +1,38 @@
 'use strict'
 const assert=require('node:assert/strict')
 const M=require('./invest_market.js')
+{
+  const day='2026-05-19',rows=[]
+  for(const start of [570,780]){
+    for(let n=1;n<=120;n++){
+      const t=start+n
+      const hhmm=String(Math.floor(t/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0')
+      rows.push({at:day+'T'+hhmm+':00+08:00',open:n,close:n+1,low:n-.5,high:n+2,volume:100*n})
+    }
+  }
+  const packet={code:'600519.SH',day,rows,kind:'bars'}
+  for(const n of [1,5,15]){
+    const data=M.intraday(packet,n)
+    assert.equal(data.length,240/n)
+    data.forEach((b,i)=>{
+      const first=i*n%120+1,end=first+n-1
+      assert.deepEqual([b.open,b.high,b.low,b.close,b.volume],[first,end+2,first-.5,end+1,(first+end)*50*n])
+      assert.equal(b.breakBefore,i===120/n)
+    })
+    const broken=M.intraday({...packet,rows:rows.filter((b,i)=>i!==20)},n)
+    assert.equal(broken.length,data.length-1)
+    assert.equal(broken.filter(x=>x.breakBefore).length,2)
+    assert.equal(M.intraday({...packet,rows:rows.slice(0,14)},n).length,Math.floor(14/n))
+  }
+  const hk={...packet,code:'00700.HK',half:true}
+  assert.equal(M.intraday(hk,15).length,8)
+  const pairs=[['09:30',10],['09:32',30],['12:00',200],['13:01',500]]
+  const samples=pairs.map(([t,cumulative])=>({at:day+'T'+t+':00+08:00',price:10,cumulative}))
+  const line=M.intraday({...hk,kind:'line',rows:samples},0)
+  assert.deepEqual(line.map(b=>b.volume),[10,null,null])
+  assert.throws(()=>M.intraday({...hk,kind:'line'},1))
+  console.log('OK: end-labelled minute OHLCV, gaps, lunch, half days and incomplete replay intervals')
+}
 const rows=M.parse(M.sample)
 assert.equal(rows[0].bars.length,2)
 assert.equal(M.currency('600519.SH'),'CNY')
@@ -374,4 +406,33 @@ async function checkWatchPage(){
   assert.doesNotMatch(ui.innerHTML,/测试报价源|731\.125|刷新报价/)
   console.log('OK: terminal renders a time-stamped quote only in the watchlist and hides it in replay')
 }
-checkRefresh().then(checkQuotes).then(checkWatchPage).catch(err=>{console.error(err);process.exitCode=1})
+async function checkMinutePage(){
+  const nodes={},periods=[0,1,5,15].map(period=>({dataset:{period},classList:{toggle(){}}}))
+  const labels=[],paint=new Proxy({fillText:s=>labels.push(s)},{get:(o,k)=>o[k]||(()=>{})})
+  const scope={isConnected:true,querySelectorAll:k=>k==='[data-period]'?periods:[],
+    querySelector:key=>nodes[key]??={}}
+  const canvas={clientWidth:800,clientHeight:350,getContext:()=>paint,style:{}}
+  nodes['.graph']={querySelector:()=>canvas}
+  const code='600519.SH',day='2026-05-19',rows=Array.from({length:15},(_,i)=>({
+    at:day+'T09:'+(31+i)+':00+08:00',open:10,high:15,low:9,close:11+i/10,volume:20}))
+  let close,late
+  const chart=require('node:vm').runInNewContext(require('node:fs').readFileSync(require.resolve('./invest_chart.js'),'utf8')+'\nInvestChart',{
+    html:String,InvestMarket:M,window:{},setTimeout,clearTimeout,clearInterval,
+    getComputedStyle:()=>({getPropertyValue:()=>''}),ResizeObserver:class{observe(){} disconnect(){}},
+    api:async(op,args)=>args.kind==='line'?new Promise(resolve=>late=resolve):{rows,kind:'bars',day,code,source:'沪深样本'}
+  })
+  chart.minutes({s:{code,name:'样本'},v:{code,page:'盯盘'},active:()=>true,q:()=>scope,fmt:String,
+    dialog(){},pop:{open:true,addEventListener:(_,fn)=>close=fn}})
+  await periods[2].onclick()
+  late({kind:'line',rows:[],code,day})
+  await new Promise(resolve=>setImmediate(resolve))
+  assert.match(nodes['.minuteMeta'].textContent,/沪深样本/)
+  assert.match(labels.at(-1),/09:45.*12\.400/)
+  nodes.input.value='1';nodes.input.oninput()
+  assert.match(labels.at(-1),/09:35.*11\.400/)
+  nodes['.next'].onclick()
+  assert.match(labels.at(-1),/09:40.*11\.900/)
+  close()
+  console.log('OK: minute chart ignores late feed and paints only observed replay bars')
+}
+checkRefresh().then(checkQuotes).then(checkWatchPage).then(checkMinutePage).catch(err=>{console.error(err);process.exitCode=1})

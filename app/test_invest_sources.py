@@ -111,3 +111,37 @@ class Markets(unittest.TestCase):
             rows=s.minutes('00700.HK',when)
             self.assertEqual(len(rows),2)
             self.assertEqual(rows[-1]['cumulative'],200)
+
+    def test_minute_bars_temporal_integrity(self):
+        def bar(t):
+            return ['20260519'+t,'11','12','13','10','20']
+        now=NOW.replace(hour=13,minute=3,second=45)
+        raw=[bar(t) for t in ('1303','0930','1302','1300','1201','1130','1301','1301','0931')]
+        rows=s.minute_rows('600519.SH',s.TX,raw,now)
+        self.assertEqual([r['at'][11:16] for r in rows],['09:31','11:30','13:01','13:02'])
+        self.assertEqual(rows[0]['volume'],2000)
+        with self.assertRaisesRegex(ValueError,'冲突'):
+            s.minute_rows('600519.SH',s.TX,raw+[bar('0931')[:5]+['21']],now)
+        with self.assertRaises(ValueError):
+            s.minute_rows('600519.SH',s.TX,[bar('1304')],now)
+        self.assertEqual(s.minute_rows('688981.SH',s.TX,raw,now)[0]['volume'],20)
+        self.assertEqual(s.parse_quote('688981.SH',s.TX,quote('688981'),NOW)['volume'],201)
+        self.assertEqual(s.store.parse('688981.SH',s.TX,tx('sh688981'),NOW)[1][-1][-1],355)
+
+    def test_scoped_minutes_fallback_and_csv(self):
+        args=dict(op='investMinutes',scene='invest',code='600519.SH',kind='bars',practice=False)
+        fake=dict(rc=0,data=dict(code='600519',market=1,trends=['2026-05-19 09:31,10,11,12,9,20,200,10']))
+        before=s.store.archive(desk.root())
+        with patch.object(s,'fetch',side_effect=[TimeoutError(),json.dumps(fake)]) as fetch:
+            for field in [dict(practice=True),dict(code='000001.SZ'),dict(kind='other')]:
+                with self.assertRaises(ValueError):
+                    desk.action(dict(args,**field))
+            fetch.assert_not_called()
+            result=desk.action(args)
+            self.assertEqual((result['source'],result['rows'][0]['volume']),(s.EM,2000))
+            csv='code,time,open,high,low,close,volume\n600519.SH,2026-05-19 09:31,10,12,9,11,20'
+            self.assertEqual(desk.action(dict(args,csv=csv))['rows'][0]['volume'],20)
+            with self.assertRaises(ValueError):
+                desk.action(dict(args,csv=csv.replace('600519','600518')))
+            self.assertEqual(fetch.call_count,2)
+        self.assertEqual(s.store.archive(desk.root()),before)

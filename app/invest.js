@@ -255,7 +255,7 @@ const Invest=(()=>{
  }
  function display(){
    const triple=v.layout==='三栏盘口',macd=triple||v.macd
-   const controls=`<div class="controls">${tool('line',v.line?'chart':'bars','切换 K 线 / 收盘线','','accent')}${tabs('period',['日K','周K','月K'],v.period)}<em></em>${btn('ma','MA','',v.ma?'accent':'')}${btn('volume','VOL','',v.volume?'accent':'')}${triple?'':btn('macd','MACD','',macd?'accent':'')}<em></em>${btn('replay',ico('replay')+(v.cut?'回放中':'回放'),'',v.cut?'active':'')}${v.cut?btn('step','‹','-1','step','上一交易日 ←')+btn('step','›','1','step','下一交易日 →')+btn('live','退出'):''}<i></i>${tool('reset','reset','回到最近')}${tool('full','expand',v.full?'收起':'展开主图')}</div>`
+   const controls=`<div class="controls">${tool('line',v.line?'chart':'bars','切换 K 线 / 收盘线','','accent')}${v.live&&!v.cut?btn('minutes','分时 / 分钟','','accent'):''}${tabs('period',['日K','周K','月K'],v.period)}<em></em>${btn('ma','MA','',v.ma?'accent':'')}${btn('volume','VOL','',v.volume?'accent':'')}${triple?'':btn('macd','MACD','',macd?'accent':'')}<em></em>${btn('replay',ico('replay')+(v.cut?'回放中':'回放'),'',v.cut?'active':'')}${v.cut?btn('step','‹','-1','step','上一交易日 ←')+btn('step','›','1','step','下一交易日 →')+btn('live','退出'):''}<i></i>${tool('reset','reset','回到最近')}${tool('full','expand',v.full?'收起':'展开主图')}</div>`
    return `<main class="desk ${triple?'triple':''} ${v.full?'full':''}">
     <section class="center">${quote()}${controls}<div class="graph"><aside>${tool('zoom','plus','放大','-18')}${tool('zoom','minus','缩小','18')}${tool('line','chart','收盘折线','',v.line?'accent':'')}${tool('ma','bars','均线','',v.ma?'accent':'')}${tool('fit','fit','显示最近 380 根或全部')}</aside><canvas aria-label="${stock().code} ${v.period}，滚轮缩放，拖动回看"></canvas></div>
     ${v.full?'':`<div class="dock">${dock()}${triple?'':orderbook(false)}</div>`}</section>${v.full?'':watchlist()+(triple?orderbook(true):'')}</main>`
@@ -352,6 +352,7 @@ const Invest=(()=>{
    case 'full':case 'sort':case 'line':case 'ma':case 'volume':case 'macd':v[a]=!v[a];persist();break
    case 'reset':v.offset=0;v.count=138;break
    case 'zoom':return zoom(Number(k))
+   case 'minutes':if(v.live&&!v.cut)return InvestChart.minutes(context());return
    case 'period':v.offset=0;v.period=k;break
    case 'market':case 'book':case 'dock':v[a]=k;break
    case 'replay':return replay()

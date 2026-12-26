@@ -52,7 +52,7 @@ def capabilities(_):
     now=store.clock()
     return dict(now=now.isoformat(), sessions={k:session(k,now) for k in HOLIDAYS},
                 directory=[EM,TX],quotes=[TX,SINA],minutes=[TX], calendar=sorted(HALF),
-                delay='延迟未知', disabled=['逐笔成交','委托盘口','分钟 OHLC'])
+                delay='延迟未知', disabled=['逐笔成交','委托盘口'])
 
 
 def fetch(url, encoding='utf-8', referer=False):
@@ -103,7 +103,7 @@ def parse_quote(code,source,f,now):
         high,low=f[4],f[5]
     at=at.replace(tzinfo=store.CN)
     price,previous,volume,high,low=map(number,(price,previous,volume,high,low))
-    approx=source==TX and not hk
+    approx=source==TX and store.share_factor(code,TX)==100
     shares=volume*(100 if approx else 1)
     desk.check(name.strip() and 0<low<=price<=high<=1e8 and 0<previous<=1e8 and
                shares.is_integer() and shares<=2**53-1 and at<=now+timedelta(seconds=60),
@@ -192,23 +192,122 @@ def search(d):
 
 
 def minutes(code,now):
-    """Probe actual price samples and cumulative volume, never fabricate intraminute OHLC."""
+    """Observed prices and cumulative totals. These are never converted into OHLC."""
     key=ticker(code)
     raw=json.loads(fetch('https://web.ifzq.gtimg.cn/appstock/app/minute/query?code='+key))
     desk.check(raw['code']==0,'分时数据不可用。')
     record=raw['data'][key]['data']
     hk=code.endswith('.HK')
+    factor=store.share_factor(code,TX)
     points={}
     for line in record['data']:
-        hhmm,price,volume,*_=line.split()
+        hhmm,price,volume,*extra=line.split()
         at=datetime.strptime(record['date']+hhmm,'%Y%m%d%H%M').replace(tzinfo=store.CN)
-        if at>now or not session('HK' if hk else 'CN',at)['active']:
+        if hhmm=='1300' or at>=now.replace(second=0,microsecond=0) or not session('HK' if hk else 'CN',at)['active']:
             continue
-        price,volume=number(price),number(volume)*(1 if hk else 100)
+        price,volume=number(price),number(volume)*factor
         desk.check(price>0 and volume.is_integer() and volume<=2**53-1,'分时样本无效。')
-        points[hhmm]=dict(at=at.isoformat(),price=price,cumulative=int(volume),approx=not hk)
+        average=number(extra[0])/volume if extra and volume else None
+        row=dict(at=at.isoformat(),price=price,cumulative=int(volume),approx=factor==100,
+                 average=average if average and price*.5<=average<=price*2 else None)
+        desk.check(hhmm not in points or points[hhmm]==row,'分时样本冲突。')
+        points[hhmm]=row
     desk.check(points,'缺少有效分时记录。')
-    return [points[k] for k in sorted(points)]
+    rows=[points[k] for k in sorted(points)]
+    desk.check(all(a['cumulative']<=b['cumulative'] for a,b in zip(rows,rows[1:])),'分时累计量异常。')
+    return rows
+
+
+def minute_rows(code,source,raw,now):
+    """One latest session, end-labelled bars, excluding the standalone opening auction."""
+    market='HK' if code.endswith('.HK') else 'CN'
+    factor=1 if source=='CSV' else store.share_factor(code,source)
+    rows={}
+    for fields in raw:
+        stamp,opening,closing,high,low,volume=fields[:6]
+        pattern='%Y%m%d%H%M' if source==TX else '%Y-%m-%d %H:%M'
+        at=datetime.strptime(stamp,pattern).replace(tzinfo=store.CN)
+        desk.check(at.strftime(pattern)==stamp,'分钟时间格式错误。')
+        if (at>=now.replace(second=0,microsecond=0) or at.strftime('%H%M') in ('0930','1300')
+                or not session(market,at)['active']):
+            continue
+        op,cl,hi,lo,vol=map(number,(opening,closing,high,low,volume))
+        shares=vol*factor
+        if source==EM and op==0:  # Some trends responses omit open. Never fill from the previous close.
+            continue
+        desk.check(shares.is_integer(),'分钟成交量单位异常。')
+        store.validate(at.date().isoformat(),op,hi,lo,cl,int(shares))
+        row=dict(at=at.isoformat(),open=op,high=hi,low=lo,close=cl,volume=int(shares))
+        desk.check(at not in rows or rows[at]==row,'同一分钟存在冲突记录。')
+        rows[at]=row
+    desk.check(rows,'没有已完成的分钟记录。')
+    latest=max(rows).date()
+    return [rows[t] for t in sorted(rows) if t.date()==latest]
+
+
+def minute_feed(code,source,now):
+    key=ticker(code)
+    num,market=store.symbol(code)
+    if source==TX:
+        url='https://proxy.finance.qq.com/ifzqgtimg/appstock/app/kline/mkline?param='+key+',m1,,320'
+        packet=json.loads(fetch(url))
+        data=packet['data'][key]
+        desk.check(packet['code']==0 and data['qt'][key][2]==num,'证券不匹配。')
+        raw=data['m1']
+    else:
+        url='https://push2his.eastmoney.com/api/qt/stock/trends2/get?'+urlencode(dict(
+            secid=store.market_id(market)+'.'+num,ndays=1,iscr=0,
+            fields1='f1,f2,f3,f4,f5,f6,f7,f8,f9,f10,f11,f12,f13',
+            fields2='f51,f52,f53,f54,f55,f56,f57,f58'),safe=',')
+        packet=json.loads(fetch(url))
+        data=packet['data']
+        desk.check(packet['rc']==0 and data['code']==num and str(data['market'])==store.market_id(market),
+                   '证券不匹配。')
+        raw=[line.split(',') for line in data['trends']]
+    return minute_rows(code,source,raw,now)
+
+
+def minute_csv(code,text,now):
+    desk.check(isinstance(text,str) and 0<len(text)<=64000,'请粘贴一天的分钟 CSV。')
+    lines=text.strip().splitlines()
+    desk.check(2<=len(lines)<=400 and lines[0]=='code,time,open,high,low,close,volume','请核对分钟 CSV 表头和行数。')
+    raw=[]
+    for line in lines[1:]:
+        fields=line.strip().split(',')
+        desk.check(len(fields)==7 and fields[0]==code,'请核对分钟 CSV 代码与列数。')
+        _,stamp,op,hi,lo,cl,vol=fields
+        raw.append([stamp,op,cl,hi,lo,vol])
+    desk.check(len({x[0][:10] for x in raw})==1,'仅支持单个交易日。')
+    return minute_rows(code,'CSV',raw,now)
+
+
+def intraday(d):
+    code,kind=d.get('code'),d.get('kind')
+    ticker(code)
+    desk.check(kind in ('line','bars'),'请选择分时或分钟 K 线。')
+    with store.connect() as db:
+        desk.check(db.execute("SELECT 1 FROM instruments WHERE active=1 AND kind='stock' AND code=?",
+                              (code,)).fetchone(),'仅可查看本区在跟踪的股票。')
+    now=store.clock()
+    market='HK' if code.endswith('.HK') else 'CN'
+    if 'csv' in d:
+        desk.check(kind=='bars','分钟 CSV 只供 K 线使用。')
+        source,rows='CSV',minute_csv(code,d['csv'],now)
+    else:
+        reserve((d['practice'],'minute',market,kind),2)
+        providers=(TX,) if kind=='line' else (EM,) if market=='HK' or code.endswith('.BJ') else (TX,EM)
+        for source in providers:
+            try:
+                rows=minutes(code,now) if kind=='line' else minute_feed(code,source,now)
+                break
+            except ERRORS:
+                continue
+        else:
+            raise ValueError('暂未取得分时样本。' if kind=='line' else '暂无有效分钟 OHLC。可切换分时或粘贴分钟 CSV。')
+    day=rows[-1]['at'][:10]
+    return dict(code=code,kind=kind,day=day,rows=rows,now=now.isoformat(),source=source,
+                approx=source!='CSV' and store.share_factor(code,source)==100,
+                half=session(market,datetime.fromisoformat(rows[-1]['at']))['half'])
 
 
 _lock=threading.Lock()
