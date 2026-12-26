@@ -239,6 +239,7 @@ def specimen():
         revised = t.revise(data)
         restored = t.call('bookReportRestore', **t.ref(revised), fromRev=1)
         return dict(shelf=t.call('bookLibrary'), books=books, preview=preview, result=result,
-                    saved=data, revised=revised, restored=restored, index=t.call('bookReports', **t.address))
+                    saved=data, revised=revised, restored=restored, index=t.call('bookReports', **t.address),
+                    found=t.call('bookFullSearch', **t.address, term='水位'))
     finally:
         t.doCleanups()

@@ -1587,7 +1587,8 @@ const BookReader=(()=>{
       <p>${w.book.item.format==='retelling'?'这些文字是读者转述。只生成待查问题，不会当成引文。':isPdf(w)?'地图会逐页标注依据。点击引文，回原页核对。':'仅使用勾选的材料生成一张地图。可回到对应段落核对引文。'}</p></div></div>`:
      map?atlasSide(w):w.showResults?bookFinder(w):w.showMarks?marksPanel(w):w.clip?clipPanel(w):readingPrompt(w)
    return `<div class="localSpread ${w.focus&&!map&&!review?'focused':''} ${w.panel?'panelOpen':''} ${w.toc?'tocOpen':''} ${review?'reviewing':''}">
-     ${localIndex(l)}<div class="readingColumn">${isPdf(w)&&!review&&!map?pdfBar(w):''}<main tabindex="0" class="${isPdf(w)&&!review&&!map?'pdfMain':''}">${middle}</main>${!map&&!review?resumeStrip(w):''}</div><aside class="right">${right}</aside>
+     ${localIndex(l)}<div class="readingColumn">${w.peek&&w.finder?.returnReport&&!review&&!map?
+       btn('rpResume',icon('back',15)+' 回到报告 · 判断 '+two(w.finder.returnReport.index),'rqOrigin'):''}${isPdf(w)&&!review&&!map?pdfBar(w):''}<main tabindex="0" class="${isPdf(w)&&!review&&!map?'pdfMain':''}">${middle}</main>${!map&&!review?resumeStrip(w):''}</div><aside class="right">${right}</aside>
      </div>`
  }
  // R10 · One journal per question and edition. Recall replaces the entire desk.
@@ -2684,6 +2685,30 @@ const BookReader=(()=>{
          <p>${r.limited?'仅展示截止位置以内的材料。可在全书查找调整上限。':'返回原书选择文字，生成报告后，核对或存疑至少一项即可保存。'}</p></div>`:''}
      </div></div></div>`
  }
+ function reportSearch(r){
+   const f=r.find
+   if(!f)return btn('rpFind',icon('search',16)+' 在原书中查证','soft rqLaunch')
+   const result=f.result
+   return `<section class="rqFind">
+     <div class="gLine"><h3>在原书中查证</h3>${btn('rpFold','收起','link')}</div>
+     <small>${f.until?'读到 '+searchPosition(f.until)+' · 第 '+f.until.end+' 字':'当前版全文'}　·　仅本机查找</small>
+     <div class="gSearch"><input data-field="rpWord" aria-label="原书关键词" placeholder="查找人名、概念或原句" maxlength="80" value="${escape(f.term)}">
+       ${btn('rpLookup','查找','go')}</div>
+     <div class="gPills">${pointQuotes(r.result.points[r.index]).map((q,i)=>
+       btn('rpSeed-'+i,escape(q.quote),'rqSeed')).join('')}</div>
+     <div class="rqHits" aria-live="polite">${!result?'':`
+       <small>${result.total?'找到 '+result.total+' 处　·　'+(result.offset+1)+'–'+(result.offset+result.hits.length):'范围内没有找到，请试试更短的词句。'}</small>
+       ${result.hits.map((h,i)=>{
+         const x=h.excerpt,a=h.anchor
+         return `<section class="rqHit"><small>${searchPosition(a)}　·　${posText(a)}</small>
+           <p>${highlight(x,{start:a.start-x.start,end:a.end-x.start})}</p>
+           <div class="gLine">${btn('rpHit-'+i,'回原书 '+icon('forward',14),'link')}</div>
+         </section>`
+       }).join('')}
+       <div class="gLine">${result.offset?btn('rpPrev','上一页','link'):''}
+         ${result.total>result.offset+20?btn('rpNext','下一页','link'):''}</div>`}</div>
+   </section>`
+ }
  function reviewEditor(r){
    const label=r.id?'保存修订':'保存报告'
    return `<div class="rhEdit">
@@ -2742,6 +2767,7 @@ const BookReader=(()=>{
        ${btn('rpDoubt','存疑','','',pressed(status==='存疑'))}</div>
        ${points.length>1?btn('rpPoint-'+((i+1)%points.length),i+1<points.length?'下一项 '+icon('forward',14):'回到首项','link'):''}</div>
      <small>${ready?'已查看本项引句。是否支持判断，仍由你决定。':'逐条回查本项引句后可标为已核对，也可直接存疑。'}</small>
+     ${r.id?reportSearch(r):''}
      ${reviewEditor(r)}
      <div class="rpRest"><small>${delivered} ${r.rows.length} 处 · ${rowLength(r.rows)} 字</small><b>实际引用 ${r.rows.length-uncited.length} / ${r.rows.length} 处选文</b>
        ${uncited.length?`<div class="gPills"><small>未引用</small>${uncited.map(s=>btn('rpOther-'+s.slice(1),s.toUpperCase()+' 查看')).join('')}</div>`:''}
@@ -5371,6 +5397,7 @@ const BookReader=(()=>{
      }
      if(cmd==='rpHistory'){
        if(rpDirty(r)){failure='请先保存修订或放弃修改，再查看历史。';return draw()}
+       delete r.find
        r.inHistory=true;r.compare=Math.max(0,r.rev-2);r.focus=null
        return draw('rpNotes')
      }
@@ -5473,6 +5500,40 @@ const BookReader=(()=>{
        return 'rpNotes'
      })
    }
+   function rpFind(r,cmd,i){
+     if(cmd==='rpFold'){delete r.find;return draw('rpNotes')}
+     if(cmd==='rpFind'){
+       r.find={term:'',...rpScope(local.read)}
+       return draw('rpWord')
+     }
+     const f=r.find
+     if(!f)return
+     if(cmd==='rpHit'){
+       const h=f.result?.hits[i]
+       if(!h||!withinSearch(h.anchor,f.until))return
+       r.focus={anchor:h.anchor,ordinal:h.ordinal,quote:h.word}
+       return rpAction(r,'rpLocate')
+     }
+     if(cmd==='rpSeed')f.term=pointQuotes(r.result.points[r.index])[i].quote
+     const term=f.term.trim(),until=f.until
+     if(!term)return draw('rpWord')
+     const offset=cmd==='rpPrev'?f.result.offset-20:cmd==='rpNext'?f.result.offset+20:0
+     const key=searchKey(local.read)
+     f.result=null
+     return send('bookFullSearch',{...key,term,offset,mode:'exact',...rpScope(local.read)},data=>{
+       check(data.book===key.book&&data.version===key.version&&data.term===term&&data.mode==='exact'&&
+         data.offset===offset&&Number.isInteger(data.total)&&data.total>=offset&&
+         (until?sameSpan(until,data.until):!data.until)&&data.hits.length===Math.min(data.total-offset,20))
+       for(const h of data.hits){
+         const a=h.anchor,x=h.excerpt
+         check(a.book===key.book&&a.version===key.version&&a.block==='p'+h.ordinal&&h.word===term&&
+           x&&x.start>=0&&x.start<=a.start&&x.end>=a.end&&withinSearch({...a,end:x.end},until)&&
+           Array.from(x.text).length===x.end-x.start&&Array.from(x.text).slice(a.start-x.start,a.end-x.start).join('')===term)
+       }
+       f.result=data
+       return 'rpHits'
+     })
+   }
    function rpAction(r,key){
      const [cmd,arg,n]=key.split('-'),i=Number(arg)
      if(cmd==='cancel'){
@@ -5486,6 +5547,7 @@ const BookReader=(()=>{
        delete local.report
        if(cmd==='rpLocate'&&r.focus){
          local.read.clip=null
+         if(r.id)local.read.finder.returnReport={id:r.id,rev:r.rev,index:r.index,filter:r.filter}
          return visitEvidence(local.read,r.focus)
        }
        draw()
@@ -5501,13 +5563,14 @@ const BookReader=(()=>{
      if(cmd==='rpPreview'&&!r.result&&!r.preview&&r.coverage)return rpRequest(r,'Preview')
      if(cmd==='rpGenerate'&&r.preview)return rpRequest(r,'Generate')
      if(!r.result)return
+     if(r.id&&!r.inHistory&&['rpFind','rpFold','rpLookup','rpSeed','rpHit','rpPrev','rpNext'].includes(cmd))return rpFind(r,cmd,i)
      if(cmd==='rpCite'&&r.index===i)return rpCite(r,i,Number(n))
      if(cmd==='rpOther'&&r.result.uncited.includes('s'+arg)){
        return rpRequest(r,'Inspect',{...r.rows[i-1],source:'s'+arg})
      }
      if(cmd==='rpReturn')return draw('rpNotes')
      if(cmd==='rpPoint'&&r.result.points[i]){
-       r.index=i;r.focus=null;r.inHistory=false
+       r.index=i;r.focus=null;r.inHistory=false;delete r.find
        return draw('rpNotes')
      }
      if(!r.inHistory&&(cmd==='rpDoubt'||cmd==='rpChecked'&&rpChecked(r,r.index))){
@@ -5522,12 +5585,14 @@ const BookReader=(()=>{
      const paper=root.querySelector('.rpDesk .gPaper')?.scrollTop
      wiring.disconnect()
      root.innerHTML=style+reportDesk(local.report,pending,failure)
-     if(pending)root.querySelectorAll?.('button:not([data-do=cancel]),textarea,select').forEach(el=>el.disabled=true)
+     if(pending)root.querySelectorAll?.('button:not([data-do=cancel]),textarea,select,input').forEach(el=>el.disabled=true)
      const body=root.querySelector('.rpDesk .libBody')
      if(!body)return
      body.scrollTop=focus==='rpTop'||failure||pending?0:top||0
      if(local.report.items)return
      root.querySelector('.gPaper').scrollTop=paper||0
+     if(focus==='rpWord')root.querySelector('[data-field=rpWord]')?.focus()
+     if(focus==='rpHits')root.querySelector('.rqFind')?.scrollIntoView({block:'start'})
      if(focus==='rpSaved')root.querySelector('.rhEdit')?.scrollIntoView({block:'nearest'})
      if(focus==='rpQuote')root.querySelector('.gLit mark')?.scrollIntoView({block:'center'})
      if(focus==='rpNotes'){
@@ -5707,6 +5772,17 @@ const BookReader=(()=>{
        return draw('thoughtField')
      }
      commitScroll(l.read)
+     if(key==='rpResume'&&l.read?.finder?.returnReport){
+       const w=l.read,entry=w.finder.returnReport
+       return send('bookReportOpen',{...rpRef(entry),...rpScope(w)},data=>{
+         check(data.report.points[entry.index])
+         const focus=rpLoaded({index:entry.index,filter:entry.filter,title:w.book.title,edition:w.book.edition,
+           scroll:root.querySelector('main')?.scrollTop,side:root.querySelector('.right')?.scrollTop},data,entry.rev,entry.id)
+         w.resize?.disconnect()
+         delete w.finder.returnReport
+         return focus
+       })
+     }
      if(key==='rpList'&&l.read?.journals&&l.read.book.item.format!=='retelling')return rpList(l.read)
      if(key==='rpStart'&&l.read?.journals&&l.read.book.item.format!=='retelling')return rpStart(l.read)
      if(key==='lsStart'&&l.read?.journals&&l.read.book.item.format!=='retelling')return lsStart(l.read)
@@ -6287,7 +6363,8 @@ const BookReader=(()=>{
    root.addEventListener('keydown',e=>{
      if(local){
        if(local.report){
-         if(e.key==='Escape'){e.preventDefault();act(pending?'cancel':local.report.inHistory?'rpCurrent':local.report.preview?'rpEdit':'rpBack')}
+         if(e.key==='Enter'&&!e.isComposing&&e.target.dataset.field==='rpWord')act('rpLookup')
+         if(e.key==='Escape'){e.preventDefault();act(pending?'cancel':local.report.find?'rpFold':local.report.inHistory?'rpCurrent':local.report.preview?'rpEdit':'rpBack')}
          return
        }
        if(local.listen){
@@ -6331,6 +6408,11 @@ const BookReader=(()=>{
        ++serial
        if(local.report){
          const r=local.report
+         if(key==='rpWord'&&r.find){
+           r.find.term=e.target.value
+           r.find.result=null
+           root.querySelector('.rqHits')?.replaceChildren()
+         }
          if(key==='rpNote'&&r.result&&!r.inHistory){
            r.notes[r.index]=e.target.value;r.notice=''
            const save=q('rpSave'),undo=q('rpUndo'),status=root.querySelector('.rhStatus')
@@ -8577,6 +8659,17 @@ const BookReader=(()=>{
 
  .readWays .rhLink{flex-basis:100%;padding:5px 10px;justify-content:space-between;border:0;background:none;font-size:13px}
  .rhList{max-width:920px}
+ .rqOrigin{display:flex;align-items:center;justify-content:center;gap:8px;padding:10px;background:var(--mist);color:var(--pine);font-weight:600}
+ .rqLaunch{display:flex;align-items:center;justify-content:center;gap:6px;margin:16px 0;width:100%}
+ .rqFind{margin:20px 0;padding:16px;background:var(--light);border:1px solid var(--rule);border-radius:14px;scroll-margin:16px}
+ .rqFind h3{font:600 calc(17px + var(--fd)) var(--serif);color:var(--pine)}
+ .rqFind .gLine{margin:0 0 6px}
+ .rqFind .gSearch{margin:14px 0 10px}
+ .rqFind .rqSeed{max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block}
+ .rqHits:not(:empty){margin-top:14px}
+ .rqHit{padding:14px 0 8px;border-top:1px solid var(--rule);margin-top:10px}
+ .rqHit p{font:calc(17px + var(--fd))/1.9 var(--serif);margin:7px 0 12px;white-space:pre-wrap}
+ .rqHit mark{color:var(--ocher);background:var(--warm);border-bottom:2px solid var(--goldline)}
  .rqHead{display:flex;align-items:center;gap:12px;justify-content:space-between;flex-wrap:wrap;margin:20px 0}
  .rhList .rqHead button{padding:8px 16px}
  .rqItem p{color:var(--shade);margin-bottom:12px;line-height:1.8}

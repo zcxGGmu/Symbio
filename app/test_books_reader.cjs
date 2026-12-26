@@ -1803,11 +1803,18 @@ async function checkReportHistory(){
     if(op==='bookLibrary')return data.shelf
     if(op==='bookOpen')return data.books.find(b=>b.chapter===body.chapter)
     if(op==='bookProgressSave')return {...data.books[Number(body.chapter.slice(1))-1],progress:{anchor:body.anchor,rev:1}}
+    if(op==='bookLocate')return {anchor:body.anchor,ordinal:2,text:'水位'}
     assert.equal(body.version,data.saved.version)
     assert.equal(body.editionRev,1)
     if(op==='bookReportInspect')return data.preview
     if(op==='bookReportPreview')return {...data.preview}
     if(op==='bookReportGenerate')return data.result
+    if(op==='bookFullSearch'){
+      assert.equal(body.term,'水位')
+      assert.equal(body.mode,'exact')
+      assert(!('reviews' in body||'question' in body||'saveKey' in body))
+      return data.found
+    }
     if(op==='bookReports')return {...data.index,items:current?[{...data.index.items[0],rev:current.rev}]:[]}
     assert.equal(body.id,current?.id||'')
     assert.equal(body.rev,current?.rev||0)
@@ -1859,6 +1866,12 @@ async function checkReportHistory(){
   await click('rpFilter-1');shown(data.saved.report.points[1].check);hidden(first[1].note)
   await click('rpOpen-0-1')
   shown(first[1].note);shown('限制条件')
+  await click('rpFind')
+  page.fire('input','rpWord','水位')
+  await click('rpLookup');shown('没有<mark>水位</mark>记录');shown(first[1].note)
+  await click('rpHit-0');shown('回到报告 · 判断 02')
+  await click('rpResume');shown(first[1].note);shown('逐项查证')
+  await click('rpFind');await click('rpFold');hidden('没有<mark>水位</mark>记录')
   await click('rpChecked');shown('已核对 1 / 2')
   page.fire('input','rpNote','<i>临时</i>')
   assert.equal(mounted.closeState(),'draft')
