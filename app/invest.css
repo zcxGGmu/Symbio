@@ -438,3 +438,28 @@ div.scanrow{color:var(--dim);font-size:.88em}
 .issues button[data-i=briefSettings]{margin:8px 9px;padding:10px 4px;font-size:.93em;white-space:normal}
 .clockPanel input{width:auto}
 .briefTop p.clockNote{color:var(--a);margin-top:9px}
+
+/* Private account and import reconciliation */
+.personal{display:grid;grid-template-rows:54px minmax(0,1fr);min-height:0;background:var(--panel)}
+.bookHead,.bookBar,.bookBody>header{padding:0 clamp(16px,2vw,32px);gap:12px}
+.bookHead{background:var(--bg)}
+.bookStart{place-self:center;max-width:550px;padding:42px;line-height:1.85;background:linear-gradient(125deg,var(--high),var(--panel));border:1px solid var(--edge);border-radius:12px}
+.bookStart small{color:var(--a);letter-spacing:.17em}
+.bookStart h2{margin:9px 0;font-weight:530}
+.bookStart p{color:var(--dim);margin:0 0 22px}
+.bookBar{display:flex;align-items:center;min-height:62px;border-bottom:1px solid var(--line)}
+.bookBar select{max-width:240px}
+.bookBody,.personal{min-width:0}
+.bookBody>header{height:52px}
+.bookBody .stats{flex-wrap:wrap;background:var(--bg)}
+.bookBody table{width:100%;white-space:nowrap}
+.bookBody td,.bookBody th{padding:9px 14px}
+.bookBody td:first-child,.bookBody th:first-child{padding-left:2vw}
+.bookForm label{display:grid;gap:6px;color:var(--dim);margin-bottom:12px;min-width:0}
+.bookForm input,.bookForm select,.bookBar select{min-width:0;width:100%;background:var(--bg);color:var(--fg);border:1px solid var(--edge);border-radius:5px;padding:9px}
+.bookForm [type=file]{margin-bottom:12px}
+.bookFields,#bkStock:not([hidden]){display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);column-gap:10px}
+#bkStock,#bkCash{grid-column:1/-1}
+.bookLines{max-height:30vh;border-block:1px solid var(--edge);margin:16px 0;font-size:13px}
+.bookForm table{width:100%}
+.bookForm [role=alert]:empty{display:none}

@@ -199,6 +199,11 @@ def action(d):
             check(all(a['alias']!=alias for a in book['accounts']), '别名已存在。')
             check(len(book['accounts'])<32, '最多支持 32 个子账户。')
             book['accounts'].append(dict(id=desk.uid(), alias=alias, currency=d['currency'], entries=[]))
+        elif op in ('investLedgerColumns','investLedgerPreview','investLedgerImport'):
+            from . import broker
+            preview = broker.process(d, select(book,d.get('account')))
+            if preview is not None:
+                return preview
         elif op=='investLedgerPost':
             account = select(book, d.get('account'))
             entries = d.get('entries')
