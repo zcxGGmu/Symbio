@@ -15,6 +15,7 @@ from . import fingerprint, statements as st
 # Match an entire leading label, including common HKEX traditional characters.
 LABELS = {
     'sales':'营业收入|收入|收入總額|營業收入',
+    'totalSales':'营业总收入',
     'net':'净利润|年度盈利|期內盈利|本年度溢利|年度溢利',
     'parent':'归属于上市公司股东的净利润|归属于母公司股东的净利润|归属于母公司所有者的净利润|本公司權益持有人(?:應佔盈利)?|本公司擁有人',
     'recurring':'归属于上市公司股东的扣除非经常性损益的净利润',
@@ -35,17 +36,28 @@ RMB = re.compile(r'人民[币幣](百萬|百万|萬|万|千|亿|億)?元|单位[
 UNITS = {None:1,'千':1000,'万':10000,'萬':10000,'百万':10**6,'百萬':10**6,'亿':10**8,'億':10**8}
 
 
+def scales(header,unit):
+    choices = {'CNY':{UNITS[a or b or None] for a,b in RMB.findall(header)}}
+    scale = r'(百萬|百万|千|萬|万|億|亿)'
+    for code,currency in [('HKD','港元'),('USD','美元')]:
+        choices[code] = {UNITS[s or None] for s in re.findall(scale+'?'+currency,header)}
+    choices['HKD'].update(UNITS[s] for s in re.findall(r'港[币幣]'+scale+'元',header))
+    return choices[unit] if sum(bool(x) for x in choices.values())==1 else set()
+
+
 def pins(item):
     """Require unambiguous year order, currency/scale and first amount. Never promote OCR."""
     doc = item.get('pdf')
-    if not doc or item['unit']!='CNY' or item['revision']!=1:
+    if not doc:
         return {}
     try:
-        verified = filings.read(doc['id'])
-        desk.check(verified==doc,'原件版本不符。')
-        filings.original(desk.root(),doc['digest'])
-        pages = filings.extract(doc['digest'],desk.root())
+        pages = filings.verified_pages(doc)
     except (ValueError,OSError,KeyError,TypeError):
+        item['pageGap']='无法核实原件或文件已损坏，请重新收录'
+        return {}
+    from . import commitments
+    item['passages'] = commitments.extract(item,pages)
+    if item['unit'] not in ('CNY','HKD','USD') or st.revised(item):
         return {}
     year = item['term'][:4]
     prior = str(int(year)-1)
@@ -71,26 +83,32 @@ def pins(item):
                     (pat.fullmatch(head) or (len(prefix)<=24 and pat.fullmatch(prefix+head)))]
             if not keys:
                 continue
-            header = re.sub(r'\s+','',''.join(lines[max(0,i-32):i])).translate(YEARS)
+            preceding = lines[max(0,i-32):i]
+            header = re.sub(r'\s+','', ''.join(preceding)).translate(YEARS)
             if ('母公司利润表' in header or '母公司现金流量表' in header or '母公司资产负债表' in header
                 or '调整前' in header or '重列' in header or '重述' in header):
                 continue
             columns = re.findall(r'(?<!\d)(?:19|20)\d{2}(?=年)',header)
             if columns[-2:]!=[year,prior] and columns[-3:]!=[year,prior,str(int(year)-2)]:
                 continue
-            units = {UNITS[a or b or None] for a,b in RMB.findall(header)}
+            units = scales(header,item['unit'])
             if len(units)!=1 or len(tokens)<2:
                 continue
             scale = units.pop()
             index = 1 if ('附注' in header and len(tokens)==3 and
                           re.fullmatch(r'\d{1,2}',tokens[0][0])) else 0
-            text = tokens[index][0].replace(',','').replace('−','-').replace('－','-')
-            amount = Decimal(text.replace('(','-').replace(')',''))*scale
+            def value(token):
+                text = token[0].replace(',','').replace('−','-').replace('－','-')
+                return Decimal(text.replace('(','-').replace(')',''))*scale
+            amount = value(tokens[index])
             for k in keys:
                 if amount!=Decimal(str(item['values'][k])):
                     continue
                 quote = line.strip() if labels[k].fullmatch(head) else '\n'.join(lines[i-1:i+1])
+                headers = [ln.strip() for ln in preceding if re.search(
+                    r'(?:19|20)\d{2}\s*年|人民[币幣]|港[币幣元]|美元|[单單]位',ln.translate(YEARS)) and len(ln)<100]
                 found[k] = dict(page=page['page'],line=i+1,quote=quote,scale=scale,
+                                headers=headers[-4:],columns=[year,prior],comparison=str(value(tokens[index+1])),
                                 digest=doc['digest'],id=doc['id'])
     return found
 
@@ -119,13 +137,13 @@ def measures(item,by_term,fields):
             refs.append([then,opening])
             if not old or opening not in old['values']:
                 reason = '缺少期初余额，不能用期末数替代'
-            elif any(old[k]!=item[k] for k in ('unit','standard','sector','fiscal')) or old['revision']!=1:
+            elif any(old[k]!=item[k] for k in ('unit','standard','sector','fiscal')) or st.revised(old):
                 reason = '期初余额不可比'
             else:
                 args.append(old['values'][opening])
         if not general:
             reason = '专用行业报表，通用指标暂停'
-        if item['revision']>1:
+        if st.revised(item):
             reason = '本期换版，待核对重述口径'
         if None in args and not reason:
             reason = '缺少公式输入，未按零处理'
@@ -166,7 +184,7 @@ def measures(item,by_term,fields):
 
 def scan(item,prior):
     rows = item['metrics']
-    if item['sector']!=('004' if item['code'].endswith('.HK') else '通用') or item['revision']>1:
+    if item['sector']!=('004' if item['code'].endswith('.HK') else '通用') or st.revised(item):
         return []
     alerts = []
     def add(key,title,description,question,keys,both=False):
@@ -222,6 +240,7 @@ def explore(item,prior):
 def enrich(data):
     by_term = {x['term']:x for x in data['periods']}
     for x in by_term.values():
+        x['revised'] = st.revised(x)
         x['metrics'] = measures(x,by_term,data['fields'])
         x['pins'] = pins(x)
     for term,x in by_term.items():
@@ -242,6 +261,8 @@ def enrich(data):
                 r['yoy'],r['why'] = st.growth(a,b)
         x['alerts'] = scan(x,prior)
         x['topics'] = explore(x,prior)
+    from . import commitments
+    data['comparisons'] = commitments.compare(by_term)
     data['snapshot'] = fingerprint(data)
     return data
 

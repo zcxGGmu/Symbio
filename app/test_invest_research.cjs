@@ -66,6 +66,13 @@ async function test(){
  assert.doesNotMatch(R.reportView(c),/finDesk|finSync/)
  c.v.cut=''
  assert.equal(R.action(c,'unrelated',''),false)
+ act('finMode','财报对照')
+ assert.match(c.view,/承诺追踪/)
+ act('finCompareKey','net')
+ assert.match(c.view,/合并净利润/)
+ act('finBefore','2023-12-31')
+ assert.match(c.view,/不属于上年同期/)
+ act('finMode','财务透视')
  const p=structuredClone(packet)
  const x=p.periods[0]
  x.alerts[0].ready=true
@@ -93,6 +100,16 @@ async function test(){
  assert.match(c.modal,/第 5 页/)
  assert.match(c.modal,/逐页研读/)
  assert.doesNotMatch(c.modal,/<unsafe>|<img>/)
+ p.comparisons=[{id:'goal',label:'经营现金流',kind:'经营目标',status:'低于下限',key:'cfo',
+   plan:{term:'2024-12-31',quote:'<目标>',page:3,line:1},target:{display:'12%',unit:'%'},
+   end:x.term,due:2025,actual:10,delta:-2,deltaUnit:'个百分点'}]
+ act('finMode','财报对照')
+ assert.match(c.view,/&lt;目标&gt;/)
+ assert.match(c.view,/-2.00 个百分点/)
+ global.api=async(op,args)=>op==='investCommitmentPreview'?{runtime:{configured:true},ticket:'pair'}:
+   args.ticket==='pair'?{focus:'goal',question:'两期原因有变化吗？',counter:'是否可比？'}:{empty:true}
+ act('finCoPreview');await tick();act('finSend');await tick()
+ assert.match(c.view,/两期原因有变化吗/)
  const d=context()
  let finish
  global.api=()=>new Promise(resolve=>{finish=resolve})

@@ -73,6 +73,9 @@ def focus(d):
 
 def statement(d):
     from . import statements, financial_review
+    if d['op'] in ('investCommitmentPreview','investCommitmentGenerate'):
+        from . import commitments
+        return commitments.action(d)
     if d['op'] in ('investFinancialPreview','investFinancialGenerate'):
         return financial_review.review(d)
     return financial_review.enrich(statements.action(d))
@@ -99,6 +102,7 @@ def alert(d):
 ACTIONS = {'investCapacity':capacity,'investSources':market,'investDirectory':market,'investQuotes':market,
            'investStatements':statement,'investStatementSync':statement,'investStatementLocate':statement,
            'investFinancialPreview':statement,'investFinancialGenerate':statement,
+           'investCommitmentPreview':statement,'investCommitmentGenerate':statement,
            'investWatch':watch,'investMinutes':market,'investAlerts':alert,'investAlertRules':alert,
            'investAlertDetail':alert,'investAlertPermit':alert,'investAlertPreview':alert,
            'investAlertGenerate':alert,'investAlertAuto':alert,

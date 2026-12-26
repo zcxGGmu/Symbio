@@ -150,6 +150,13 @@ def read(ident):
     return doc
 
 
+def verified_pages(doc):
+    """Revalidate the local bytes even when PDFKit output has been cached."""
+    desk.check(read(doc['id'])==doc,'财报归属或版本已变化。')
+    original(desk.root(),doc['digest'])
+    return extract(doc['digest'],desk.root())
+
+
 def action(d):
     if d['op']=='investFilingCollect':
         return collect(d.get('code'), d.get('uid'), d.get('refresh') is True)

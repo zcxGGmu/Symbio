@@ -14,6 +14,7 @@ from . import fingerprint, sources
 # (label, statement index, mainland column, HK item). No inference across missing rows.
 FIELDS = {
     'sales': ('营业收入',0,'OPERATE_INCOME','营运收入'),
+    'totalSales': ('营业总收入',0,'TOTAL_OPERATE_INCOME',None),
     'cost': ('营业成本',0,'OPERATE_COST',None),
     'gross': ('毛利',0,None,'毛利'),
     'operating': ('营业利润',0,'OPERATE_PROFIT','经营溢利'),
@@ -226,9 +227,17 @@ def comparable(current, prior):
         a,b = current[key],prior[key]
         if int(a[:4])-int(b[:4])!=1 or a[4:]!=b[4:]:
             return '报告起止日不可比'
-    if current['revision']>1 or prior['revision']>1:
+    if revised(current) or revised(prior):
         return '来源已换版，需核对重述口径'
     return ''
+
+
+def revised(item):
+    # Adding the new total revenue field alone leaves the earlier measurements intact.
+    return any(any(old.get(key)!=item[key] for key in ('start','unit','standard','sector','report','dates','fiscal'))
+               or set(item['values'])-set(old['values'])!={'totalSales'}
+               or any(item['values'].get(k)!=v for k,v in old['values'].items())
+               for old in item.get('earlier',[])) if item.get('earlier') else item['revision']>1
 
 
 def growth(now,prior):

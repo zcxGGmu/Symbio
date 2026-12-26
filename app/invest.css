@@ -645,3 +645,38 @@ dialog:has(.finProof,.finPreview,.finOriginal){width:min(830px,95vw)}
  .finTiles button,.finPlots>section{padding:8px 14px}
  .finBar,.finTabs{padding:0 10px}
 }
+
+/* Annual report comparison */
+.coLayout{display:grid;grid-template-columns:clamp(240px,23cqw,340px) minmax(0,1fr);flex:1;min-height:0;gap:1px;background:var(--edge)}
+.coLayout aside,.coBody{background:var(--panel)}
+.coLayout header{height:54px;gap:10px;padding:0 18px}
+.coLayout aside>button{width:100%;display:flex;justify-content:start;gap:5px;flex-wrap:wrap;text-align:left;border-radius:0;border-bottom:1px solid var(--line);padding:12px 18px}
+.coLayout aside>button.on{color:var(--a);background:linear-gradient(100deg,#e8b45714,transparent);box-shadow:inset 2px 0 var(--a)}
+.coLayout aside>button small{width:100%}
+.coLayout aside>button span{margin-left:auto;color:var(--dim);font-size:.87em}
+.coLayout aside p,.coFormula,.coAI,.coPair p{padding:15px 19px;line-height:1.75;color:var(--dim);font-size:.96em}
+.coBody{background:var(--bg);min-width:0}
+.coBody header{overflow:auto;position:sticky;top:0;z-index:2}
+.coBody select{padding:5px;background:var(--high);color:var(--fg);border:1px solid var(--edge);border-radius:4px}
+.coKpis,.coPair{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1px;background:var(--edge);border-bottom:1px solid var(--edge)}
+.coKpis>div{padding:18px 1.6cqw;background:linear-gradient(150deg,#ffffff05,transparent),var(--panel)}
+.coKpis strong{display:block;font-size:clamp(17px,1.9cqw,29px);margin-top:6px;overflow-wrap:anywhere}
+.coKpis>div:last-child strong,.coAI>b,.coPair a{color:var(--a)}
+.coPair{grid-template-columns:1fr 1fr;border-top:1px solid var(--edge)}
+.coPair section{background:var(--panel);padding:1.7cqw;min-width:0;overflow-wrap:anywhere}
+.coPair section>small:first-child{color:var(--a);letter-spacing:.07em}
+.coPair section:last-child>small:first-child{color:var(--ref)}
+.coPair h3{margin:12px 0 7px;font-size:1.27em}
+.coPair p,.coAI p{padding:0;margin:12px 0}
+.coPair blockquote{margin:16px 0;padding:14px 17px;border-left:2px solid var(--a);background:var(--bg);font-size:1.08em;line-height:1.9;white-space:pre-line}
+.coPair section:last-child blockquote{border-color:var(--ref)}
+.coAI{font-size:1.04em;padding-top:20px}
+@container financial (max-width:850px){
+ .coLayout{grid-template-columns:1fr;overflow:auto;grid-template-rows:180px auto}
+ .coBody{overflow:visible}
+ .coLayout header{padding:0 9px}
+}
+@container financial (max-width:610px){
+ .coPair{grid-template-columns:1fr}
+ .coPair section{padding:16px}
+}
