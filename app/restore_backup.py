@@ -111,6 +111,7 @@ def restore(file,output,*,practice=None):
                 p=folder/name
                 p.parent.mkdir(parents=True,exist_ok=True)
                 with p.open('xb') as out:out.write(data)
+            invest_filings.verify_attachments(folder,entries)
             book_archive.restore(folder,members,practice=practice)
         except Exception:
             # Only discard this run's newly created, incomplete staging area.

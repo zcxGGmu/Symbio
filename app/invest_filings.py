@@ -79,6 +79,23 @@ def attachments(base, data):
         yield '投资/原件/'+digest+'.pdf', original(base, digest)
 
 
+def verify_attachments(base, entries):
+    """Match validated ZIP originals to every filing revision, including shared PDFs."""
+    present = {name for name in entries if FILE.fullmatch(name)}
+    required = set()
+    if store.ARCHIVE in entries:
+        with store.connect(base) as db:
+            for row in db.execute("SELECT payload FROM notes WHERE kind='filing'"):
+                doc = json.loads(row[0])
+                name = '投资/原件/'+doc['digest']+'.pdf'
+                desk.check(name in present, '备份缺少投资原件。')
+                if 'size' in doc:
+                    desk.check(type(doc['size']) is int and doc['size']==(base/name).stat().st_size,
+                               '投资原件大小与入库记录不一致。')
+                required.add(name)
+    desk.check(present==required, '备份包含无对应记录的投资原件。')
+
+
 @lru_cache(maxsize=10)
 def extract(digest, base):
     raw = original(base, digest)
