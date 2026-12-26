@@ -97,6 +97,11 @@ def multiples(d):
     return valuation.action(d)
 
 
+def hypothesis_action(d):
+    from . import hypothesis as module
+    return module.action(d)
+
+
 def strategy_run(d):
     from . import strategy
     return strategy.action(d)
@@ -136,6 +141,10 @@ def alert(d):
 
 
 ACTIONS = {'investCapacity':capacity,'investSources':market,'investDirectory':market,'investQuotes':market,
+           'investHypothesisPreview':hypothesis_action,'investHypothesisGenerate':hypothesis_action,
+           'investHypothesisRun':hypothesis_action,'investHypothesisList':hypothesis_action,
+           'investHypothesisRead':hypothesis_action,'investHypothesisReviewPreview':hypothesis_action,
+           'investHypothesisReviewGenerate':hypothesis_action,
            'investStrategyCatalog':strategy_run,'investStrategyRun':strategy_run,'investStrategySave':strategy_run,
            'investStrategyRead':strategy_run,'investStrategyList':strategy_run,'investStrategyReplay':strategy_run,
            'investMatch':match,'investMatchSave':match,'investMatchList':match,'investMatchRead':match,

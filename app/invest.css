@@ -1010,3 +1010,15 @@ dialog:has(.sampleDesk)>section{padding:0}
  .stratFields{grid-template-columns:repeat(2,minmax(0,1fr))}
  .stratPair{grid-template-columns:1fr}
 }
+
+/* Hypotheses are first previewed and then confirmed separately from the model call. */
+.hypDesk{border-bottom:1px solid var(--edge);overflow-wrap:anywhere}
+.hypBody{padding:14px 20px;line-height:1.7}
+.hypBody p{padding-block:5px;color:var(--dim)}
+.hypBody p.accent{color:var(--a)}
+.hypBody textarea{display:block;width:100%;resize:vertical;margin:10px 0;padding:12px;font:inherit}
+.hypBody pre{padding:12px;max-height:235px;white-space:pre-wrap;overflow:auto;background:var(--panel);font:13px/1.65 ui-monospace,monospace}
+.hypBody .sampleBar{padding:12px 0 0;background:none;border:0}
+.hypBody input[type=checkbox]{width:16px;height:16px;vertical-align:middle;margin-right:10px}
+.sampleDesk .hypFocus,.sampleDesk tr.hypFocus td{background:color-mix(in srgb,var(--a) 14%,transparent);color:var(--a)}
+.hypDesk+.strategyDesk{border-top:2px solid var(--edge)}

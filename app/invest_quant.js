@@ -310,7 +310,7 @@ const InvestQuant=(()=>{
    const ids=o.samples||[s.digest],items=catalog.items
    const missing=ids.filter(id=>!items.some(x=>x.id===id))
    return `<div class="strategyDesk">
-    <div class="sampleBar">${button('rows','‹　冻结信号')}<strong>策略实验</strong><span class="tag">${marketName(s.market)} · ${html(s.pool)} · 回看 ${html(s.span)} 日</span><i></i>${button('strategyRun','运行对比','primary')}</div>
+    <div class="sampleBar">${button('rows','‹　冻结信号')}<strong>策略实验</strong><span class="tag">${marketName(s.market)} · ${html(s.pool)} · 回看 ${html(s.span)} 日</span><i></i>${button('hypStart','AI 投资假设','active')}${button('strategyRun','运行对比','primary')}</div>
     <div class="sampleHint">选择同一研究池的连续开市日，每日一份冻结版本。单日只核对排名，至少两日可模拟收益，三日起划分样本内外。
      <small>最多 50 份。末日只估值和计算信号。调仓使用下一次开盘。只填虚拟本金，留档随行情库明文备份。</small></div>
     <div class="sampleBar"><b>冻结截面</b><i></i>${button('strategyAll','全选','accent')}${button('strategyOne','仅本日')}</div>
@@ -360,7 +360,7 @@ const InvestQuant=(()=>{
      <div><small>${html(pts[0].day)}</small><i></i>${r.periods.outside?`<small>${html(r.cut)} 收盘后为样本外</small>`:''}<i></i><small>${html(last(pts).day)}</small></div></div>`
  }
  function strategyMetrics(r){
-   return Object.entries(r.periods).map(([key,p])=>`<div class="sampleBar"><b>${({all:'共同有效区间',inside:'样本内',outside:'样本外'})[key]}</b>
+   return Object.entries(r.periods).map(([key,p])=>`<div class="sampleBar" data-period="${html(key)}"><b>${({all:'共同有效区间',inside:'样本内',outside:'样本外'})[key]}</b>
      <small>${html(p.start)} → ${html(p.end)} · ${Number(p.days)} 期</small><i></i>基准 ${percent(p.benchmark)}　实验减原策略 ${spread(p.difference)}</div>
      ${table(['版本','毛收益','净收益','超基准','最大回撤','换手','成交率','总成本'],Object.keys(portfolios).map(k=>{
        const m=p[k]
@@ -426,6 +426,90 @@ const InvestQuant=(()=>{
      <div class="sampleBar"><b>逐期信号与撮合依据</b><i></i><small>${r.steps.length} 份信号 · 展开查看排名、证据与逐笔记录</small></div>
      ${r.steps.map((s,i)=>strategyDay(s,r.points[i+1])).join('')}</div>`
  }
+ const validationPeriod={all:'共同区间',inside:'样本内',outside:'样本外'}
+ const verdict={met:'满足',miss:'未满足',tie:'持平',missing:'证据不足'}
+ const modelName=rt=>html([rt.provider,rt.model,rt.host].filter(Boolean).join(' · ')||rt.error||'未配置')
+ function hypothesisForm(input,message=''){
+   const cfg=input.config
+   return `<div class="hypDesk">
+     <div class="sampleBar">${button('hypSettings','‹　策略参数')}<strong>AI 投资假设</strong><i></i><span class="tag">${cfg.samples.length} 份冻结截面</span></div>
+     <div class="hypBody"><b>想验证什么？</b>
+      <p>可使用动量、低波、质量和价值，指定权重、持股数、单股上限、调仓间隔和比较指标。未提及的参数沿用当前实验设置。</p>
+      <textarea name="hypText" aria-label="投资研究假设" rows="4" maxlength="400" placeholder="例如，质量和价值各占一半，每 5 个交易日调仓，样本外净收益能否超过动量低波？同时比较最大回撤。">${html(input.hypothesis)}</textarea>
+      <small>这段文字将原样发送给你确认的模型。请只写公开假设，不含账号、个人仓位、凭据或私人笔记。不会自动附带证券、原始行情或资金。</small>
+      ${message?`<p class="accent">${html(message)}</p>`:''}
+      <div class="sampleBar">${button('hypPreview','预览本次发送','primary')}<small>预览不调用模型 · 确认参数后才会在本机运行</small></div>
+      <p>共同区间至少需要两个连续开市日，样本外至少三个。实验仅模拟下次开盘，不支持脚本、未来字段或实盘委托。</p></div>
+   </div>`
+ }
+ function hypothesisPreview(p,review){
+   const rt=p.runtime||{}
+   return `<div class="hypDesk"><div class="sampleBar"><strong>${review?'验证结果复核':'假设转换'} · 发送预览</strong><i></i><b class="accent">尚未发送</b></div>
+     <div class="hypBody"><b>${modelName(rt)}</b>
+     <p>${review?'仅发送指标名称、比较条件、判定状态和核验方向。原假设、金额、日期、证券和策略明细留在本机。确认后会保存通过核对的复核问题。':'发送下方假设原文与因子字典。模型只能提出实验配置，不能下单或直接运行。'}</p>
+     <small>服务指令</small><pre>${html(p.instructions||'—')}</pre>
+     <small>实际发送正文</small><pre>${html(p.prompt)}</pre>
+     <div class="sampleBar">${button(review?'strategyBack':'hypEdit',review?'返回结果':'返回修改')}<i></i>
+     ${p.ticket?button(review?'hypReviewSend':'hypSend',review?'确认发送并保存复核问题':'仅本次发送，生成方案','primary'):html(rt.error||'模型不可用，可继续手动实验。')}</div></div></div>`
+ }
+ function hypothesisPlan(plan){
+   const o=plan.config,a=plan.original,x=plan.coverage
+   const benchmark=b=>b==='equal'?'前日可排名池等权':x.market==='HK'?'恒生指数':'沪深 300'
+   const allocation=w=>factors.map(k=>w[k]).join(' / ')
+   const row=(name,before,after)=>`<tr><td>${html(name)}</td><td>${html(before)}</td><td class="${before!==after?'accent':''}">${html(after)}</td><td>${before===after?'沿用':'调整'}</td></tr>`
+   return `<div class="sampleHint">${marketName(x.market)} · ${html(x.pool)}　${stamp(x.start)} → ${stamp(x.end)}
+     <small>${o.samples.length} 个截面　回看 ${html(x.span)} 日　样本外 ${html(o.test)}%　种子 ${html(o.seed)}　模型 ${modelName(plan.model)}</small>
+     <small>对照为动量 ${html(x.weight)}%、低波 ${100-x.weight}%　持股 ${html(o.base.hold)}　上限 ${html(o.base.cap)}%　每 ${html(o.base.step)} 日</small>
+     <small>虚拟本金 ${html(o.capital)} ${x.market==='HK'?'HKD':'CNY'}　佣金 ${html(o.fees.commission)} bp　最低 ${html(o.fees.minimum)}　滑点 ${html(o.fees.slip)} bp　参与率 ${html(o.fees.participation)}%</small></div>
+     ${table(['实验参数','原设置','拟采用','变化'],
+      row('动量 / 低波 / 质量 / 价值 %',allocation(a.trial.weights),allocation(o.trial.weights))+
+      row('持股数',a.trial.hold,o.trial.hold)+row('单股上限 %',a.trial.cap,o.trial.cap)+
+      row('调仓间隔 · 交易日',a.trial.step,o.trial.step)+row('共同基准',benchmark(a.benchmark),benchmark(o.benchmark)))}
+     <div class="hypBody"><b>验证方案 · ${validationPeriod[plan.answer.period]}</b>
+      ${plan.tests.map((t,i)=>`<p>${i?'对照':'主检验'}　${html(t.label)}${html(t.condition)}</p>`).join('')}
+      <p>所需资料　${html(x.fields.join('、'))}</p>
+      ${x.blockCount?`<b class="accent">暂不能运行 · ${Number(x.blockCount)} 处缺口</b>`:''}
+      ${x.warningCount?`<p>需核对 ${Number(x.warningCount)} 项。仅展示前 10 项，实际影响取决于持仓和成交。</p>`:''}
+      ${[...x.blocked,...x.warnings].map(v=>`<p class="accent">${html(v)}</p>`).join('')}
+      ${x.blockCount||x.warningCount?'':'<small>预检未发现所查字段缺口。交易规则与成交仍需本机逐笔核对。</small>'}
+      <details><summary>查看完整配置与冻结编号</summary><pre>${html(JSON.stringify({config:o,period:plan.answer.period,metrics:plan.answer.metrics},null,2))}</pre></details>
+     </div>`
+ }
+ function confirmPlan(input,p){
+   return `<div class="hypDesk"><div class="sampleBar"><strong>核对 AI 方案</strong>${version(p.expected)}<i></i>${button('hypSettings','重选截面')}${button('hypEdit','修改假设')}</div>
+     <div class="sampleHint">${html(input.hypothesis)}<small>请核对模型理解与原意。当前尚未运行，已有数据可能存在覆盖偏差。</small></div>
+     ${hypothesisPlan(p.plan)}
+     ${p.token?`<div class="hypBody"><label><input type="checkbox" name="hypRemember">同时保存假设原文（可选）</label>
+       <p>确认后仅在本机模拟，方案、检验与结果随行情库明文备份。默认只保留原文指纹。确认限 10 分钟一次。</p>
+       ${button('hypRun','确认参数，运行并留档','primary')}</div>`:''}</div>`
+ }
+ function hypothesisResult(entry){
+   const doc=entry.hypothesis,review=entry.review
+   const amount=(x,n)=>n==null?'—':x.metric==='fees'?html(n):percent(n)
+   const jump=x=>button('hypRef:'+x.id,x.id+' ↗','accent')
+   const reading=ref=>{
+     const x=doc.items.find(row=>row.id===ref)
+     if(x.reason)return html(x.label+'证据不足。'+x.reason)
+     const target=x.metric==='benchmark'?'共同基准':'动量低波'
+     if(x.state==='tie')return html(x.label+'与'+target+'持平。')
+     const diff=Number(x.trial)-Number(x.control)
+     const direction=x.metric==='drawdown'?(diff>0?'浅':'深'):(diff>0?'高':'低')
+     const cost=x.metric==='fees'
+     const magnitude=Math.abs(diff)*(cost?1:100)
+     const unit=cost?(doc.plan.coverage.market==='HK'?' 港元':' 元'):' 个百分点'
+     return html(x.label+'比'+target+direction+' '+(magnitude<0.005?'不足 0.01':magnitude.toFixed(2))+unit+'。')
+   }
+   return `<div class="hypDesk"><div class="sampleBar"><strong>假设验证</strong>${version(entry.id)}<i></i>
+      ${button('hypList','假设留档')}${review?'':button('hypReview','预览 AI 复核','active')}</div>
+     <div class="sampleHint">${html(doc.text||'假设原文未保存')}　${version(doc.plan.question)}
+      <small>${validationPeriod[doc.plan.answer.period]}　首行为主检验　策略 ${version(doc.run)}　仅为该样本内的比较，不代表统计显著或未来表现。</small></div>
+     ${table(['依据','验证条件','实验','对照','结果'],doc.items.map(x=>`<tr data-hyp-ref="${html(x.id)}"><td>${jump(x)}</td><td>${html(x.label+x.condition)}</td>
+      <td>${amount(x,x.trial)}</td><td>${amount(x,x.control)}</td><td class="accent">${verdict[x.state]}</td></tr>`).join(''))}
+     ${doc.items.filter(x=>x.reason).map(x=>`<div class="sampleHint">${html(x.id+' · '+x.reason)}</div>`).join('')}
+     ${review?`<div class="hypBody"><b>AI 复核顺序 · ${modelName(review.model)}</b>
+      ${review.items.map(x=>`<p>${button('hypEvidence:'+x.ref,x.ref+' ↗','accent')} ${reading(x.ref)}<br>${html(x.check)}　${html(x.question)}</p>`).join('')}</div>`:''}
+     <details class="stratNotes"><summary>核对原方案与数据缺口　${version(doc.expected)}</summary>${hypothesisPlan(doc.plan)}</details></div>`
+ }
  function sampleOpen(c){
    const {v,pop}=c,par=c.q('#params')?.elements,work=v.work,page=v.page,stock=v.code
    const opt=work.quant?.opt||defaults('CNY')
@@ -438,7 +522,7 @@ const InvestQuant=(()=>{
      <label>回看期<input name="span" type="number" min="2" max="250" value="${num('span')}" required></label>
      <label>动量 %<input name="weight" type="number" min="0" max="100" value="${num('weight')}" required></label>
      ${button('build','查询截面','primary')}</div>
-     <div class="sampleBar">${button('input','导入记录','accent')}${button('list','冻结留档列表')}${button('strategyList','策略留档')}<i></i><small>仅用已生效、已公开且已收录的资料 · UTC+8</small></div>
+     <div class="sampleBar">${button('input','导入记录','accent')}${button('list','冻结留档列表')}${button('strategyList','策略留档')}${button('hypList','假设留档')}<i></i><small>仅用已生效、已公开且已收录的资料 · UTC+8</small></div>
      <div role="status"></div><div class="sampleBody scroll"></div></div>`)
    const root=c.q('.sampleDesk'),get=s=>root.querySelector(s),body=get('.sampleBody'),notice=get('[role=status]')
    const field=k=>get('[name="'+k+'"]').value
@@ -446,7 +530,92 @@ const InvestQuant=(()=>{
    let sample,saved,expected,report,experiment,experimentSaved,busy=false
    const showSample=key=>(experiment?'<div class="sampleBar">'+button('strategyBack','‹　返回策略对比','accent')+version(experiment.digest)+'</div>':'')+
      sampleView(sample,saved,key)
+   let intent,proposal,pending,hypEntry
+   const resultView=()=>(hypEntry?hypothesisResult(hypEntry):'')+strategyView(experiment,experimentSaved)
+   async function hypothesisAction(key){
+     const send=(suffix,data={})=>api('investHypothesis'+suffix,{scene:'invest',...data},c.zone)
+     if(key==='hypStart'){
+       intent={config:strategyInput(root,field),hypothesis:''}
+       proposal=pending=null
+       body.innerHTML=hypothesisForm(intent)
+     }else if(key==='hypEdit'){
+       pending=proposal=null
+       body.innerHTML=hypothesisForm(intent)
+     }else if(key==='hypSettings'){
+       const catalog=await api('investStrategyCatalog',{scene:'invest',sample:sample.digest},c.zone)
+       if(!active())return
+       pending=proposal=null
+       body.innerHTML=strategyForm(sample,catalog,opt,intent.config)
+     }else if(key==='hypPreview'||key==='hypReview'){
+       const review=key==='hypReview'
+       if(!review)intent.hypothesis=field('hypText').trim()
+       const data=review?{id:hypEntry.id}:intent
+       const p=await send(review?'ReviewPreview':'Preview',data)
+       if(!active())return
+       pending=p.ticket?{...data,ticket:p.ticket,confirm:true}:null
+       body.innerHTML=hypothesisPreview(p,review)
+     }else if(key==='hypSend'||key==='hypReviewSend'){
+       const review=key==='hypReviewSend',data=pending
+       pending=null
+       if(!data)throw Error('请返回重新预览。')
+       notice.textContent='正在等待本次模型回复…'
+       try{
+         const p=await send(review?'ReviewGenerate':'Generate',data)
+         if(!active())return
+         if(review){
+           hypEntry.review=p
+           body.innerHTML=resultView()
+         }else if(p.unsupported){
+           body.innerHTML=hypothesisForm(intent,p.unsupported)
+         }else{
+           proposal=p
+           body.innerHTML=confirmPlan(intent,p)
+         }
+       }catch(e){
+         if(active())body.innerHTML=review?resultView():hypothesisForm(intent)
+         throw e
+       }
+     }else if(key==='hypList'){
+       const {items}=await send('List')
+       if(!active())return
+       pending=proposal=null
+       body.innerHTML='<div class="sampleHistory"><p>假设留档 · 最近 50 份</p>'+items.map(x=>
+         button('hypRead:'+x.id,x.asof+'　'+marketName(x.market)+' · '+x.pool+'　'+x.metric+x.goal+'　'+x.id.slice(0,12))).join('')+(items.length?'':'尚未保存假设验证。')+'</div>'
+     }else if(key==='hypRun'||key.startsWith('hypRead:')){
+       const draft=proposal
+       proposal=null
+       let entry
+       if(key==='hypRun'){
+         if(!draft?.token)throw Error('方案已失效，请重新预览。')
+         try{
+           entry=await send('Run',{token:draft.token,expected:draft.expected,remember:get('[name="hypRemember"]').checked,confirm:true})
+         }catch(e){
+           if(active())body.innerHTML=hypothesisForm(intent)
+           throw e
+         }
+       }else entry=await send('Read',{id:key.slice('hypRead:'.length)})
+       if(!active())return
+       intent=pending=null
+       hypEntry=entry;experiment=entry.report;experimentSaved=entry.saved
+       body.innerHTML=resultView()
+     }
+   }
+   function locateHypothesis(key){
+     const [op,id]=key.split(':'),item=hypEntry?.hypothesis.items.find(x=>x.id===id)
+     if(!item)return
+     root.querySelectorAll('.hypFocus').forEach(x=>x.classList.remove('hypFocus'))
+     const period=get('[data-period="'+item.period+'"]')
+     let focus=get('[data-hyp-ref="'+id+'"]')
+     if(op==='hypRef'&&period&&!item.reason){
+       const col={net:3,benchmark:4,drawdown:5,turnover:6,fillRate:7,fees:8}[item.metric]
+       period.nextElementSibling.querySelectorAll('td:nth-child('+col+')').forEach(x=>x.classList.add('hypFocus'))
+       focus=period
+     }
+     focus.classList.add('hypFocus')
+     focus.scrollIntoView({block:'center'})
+   }
    function invalidate(){
+     intent=proposal=pending=hypEntry=null
      sample=saved=expected=report=experiment=null
      body.innerHTML='';notice.textContent='参数已变，请重新查询或导入。'
    }
@@ -458,8 +627,10 @@ const InvestQuant=(()=>{
      if(busy||!active())return
      const scope={market:field('market'),pool:field('pool').trim()}
      const apiCall=(op,data={})=>api('investSample'+op,{scene:'invest',...data},c.zone)
+     if(key.startsWith('hypRef:')||key.startsWith('hypEvidence:'))return locateHypothesis(key)
      if(key==='strategyBack'){
-       body.innerHTML=strategyView(experiment,experimentSaved);body.scrollTop=0;notice.textContent=''
+       pending=null
+       body.innerHTML=resultView();body.scrollTop=0;notice.textContent=''
        return
      }
      if(key==='strategyAll'||key==='strategyOne'){
@@ -473,7 +644,7 @@ const InvestQuant=(()=>{
      }
      if(key==='input'){
        const area=get('textarea')
-       if(area&&area.name!=='orders')return
+       if(area&&!['orders','hypText'].includes(area.name))return
        expected=null;notice.textContent=''
        body.innerHTML=sampleImport(Number((field('at')||v.db?.now||new Date().toISOString()).slice(0,4)))
        return
@@ -486,7 +657,10 @@ const InvestQuant=(()=>{
      const controls=root.querySelectorAll('button,input,select,textarea')
      controls.forEach(x=>x.disabled=true)
      try{
-       if(key.startsWith('strategy')){
+       if(key.startsWith('hyp')){
+         await hypothesisAction(key)
+         if(!active())return
+       }else if(key.startsWith('strategy')){
          const send=(op,data={})=>api('investStrategy'+op,{scene:'invest',...data},c.zone)
          if(key==='strategyList'){
            const {items}=await send('List')
@@ -513,6 +687,7 @@ const InvestQuant=(()=>{
              key==='strategySave'?await send('Save',{config:experiment.input,expected:experiment.digest,confirm:true}):
              await send('Read',{id:key.slice('strategyRead:'.length)})
            if(!active())return
+           hypEntry=null
            experiment=entry.report;experimentSaved=entry.saved
            body.innerHTML=strategyView(experiment,experimentSaved)
          }
