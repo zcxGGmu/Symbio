@@ -207,27 +207,26 @@
 
 ### 5.3 结构化输出示例
 
-以下拟议格式用于 R03 的离线样本。预览时本机将 p1 至 p3 依次映射为 `s1` 至 `s3`。模型只能引用给过的编号，逐字原句、书名、页码与回跳位置由本机补齐。
+R03 要求模型返回下列结构。本例选取 p2 和 p3，依次编号为 `s1` 和 `s2`。每条引文必须在对应片段中完整且唯一出现。本机查出偏移并补入原书段号和版本锚点。只核实位置与文字，解释是否成立仍需读者判断。
 
 ```json
 {
   "schema": 1,
   "view": "map",
   "nodes": [
-    {"id": "n1", "kind": "observation", "text": "钱箱比上个月空", "refs": ["s2"]},
-    {"id": "n2", "kind": "inference", "text": "部分货款可能还没收回", "refs": ["s3"]},
-    {"id": "n3", "kind": "question", "text": "还需要哪些资料才能判断利润？", "refs": []}
+    {"id":"n1","kind":"observation","text":"钱箱比上月空","detail":"作者比较的是钱箱里的现金。","ask":"这句话提到利润了吗？","refs":[{"source":"s1","quote":"钱箱里却比上个月还空"}]},
+    {"id":"n2","kind":"inference","text":"部分货款可能还没收回","detail":"记在纸上可能意味着赊账。","ask":"凭什么判断已经收款？","refs":[{"source":"s2","quote":"记在纸上"}]},
+    {"id":"n3","kind":"question","text":"利润能判断吗？","detail":"回款无法直接说明利润。","ask":"还有哪些记录要核对？","refs":[]}
   ],
-  "edges": [{"from": "n2", "to": "n1", "kind": "possible_explanation"}],
-  "missing": ["成本记录", "可比较的收入记录"],
-  "next": ["open_source", "try_collection_example"]
+  "edges": [{"from":"n1","to":"n2","kind":"possible_explanation"},{"from":"n2","to":"n3","kind":"raises"}],
+  "missing": ["成本记录", "可比较的收入记录"]
 }
 ```
 
 - 解析时限制总长度、层级、节点数和字段长度。校验模板、类别、动作、引用集合、节点 ID 唯一性与边的两端。文本按纯文本显示。拒绝未知动作、脚本、可执行表达式、外部嵌入和模型构造的本地路径。
 - 每个带事实的节点有可解析依据。逐字引文需匹配对应版本的选区。转述、推断、反例、假设例子和用户原话分别标识。能定位一段文字只说明出处存在，语义支持与否仍需读者核对。点击“依据不支持”可退回原文并修订或去掉该节点。
 - 反例要能削弱具体主张。例如要检验“钱箱更空就一定利润下降”，可用两笔假设交易构造利润相同而回款时间不同的情况。没有原书反例时明确标为假设，不计入独立文献数。
-- `try_collection_example` 映射到本机固定模板。以整数分记录金额，约束比例在 0–100%，已收按约定取整，未收为总额减已收。更换例子绝不改原句。无法展示图形时可用相同数据展示列表和表格。
+- R03 允许 1 至 5 个节点，按 `n1` 至 `n5` 顺排。观察与推断必须引用选材，待核问题和假设反例可无引文。边按阅读顺序连接，类型限定为 `supports`、`contrast`、`possible_explanation` 和 `raises`。当前不接收模型动作。R04 计划将 `try_collection_example` 映射到本机固定模板。以整数分记录金额，约束比例在 0–100%，已收按约定取整，未收为总额减已收。更换例子绝不改原句。无法展示图形时可用相同数据展示列表和表格。
 
 ### 5.4 运行状态与异常
 
@@ -286,7 +285,7 @@ R01 和 R02 只用白名单中的 `entry.js` 和 `__init__.py`。渲染器、局
 
 R02 用 `book`、`version`、`chapter` 和按原文块顺序计算的 `revision` 标识本次阅读的文本。`scope` 先限制可查范围，`anchors` 再指定实际参与本轮的完整段落。查找时优先匹配原句，其次匹配连续关键词，最后尝试练习书内的一小组关联词。每段最多给一处命中，按类型、匹配长度和书中次序排列。未命中不会自动扩大范围。修改问题、范围或资料区后，迟到的旧结果不能改写新页面。
 
-下表中的 `bookOpen`、`bookLocate`、`bookSearch`、`bookSelection` 已在练习区实现，其余为后续计划。前端调用 `api(op, {...payload, scene:'read'}, zone)`，`zone` 使用挂载时捕获的布尔 `practice`。后端以 `books.ACTIONS` 显式登记 `handler(d)`。每次检查对象归属、版本和输入长度。后台任务显式传递已校验的根路径，不依赖请求线程状态。
+下表中的 `bookOpen`、`bookLocate`、`bookSearch`、`bookSelection`、`bookGuidePreview` 和 `bookGuideGenerate` 已在练习区实现，其余为后续计划。前端调用 `api(op, {...payload, scene:'read'}, zone)`，`zone` 使用挂载时捕获的布尔 `practice`。后端以 `books.ACTIONS` 显式登记 `handler(d)`。每次检查对象归属、版本和输入长度。后台任务显式传递已校验的根路径，不依赖请求线程状态。
 
 | 建议操作 | 最小输入 | 返回和限制 |
 | --- | --- | --- |
@@ -294,8 +293,8 @@ R02 用 `book`、`version`、`chapter` 和按原文块顺序计算的 `revision`
 | `bookOpen` | `book=shop-diary`、`version=v1`、`chapter=credit`，可选 `scope` 块 ID 列表 | 版本、正文指纹 `revision`、章节与带锚点的段落。仅限练习区合成材料 |
 | `bookLocate`、`bookSearch` | 同一版本与章节、`revision`、`scope`，另带 `anchor` 或 `question` | 原句和位置，或按短语、关键词、关联线索排序的候选及查阅数量。锚点含版本、指纹、块 ID 和原文 Unicode 码点区间 `[start, end)` |
 | `bookSelection` | 同一版本与章节、`revision`、`scope`、`question`、整段 `anchors` | 重新读取所选原文，按书内顺序返回，最多 6 段、4,000 字。没有模型调用或持久化 |
-| `bookGuidePreview` | 问题、动作、版本、选区 ID、可选历史 ID | 快照 ID、实际 `prompt`、材料列表及引擎预览字段。未配置时无票据 |
-| `bookGuideGenerate` | 快照 ID、票据、请求标识 | 服务端重建相同请求，返回已校验的短期草稿和来源。客户端不能替换服务、正文或授权 |
+| `bookGuidePreview` | 与 `bookSelection` 相同，`scope` 收窄到最终选段 | 实际 `prompt` 和本轮材料、服务、型号、指令。仅在已配置时返回 `snapshot` 和一次性 `ticket`，不附加历史和摘记 |
+| `bookGuideGenerate` | 同一章节版本、正文指纹、最终 `scope`、`snapshot` 和 `ticket` | 服务端重读原文，重建同一请求。返回 `guide` 草稿、所选原文和公开模型信息。重新生成需要再次预览 |
 | `bookStudySave`、`bookNoteSave` | 草稿或锚点 ID、读者编辑、预期 `rev` | 新版本及来源状态。用户输入只记作读者内容，不能伪造已核对的引文 |
 | `bookProgressSave`、`bookRecallSave` | 版本与续读位置，或问题 ID、日期和回答。均带预期版本 | 新版本及下次回想状态。重复提交不能重复生成回想记录 |
 
@@ -377,6 +376,7 @@ find app -maxdepth 1 -name 'test_books*.cjs' -print
 | R01 单书原型 | 起点 `a4fedfa`。第 8.2 节的 20 项 Python 测试与 3 组 Node 检查通过。WebKit 核对原文往返、窄窗与深色。Edge 用项目原页面和隔离的模拟响应验证切区、画布返回、原文、练习题、摘记及抽屉 | 未启动完整 AppKit 客户端，未调用真实模型或写入真实书籍。R02 待开发。新增资源及公共文件由主控协调 |
 | R02 服务端 | 起点 `177f85d`。`(cd app && python3 -B -m unittest test_books_sources test_workbench_routes test_ai_contract)` 验证重复原句、范围过滤、版本变化、限额与跨区拒绝 | 仅开放只读练习书。下一步将前端选择与回跳接到这四个操作 |
 | R02 问题选材 | 起点 `2ecb38a`。第 8.2 节 27 项 Python 测试与 3 组 Node 检查通过，覆盖原句定位、预览与服务响应比对、空结果、选材和迟到请求。Edge 在临时端口联测应用页面与本机服务，另测离线页面。WebKit 检查离线选段、回跳、深色和 600 × 541 窄窗 | 仅用合成练习书，未启动完整 AppKit 客户端，未调用真实模型，未写入个人资料。无需修改公共资源。下一项为 R03 |
+| R03 导读服务 | 起点 `9afa3cf`。`(cd app && python3 -B -m unittest test_books_guide test_books_sources test_ai_contract test_workbench_routes)` 通过 18 项检查。用 `mock_text` 保留真实票据和互斥，验证零调用预览、单次确认、越界引用、原文和服务变更、重复票据、超时与无配置 | 无真实模型请求，草稿不入库。下一步接入确认页和动态地图 |
 
 每次交接在此处追加一行，记录任务编号、完成范围、验证命令与结果、模拟与真实验证区别、遗留问题、主控依赖和下一项。提交号以本节 Git 命令核对，在交接消息中提供工作树、分支、基线、最终 SHA 和同步状态。每次只暂存本项文件并检查 `git diff --cached --check`。本批次本地基线与其他会话历史不随功能提交推送，最终集成由主控协调。
 
