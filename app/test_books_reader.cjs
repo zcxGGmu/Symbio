@@ -1569,6 +1569,24 @@ async function checkGenres(){
       await click('gCite-0')
       shown('<mark>1952年石桥通车</mark>')
     }
+    if(mode==='steps'){
+      hidden('此时 x &lt; 2')
+      shown('已收起全文')
+      page.fire('input','gPrediction','我猜数值变大')
+      decline(()=>page.fire('click','gLimit-0'),/本轮预测/)
+      await click('gReveal')
+      shown('此时 x &lt; 2')
+      shown('我猜数值变大')
+      await click('gDone')
+      shown('已核对 1 / 2 步')
+      await click('gStep-1')
+      await click('gReveal')
+      shown('还需补充依据')
+      await click('gStep-0')
+      shown('我猜数值变大')
+      hidden('还需补充依据')
+      assert(!JSON.stringify(calls).includes('我猜数值变大'))
+    }
     if(mode==='people'){
       shown('人物谱')
       await click('gWho-1')
