@@ -97,6 +97,11 @@ def multiples(d):
     return valuation.action(d)
 
 
+def paper_action(d):
+    from . import paper
+    return paper.action(d)
+
+
 def hypothesis_action(d):
     from . import hypothesis as module
     return module.action(d)
@@ -141,6 +146,9 @@ def alert(d):
 
 
 ACTIONS = {'investCapacity':capacity,'investSources':market,'investDirectory':market,'investQuotes':market,
+           'investPaperList':paper_action,'investPaperRead':paper_action,'investPaperCreate':paper_action,
+           'investPaperPlan':paper_action,'investPaperSubmit':paper_action,'investPaperCancel':paper_action,
+           'investPaperMatch':paper_action,'investPaperAdvance':paper_action,
            'investHypothesisPreview':hypothesis_action,'investHypothesisGenerate':hypothesis_action,
            'investHypothesisRun':hypothesis_action,'investHypothesisList':hypothesis_action,
            'investHypothesisRead':hypothesis_action,'investHypothesisReviewPreview':hypothesis_action,

@@ -210,7 +210,7 @@ def buy_size(rule,price,budget,fees):
     return minimum+lo*step if lo>=0 else 0
 
 
-def execute(db,ev,s,submit,account,ranked,config,fees,now):
+def plan_orders(ev,s,submit,account,ranked,config,fees):
     """Size at the frozen close using only terms available at submission. No next-day bars."""
     prices = closes(s)
     holdings = account['positions']
@@ -256,6 +256,14 @@ def execute(db,ev,s,submit,account,ranked,config,fees,now):
         orders.append(dict(code=code,side=side,qty=amount,limit=str(price)))
         if side=='buy':
             free += D(matching.costs(policy,fees,side,price,amount)['net'])
+    step['orders'] = orders
+    return step
+
+
+def execute(db,ev,s,submit,account,ranked,config,fees,now):
+    step = plan_orders(ev,s,submit,account,ranked,config,fees)
+    orders = step.pop('orders',[])
+    holdings = account['positions']
     if orders:
         check(len(orders)<=50 and len(holdings)<=50,'超过单次撮合容量，请缩小持仓数。')
         packet = matching.parameters(dict(fees,capital=account['cash'],positions=holdings,orders=orders),s)

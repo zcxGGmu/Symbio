@@ -42,11 +42,12 @@ const InvestPortfolio=(()=>{
     <td>${masked(c,amount)}</td><td>${c.fmt(weight)}%</td><td>${c.btn('holding','研究 ↗',s.code,'accent')}</td></tr>`).join('')}</tbody></table></div>`
  }
  function simulation(c){
+   const paper=c.v.live?c.btn('paperOpen','模拟账户','','accent'):''
    const q=Q.state(c),r=q.result
-   if(!r)return `<main class="empty">${c.btn('bkEnter','个人账户','','primary')}<h3>暂时没有可用的模拟组合</h3>${html(q.error)}${c.btn('page','前往量化调整参数','量化','primary')}</main>`
+   if(!r)return `<main class="empty">${c.btn('bkEnter','个人账户','','primary')}${paper}<h3>暂时没有可用的模拟组合</h3>${html(q.error)}${c.btn('page','前往量化调整参数','量化','primary')}</main>`
    const end=last(r.curve),nav=end.nav*r.opt.capital
    const stats=[['模拟总资产 · '+r.opt.unit,masked(c,nav)],['可用现金',masked(c,r.cash)],['当日收益',c.colored(pct(end.nav,r.curve.at(-2).nav))],['累计收益',c.colored(pct(end.nav,1))],['最大回撤',c.colored(r.drawdown)]]
-   return `<main class="split portfolio"><section class="account"><header><strong>模拟组合</strong>${c.btn('bkEnter','个人账户','','primary')}<span class="tag">多因子轮动 · v${q.version}</span><i></i><small>${end.date} 收盘</small>${c.btn('mask',c.v.work.mask?'显示金额':'隐藏金额','','accent')}${c.btn('page','调整策略 ↗','量化')}</header>
+   return `<main class="split portfolio"><section class="account"><header><strong>模拟组合</strong>${paper}${c.btn('bkEnter','个人账户','','primary')}<span class="tag">多因子轮动 · v${q.version}</span><i></i><small>${end.date} 收盘</small>${c.btn('mask',c.v.work.mask?'显示金额':'隐藏金额','','accent')}${c.btn('page','调整策略 ↗','量化')}</header>
     <div class="stats">${stats.map(([k,n])=>`<div><small>${k}</small><strong>${n}</strong></div>`).join('')}</div>
     ${Q.chart(c,r)}<header><strong>期末持仓</strong><span class="tag">${r.holdings.length} 只</span><i></i><small>基于回测 · 小数份额 · ${r.opt.unit}</small></header>
     ${positions(c,r)}</section>
@@ -1042,6 +1043,7 @@ const InvestPortfolio=(()=>{
    }).finally(()=>{b.busy=false})
  }
  function action(c,a,k){
+   if(a==='paperOpen'&&!books.has(c.v))return Q.action(c,a,k)
    if(a.startsWith('bk')){personal(c,a,k);return true}
    if(a==='mask'){c.v.work.mask=!c.v.work.mask;c.render();return true}
    if(a==='holding'){c.v.code=k;c.v.offset=0;c.go('研究');return true}

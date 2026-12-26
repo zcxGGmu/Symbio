@@ -255,12 +255,12 @@ const InvestQuant=(()=>{
  const feeNames={commission:'佣金',stamp:'印花税',transfer:'过户费',slippage:'滑点成本',settlement:'交收费',
    exchange:'交易费',sfc:'证监会征费',afrc:'会财局征费'}
  function matchLine(t){
-   const r=t.rule,p=t.proof,ok=t.result==='filled',balance=x=>html(x.cash+' / '+x.shares+' / '+x.available)
+   const r=t.rule,p=t.proof,ok=t.result==='filled'||t.result==='partial',balance=x=>html(x.cash+' / '+x.shares+' / '+x.available)
    const facts=[p.status,p.terms,p.action,p.notice,p.execution?.calendar,p.execution?.status,p.execution?.terms,p.execution?.action,p.execution?.notice,p.auction]
    const distinct=facts.filter((x,i)=>x&&facts.findIndex(v=>v?.version===x.version)===i)
    return `<details class="matchTrade"><summary><span>#${html(t.index)}　${html(t.code)}</span>
     <span>${t.side==='buy'?'买':'卖'} ${html(t.qty)} 股 · 限 ${html(t.limit)}</span>
-    <b class="${ok?'down':'accent'}">${ok?'已成交　'+html(t.price):t.result==='pending'?'待核':t.priority?'未成交':'拒单'}</b>
+    <b class="${ok?'down':'accent'}">${ok?(t.result==='partial'?'部分成交　':'已成交　')+html(t.price):t.result==='pending'?'待核':t.priority?'未成交':'拒单'}</b>
     <span>${ok?'净额 '+html(t.net):html(t.reason)}</span></summary>
     <div class="matchAudit"><b>${html(t.reason)}</b>　${version(t.id)}
     <p>记账顺序 #${html(t.sequence)}　同股竞价顺序 ${html(t.priority??'—')}　信号排名 ${html(t.rank||'—')}　前收 ${html(t.priorClose||'—')}　${p.closeVersion?version(p.closeVersion):''}
@@ -408,7 +408,7 @@ const InvestQuant=(()=>{
    const bench=o.benchmark==='equal'?'前日可排名池等权':m.market==='HK'?'恒生指数':'沪深 300'
    const issue=r.points.find(x=>x.reference?.issue)?.reference.issue
    return `<div class="strategyDesk"><div class="sampleBar"><strong>策略对比</strong>${version(r.digest)}
-     <i></i>${button('strategyEdit','调整参数')}${saved?button('strategyReplay','原参数复算','primary'):button('strategySave','保存版本','primary')}</div>
+     <i></i>${saved?button('paperNew','模拟开户','active'):''}${button('strategyEdit','调整参数')}${saved?button('strategyReplay','原参数复算','primary'):button('strategySave','保存版本','primary')}</div>
      <div class="sampleHead"><div><strong>${html(m.pool)} · ${marketName(m.market)}</strong>
      <small>${saved?'只读留档 · '+stamp(saved):'本机预览 · 模拟资金'}　${html(bench)}</small></div><i></i>
      <div>实验净收益<strong>${percent(all?.trial.net)}</strong></div><div>超基准<strong>${spread(all?.trial.excess)}</strong></div>
@@ -510,7 +510,93 @@ const InvestQuant=(()=>{
       ${review.items.map(x=>`<p>${button('hypEvidence:'+x.ref,x.ref+' ↗','accent')} ${reading(x.ref)}<br>${html(x.check)}　${html(x.question)}</p>`).join('')}</div>`:''}
      <details class="stratNotes"><summary>核对原方案与数据缺口　${version(doc.expected)}</summary>${hypothesisPlan(doc.plan)}</details></div>`
  }
- function sampleOpen(c){
+ function paperSetup(r){
+   const o=r.input
+   return `<div class="paperDesk"><div class="sampleBar"><strong>开立独立模拟账户</strong>${version(r.digest)}<i></i>${button('strategyBack','返回策略')}</div>
+     <div class="sampleHint">${marketName(r.meta.market)} · ${html(r.meta.pool)}　首个信号 ${stamp(r.steps[0].signal)}
+       <small>使用策略留档中的虚拟本金、费率和冻结信号，从空仓开始。账户与回测、个人账本及其他模拟账户各自记账。没有券商连接。</small></div>
+     ${table(['策略','版本','最多持股','单股上限','调仓间隔'],['base','trial'].map(k=>`<tr><td>${portfolios[k]}</td><td>${version(r.versions[k])}</td><td>${o[k].hold} 只</td><td>${o[k].cap}%</td><td>${o[k].step} 日</td></tr>`).join(''))}
+     <div class="sampleControls"><label>选择策略<select name="paperSide"><option value="trial">实验策略</option><option value="base">动量低波</option></select></label>
+       <label>账户序号（1–999）<input type="number" min="1" max="999" name="paperSlot" value="1"></label>
+       ${button('paperCreate','确认开立 · '+o.capital+' '+(r.meta.market==='HK'?'HKD':'CNY'),'primary')}</div>
+     <p class="sampleHint">同一留档、策略和序号会重开原账户。换序号可独立验证另一组委托。所有记录随本机行情库明文备份，请勿填写私人资料。</p></div>`
+ }
+ function paperList(items){
+   return `<div class="paperDesk"><div class="sampleBar"><strong>独立模拟账户</strong><span class="tag">仅虚拟交易</span><i></i>${button('strategyList','从策略留档开户','primary')}</div>
+    <div class="sampleHistory">${items.map(x=>{
+      const s=x.spec
+      return button('paperRead:'+x.id,marketName(s.market)+' · '+s.pool+'　'+portfolios[s.side]+' #'+s.slot+'　策略 '+s.version.slice(0,12)+'　账户 '+x.id.slice(0,12))
+    }).join('')||'还没有独立模拟账户。请先在历史样本中运行并保存策略实验，再从策略留档开户。'}</div></div>`
+ }
+ function paperLog(e){
+   const d=e.data,op=e.command.op
+   let label,detail=''
+   if(op==='Submit'){
+     const n=d.rows.filter(r=>r.trade.result==='queued').length
+     label=(d.plan?'策略委托':'手动委托')+' · 受理 '+n+'　拒单 '+(d.rows.length-n)
+     detail=d.rows.map(({trade:t})=>`<p>${version(t.id)}　${html(t.code)}　${t.side==='buy'?'买':'卖'} ${t.qty} 股 × ${html(t.limit)}　<b class="accent">${html(t.reason)}</b>
+       <small>申报 ${stamp(d.submit)}　可用 ${html(t.free)}　可卖 ${t.sellable} 股　预留需求 ${html(t.required||'—')}　${t.rule?html(t.rule.board+' · '+t.rule.edition):''}</small></p>
+       ${t.risk?`<small>预计单股金额 ${html(t.risk.exposure)}　前收权益 ${html(t.risk.equity)}　上限 ${t.risk.cap}%</small>`:''}
+       ${[t.proof.terms,t.proof.status,t.proof.action,t.proof.notice].filter(Boolean).map(evidence).join('')}`).join('')
+     if(d.plan)detail='<p>调仓计划 '+version(d.plan.digest)+'　因子 '+version(d.plan.factors)+'</p>'+detail
+   }else if(op==='Match'){
+     const trades=d.report?.orders||[]
+     const count=result=>trades.filter(t=>t.result===result).length
+     label='开盘结算 · 全成 '+count('filled')+'　部分成交 '+count('partial')+'　未成交 '+trades.filter(t=>!t.executed).length+'　费用 '+(d.report?.fees||'0.00')
+     detail=trades.map((t,i)=>`<div class="sampleBar">委托 ${version(d.orders[i])}<i></i>成交 ${t.executed||0} 股　到期未成交 ${t.qty-(t.executed||0)} 股</div>${matchLine(t)}`).join('')
+   }else if(op==='Cancel'){
+     label='已撤单 · 已释放预留'
+     detail='原委托 '+version(d.orderId)
+   }else{
+     label='转入下一截面 · 收盘权益 '+d.equity
+     detail=stamp(d.signal)+'　'+version(d.sample)
+   }
+   const when=d.submit||d.signal||e.signal
+   return `<details class="stratNotes"><summary>#${e.number}　${html(when.slice(0,10))}　${html(label)}</summary>
+     <p>本机记录 ${stamp(e.created)}　事件 ${version(e.id)}　信号 ${stamp(e.signal)} ${version(e.command.sample)}</p>
+     ${d.calendar?`<details class="matchPath"><summary>申报 ${stamp(d.submit)} · 交易日历</summary>${d.calendar.map(evidence).join('')}</details>`:''}
+     ${detail}</details>`
+ }
+ function paperView(x,plan){
+   const {spec:s,state:b}=x,closed=b.phase==='closed',hk=s.market==='HK',fees=s.fees
+   const first=x.ranked[0],positions=Object.entries(b.positions)
+   const logPage=offset=>button('paperPage:'+offset,offset<x.offset?'较新':'更早')
+   const isDue=b.day%s.config.step===0
+   const orderTable=rows=>table(['委托','证券','方向','数量','限价','预留',''],rows.map(({id,order:o,required})=>
+     `<tr><td>${id?version(id):'拟提交'}</td><td>${html(o.code)}</td><td>${o.side==='buy'?'买入':'卖出'}</td><td>${o.qty}</td><td>${html(o.limit)}</td>
+       <td>${id?html(o.side==='buy'?required:o.qty+' 股'):'待检查'}</td><td>${id?button('paperCancel:'+id,'撤单','accent'):''}</td></tr>`).join(''))
+   return `<div class="paperDesk"><div class="sampleBar"><strong>独立模拟账户 #${s.slot}</strong>${version(x.account)}
+      <span class="tag">仅模拟 · ${hk?'港股 HKD':'A 股 CNY'}</span><i></i>${button('paperRefresh','刷新')}${button('paperList','切换账户')}</div>
+     <div class="sampleHead"><div><strong>${html(s.pool)} · ${portfolios[s.side]}</strong><small>策略 ${version(s.version)}　${closed?'开盘已结算':'待模拟开盘'}</small></div><i></i>
+       ${closed?'':`<div>信号权益<strong>${html(x.equity)}</strong></div>`}<div>现金<strong>${html(b.cash)}</strong></div><div>预留<strong>${html(x.reserved)}</strong></div>
+       <div>可用现金<strong>${html(x.free)}</strong></div><div>累计费用<strong>${html(b.fees)}</strong></div></div>
+     <div class="sampleHint">信号 ${stamp(x.signal)}　${version(b.sample)}　${b.submit?'申报 '+stamp(b.submit):'下次开盘前可撤单'}
+      <small>最多 ${s.config.hold} 只 · 单股上限 ${s.config.cap}% · 每 ${s.config.step} 个开市日调仓 · 竞价参与率 ${fees.participation}% · 佣金 ${html(fees.commission)} bp · 最低 ${html(fees.minimum)} · 滑点 ${html(fees.slip)} bp</small>
+      <small>独立虚拟资金，手动按历史顺序推进。开盘按价格、同价按申报顺序分配容量，部分成交后余量撤销。未还原实际排队，无真实委托。</small></div>
+     ${positions.length?table(['持仓','股数',closed?'当场可卖':'下一开盘可卖','信号收盘'],positions.map(([c,n])=>`<tr><td>${html(c)}</td><td>${n}</td><td>${x.sellable[c]}</td><td>${html(x.prices[c])}</td></tr>`).join('')):''}
+     ${x.duplicate?'<div class="sampleHint accent">已处理过该请求，已加载最新状态，没有重复记账。</div>':''}
+     ${x.history[0]?.data.rows?.some(r=>r.trade.result!=='queued')?`<div class="sampleHint accent">拒单 · ${html(x.history[0].data.rows.find(r=>r.trade.result!=='queued').trade.reason)}　详见执行日志。</div>`:''}
+     ${!x.compatible?'<div class="sampleHint accent">实现版本已变，仅可查阅与撤单。</div>':closed?
+       `<div class="sampleControls">${x.next.length?`<label>下一信号<select name="paperNext">${x.next.map(y=>`<option value="${html(y.id)}">${stamp(y.signal)} · ${html(y.id.slice(0,12))}</option>`).join('')}</select></label>${button('paperAdvance','推进到当日收盘','primary')}`:
+       `<b>等待 ${html(b.submit.slice(0,10))} 的同池收盘截面。请先冻结留档。</b>`}</div>`:plan?
+       `<div class="sampleBar"><b>策略调仓预览</b>${version(plan.digest)}<i></i>${button('paperRefresh','放弃预览')}${plan.orders.length?button('paperBatch','确认提交虚拟委托','primary'):''}</div>
+       <div class="sampleHint">选中 ${html(plan.selected.join('、'))}　单股目标 ${html(plan.target)}<small>申报时按账户逐笔风控。卖出款和空出的持仓名额下期可用。</small></div>
+       ${plan.orders.length?orderTable(plan.orders.map(order=>({order}))):''}
+       ${plan.plans.filter(p=>p.skip).map(p=>`<p class="sampleHint">${html(p.code+' · '+p.skip)}</p>`).join('')}`:
+       `<div class="sampleControls"><label>证券<select name="paperCode">${x.ranked.map(c=>`<option value="${html(c)}">${html(c)}</option>`).join('')}</select></label>
+       <label>方向<select name="paperDirection"><option value="buy">买入</option><option value="sell">卖出</option></select></label>
+       <label>股数<input name="paperQty" type="number" min="1" step="1" placeholder="整数股"></label>
+       <label>限价<input name="paperLimit" type="number" min="0.001" step="0.001" value="${html(x.prices[first])}"></label>
+       ${button('paperSubmit','提交虚拟委托','primary')}</div>`}
+     ${!closed&&!plan?`<div class="sampleBar"><strong>待撮合 · ${b.pending.length}</strong><i></i>
+       ${x.compatible&&!b.pending.length?(isDue?button('paperPlan','预览策略调仓','accent'):'<small>非策略调仓日</small>'):''}
+       ${x.compatible?button('paperMatch',b.pending.length?'确认开盘撮合':'空单推进开盘','active'):''}</div>
+       ${b.pending.length?orderTable(b.pending):''}`:''}
+     <div class="sampleBar"><strong>执行日志 · ${x.count}</strong><small>点击展开来源与收支</small><i></i>
+       ${x.offset?logPage(Math.max(0,x.offset-10)):''}${x.offset+10<x.count?logPage(x.offset+10):''}</div>
+     ${x.history.map(paperLog).join('')||'<div class="sampleHint">账户已开立，尚无委托。</div>'}</div>`
+ }
+ function sampleOpen(c,initial='build'){
    const {v,pop}=c,par=c.q('#params')?.elements,work=v.work,page=v.page,stock=v.code
    const opt=work.quant?.opt||defaults('CNY')
    const num=k=>Number(par?.[k]?.value||opt[k])
@@ -522,7 +608,7 @@ const InvestQuant=(()=>{
      <label>回看期<input name="span" type="number" min="2" max="250" value="${num('span')}" required></label>
      <label>动量 %<input name="weight" type="number" min="0" max="100" value="${num('weight')}" required></label>
      ${button('build','查询截面','primary')}</div>
-     <div class="sampleBar">${button('input','导入记录','accent')}${button('list','冻结留档列表')}${button('strategyList','策略留档')}${button('hypList','假设留档')}<i></i><small>仅用已生效、已公开且已收录的资料 · UTC+8</small></div>
+     <div class="sampleBar">${button('input','导入记录','accent')}${button('list','冻结留档列表')}${button('strategyList','策略留档')}${button('hypList','假设留档')}${button('paperList','模拟账户','accent')}<i></i><small>仅用已生效、已公开且已收录的资料 · UTC+8</small></div>
      <div role="status"></div><div class="sampleBody scroll"></div></div>`)
    const root=c.q('.sampleDesk'),get=s=>root.querySelector(s),body=get('.sampleBody'),notice=get('[role=status]')
    const field=k=>get('[name="'+k+'"]').value
@@ -530,6 +616,49 @@ const InvestQuant=(()=>{
    let sample,saved,expected,report,experiment,experimentSaved,busy=false
    const showSample=key=>(experiment?'<div class="sampleBar">'+button('strategyBack','‹　返回策略对比','accent')+version(experiment.digest)+'</div>':'')+
      sampleView(sample,saved,key)
+   let paperAccount,paperPlan
+   async function paperAction(key){
+     const send=(op,data={})=>api('investPaper'+op,{scene:'invest',...data},c.zone)
+     if(key==='paperList'){
+       const {items}=await send('List')
+       if(active())body.innerHTML=paperList(items)
+       return
+     }
+     if(key==='paperNew'){
+       body.innerHTML=paperSetup(experiment)
+       return
+     }
+     const [op,id]=key.split(':')
+     const x=paperAccount
+     let response
+     if(op==='paperCreate'){
+       response=await send('Create',{run:experiment.digest,side:field('paperSide'),slot:Number(field('paperSlot')),confirm:true})
+     }else if(op==='paperRead'||op==='paperRefresh'||op==='paperPage'){
+       response=await send('Read',{account:op==='paperRead'?id:x.account,offset:op==='paperPage'?Number(id):0})
+     }else{
+       const scope={account:x.account,sample:x.state.sample,expected:x.head}
+       if(op==='paperPlan'){
+         const plan=await send('Plan',scope)
+         if(active()){
+           paperPlan=plan
+           body.innerHTML=paperView(x,plan)
+         }
+         return
+       }
+       const commit=(name,params={})=>send(name,{...scope,...params,confirm:true})
+       if(op==='paperSubmit'){
+         const order={code:field('paperCode'),side:field('paperDirection'),qty:Number(field('paperQty')),limit:field('paperLimit')}
+         response=await commit('Submit',{order})
+       }else if(op==='paperBatch')response=await commit('Submit',{plan:paperPlan.digest})
+       else if(op==='paperCancel')response=await commit('Cancel',{orderId:id})
+       else if(op==='paperMatch')response=await commit('Match')
+       else if(op==='paperAdvance')response=await commit('Advance',{next:field('paperNext')})
+     }
+     if(!active())return
+     paperPlan=null
+     paperAccount=response
+     body.innerHTML=paperView(response)
+   }
    let intent,proposal,pending,hypEntry
    const resultView=()=>(hypEntry?hypothesisResult(hypEntry):'')+strategyView(experiment,experimentSaved)
    async function hypothesisAction(key){
@@ -620,6 +749,7 @@ const InvestQuant=(()=>{
      body.innerHTML='';notice.textContent='参数已变，请重新查询或导入。'
    }
    root.oninput=e=>{
+     if(e.target.name?.startsWith('paper'))return
      if(e.target.closest('.sampleControls'))invalidate()
      else if(get('.sampleChanges')){expected=null;get('.sampleChanges').innerHTML=''}
    }
@@ -657,7 +787,10 @@ const InvestQuant=(()=>{
      const controls=root.querySelectorAll('button,input,select,textarea')
      controls.forEach(x=>x.disabled=true)
      try{
-       if(key.startsWith('hyp')){
+       if(key.startsWith('paper')){
+         await paperAction(key)
+         if(!active())return
+       }else if(key.startsWith('hyp')){
          await hypothesisAction(key)
          if(!active())return
        }else if(key.startsWith('strategy')){
@@ -751,8 +884,11 @@ const InvestQuant=(()=>{
      const key=e.target.closest('[data-sample]')?.dataset.sample
      if(key)return handle(key)
    }
-   root.onchange=e=>{if(e.target.files?.[0])return handle('file',e.target.files[0])}
-   return handle('build')
+   root.onchange=e=>{
+     if(e.target.name==='paperCode')get('[name="paperLimit"]').value=paperAccount.prices[e.target.value]
+     if(e.target.files?.[0])return handle('file',e.target.files[0])
+   }
+   return handle(initial)
  }
  function view(c){
    const q=state(c),r=q.result
@@ -769,6 +905,7 @@ const InvestQuant=(()=>{
    form.onsubmit=e=>{e.preventDefault();action(c,'run')}
  }
  function action(c,a,k){
+   if(a==='paperOpen'&&c.v.live)return sampleOpen(c,'paperList')
    if(a==='sampleOpen'&&(c.v.live||c.v.empty))return sampleOpen(c)
    if(!['run','month','panel','rules','resetQuant'].includes(a))return false
    const q=state(c)

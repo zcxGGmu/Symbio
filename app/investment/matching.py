@@ -274,7 +274,7 @@ def preflight(trade,frame,ev,free,available,sides,reserved):
             return 'cash','按限价预留的本金与费用超过可用现金'
 
 
-def cross(trade,frame,ev,used,exhausted):
+def cross(trade,frame,ev,used,exhausted,*,partial=False):
     """Second pass observes the opening print, never the later continuous session."""
     code,side,qty = (trade[k] for k in ('code','side','qty'))
     day = frame['submit'][:10]
@@ -312,10 +312,17 @@ def cross(trade,frame,ev,used,exhausted):
         return 'capacity','优先委托已超过容量，不跨单分配余量'
     if trade['used']+qty>capacity:
         exhausted.add(code)
-        return 'capacity','超过竞价量参与上限，整笔未成交'
+        if not partial:
+            return 'capacity','超过竞价量参与上限，整笔未成交'
+        # Paper orders get one allocation. Never recycle a sub-lot to bypass priority.
+        qty = (capacity-trade['used'])//rule['step']*rule['step']
+        if qty<rule['minimum']:
+            return 'capacity','剩余竞价容量不足一个可分配单位'
     settlement = costs(rule,frame['input'],side,price,qty)
     if not buy and D(settlement['net'])<0:
         return 'fee','卖出金额不足以覆盖费用'
+    if partial:
+        trade.update(executed=qty,expired=trade['qty']-qty)
     trade.update(settlement,at=at,price=raw)
     used[code] = trade['used']+qty
 
@@ -323,6 +330,11 @@ def cross(trade,frame,ev,used,exhausted):
 def replay(db,sample,opts,now,*,evidence=None):
     ev = evidence or Evidence(db,sample,now)
     check(ev.db is db and ev.market==sample['market'] and ev.now==now.isoformat(),'交易证据范围不一致。')
+    return settle(prepare(sample,opts,ev),ev)
+
+
+def prepare(sample,opts,ev):
+    """Reserve all orders before accessing an auction print."""
     path,submit,blocked = ev.session(sample['until'])
     hk = sample['market']=='HK'
     frame = dict(sample=sample['digest'],market=sample['market'],unit='HKD' if hk else 'CNY',
@@ -331,7 +343,7 @@ def replay(db,sample,opts,now,*,evidence=None):
     ranks = {code:n for n,code in enumerate(sample['ranked'],1)}
     if submit:
         check(sample['until']<submit,'申报时点须晚于信号。')
-    cash = free = D(opts['capital'])
+    free = D(opts['capital'])
     available = dict(opts['positions'])
     reserved,sides = {},{}
     for n,item in enumerate(opts['orders'],1):
@@ -352,6 +364,14 @@ def replay(db,sample,opts,now,*,evidence=None):
                 free -= D(trade['required'])
                 reserved[code] = reserved.get(code,0)+qty
         frame['orders'].append(trade)
+    return frame
+
+
+def settle(frame,ev,*,partial=False):
+    """Cross a prepared batch exactly once. Historical runs keep all-or-none allocation."""
+    opts,submit = frame['input'],frame['submit']
+    hk = frame['market']=='HK'
+    cash = D(opts['capital'])
     # Each security competes only for its own opening volume, by price then original order.
     admitted = [t for t in frame['orders'] if 'result' not in t]
     def priority(t):
@@ -360,12 +380,15 @@ def replay(db,sample,opts,now,*,evidence=None):
     for trade in sorted(admitted,key=priority):
         code = trade['code']
         sequence[code] = trade['priority'] = sequence.get(code,0)+1
-        reason = cross(trade,frame,ev,used,exhausted)
+        reason = cross(trade,frame,ev,used,exhausted,partial=partial)
         if reason:
             trade['result'],trade['reason'] = reason
         else:
             check(frame['signal']<submit<trade['at']<=ev.now,'撮合时点无效。')
-            trade.update(result='filled',reason='限价、价位、可用量和参与率通过，按开盘集合竞价成交价记账')
+            if trade.get('expired'):
+                trade.update(result='partial',reason='按剩余竞价容量部分成交，余量到期撤销')
+            else:
+                trade.update(result='filled',reason='限价、价位、可用量和参与率通过，按开盘集合竞价成交价记账')
 
     # Book outcomes by exchange time. This never changes any previously reserved amount.
     book = {code:dict(shares=n,available=n) for code,n in opts['positions'].items()}
@@ -376,9 +399,9 @@ def replay(db,sample,opts,now,*,evidence=None):
         position = book.get(code,dict(shares=0,available=0))
         trade['sequence'] = seq
         trade['before'] = dict(position,cash=str(cash))
-        if trade['result']=='filled':
+        if trade['result'] in ('filled','partial'):
             cash += D(trade['net'])
-            delta = trade['qty']*(1 if trade['side']=='buy' else -1)
+            delta = trade.get('executed',trade['qty'])*(1 if trade['side']=='buy' else -1)
             position['shares'] += delta
             if hk or delta<0:
                 position['available'] += delta
@@ -387,7 +410,7 @@ def replay(db,sample,opts,now,*,evidence=None):
         trade['after'] = dict(position,cash=str(cash))
         trade['id'] = fingerprint([KIND,frame['sample'],submit,opts,trade])
     frame.update(positions=book,cash=str(cash),
-                 fees=str(sum((D(t['total']) for t in frame['orders'] if t['result']=='filled'),ZERO)))
+                 fees=str(sum((D(t['total']) for t in frame['orders'] if t['result'] in ('filled','partial')),ZERO)))
     return dict(frame,digest=fingerprint([KIND,frame]))
 
 

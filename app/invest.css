@@ -1022,3 +1022,14 @@ dialog:has(.sampleDesk)>section{padding:0}
 .hypBody input[type=checkbox]{width:16px;height:16px;vertical-align:middle;margin-right:10px}
 .sampleDesk .hypFocus,.sampleDesk tr.hypFocus td{background:color-mix(in srgb,var(--a) 14%,transparent);color:var(--a)}
 .hypDesk+.strategyDesk{border-top:2px solid var(--edge)}
+
+/* The independent paper journal has its own market, strategy and signal. */
+.sampleDesk:has(.paperDesk)>.sampleControls{display:none}
+.paperDesk .sampleHead{padding-block:16px}
+.paperDesk .sampleHead>div:not(:first-child) strong{font-size:1.36em}
+.paperDesk .sampleControls label{flex:1 1 95px}
+.paperDesk .sampleControls label:first-child{flex-grow:1.3}
+.paperDesk .stratNotes>summary{color:var(--fg);font-variant-numeric:tabular-nums}
+.paperDesk .stratNotes[open]>summary{color:var(--a)}
+.paperDesk .stratNotes p{overflow-wrap:anywhere}
+.paperDesk .sampleTable td{font-variant-numeric:tabular-nums}
