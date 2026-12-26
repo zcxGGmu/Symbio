@@ -60,6 +60,17 @@ if sys.argv[1]=='write':
     backup=action(dict(op='backup',practice=True))
     assert Path(backup['path']).parent==root/'本地备份'
     assert restore_backup.restore(Path(backup['path']),root/'本地备份').is_dir()
+# Exercise lazy imports on both a fresh launch and a restart, without sending requests.
+invest = dict(scene='invest', practice=True)
+reader = dict(scene='read', practice=True)
+assert set(action(dict(invest, op='investSources'))['sessions']) == {'CN', 'HK'}
+assert action(dict(invest, op='investPaperList'))['items'] == []
+assert action(dict(reader, op='bookLibrary'))['items'] == []
+assert action(dict(reader, op='bookEpubExample'))['text']
+assert (engine.BASE/'books/mist.pdf').read_bytes().startswith(b'%PDF-')
+for scope in (invest, reader):
+    panel = action(dict(scope, op='aiPanelOpen'))
+    assert panel['backend'] == 'codex' and panel['scene'] == scope['scene'] and not panel['turns']
 assert len(action(dict(op='state',practice=True))['tasks'])==1
 assert not action(dict(op='state'))['tasks']
 assert not (engine.ROOT/'本地资料').exists()

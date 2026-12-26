@@ -11,9 +11,6 @@ import tarfile
 import tempfile
 from pathlib import Path
 
-import zstandard
-from ds_store import DSStore
-
 ROOT = Path(__file__).resolve().parents[2]
 PYTHON_URL = ('https://github.com/astral-sh/python-build-standalone/releases/download/20261215/'
               'cpython-3.12.16%2B20261215-aarch64-apple-darwin-pgo%2Blto-full.tar.zst')
@@ -30,7 +27,15 @@ invest_data.js
 invest_ai.js
 invest_filings.js
 invest_brief.js
-investment/__init__.py books/__init__.py books/entry.js
+investment/__init__.py investment/alerts.py investment/broker.py investment/commitments.py
+investment/financial_review.py investment/hypothesis.py investment/impact.py investment/ledger.py
+investment/matching.py investment/paper.py investment/personal_daily.py investment/portfolio.py
+investment/relevance.py investment/retrospective.py investment/samples.py investment/sources.py
+investment/statements.py investment/strategy.py investment/theses.py investment/thesis_review.py
+investment/valuation.py investment/vault.py investment/wire.py
+books/__init__.py books/entry.js books/archive.py books/backup.py books/comparison.py books/dispatch.py
+books/epub.py books/genres.py books/library.py books/outcomes.py books/pdf.py books/records.py
+books/reports.py books/roundtable.py books/routes.py books/search.py books/shore.epub books/mist.pdf
 ai_providers/__init__.py ai_providers/codex.py ai_providers/panel.py ai_providers/panel.js ai_providers/panel.css
 desk.py dialogue.py engine.py model_selection.py model-catalog.cjs frame-bridge.js grid.js index.html learning.py
 native_host.py restore_backup.py scenes.py server.py settings.js settings.css appearance.js appearance.css style.css symbio-web.cjs
@@ -99,6 +104,7 @@ def yaml_member(name):
 
 
 def package(bundle, cache):
+    import zstandard
     resources = bundle / 'Contents/Resources'
     payload = resources / 'payload'
     files = ['app/' + f for f in APP_FILES] + [
@@ -133,6 +139,7 @@ def package(bundle, cache):
 
 
 def layout(volume):
+    from ds_store import DSStore
     (volume/'Applications').symlink_to('/Applications')
     with DSStore.open(str(volume/'.DS_Store'), 'w+') as view:
         view['.']['vSrn'] = ('long', 1)
