@@ -57,9 +57,9 @@ const BookReader=(()=>{
    const base=row?.anchor
    if(!base||!sameEdition(anchor,base)||anchor.revision!==base.revision||anchor.block!==base.block)return false
    const {start,end}=anchor
-   if(!Number.isInteger(start)||!Number.isInteger(end)||start<0||end<=start||end>base.end)return false
-   if(whole&&(start!==0||end!==base.end))return false
-   return Array.from(row.text).slice(start,end).join('')===text
+   if(!Number.isInteger(start)||!Number.isInteger(end)||start<base.start||end<=start||end>base.end)return false
+   if(whole&&(start!==base.start||end!==base.end))return false
+   return Array.from(row.text).slice(start-base.start,end-base.start).join('')===text
  }
  function readChapter(book,base=edition){
    check(sameEdition(book,base)&&book.revision&&book.paragraphs?.length>0&&
@@ -670,6 +670,12 @@ const BookReader=(()=>{
        ${escape(a.nodes[i].text)} ${icon('arrow',13)}`,'related')
    }).join('')
  }
+ function proofText(s,r){
+   const row=rowAt(s,r.ordinal),a=s.parts?.[r.ordinal]
+   if(!a)return highlight(row,r.anchor)
+   const {start,end}=r.anchor
+   return highlight(sliceRow(row,a),{start:start-a.start,end:end-a.start})
+ }
  function proof(s){
    const n=currentNode(s)
    if(!n.refs.length)return `<section class="trace uncertain">
@@ -678,7 +684,7 @@ const BookReader=(()=>{
    return n.refs.map((r,i)=>`<section class="trace">
      <div class="source">${icon('quote',17)} ${label(r.ordinal)} · ${s.book.item?.format==='excerpt'?'录入短摘':'原文'}
        ${btn('cite-'+i,(s.book.item?.format==='excerpt'?'定位短摘 ':'定位原文 ')+icon('arrow',15),'link')}</div>
-     <p>${highlight(rowAt(s,r.ordinal),r.anchor)}</p></section>`).join('')
+     <p>${proofText(s,r)}</p></section>`).join('')
  }
  function atlasPage(s){
    const a=s.atlas,n=currentNode(s),rows=layers(a)
@@ -756,6 +762,123 @@ const BookReader=(()=>{
    box.querySelector('.wires').innerHTML=wires+labels.map(t=>
      `<text x="${t.x}" y="${t.y+4}" text-anchor="middle">${t.text}</text>`).join('')
  }
+
+ // R06 · exact text ranges. DOM offsets are UTF-16. All stored offsets are
+ // Unicode code points, including when the selection passes existing marks.
+ const pigments={amber:'琥珀',jade:'松绿',rose:'蔷薇'}
+ const lenses=[['解读这句','这段话在说什么？请解释关键词，并区分原意与推断。'],
+   ['追问依据','这段话的判断，有哪些直接依据？哪些还需要查证？'],
+   ['寻找反例','什么情况下这段话的判断可能不成立？把反例标为假设。']]
+ const sameSpan=(a,b)=>a&&b&&sameEdition(a,b)&&a.revision===b.revision&&a.block===b.block&&a.start===b.start&&a.end===b.end
+ const spanId=(w,a)=>w.book.paragraphs.find(p=>p.anchor.block===a.block)?.ordinal
+ const sliceRow=(p,a)=>({...p,anchor:a,text:Array.from(p.text).slice(a.start,a.end).join('')})
+ const materialRows=w=>w.book.paragraphs.filter(p=>w.picked.includes(p.ordinal))
+   .map(p=>w.parts[p.ordinal]?sliceRow(p,w.parts[p.ordinal]):p)
+ const clipText=(w,anchors)=>anchors.map(a=>sliceRow(rowAt(w,spanId(w,a)),a).text).join('\n')
+ const penMarks=w=>w.book.marks.filter(m=>m.kind==='highlight'&&m.chapter===w.book.chapter)
+ function linesForSelection(w,first,start,last,end){
+   if(first>last||first===last&&start>end)return linesForSelection(w,last,end,first,start)
+   const spans=[]
+   for(let i=first;i<=last;i++){
+     const p=rowAt(w,i)
+     if(!p)return []
+     const a={...p.anchor,start:i===first?start:0,end:i===last?end:p.anchor.end}
+     if(a.start<a.end&&sliceRow(p,a).text.trim())spans.push(a)
+   }
+   return spans
+ }
+ function captureLines(root,w){
+   const selection=root.getSelection?.()||window.getSelection()
+   if(!selection?.rangeCount)return []
+   // WebKit can report a collapsed host range for a nonempty shadow selection.
+   const composed=selection.getComposedRanges?.({shadowRoots:[root]})[0]
+   if(composed?composed.collapsed:selection.isCollapsed)return []
+   function point(node,offset){
+     const p=(node.nodeType===3?node.parentElement:node)?.closest('[data-prose]')
+     if(!p||!root.contains(p))return
+     const range=document.createRange()
+     range.selectNodeContents(p)
+     range.setEnd(node,offset)
+     const prefix=range.toString(),id=Number(p.dataset.prose)
+     if(p.textContent!==rowAt(w,id).text||/[\uD800-\uDBFF]$/.test(prefix))return
+     return [id,Array.from(prefix).length]
+   }
+   const a=composed?point(composed.startContainer,composed.startOffset):point(selection.anchorNode,selection.anchorOffset)
+   const b=composed?point(composed.endContainer,composed.endOffset):point(selection.focusNode,selection.focusOffset)
+   return a&&b?linesForSelection(w,...a,...b):[]
+ }
+ function inkText(w,row,located){
+   const spans=[]
+   for(const m of penMarks(w)){
+     const a=m.anchors.find(a=>a.block===row.anchor.block)
+     if(a)spans.push({a,mark:m})
+   }
+   const part=w.parts[row.ordinal]
+   if(part)spans.push({a:part,active:true})
+   const clip=w.clip?.anchors.find(a=>a.block===row.anchor.block)
+   if(clip)spans.push({a:clip,active:true})
+   if(located)spans.push({a:w.highlight,located:true})
+   if(!spans.length)return escape(row.text)
+   const chars=Array.from(row.text),cuts=[...new Set([0,chars.length,...spans.flatMap(({a})=>[a.start,a.end])])].sort((a,b)=>a-b)
+   return cuts.slice(1).map((end,i)=>{
+     const start=cuts[i],inside=spans.filter(({a})=>a.start<=start&&a.end>=end)
+     const mark=inside.find(v=>v.mark)?.mark
+     let text=escape(chars.slice(start,end).join(''))
+     if(inside.some(v=>v.located))text=`<mark>${text}</mark>`
+     if(mark||inside.some(v=>v.active))text=`<span class="stroke ${mark?.color||'newInk'} ${inside.some(v=>v.active)?'inUse':''}"
+       ${mark?'data-do="ink-'+mark.id+'" role="button" tabindex="0" aria-label="打开划线 '+escape(chars.slice(start,end).join(''))+'"':''}>${text}</span>`
+     return text
+   }).join('')
+ }
+ function penTools(w){
+   const c=w.clip
+   if(!c||!c.tools)return ''
+   return `<div class="penTools" role="group" aria-label="选中文字的操作">
+     ${btn('paint',icon('note',16)+(c.id?' 已划线':' 划线'),'','',c.id?'disabled':'')}
+     ${btn('thought','写想法')}
+     ${btn('focusClip',icon('star',16)+' 问 AI','lit')}
+     ${btn('includeClip','加入共读')}
+     ${btn('closeClip',icon('close',15),'','收起选区')}</div>`
+ }
+ function clipPanel(w){
+   const c=w.clip
+   const question=w.book.item.format==='retelling'?'核对转述':'划线共读'
+   return `<div class="inkPanel marginal">
+     <div class="libRow"><div class="brand">${symbol()} ${question}</div>
+       ${btn('closeClip',icon('close',17),'pane','返回整段共读')}</div>
+     <div class="swatchQuote ${c.color}">
+       <div class="libRow"><small>第 ${c.anchors.map(a=>spanId(w,a)).join('、')} 段 · ${c.id?'已划线':'选中文字'}</small>
+         <div class="swatches">${Object.entries(pigments).map(([key,title])=>btn('color-'+key,icon('check',12),key,title+'划线',''+pressed(c.color===key&&!!c.id))).join('')}</div></div>
+       <p>${escape(clipText(w,c.anchors))}</p>
+       <div class="libRow">${btn('thought',icon('note',15)+(c.thought?' 我的想法':' 写想法'),'link')}
+         ${c.id?btn('eraseClip','删除划线','link danger'):btn('paint','保存划线','link')}</div>
+     </div>
+     ${c.deleting?`<div class="caution">删除这处划线及附带的想法？
+       <div class="libRow">${btn('keepClip','保留','link')+btn('confirmErase','确认删除','link danger')}</div></div>`:''}
+     ${c.edit?`<div class="thoughtEdit">
+       <textarea data-field="thought" rows="4" maxlength="1200" aria-label="我的想法" placeholder="这里写下自己的理解…">${escape(c.draft)}</textarea>
+       <div class="libRow">${btn('dropThought','取消','link')+btn('saveThought','保存想法','soft')}</div></div>`:
+       c.thought?`<p class="keptThought">${escape(c.thought)}</p>`:''}
+     <div class="lensBox"><b>${icon('star',17)} 带着这句读</b>
+       ${w.book.item.format==='retelling'?'<p>转述只用于提出待核问题。</p>':
+         `<div class="lenses">${lenses.map(([label,question],i)=>btn('lens-'+i,label,'','',pressed(w.question===question))).join('')}</div>`}
+       <textarea aria-label="问 AI" rows="3" maxlength="160" data-field="question" id="readerQuestion" placeholder="围绕划线写下问题…">${escape(w.question)}</textarea>
+       ${btn('askClip',icon('star',16)+' 预览划线共读','go')}
+       ${btn('includeClip','加入本轮材料 '+icon('forward',15),'link')}
+       <p class="libNotice">${icon('shield',15)} 仅选中文字和问题，想法留在本机</p>
+     </div></div>`
+ }
+ function marksPanel(w){
+   const all=w.book.marks
+   return `<div class="inkPanel marginList"><div class="libRow"><h2>我的摘记</h2>${btn('showMarks',icon('close'),'pane','关闭摘记')}</div>
+     <p class="libNotice">本版 · ${all.length} 条记录</p>
+     ${all.map((m,i)=>{
+       const section=w.book.contents.find(c=>c.chapter===m.chapter)
+       return btn('saved-'+i,`<small>${m.kind==='bookmark'?'书签':'划线'}　·　${escape(section?.heading||'')}　·　第 ${Number(m.anchors[0].block.slice(1))} 段</small>
+          <span>${escape(m.snippet)}</span>${m.thought?`<em>${escape(m.thought)}</em>`:''}`,'savedInk '+m.color)
+     }).join('')||'<p>在正文中选择一句话，划线或写下想法。保存后可从这里回到原句。</p>'}</div>`
+ }
+
 
  // R05. The file-only tour uses the same synthetic text as the desktop's
  // optional example. No book is inserted until the reader confirms a preview.
@@ -855,7 +978,8 @@ const BookReader=(()=>{
    return `<div class="deleteSheet"><div class="where danger">不可撤销</div>
      <h1>删除这个本地版本？</h1><h2>${escape(item.title)}</h2><p>${material(item)}　·　${escape(item.version.slice(0,6))}</p>
      <p>将删除此版本的书目和${paper(item.format)?'手录材料':'本地正文副本'}，共 ${item.sectionCount} 节、${item.paragraphCount} 段。${remaining?'同书另外 '+remaining+' 个版本会保留。':'这是本书最后一个版本。'}</p>
-     <p>此版本的段落链接将失效。地图只在本次阅读中显示，尚无持久摘记或回想。不会删除电脑上的源文件、已有导出或备份，无法撤回已经发送的内容。</p>
+     <p>将同时移除 ${l.removal.impact?.highlights||0} 处划线、${l.removal.impact?.thoughts||0} 条想法、${l.removal.impact?.bookmarks||0} 个书签${l.removal.impact?.progress?'和续读位置':''}。</p>
+     <p>此版本的段落链接将失效。不会删除电脑上的源文件、已有导出或备份，无法撤回已经发送的内容。</p>
      <div class="libTools">${btn('backShelf','保留版本','soft')+btn('delete','确认删除本地版本','go erase')}</div></div>`
  }
 
@@ -876,7 +1000,7 @@ const BookReader=(()=>{
    const b=w.book,t=b.item
    const i=b.contents.findIndex(c=>c.chapter===b.chapter)
    const heading=b.paragraphs[0].text.replace(/^ {0,3}#{1,6}\s+/,'').trim()===b.heading
-   const titleLine=heading&&!(w.source===1&&w.highlight)
+   const titleLine=heading&&!(w.source===1&&w.highlight)&&!w.parts[1]&&!penMarks(w).some(m=>m.anchors[0].block==='p1')
    const suggestion=w.moved==='manual'?'需要重新定位。未找到唯一对应的原句，请在本版重新选段。':
      w.moved==='unique'?'在本版找到一处相同文字。请核对高亮处再选材。':''
    return `<div class="folio">
@@ -888,11 +1012,11 @@ const BookReader=(()=>{
      <div class="bookRule"><i></i></div>
      ${suggestion?`<div class="caution">${suggestion}</div>`:''}
      <div class="lines">${b.paragraphs.map(({ordinal:id,text,anchor},j)=>{
-       const picked=w.picked.includes(id),marked=w.source===id&&w.highlight
+       const picked=w.picked.includes(id)&&!w.parts[id],marked=w.source===id&&w.highlight
        if(j===0&&titleLine)return ''
        return `<div class="textLine ${picked?'chosen':''} ${marked?'located':''} ${heading&&!j?'headingLine':''}" id="line${id}">
          ${btn('mark-'+id,picked?icon('check',15):two(id-1),'markPara','选取第 '+id+' 段',pressed(picked))}
-         <p>${marked?highlight({text,anchor},w.highlight):escape(text)}</p></div>`
+         <p data-prose="${id}">${inkText(w,{ordinal:id,text,anchor},marked)}</p>${btn('pencil-'+id,icon('note',15),'pencil','划线或提问，第 '+id+' 段')}</div>`
      }).join('')}</div>
      <div class="libRow endPage">${i?btn('section-'+(i-1),icon('back',15)+' 上一节','link'):'<span></span>'}
        <small>本节共 ${b.paragraphs.length} 段</small>
@@ -901,8 +1025,8 @@ const BookReader=(()=>{
  }
  function readingPrompt(w){
    const t=w.book.item,retelling=t.format==='retelling'
-   const rows=w.book.paragraphs.filter(p=>w.picked.includes(p.ordinal))
-   const chars=rows.reduce((n,p)=>n+p.anchor.end,0)
+   const rows=materialRows(w)
+   const chars=rows.reduce((n,p)=>n+p.anchor.end-p.anchor.start,0)
    return `<div class="inkPanel"><div class="aiPlate"><div class="where">${icon('star',18)} AI 共读</div>
     <h2>${retelling?'把转述变成问题':'绘制阅读地图'}</h2>
     <p>${retelling?'只提出待核问题，暂不下结论。':'从选中的文字里，辨认事实与推断。'}</p>${seascape()}</div>
@@ -915,7 +1039,7 @@ const BookReader=(()=>{
      ${rows.length?rows.map(p=>`<div class="pickedLine">
         ${btn('line-'+p.ordinal,`<small>${two(p.ordinal-1)}</small><span>${escape(p.text)}</span>`,'peek')}
         ${btn('mark-'+p.ordinal,icon('close',15),'pane','移除第 '+p.ordinal+' 段')}</div>`).join(''):
-      `<p class="libNotice">点段号选材，或用问题在本节查找。只有勾选的段落会进入预览。</p>`}
+      `<p class="libNotice">选中一句话即可划线、写想法或问 AI。点段号可加入整段。</p>`}
      ${btn('localPreview',icon('star',17)+' 预览 AI 阅读地图','go','',rows.length?'':'disabled')}
      <p class="libNotice">${icon('shield',15)} 只发送确认过的问题与选段</p>
     </div></div>`
@@ -926,7 +1050,7 @@ const BookReader=(()=>{
    const right=review?`<div class="mentor"><div class="brand">${symbol()} 发送前核对</div>
      <div class="turn"><h2>${escape(w.book.heading)}</h2><p>${sourceLabel(w.book.item)}</p>
       <p>${w.book.item.format==='retelling'?'这些文字是读者转述。只生成待查问题，不会当成引文。':'仅使用勾选的材料生成一张地图。可回到对应段落核对引文。'}</p></div></div>`:
-     map?atlasSide(w):readingPrompt(w)
+     map?atlasSide(w):w.showMarks?marksPanel(w):w.clip?clipPanel(w):readingPrompt(w)
    return `<div class="localSpread ${w.panel?'panelOpen':''} ${w.toc?'tocOpen':''} ${review?'reviewing':''}">
      ${localIndex(l)}<main>${middle}</main><aside class="right">${right}</aside>
      </div>`
@@ -938,13 +1062,14 @@ const BookReader=(()=>{
    return `<div class="desk lib">
     <header class="libBar">${btn(sub?'backShelf':'exitLibrary',icon('back',16)+(sub?' 书库':' 返回共读'),'link')}
      ${w?`${btn('toc',icon('list',17)+' 目录','pane miniToc','',pressed(w.toc))}<strong>${escape(w.book.title)}</strong>
+       ${!w.review&&w.view==='source'?btn('showMarks',icon('note',16)+'<span>摘记</span> '+w.book.marks.length,'pane markCount','我的摘记',pressed(!!w.showMarks)):''}
        ${w.atlas&&!w.review?btn(w.view==='map'?'source':'map',w.view==='map'?'读材料':'返回地图','soft'):''}
        ${w.review?'':btn('panel',icon('star',16)+(w.panel?' 读材料':w.view==='map'?' 伴读解析':' AI 共读 · '+w.picked.length),'ask miniPanel')}`:
        `<strong>${l.practice?'练习区':'正式区'}　/　书籍阅读</strong><small>${l.offline?'离线示例':'本机试用'}</small>`}
     </header>
     ${failure&&!w?.review?`<div class="alert" role="alert">${escape(failure)} ${btn('dismissError','知道了','link')}</div>`:''}
     ${pending&&!w?.review?'<div role="status" class="libProgress">正在本机核对…</div>':''}
-    ${w?body:`<div class="libBody">${body}</div>`}</div>`
+    ${w?body:`<div class="libBody">${body}</div>`}${w&&!w.review&&w.view==='source'?penTools(w):''}</div>`
  }
 
 
@@ -959,8 +1084,9 @@ const BookReader=(()=>{
    // never inherits text, model tickets or selected paragraphs from another zone.
    let local=null
    function drawLocal(style,focus){
+     if(local.read?.clip?.edit&&host.clientWidth<=850)local.read.panel=true
      const main=root.querySelector('main'),side=root.querySelector('.right')
-     const keep=!focus||focus.startsWith('mark-')||focus==='panel'||focus==='doubt'||focus.startsWith('point-')
+     const keep=!focus||focus==='paint'||focus==='thoughtField'||focus==='question'||focus.startsWith('mark-')||focus==='panel'||focus==='doubt'||focus.startsWith('point-')
      const scroll=keep?main?.scrollTop:0,scrollSide=keep?side?.scrollTop:0
      const scrollForm=root.querySelector('.libBody')?.scrollTop
      wiring.disconnect()
@@ -972,7 +1098,12 @@ const BookReader=(()=>{
      if(pending)root.querySelectorAll?.('button:not([data-do=cancel]), input, textarea, select').forEach(el=>el.disabled=true)
      const box=root.querySelector('.constellation')
      if(box&&w?.atlas){connect(box,w.atlas);wiring.observe(box)}
-     if(focus==='position')root.querySelector('#line'+w.source)?.scrollIntoView({block:'center'})
+     if(w?.clip?.tools&&root.querySelector('main')){
+       floatingTools(w)
+       root.querySelector('main').onscroll=()=>floatingTools(w)
+     }
+     if(focus==='thoughtField')root.querySelector('[data-field=thought]')?.focus()
+     else if(focus==='position')root.querySelector('#line'+w.source)?.scrollIntoView({block:'center'})
      else if(focus==='question')root.querySelector('#readerQuestion')?.focus()
      else if(focus)q(focus)?.focus({preventScroll:true})
    }
@@ -997,7 +1128,9 @@ const BookReader=(()=>{
      return send('bookOpen',key,data=>{
        const book=readChapter(data,key)
        const w=makeSession(book)
-       Object.assign(w,{view:'source',source:1,question:'',picked:[],moved:move?.status})
+       book.marks??=[]
+       Object.assign(w,{view:'source',source:1,question:'',picked:[],parts:{},moved:move?.status})
+       if(move?.mark)openSaved(w,move.mark)
        if(move?.anchor){
          const row=rowAt(w,move.ordinal)
          check(matches(row,move.anchor,move.text))
@@ -1005,7 +1138,7 @@ const BookReader=(()=>{
        }
        updateEdition(data.item)
        local={...local,form:null,preview:null,read:w,archive:false}
-       return move?.anchor?'position':'toc'
+       return move?.anchor||move?.mark?'position':'toc'
      })
    }
    function switchVersion(target){
@@ -1091,9 +1224,131 @@ const BookReader=(()=>{
      w.findMessage='';w.hits=[]
      root.querySelector('.foundLines')?.remove()
    }
+   function editRef(w,mark){
+     return {...address(w.book),revision:w.book.revision,editionRev:w.book.item.rev,
+       rev:mark?.rev||0,...(mark?.id?{id:mark.id}:{})}
+   }
+   function showClip(w,anchors,tools=false,which){
+     const mark=which||penMarks(w).find(m=>m.anchors.length===anchors.length&&m.anchors.every((a,i)=>sameSpan(a,anchors[i])))
+     if(anchors.length>6||anchors.reduce((n,a)=>n+a.end-a.start,0)>4000){
+       failure='一次最多选择 6 段、4,000 字，请缩小选区。'
+       return
+     }
+     w.clip={color:'amber',thought:'',...mark,anchors,tools,draft:mark?.thought||''}
+     w.source=spanId(w,anchors[0]);w.highlight=null;w.showMarks=false;w.toc=false
+     w.panel=!tools&&host.clientWidth<=850
+   }
+   function saveInk(w,color,thought){
+     const c=w.clip
+     return send('bookMarkSave',{...editRef(w,c),kind:'highlight',anchors:c.anchors,color,thought},data=>{
+       checkLocal(w,data)
+       const m=data.mark
+       check(m.id&&m.anchors.length===c.anchors.length&&m.anchors.every((a,i)=>sameSpan(a,c.anchors[i])))
+       w.book.marks=[m,...w.book.marks.filter(v=>v.id!==m.id)]
+       showClip(w,m.anchors,false,m)
+       w.panel=!!c.edit&&host.clientWidth<=850
+     })
+   }
+   function removeInk(w,mark){
+     return send('bookMarkRemove',editRef(w,mark),data=>{
+       checkLocal(w,data);check(data.removed===mark.id)
+       w.book.marks=w.book.marks.filter(m=>m.id!==mark.id)
+       w.clip=null;w.panel=false
+     })
+   }
+   function addClip(w,only){
+     const c=w.clip
+     const parts=only?{}:{...w.parts},picks=new Set(only?[]:w.picked)
+     for(const a of c.anchors){
+       const id=spanId(w,a)
+       parts[id]=a;picks.add(id)
+     }
+     const chars=[...picks].reduce((n,id)=>{
+       const a=parts[id]||rowAt(w,id).anchor
+       return n+a.end-a.start
+     },0)
+     if(picks.size>6||chars>4000){failure='本轮最多 6 段、4,000 字。请先减少材料。';return draw()}
+     w.picked=[...picks];w.parts=parts;w.clip=null;w.atlas=null
+     if(only)return localPreview(w)
+     w.panel=host.clientWidth<=850
+     draw('question')
+   }
+   function inkAction(w,key,cmd,arg){
+     const c=w.clip
+     if(key==='showMarks'){
+       w.showMarks=!w.showMarks;w.panel=w.showMarks&&host.clientWidth<=850
+       w.toc=false;w.clip=null
+     }else if(cmd==='saved'){
+       const mark=w.book.marks[Number(arg)]
+       if(mark.chapter!==w.book.chapter)return readLocal(w.book.item,mark.chapter,{mark})
+       openSaved(w,mark)
+       return draw('position')
+     }else if(cmd==='ink'){
+       const m=penMarks(w).find(x=>x.id===arg)
+       if(m)showClip(w,m.anchors,false,m)
+     }else if(cmd==='pencil'){
+       showClip(w,[rowAt(w,Number(arg)).anchor],true)
+       return draw('paint')
+     }else if(!c)return
+     else if(key==='closeClip'){w.clip=null;w.panel=false}
+     else if(key==='paint'||cmd==='color'){
+       const color=key==='paint'?c.color:arg
+       if(!Object.hasOwn(pigments,color))return
+       return saveInk(w,color,c.thought)
+     }else if(key==='thought'){
+       c.edit=true;c.tools=false;w.panel=host.clientWidth<=850
+       return draw('thoughtField')
+     }else if(key==='dropThought'){c.draft=c.thought;c.edit=false}
+     else if(key==='saveThought')return saveInk(w,c.color,c.draft)
+     else if(key==='eraseClip')c.deleting=true
+     else if(key==='keepClip')c.deleting=false
+     else if(key==='confirmErase'&&c.deleting)return removeInk(w,c)
+     else if(cmd==='lens'){c.tools=false;w.question=lenses[Number(arg)][1];return draw('question')}
+     else if(key==='focusClip'){c.tools=false;w.panel=host.clientWidth<=850;return draw('question')}
+     else if(key==='askClip'||key==='includeClip')return addClip(w,key==='askClip')
+     draw()
+   }
+   function openSaved(w,m){
+     const a=m.anchors[0]
+     w.highlight=a;w.source=spanId(w,a);w.toc=false;w.panel=false;w.showMarks=false
+     if(m.kind==='highlight'){
+       showClip(w,m.anchors,false,m)
+       w.panel=false
+     }
+   }
+   function floatingTools(w){
+     const el=root.querySelector('.penTools')
+     if(!el)return
+     const surface=root.querySelector('.lib').getBoundingClientRect()
+     const main=root.querySelector('main').getBoundingClientRect()
+     const rects=[...root.querySelectorAll('.inUse')].flatMap(n=>[...n.getClientRects()])
+     const spot=rects.find(r=>r.bottom>main.top&&r.top<main.bottom)
+     if(!spot){el.hidden=true;return}
+     el.hidden=false
+     const x=Math.max(9,Math.min(surface.width-el.offsetWidth-9,spot.left+spot.width/2-el.offsetWidth/2-surface.left))
+     el.style.left=x+'px'
+     el.style.top=((spot.top-main.top>el.offsetHeight+14?spot.top-el.offsetHeight-11:spot.bottom+10)-surface.top)+'px'
+   }
+   function capture(){
+     const w=local?.read
+     if(!w||pending||w.review||w.view!=='source'||w.clip?.edit)return
+     const spans=captureLines(root,w)
+     if(!spans.length)return
+     invalidate()
+     showClip(w,spans,true)
+     draw()
+   }
+   root.addEventListener('pointerup',e=>{
+     if(e.target.closest('[data-prose]')&&local?.read)capture()
+   },{signal})
+   root.addEventListener('keyup',e=>{
+     if(e.key==='Shift'&&local?.read)capture()
+   },{signal})
+
+
    function localPreview(w){
      if(!w.picked.length){failure='请先点段号选取一至六段材料。';return draw()}
-     const paragraphs=w.book.paragraphs.filter(p=>w.picked.includes(p.ordinal))
+     const paragraphs=materialRows(w)
      const question=w.question.trim()||(w.book.item.format==='retelling'?'要核对这段转述，还需要查哪些材料？':'哪些是直接观察，哪些是推断？还需要查证什么？')
      w.question=question;w.panel=false;w.toc=false
      w.review={question,paragraphs}
@@ -1120,16 +1375,20 @@ const BookReader=(()=>{
    }
    function readerAction(key,w){
      const [cmd,num]=key.split('-'),id=Number(num)
+     if(['showMarks','saved','ink','pencil','closeClip','paint','color','thought','dropThought','saveThought','eraseClip',
+       'keepClip','confirmErase','lens','focusClip','askClip','includeClip'].includes(cmd))return inkAction(w,key,cmd,num)
+     if(w.clip?.tools)w.clip.tools=false
      if(key==='cancel'){w.review=null;w.toc=false;return draw('localPreview')}
      if(key==='toc'){w.toc=!w.toc;w.panel=false;return draw('toc')}
      if(key==='panel'||key==='explain'){w.panel=!w.panel;w.toc=false;return draw('panel')}
      if(cmd==='section')return readLocal(w.book.item,w.book.contents[id].chapter)
-     if(cmd==='line')return goLine(w,id,w.hits?.find(h=>h.ordinal===id)?.anchor)
+     if(cmd==='line')return goLine(w,id,w.parts[id]||w.hits?.find(h=>h.ordinal===id)?.anchor)
      if(cmd==='mark'&&rowAt(w,id)){
        const picks=w.picked.includes(id)?w.picked.filter(i=>i!==id):[...w.picked,id]
-       if(picks.length>6||picks.reduce((n,i)=>n+rowAt(w,i).anchor.end,0)>4000){
+       if(picks.length>6||picks.reduce((n,i)=>n+(w.parts[i]?w.parts[i].end-w.parts[i].start:rowAt(w,i).anchor.end),0)>4000){
          failure='每轮最多 6 段、4,000 字。请先移除一段。'
        }else{
+         delete w.parts[id];w.clip=null;w.showMarks=false
          w.picked=picks;w.source=id;w.highlight=null;w.atlas=null;w.moved=null
        }
        return draw(key)
@@ -1161,7 +1420,7 @@ const BookReader=(()=>{
      }else if(key==='doubt')currentNode(w).doubt=!currentNode(w).doubt
      else if(key==='list'||key==='diagram')w.list=key==='list'
      else if(key!=='map')return
-     w.view='map';w.toc=false
+     w.view='map';w.toc=false;w.clip=null;w.showMarks=false
      if(key==='map')w.panel=false
      draw(key)
    }
@@ -1170,6 +1429,10 @@ const BookReader=(()=>{
      invalidate()
      const l=local
      if(key==='dismissError')return draw()
+     if(l.read?.clip?.edit&&!['saveThought','dropThought','dismissError'].includes(key)){
+       failure='请先保存或取消正在编辑的想法。'
+       return draw('thoughtField')
+     }
      if(key==='backShelf')return localShelf(true)
      if(key==='exitLibrary'){local=null;return practice&&!s?openChapter():draw('library')}
      if(l.read)return readerAction(key,l.read)
@@ -1632,6 +1895,8 @@ const BookReader=(()=>{
    root.addEventListener('keydown',e=>{
      if(local){
        if(e.key==='Escape'&&local.read?.review){e.preventDefault();act('cancel')}
+       else if(e.key==='Escape'&&local.read?.clip){e.preventDefault();act(local.read.clip.edit?'dropThought':'closeClip')}
+       else if(['Enter',' '].includes(e.key)&&e.target.classList?.contains('stroke')){e.preventDefault();act(e.target.dataset.do)}
        return
      }
      if(e.key==='Enter'&&!e.isComposing&&e.target.dataset.do==='query'){
@@ -1648,7 +1913,9 @@ const BookReader=(()=>{
        if(local.read&&key==='question'){
          resetHits(local.read)
          local.read.question=e.target.value.replace(/[\r\n]+/g,' ')
-       }else if(local.form&&!local.preview)local.form[key]=key==='synthetic'?e.target.checked:e.target.value
+         root.querySelectorAll?.('.lenses button').forEach(el=>el.setAttribute('aria-pressed','false'))
+       }else if(local.read?.clip&&key==='thought')local.read.clip.draft=e.target.value
+       else if(local.form&&!local.preview)local.form[key]=key==='synthetic'?e.target.checked:e.target.value
        return
      }
      if(!s)return
@@ -1675,6 +1942,7 @@ const BookReader=(()=>{
      if(local){
        if(pending)return
        if(e.target.hasAttribute('data-file'))return readFile(e.target.files[0])
+       if(e.target.hasAttribute('data-edition')&&local.read?.clip?.edit){failure='请先保存或取消正在编辑的想法。';return draw('thoughtField')}
        if(e.target.hasAttribute('data-edition'))return switchVersion(local.items[Number(e.target.value)])
        return
      }
@@ -2496,6 +2764,66 @@ const BookReader=(()=>{
    .libBar .pane{padding-inline:3px}
    .seaHero .link{display:block;margin-top:13px}
    .textLine{gap:10px;padding-inline:4px}
+ }
+
+
+ /* R06 · marginalia */
+ .textLine{position:relative}
+ [data-prose]{min-width:0;user-select:text;-webkit-user-select:text}
+ [data-prose]::selection{background:#a7ddc299}
+ .markPara,.pencil,.folioTitle{user-select:none;-webkit-user-select:none}
+ .pencil{opacity:0;position:absolute;right:-13px;top:20px;width:26px;height:26px;background:var(--ground);color:var(--pine);border:1px solid var(--rule)}
+ .textLine:hover .pencil,.pencil:focus-visible{opacity:1}
+ .amber{--tint:#e4ac38;--wash:#efc76342}
+ .jade{--tint:#239b7d;--wash:#58c5a441}
+ .rose{--tint:#cc6d66;--wash:#e99b9038}
+ .stroke{background:linear-gradient(transparent 19%,var(--wash) 19%);border-bottom:2px solid var(--tint);
+    border-radius:2px;cursor:pointer;padding:2px 0;box-decoration-break:clone;-webkit-box-decoration-break:clone}
+ .stroke.inUse{background:var(--wash,#55c99b38);border-color:var(--tint,var(--pine))}
+ .penTools{position:absolute;display:flex;align-items:center;padding:5px;z-index:4;color:#fffcef;background:#123f37;
+   border:1px solid #598074;border-radius:13px;box-shadow:0 6px 22px #10251f34;gap:1px;max-width:calc(100% - 18px)}
+ .penTools[hidden]{display:none}
+ .penTools button{white-space:nowrap;padding:7px 10px;font-size:13px}
+ .penTools button:hover{background:#ffffff26}
+ .penTools .lit{background:#e0f1d6;color:#114438;font-weight:600}
+ .penTools .lit:hover{background:#f0f9e8}
+ .markCount[aria-pressed=true]{background:var(--mist);color:var(--pine)}
+ .marginal,.marginList{background:linear-gradient(var(--bloom),var(--ground) 48%);min-height:100%;padding:24px}
+ .marginal .brand{font-size:calc(22px + var(--fd))}
+ .marginal .brand svg{width:38px}
+ .swatchQuote{margin:23px 0 15px;padding:15px 16px 10px;border-radius:3px 14px 14px 3px;
+    background:linear-gradient(115deg,color-mix(in srgb,var(--wash) 48%,var(--paper)),var(--paper));border:1px solid var(--rule);border-left:3px solid var(--tint)}
+ .swatchQuote p,.keptThought{white-space:pre-wrap;max-height:26vh;overflow:auto;line-height:1.9}
+ .swatchQuote p{font:600 calc(19px + var(--fd))/1.76 var(--serif);margin:12px 0 13px}
+ .swatchQuote .libRow{gap:5px;flex-wrap:wrap}
+ .swatchQuote small{font-size:12px}
+ .swatches{display:flex;gap:7px}
+ .swatches button{width:17px;height:17px;border-radius:50%;background:var(--tint);color:white}
+ .swatches button[aria-pressed=false] svg{visibility:hidden}
+ .swatches button[aria-pressed=true]{outline:1px solid var(--tint);outline-offset:2px}
+ .thoughtEdit .libRow{margin:8px 0}.thoughtEdit .soft{padding:6px 10px}
+ .keptThought{font-size:calc(14px + var(--fd));color:var(--shade);padding:6px 0}
+ .lensBox{border-top:1px solid var(--rule);padding:20px 0;margin-top:20px}
+ .lensBox>b{display:flex;gap:8px;align-items:center;color:var(--pine);font-size:calc(16px + var(--fd))}
+ .lenses{display:flex;gap:6px;flex-wrap:wrap;margin:14px 0}
+ .lenses button{border:1px solid var(--rule);background:var(--paper);color:var(--shade);font-size:calc(13px + var(--fd));padding:6px 9px}
+ .lenses button:hover,.lenses button[aria-pressed=true]{background:var(--mist);color:var(--pine);border-color:var(--jade)}
+ .lensBox textarea,.thoughtEdit textarea{line-height:1.8;padding:12px;min-height:86px}
+ .lensBox>.go,.lensBox>.link{margin-top:12px;width:100%}
+ .lensBox .libNotice{font-size:12px;justify-content:center}
+ .savedInk{width:100%;background:var(--paper);border:1px solid var(--rule);border-left:3px solid var(--tint);
+   display:block;text-align:left;padding:14px 15px;margin-bottom:10px}
+ .savedInk:hover{background:var(--side)}
+ .savedInk span,.savedInk em{margin-top:7px;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;white-space:pre-wrap}
+ .savedInk span{font:600 calc(16px + var(--fd))/1.7 var(--serif)}
+ .savedInk em{font-style:normal;color:var(--muted)}
+ @container book-surface (max-width:850px){
+   .inkPanel.marginal,.inkPanel.marginList{display:block}
+   .marginal .swatchQuote{margin-top:10px}
+   .markCount span{display:none}
+ }
+ @container book-surface (max-width:480px){
+   .penTools button{padding:6px 5px}
  }
 
 

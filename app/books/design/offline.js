@@ -57,7 +57,7 @@ const BookSample=(()=>{
  }
 
  // The R05 file tour accepts just the built-in example. No disk access.
- let tideItem=null,chapters=[]
+ let tideItem=null,chapters=[],marks=[],progress=null
  function tour(op,d){
    if(op==='bookLibrary')return {items:tideItem?[tideItem]:[]}
    if(op==='bookImportPreview'||op==='bookImport'){
@@ -82,10 +82,22 @@ const BookSample=(()=>{
      tideItem={...tideItem,archived:d.archived,rev:tideItem.rev+1}
      return {item:tideItem}
    }
-   if(op==='bookDeletePreview')return {item:tideItem,remaining:0,confirmation:'tour'}
-   if(op==='bookDelete'){tideItem=null;chapters=[];return {deleted:d.version}}
+   if(op==='bookDeletePreview')return {item:tideItem,remaining:0,confirmation:'tour',impact:{highlights:marks.filter(m=>m.kind==='highlight').length,thoughts:marks.filter(m=>m.thought).length,bookmarks:marks.filter(m=>m.kind==='bookmark').length,progress:!!progress}}
+   if(op==='bookDelete'){tideItem=null;chapters=[];marks=[];progress=null;return {deleted:d.version}}
    const c=chapters.find(i=>i.chapter===d.chapter)
-   return {...c,item:tideItem,contents:chapters.map(({chapter,heading})=>({chapter,heading}))}
+   if(op==='bookMarkSave'){
+     const {kind,chapter,version,anchors,thought='',color='amber'}=d
+     const a=anchors[0],row=c.paragraphs.find(p=>p.anchor.block===a.block)
+     const snippet=Array.from(row.text).slice(a.start,a.end).join('').slice(0,100)
+     const mark={kind,id:d.id||'ink'+(++serial),chapter,version,anchors,thought,color,rev:d.rev+1,snippet}
+     marks=[mark,...marks.filter(m=>m.id!==mark.id)]
+     return {...c,mark}
+   }
+   if(op==='bookMarkRemove'){
+     marks=marks.filter(m=>m.id!==d.id)
+     return {...c,removed:d.id}
+   }
+   return {...c,marks,progress,item:tideItem,contents:chapters.map(({chapter,heading})=>({chapter,heading}))}
  }
  function tideMap(rows){
    const nodes=[],edges=[]
@@ -93,7 +105,7 @@ const BookSample=(()=>{
      const id='n'+(nodes.length+1)
      const refs=[]
      if(row){
-       const start=row.text.indexOf(quote)
+       const start=row.anchor.start+row.text.indexOf(quote)
        refs.push({ordinal:row.ordinal,quote,source:'s'+(rows.indexOf(row)+1),
          anchor:{...row.anchor,start,end:start+quote.length}})
      }
@@ -101,9 +113,10 @@ const BookSample=(()=>{
      return id
    }
    const tide=rows.find(p=>p.text.includes('石阶已经没入水里'))
-   const log=rows.find(p=>p.text.includes('只有一行天气'))
-   if(tide)add('observation','石阶被淹没','六点石阶露出，七点已经没入水中。','观察者用了什么固定参照？',tide,'石阶已经没入水里')
+   const log=rows.find(p=>p.text.includes('只有一行天气')&&p.text.includes('老船长说'))
+   if(tide)add('observation','石阶被淹没',tide.text.includes('六点')?'六点石阶露出，七点已经没入水中。':'所选文字写到石阶已经没入水中。','观察者用了什么固定参照？',tide,'石阶已经没入水里')
    if(log)add('observation','船长的判断','涨潮来得更晚，是船长的说法。','昨天记下了什么？',log,'老船长说')
+   if(!tide&&!log&&rows[0].text.length>=2)add('observation','回到划线处','先分清记录中的见闻和转述。','选句里有哪些可直接核实的词？',rows[0],rows[0].text.slice(0,18))
    if(tide&&log){
      add('inference','比较缺少依据','水位有变化，但昨天的记录没有可比的观测时间。仅凭今天的石阶，还不能判断两次涨潮的早晚。','明天在同一段石阶，可以补记哪些数据？',log,'只有一行天气')
      edges.push({from:'n1',to:'n3',kind:'contrast'},{from:'n2',to:'n3',kind:'raises'})
@@ -119,7 +132,7 @@ const BookSample=(()=>{
    if(!practice||body.scene!=='read')throw Error('仅供练习。')
    const local=body.book!==identity.book
    const opened=local?tour(op,body):{...identity,title:'小店日记',edition:'练习版 v1',heading:'赊账的熟客',paragraphs}
-   if(op==='bookOpen'||!opened.paragraphs)return opened
+   if(op==='bookOpen'||op.startsWith('bookMark')||op==='bookProgressSave'||!opened.paragraphs)return opened
    const {book,version,chapter,revision}=opened
    const address={book,version,chapter,revision}
    const rows=opened.paragraphs.filter(p=>body.scope.includes(p.anchor.block))
@@ -141,7 +154,10 @@ const BookSample=(()=>{
      return {...address,question,hits,searched:rows.length,total:hits.length}
    }
    if(op==='bookSelection'){
-     const picked=rows.filter(p=>body.anchors.some(a=>a.block===p.anchor.block))
+     const picked=rows.filter(p=>body.anchors.some(a=>a.block===p.anchor.block)).map(p=>{
+       const anchor=body.anchors.find(a=>a.block===p.anchor.block)
+       return {...p,anchor,text:Array.from(p.text).slice(anchor.start,anchor.end).join('')}
+     })
      return {...address,question,paragraphs:picked,characters:picked.reduce((n,p)=>n+Array.from(p.text).length,0)}
    }
    if(op==='bookStudies')return {...identity,items:studies.filter(s=>s.scope.every(k=>body.scope.includes(k)))}
