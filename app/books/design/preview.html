@@ -18,7 +18,9 @@
   appearance()
   const startLibrary=location.hash==='#library'
   if(startLibrary)document.title='本地书库 · AI 共读预览 | Symbio'
-  BookReader.mount({startLibrary,host:document.getElementById('books'),practice:true,offlineFile:true,request:BookSample.request,signal:new AbortController().signal})
+  const startInk=location.hash==='#highlights'
+  if(startInk)document.title='划线共读 · 潮汐手记 | Symbio'
+  BookReader.mount({startInk,startLibrary,host:document.getElementById('books'),practice:true,offlineFile:true,request:BookSample.request,signal:new AbortController().signal})
 </script>
 </body>
 </html>

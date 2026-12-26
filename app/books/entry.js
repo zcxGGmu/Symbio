@@ -914,32 +914,86 @@ const BookReader=(()=>{
      ${repeat(14,i=>`<path d="M0 ${224+i*4}Q173 ${147+i*4} 324 ${185+i*3}T551 ${194+i*4}" stroke="#a4d8c5" opacity=".67"/>`)}
      </g>`)
  }
+ // Procedural jackets identify formats. They never fetch third-party cover art.
+ function jacketPrint(format){
+   if(format==='md')return seascape()
+   const sun=`<circle cx="352" cy="62" r="36" fill="#ffdf9d" stroke="none"/>
+     ${repeat(5,i=>`<circle cx="352" cy="62" r="${45+7*i}" stroke-dasharray="2 3" opacity=".45"/>`)}`
+   if(format==='excerpt')return svg('0 0 540 226',`${sun}
+     ${[0,1,2].map(j=>`<g transform="translate(0 ${j*37})">
+       <path d="M0 163L125 55 167 86 250 15 328 110 373 86 460 123 558 41V260H0Z" fill="${['#706587','#4e4665','#302841'][j]}" opacity=".97"/>
+       ${repeat(16,i=>`<path d="M0 ${163+i*4}L125 ${55+i*5} 167 ${86+i*5} 250 ${15+i*6} 328 ${110+i*4} 373 ${86+i*5} 460 ${123+i*4} 558 ${41+i*5}" opacity=".68"/>`)}
+       </g>`).join('')}`)
+   if(format==='txt')return svg('0 0 540 226',`${sun}
+     ${repeat(13,i=>{
+       const h=45+(i*79)%100
+       return `<g transform="translate(${i*43-10} ${229-h})"><path d="M0 0L22-22 45 0V160H0Z" fill="#253c46" stroke-width="2"/>
+       ${repeat(5,j=>`<path d="M8 ${8+j*25}h9v13H8zM27 ${8+j*25}h9v13h-9z" fill="${(j+i)%3?'none':'#edd69d'}"/>`)}</g>`
+     })}<path d="M220 203V21H259V203ZM213 21L240-30 266 21Z" fill="#1c2d36" stroke-width="3"/>
+     <circle cx="240" cy="47" r="13"/><path d="M240 39v8l6 3" stroke-width="3"/>`)
+   return svg('0 0 540 226',`<g stroke-width="2.4">${repeat(5,i=>`<g transform="translate(${95+i*83} 243) rotate(${i*19-38}) scale(${i%2?.8:1})">
+     <path d="M0 0Q0-95 0-226"/>
+     ${repeat(7,j=>`<path d="M0 ${j*25-77}q-60-23-58-64 47 13 58 64q63-25 60-69-49 21-60 69" fill="#8e4939"/>`)}</g>`)}</g>`)
+ }
+
+
  function jacket(item){
-   return `<div class="binding"><div class="cover bound"><div class="edition">${formats[item.format]}</div>
-     <strong>${escape(item.title)}</strong><div class="coverArt">${seascape()}</div></div></div>`
+   const shade=['pine','dusk','clay','indigo'][['md','txt','retelling','excerpt'].indexOf(item.format)]
+   return `<div class="binding"><div class="cover bound ${shade}"><div class="edition">${formats[item.format]}</div>
+     <strong>${escape(item.title)}</strong><div class="coverArt">${jacketPrint(item.format)}</div></div></div>`
+ }
+ function shelfOrder(l){
+   const f=l.filters
+   const term=f.term.trim().toLowerCase()
+   const items=l.items.map((item,i)=>({item,i,pos:l.positions[item.version]}))
+     .filter(({item,pos})=>item.archived===l.archive&&(!f.state||(f.state==='started'?!!pos:!pos))&&
+       [item.title,item.author,item.translator,item.edition,formats[item.format]].some(v=>v?.toLowerCase().includes(term)))
+   if(f.order==='recent')items.sort((a,b)=>(b.pos?.updated||0)-(a.pos?.updated||0))
+   return items
+ }
+ function libraryCards(l){
+   const items=shelfOrder(l)
+   const grid=l.filters.grid
+   if(!items.length)return `<div class="emptyShelf">${l.items.some(i=>i.archived===l.archive)?'没有匹配的书籍，请修改搜索词或阅读状态。':
+     l.archive?'归档后可在这里恢复或核对删除范围。':l.offline?'选择「试读合成样本」，预览《潮汐手记》的章节与段落。':'还没有在读材料。先添加一份合成文本，或录入纸书短摘。'}</div>`
+   return `<div class="${grid?'jackets':'catalogRows'}">${items.map(({item:t,i,pos})=>{
+     const percent=pos?Math.round(pos.position/t.paragraphCount*100):0
+     const open=t.archived?jacket(t):btn('open-'+i,jacket(t),'openCover','打开共读 '+escape(t.title))
+     return `<div class="libItem">${open}<div class="itemText"><h2 title="${escape(t.title)}">${escape(t.title)}</h2><p>${material(t)}</p>
+        <small>${t.sectionCount} 节　·　${t.paragraphCount} 段　·　${t.characters} 字符</small>
+        <div class="editionTrack"><i><b style="width:${percent}%"></b></i>${pos?'位置 '+percent+'%':'未读'}</div></div>
+        <div class="libTools">${t.archived?btn('restore-'+i,'恢复在读','soft')+btn('remove-'+i,'删除…','link danger'):
+          btn('open-'+i,(pos?'继续阅读 ':'打开共读 ')+icon('forward',15),'soft')+
+          (l.offline?'':btn('edition-'+i,'添加版本','link'))+btn('archive-'+i,'归档','link')}</div></div>`
+   }).join('')}</div>`
  }
  function catalogue(l){
-   const count=l.items.filter(i=>i.archived).length
+   const f=l.filters,count=l.items.filter(i=>i.archived).length
+   const latest=l.items.filter(t=>!t.archived&&l.positions[t.version]).sort((a,b)=>l.positions[b.version].updated-l.positions[a.version].updated)[0]
+   const pos=latest&&l.positions[latest.version]
+   const add=l.offline?btn('example',icon('book',18)+(l.items.length?' 重开合成样本':' 试读合成样本'),'soft'):btn('add',icon('book',18)+' 添加阅读材料','soft')
    return `<div class="stacks">
-     <section class="seaHero"><div><div class="where">${icon('star',18)} AI 共读</div>
-      <h1>从一段文字，读到一个问题</h1><p>选出在意的段落，让 AI 梳理线索。每条引文都能回到书里。</p>
-      ${l.offline?btn('example',icon('book',18)+(l.items.length?' 重开合成样本':' 试读合成样本'),'soft'):btn('add',icon('book',18)+' 添加阅读材料','soft')}
-      ${!l.items.length&&!l.offline?btn('example','试读合成样本 '+icon('forward',15),'link'):''}</div>${seascape()}</section>
+     ${latest&&!l.archive?`<section class="seaHero lately"><div><div class="where">${icon('star',18)} AI 共读　/　最近阅读</div>
+       <h1>${escape(latest.title)}</h1><p>${escape(latest.edition)}　·　第 ${Number(pos.anchor.chapter.slice(1))} 节　第 ${pos.ordinal} 段</p>
+       ${btn('open-'+l.items.indexOf(latest),'继续阅读 '+icon('forward',16),'soft')}
+       ${l.offline?'':btn('add','＋ 添加阅读材料','link')}</div>${seascape()}</section>`:
+       `<section class="seaHero"><div><div class="where">${icon('star',18)} AI 共读</div>
+       <h1>从一段文字，读到一个问题</h1><p>选出在意的段落，让 AI 梳理线索。每条引文都能回到书里。</p>
+       ${add}${!l.items.length&&!l.offline?btn('example','试读合成样本 '+icon('forward',15),'link'):''}</div>${seascape()}</section>`}
      <div class="libRow"><h2>本地书库</h2><div class="switch">
       ${btn('active','在读　'+(l.items.length-count),'','',pressed(!l.archive))}
       ${btn('archived','已归档　'+count,'','',pressed(l.archive))}</div></div>
-     ${l.items.map((item,i)=>{
-       if(item.archived!==l.archive)return ''
-       const versions=l.items.filter(v=>v.book===item.book).length
-       return `<div class="libItem">${jacket(item)}<div><h2>${escape(item.title)}</h2><p>${material(item)}</p>
-         <small>${item.sectionCount} 节　·　${item.paragraphCount} 段　·　${item.characters} 字符${versions>1?'　·　同书 '+versions+' 版':''}　·　${escape(item.version.slice(0,6))}</small></div>
-         <div class="libTools">${item.archived?btn('restore-'+i,'恢复在读','soft')+btn('remove-'+i,'删除…','link danger'):
-          btn('open-'+i,'打开共读 '+icon('forward',15),'soft')+(l.offline?'':btn('edition-'+i,'添加版本','link'))+btn('archive-'+i,'归档','link')}</div></div>`
-     }).join('')}
-     ${!l.items.some(i=>i.archived===l.archive)?`<div class="emptyShelf">${l.archive?'归档后可在这里恢复或核对删除范围。':l.offline?'选择「试读合成样本」，预览《潮汐手记》的章节与段落。':'还没有在读材料。先添加一份合成文本，或录入纸书短摘。'}</div>`:''}
+     ${l.items.length?`<div class="refine">
+       <label>${icon('search',17)}<input type="search" data-field="catalogQuery" maxlength="100" placeholder="书名、作者、译者或版本" aria-label="搜索书目" value="${escape(f.term)}"></label>
+       <select data-filter="state" aria-label="阅读状态">${[['','全部状态'],['started','已开始'],['new','未读']].map(([key,name])=>`<option value="${key}" ${f.state===key?'selected':''}>${name}</option>`).join('')}</select>
+       <select data-filter="order" aria-label="书库排序"><option value="recent">最近阅读</option><option value="new" ${f.order==='new'?'selected':''}>最近添加</option></select>
+       <div class="switch">${btn('jackets',icon('board',16),'','封面视图',pressed(f.grid))+btn('rows',icon('list',16),'','列表视图',pressed(!f.grid))}</div>
+     </div>`:''}
+     <div class="shelfEntries">${libraryCards(l)}</div>
      <p class="libNotice">${icon('shield',16)} ${l.offline?'离线预览只演示合成样本，刷新后重置。':'试用书库按资料区保存在本机，尚未接入备份。请只使用合成材料。'}</p>
    </div>`
  }
+
  function intake(l){
    const f=l.form,manual=paper(f.format)
    const field=(k,name,n,tip='选填')=>`<label>${name}<input data-field="${k}" maxlength="${n}" placeholder="${tip}" value="${escape(f[k])}" ${k==='title'&&f.book?'readonly':''}></label>`
@@ -1129,7 +1183,7 @@ const BookReader=(()=>{
  }
 
 
- function mount({host,practice,signal,components,request,offlineFile=false,startLibrary=false}){
+ function mount({host,practice,signal,components,request,offlineFile=false,startLibrary=false,startInk=false}){
    if(signal.aborted)return
    const shell=document.createElement('div')
    const root=shell.attachShadow({mode:'open'})
@@ -1139,6 +1193,7 @@ const BookReader=(()=>{
    // Keep imported books outside the resumable shop exercise. A fresh mount
    // never inherits text, model tickets or selected paragraphs from another zone.
    let local=null
+   const filters={term:'',state:'',order:'recent',grid:true,scroll:0}
    function drawLocal(style,focus){
      if(local.read?.clip?.edit&&host.clientWidth<=850)local.read.panel=true
      const main=root.querySelector('main'),side=root.querySelector('.right')
@@ -1152,6 +1207,7 @@ const BookReader=(()=>{
      if(w&&scroll)root.querySelector('main').scrollTop=scroll
      if(w&&scrollSide&&focus!=='term')root.querySelector('.right').scrollTop=scrollSide
      if(!focus&&scrollForm&&root.querySelector('.libBody'))root.querySelector('.libBody').scrollTop=scrollForm
+     if(root.querySelector('.stacks'))root.querySelector('.libBody').scrollTop=filters.scroll
      if(pending)root.querySelectorAll?.('button:not([data-do=cancel]), input, textarea, select').forEach(el=>el.disabled=true)
      const box=root.querySelector('.constellation')
      if(box&&w?.atlas){connect(box,w.atlas);wiring.observe(box)}
@@ -1167,7 +1223,7 @@ const BookReader=(()=>{
    }
    function localShelf(refresh=false){
      const archive=local?.archive||false,items=local?.items||[]
-     local={practice,offline:offlineFile,archive,items,positions:local?.positions||{}}
+     local={practice,offline:offlineFile,archive,items,filters,positions:local?.positions||{}}
      if(refresh)return send('bookLibrary',{},data=>{
        check(Array.isArray(data.items))
        local.items=data.items
@@ -1198,6 +1254,11 @@ const BookReader=(()=>{
          peek:!!(move?.mark||move?.anchor||move?.status),moved:move?.status})
        if(book.progress&&!(local.positions[book.version]?.rev>book.progress.rev))local.positions[book.version]=book.progress
        if(move?.mark)openSaved(w,move.mark)
+       if(offlineFile&&move?.demoInk){
+         const row=rowAt(w,4),text='今天的潮水来得比昨天晚'
+         const start=row.text.indexOf(text)
+         if(start>=0)showClip(w,[{...row.anchor,start,end:start+text.length}],true)
+       }
        if(move?.anchor){
          const row=rowAt(w,move.ordinal)
          check(matches(row,move.anchor,move.text))
@@ -1207,7 +1268,7 @@ const BookReader=(()=>{
        updateEdition(data.item)
        local={...local,form:null,preview:null,read:w,archive:false}
        if(!w.peek&&!move?.resume)remember(w,id)
-       return move?.anchor||move?.mark||id!==1?'position':'toc'
+       return move?.anchor||move?.mark||move?.demoInk||id!==1?'position':'toc'
      })
    }
    function switchVersion(target){
@@ -1648,7 +1709,9 @@ const BookReader=(()=>{
      if(key==='exitLibrary'){local=null;return practice&&!s?openChapter():draw('library')}
      if(l.read)return readerAction(key,l.read)
      const [cmd,num]=key.split('-'),i=Number(num),item=l.items[i]
-     if(key==='active'||key==='archived'){l.archive=key==='archived';return draw(key)}
+     if(root.querySelector('.stacks'))filters.scroll=root.querySelector('.libBody').scrollTop
+     if(key==='active'||key==='archived'){l.archive=key==='archived';filters.scroll=0;return draw(key)}
+     if(key==='jackets'||key==='rows'){filters.grid=key==='jackets';return draw(key)}
      if(cmd==='open')return readLocal(item)
      if(key==='example'){
        const editing=!!l.form
@@ -2125,7 +2188,11 @@ const BookReader=(()=>{
        const key=e.target.dataset.field
        if(!key||pending)return
        ++serial
-       if(local.read&&key==='term'){
+       if(key==='catalogQuery'){
+         filters.term=e.target.value
+         const list=root.querySelector('.shelfEntries')
+         if(list)list.innerHTML=libraryCards(local)
+       }else if(local.read&&key==='term'){
          local.read.term=e.target.value;local.read.results=null
          root.querySelector('.searchResults')?.replaceChildren()
        }else if(local.read&&key==='question'){
@@ -2159,6 +2226,11 @@ const BookReader=(()=>{
    root.addEventListener('change',e=>{
      if(local){
        if(pending)return
+       if(['order','state'].includes(e.target.dataset.filter)){
+         filters[e.target.dataset.filter]=e.target.value
+         root.querySelector('.shelfEntries').innerHTML=libraryCards(local)
+         return
+       }
        if(e.target.hasAttribute('data-file'))return readFile(e.target.files[0])
        if(e.target.hasAttribute('data-edition')&&local.read?.clip?.edit){failure='请先保存或取消正在编辑的想法。';return draw('thoughtField')}
        if(e.target.hasAttribute('data-edition'))return switchVersion(local.items[Number(e.target.value)])
@@ -2187,7 +2259,12 @@ const BookReader=(()=>{
    signal.addEventListener('abort',()=>{observer.disconnect();themeObserver.disconnect();wiring.disconnect();review=null;local=null;if(s){s.atlas=null;if(s.lesson)s.lesson.prompt=null;for(const l of s.exercises.values())l.prompt=null}},{once:true})
    layout()
    observer.observe(host)
-   if(offlineFile&&startLibrary)localShelf(true)
+   if(offlineFile&&startInk&&practice){
+     // This shortcut lives exclusively in the standalone in-memory demo.
+     localShelf(false)
+     const item=request('bookImport',{...tide(),scene:'read',synthetic:true,confirmation:'example'},true).item
+     readLocal(item,'c1',{demoInk:true})
+   }else if(offlineFile&&startLibrary)localShelf(true)
    else if(practice)openChapter()
  }
 
@@ -3091,6 +3168,45 @@ const BookReader=(()=>{
    .libBar{flex-wrap:wrap;justify-content:flex-start;padding:5px 7px}
    .libBar .pane{font-size:13px}
    .lineButtons{right:-14px}
+ }
+
+
+ /* Library editions */
+ .refine,.refine label,.editionTrack{display:flex;align-items:center}
+ .refine{gap:12px;flex-wrap:wrap;margin:18px 0}
+ .refine label{gap:7px;border-radius:10px;flex:1;min-width:185px;padding:8px 13px;color:var(--muted);border:1px solid var(--rule);background:var(--ground)}
+ .refine input{flex:1;background:transparent;min-width:0;font:inherit;color:var(--text);border:0}
+ .refine input:focus{outline:none}.refine label:focus-within{outline:2px solid var(--pine)}
+ .refine select{width:auto;margin:0;padding:8px;background:var(--ground)}
+ .refine .switch button{padding:8px}
+ .libItem .itemText{min-width:0}
+ .openCover{display:block;flex-shrink:0}
+ .libItem .bound.dusk,.indexPane .bound.dusk{background:linear-gradient(155deg,#2d3440,#526876 68%,#263949)}
+ .libItem .bound.clay,.indexPane .bound.clay{background:linear-gradient(155deg,#592e2a,#9f5944 68%,#542f2a)}
+ .libItem .bound.indigo,.indexPane .bound.indigo{background:linear-gradient(155deg,#302942,#595071 68%,#342f46)}
+ .editionTrack{font-size:12px;color:var(--muted);gap:10px;margin-top:10px}
+ .editionTrack i{flex:1;height:3px;background:var(--rule);border-radius:4px}
+ .editionTrack b{display:block;height:100%;background:var(--jade);border-radius:4px}
+ .jackets{display:grid;gap:18px;grid-template-columns:repeat(auto-fill,minmax(min(234px,100%),1fr))}
+ .jackets .libItem{flex-direction:column;flex-wrap:nowrap;align-items:stretch;gap:16px;border-radius:15px;border:1px solid var(--rule);
+    background:var(--ground);padding:18px;min-width:0}
+ .jackets .binding{width:100%;background:linear-gradient(145deg,var(--light),var(--side));height:198px;align-items:center;border-radius:9px}
+ .jackets .cover{width:120px}
+ .jackets .libTools{margin:auto 0 0;justify-content:space-between;gap:8px}
+ .jackets .libTools button{font-size:12px}
+ .jackets .libTools .soft{padding:7px 9px}
+ .jackets .libTools .soft svg{display:none}
+ .jackets .itemText{width:100%}
+ .jackets .itemText h2,.jackets .itemText p{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+ .jackets .itemText p,.jackets .itemText small{font-size:12px}
+ .jackets .itemText h2{font-size:19px}
+ .lately{padding:32px clamp(20px,4cqw,50px)}
+ .lately h1,.lately p{max-width:55%;text-overflow:ellipsis;overflow:hidden;white-space:nowrap}
+ .lately>svg{max-width:510px}
+ @container book-surface (max-width:650px){
+   .refine{gap:7px}.refine label{flex-basis:100%}
+   .lately h1,.lately p{max-width:95%}
+   .refine select{padding:7px 4px;font-size:13px}
  }
 
 
