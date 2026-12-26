@@ -74,7 +74,10 @@ const BookReader=(()=>{
    book.paragraphs.forEach((row,i)=>{
      check(sameEdition(row.anchor,base)&&row.ordinal===i+1&&row.anchor.block==='p'+row.ordinal&&row.anchor.revision===book.revision)
      check(typeof row.text==='string'&&Array.from(row.text).length===row.anchor.end)
-     check(matches(row,row.anchor,row.text,true))
+     // A PDF page can hold a bookmark or a note without any selectable text.
+     if(book.item?.format==='pdf'&&!row.text){
+       check(row.anchor.page===row.ordinal&&row.anchor.start===0&&book.sheets?.[i]?.runs?.length===0)
+     }else check(matches(row,row.anchor,row.text,true))
    })
    return book
  }

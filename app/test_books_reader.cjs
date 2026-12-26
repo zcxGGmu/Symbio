@@ -552,7 +552,7 @@ with tempfile.TemporaryDirectory() as tmp, mock_text('') as send:
     desk.DATA=Path(tmp)/'data'
     send.side_effect=reply
     # Second specimen has a separate cover and a note in the chapter heading.
-    opened=False
+    opened=opened_pdf=False
     for line in sys.stdin:
         req=json.loads(line)
         if req['op']=='bookEpubExample' and opened:
@@ -562,8 +562,13 @@ with tempfile.TemporaryDirectory() as tmp, mock_text('') as send:
                 'O/a.xhtml':page('<h1>潮线<a epub:type="noteref" href="#n">1</a></h1><p>潮水退去。</p>'
                                  '<aside id="n" epub:type="footnote">标题脚注。</aside>')}))
             data=dict(desk.action(dict(req,op='bookEpubInspect',text=text)),text=text)
+        elif req['op']=='bookPdfExample' and opened_pdf:
+            from test_books_pdf import encoded, sample
+            text=encoded(sample())
+            data=dict(desk.action(dict(req,op='bookPdfInspect',text=text)),text=text)
         else:
             data=desk.action(req)
+        opened_pdf=opened_pdf or req['op']=='bookPdfExample'
         opened=opened or req['op']=='bookEpubExample'
         print(json.dumps(data,ensure_ascii=False))
 `],{cwd:__dirname,stdio:['pipe','pipe','inherit']})
@@ -877,6 +882,26 @@ with tempfile.TemporaryDirectory() as tmp, mock_text('') as send:
     shown('3 / 6 页')
     assert(!JSON.stringify(calls.filter(x=>x.op.startsWith('bookGuide'))).includes('看图比较'))
     console.log('OK: PDF original layout, pointer drag across two sheets, zoom, page notes, map citations and history')
+    await click('backShelf')
+    await click('pdfExample')
+    shown('雾谷')
+    await click('import')
+    shown('无可核对的文字层')
+    assert(!page.innerHTML.includes('data-do="mark-3"'))
+    await click('pageNote-3')
+    page.fire('input','thought','插图里的方框')
+    await click('saveThought')
+    await click('backShelf')
+    await click('journal')
+    await click('jFilter-ink')
+    shown('插图里的方框')
+    await click('jOpen-0')
+    shown('第 3 页手记')
+    shown('插图里的方框')
+    shown('返回研读')
+    await click('jReturn')
+    shown('打开摘记')
+    console.log('OK: study index reopens an image-only PDF page without offering empty text to AI')
   }finally{
     controller.abort()
     server.stdin.end()
