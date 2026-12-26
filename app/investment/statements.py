@@ -236,7 +236,8 @@ def growth(now,prior):
         return None,'缺少同期原值'
     if prior<=0:
         return None,'基数非正，查看金额变化'
-    return (now/prior-1)*100,''
+    change = (now/prior-1)*100
+    return (change,'') if math.isfinite(change) else (None,'基数过小')
 
 
 def matches(item, title, published):

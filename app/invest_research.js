@@ -66,6 +66,15 @@ const InvestResearch=(()=>{
     (e.data&&!e.start?'\n单季 · 亿 '+e.unit+' · '+money.map((label,i)=>label+' '+fmt(e.data[i])).join('，'):'')
  }
  function memo(c){
+   if(live(c)&&study(c).mode==='财务透视'){
+     const z=study(c),x=selected(z),a=x?.alerts[z.issue]
+     if(!a)return {}
+     const lines=a.refs.map(([t,k])=>{
+       const doc=where(z,t),pin=doc.pins[k]
+       return `${t} ${z.packet.fields[k].label} ${doc.values[k]} ${doc.unit} · ${doc.version.slice(0,10)} · ${pin?doc.pdf.title+' 第 '+pin.page+' 页 '+pin.digest.slice(0,12):'原页待核'}`
+     })
+     return {title:x.term+' '+a.title,question:a.question,evidence:lines.join('\n'),source:'东方财富 F10 · 原币合并报表'}
+   }
    const {e,prior}=financials(c)
    if(!e)return {}
    return {title:e.term+' 业绩核验',question:'利润变化是否有经营现金流支持？哪些竞争解释尚未排除？',
@@ -132,10 +141,11 @@ const InvestResearch=(()=>{
    }catch(e){if(c.active())toast(e.message)}
    finally{v.reading=false;if(c.active())c.render()}
  }
- function reportView(c){
+ function summaryView(c){
    const {v,quote,btn,fmt,colored,spark}=c,{e,all,prior}=financials(c)
+   const opening=live(c)?`<main class="study finLegacy">${quote()}<div class="finReturn">${btn('finMode','‹　返回财务透视','财务透视','accent')} <small>累计摘要与手录单季</small></div>`:`<main class="study">${quote()}`
    const empty=`<div class="empty"><h3>暂无可用财报</h3>${syncButton(c)}<p>不会从股价或成交量推算财报。可录入单季数据，或带着现有行情新建研究任务。</p>${btn('report','＋ 录入财报','','primary')} ${btn('draft','新建研究任务')}</div>`
-   if(!e)return `<main class="study">${quote()}${empty}</main>`
+   if(!e)return `${opening}${empty}</main>`
    const series=all.filter(x=>x.unit===e.unit)
    const index=series.indexOf(e),start=Math.max(0,Math.min(index-3,series.length-7)),rows=series.slice(start,start+7)
    const hi=Math.max(1,...rows.flatMap(x=>x.data.slice(1))),lo=Math.min(0,...rows.flatMap(x=>x.data.slice(1)))
@@ -145,7 +155,7 @@ const InvestResearch=(()=>{
    const graph=rows.map(x=>btn('quarter',x.data.slice(1).map((n,i)=>`<b class="column col${i}" style="height:${Math.abs(y(n)-zero)}%;bottom:${Math.min(zero,y(n))}%"><small>${fmt(n,n%1?1:0)}</small></b>`).join('')+`<small>${x.term}</small>`,x.term,x===e?'chosen':'')).join('')
    const ratio=(a,b)=>b>0?fmt(a/b*100)+'%':'—'
    const table=[...money,'净利率','经营现金流 / 利润'].map((label,i)=>`<tr><td>${label}</td>${rows.map(x=>`<td class="${x===e?'chosen':''}">${i<3?fmt(x.data[i]):i===3?ratio(x.data[1],x.data[0]):ratio(x.data[2],x.data[1])}</td>`).join('')}</tr>`).join('')
-   return `<main class="study">${quote()}<div class="split">
+   return `${opening}<div class="split">
     <section class="financial"><header><strong>盈利与现金流</strong><i></i><span class="legend">归母净利润</span><span class="legend blue">经营现金流</span><i></i><small>${e.start?'累计':'单季'} · 亿 ${e.unit}</small>${syncButton(c)}</header>
      <div class="barplot" style="--zero:${zero}%">${graph}</div>
      <header>财务摘要<i></i><small>${e.start?'报告期累计 · 避免跨季直接比较':'单季口径'}</small>${btn('report','＋ 录入单季')}</header>
@@ -159,6 +169,252 @@ const InvestResearch=(()=>{
     <h4>数据来源</h4>${revisions(e,v.cut)}<p>${html(e.source)}　${btn('disclosure','查看材料 ↗',e.term,'accent')} ${v.live&&!v.cut?btn('pdfList','财报原文 ↗','reports','accent'):''}</p>
     ${v.live&&!v.cut?btn('page','✦　AI 投研','AI 投研','primary'):btn('draft','✦　用 DSH 复核','','primary')} ${btn('tasks','研究任务')}</article></aside>
     </div></main>`
+ }
+
+ // A stock object belongs to one data zone and one database snapshot.
+ const studies=new WeakMap()
+ function study(c){
+   if(!studies.has(c.s))studies.set(c.s,{group:'核心指标',mode:'财务透视',issue:0})
+   return studies.get(c.s)
+ }
+ function selected(z){return z.packet?.periods.find(x=>x.term===z.term)||z.packet?.periods[0]}
+ function where(z,t){return z.packet.periods.find(x=>x.term===t)}
+ function live(c){return c.v.live&&!c.v.cut}
+ function visible(c,z){return c.active()&&live(c)&&c.v.page==='研究'&&c.v.code===c.s.code&&
+    c.v.pool.includes(c.s)&&study(c)===z}
+ const fixed=(n,d=2)=>Number.isFinite(n)?n.toLocaleString('en-US',{minimumFractionDigits:d,maximumFractionDigits:d}):'—'
+ const amount=(v,unit='元')=>v==null?'—':unit==='元'?fixed(v/1e8,Math.abs(v)<1e6&&v!==0?4:2):fixed(v)+unit
+ const change=r=>r.yoy==null?`<small title="${html(r.why)}">不可比</small>`:
+   `<span class="${r.yoy>0?'up':r.yoy<0?'down':''}">${r.yoy>0?'+':''}${fixed(r.yoy,1)}${r.unit==='%'?' pp':'%'}</span>`
+ function reportView(c){
+   if(!live(c))return summaryView(c)
+   const z=study(c),x=selected(z),{btn}=c
+   if(z.mode==='披露摘要')return summaryView(c)
+   const busy=z.busy?'正在处理…':'↻　同步三表'
+   const bar=`<header class="finBar"><div>${c.tabs('finMode',['财务透视','披露摘要'],z.mode)}</div>
+     ${x?`<select aria-label="报告期" id="finTerm">${z.packet.periods.map(r=>`<option ${r===x?'selected':''} value="${r.term}">${r.term}　${html(r.report)}</option>`).join('')}</select>
+     <small>${html(x.start)} 至 ${x.term}　·　亿 ${x.unit}　·　${html(x.standard)}</small>`:''}
+     <i></i>${x?btn('finSources','原始财报 ↗'):''}${btn('finSync',busy,'','active')}</header>`
+   const empty=`<div class="finStart"><div><small>01　/　财务研究</small><h2>${z.busy?'正在核对报告期与币种…':'利润有多少变成了现金？'}</h2>
+      <p>同步 ${html(c.s.name)} 的三张合并报表，比较同一报告期的盈利、营运资金和现金流。可逐份收录原文，核对异常。</p>
+      <p>仅向公开数据源查询当前证券。AI 复核需要另行预览确认。</p>
+      ${z.busy?'':btn('finSync','同步三表','','primary')} ${btn('finMode','查看已有摘要','披露摘要')}</div></div>`
+   return `<main class="finDesk">${c.quote()}${bar}${z.error?`<div role="alert">${html(z.error)} ${btn('finReload','重读本机数据')}</div>`:''}
+     ${x?`<div class="finSplit"><div class="finCore">${tiles(c,x)}<div class="finPlots">${trend(c,z,x)}${flows(c,x)}</div>${matrix(c,z,x)}</div>${radar(c,z,x)}</div>`:empty}</main>`
+ }
+ function tiles(c,x){
+   return `<div class="finTiles">${['sales','parent','cfo','conversion'].map(k=>{
+     const r=x.metrics[k]
+     return c.btn('finMetric',`<small>${r.label} <span>↗</span></small><strong>${amount(r.value,r.unit)}</strong><small>同比　${change(r)}</small>`,k)
+   }).join('')}</div>`
+ }
+ function trend(c,z,x){
+   const list=z.packet.periods.filter(y=>y.term<=x.term&&y.term.slice(4)===x.term.slice(4)&&
+     y.start.slice(4)===x.start.slice(4)&&+y.term.slice(0,4)-y.start.slice(0,4)===+x.term.slice(0,4)-x.start.slice(0,4)&&
+     ['unit','fiscal','report','standard','sector'].every(k=>x[k]===y[k])&&y.revision===1&&x.revision===1).slice(0,5).reverse()
+   const keys=['net','cfo'],vals=list.flatMap(y=>keys.map(k=>y.values[k])).filter(Number.isFinite)
+   const hi=Math.max(...vals,0),lo=Math.min(...vals,0),range=hi-lo||1
+   const y=n=>10+(hi-n)/range*74
+   const cols=list.map(r=>c.btn('finTerm',keys.map((k,i)=>{
+     const n=r.values[k]
+     return n==null?'':`<b class="finCol fc${i}" style="top:${Math.min(y(n),y(0))}%;height:${Math.abs(y(n)-y(0))}%"><span class="${n<0?'neg':''}">${fixed(n/1e8,1)}</span></b>`
+   }).join('')+`<small>${r.term.slice(0,4)} · ${html(r.report)}</small>`,r.term,r===x?'finChosen':'' )).join('')
+   return `<section><header><b>利润与现金流</b><i></i><small class="finKey">合并净利润</small><small class="finKey blue">经营现金流</small></header>
+   ${vals.length?`<div class="finPlot" style="--base:${y(0)}%">${cols}</div>`:'<p>已换版或缺少可比数据</p>'}</section>`
+ }
+ function flows(c,x){
+   const keys=['cfo','cfi','cff'],max=Math.max(1,...keys.map(k=>Math.abs(x.values[k]||0)))
+   return `<section><header><b>资金流向</b><i></i><small>净额 · 亿 ${x.unit}</small></header><div class="finFlow">${keys.map(k=>{
+     const n=x.values[k]
+     return c.btn('finMetric',`<small>${x.metrics[k].label.slice(0,2)}</small><span><b class="${n<0?'neg':''}" style="width:${Math.abs(n||0)/max*50}%"></b></span>${amount(n)}`,k)
+   }).join('')}${c.btn('finMetric','<small>自由现金流近似</small>'+amount(x.metrics.free.value),'free')}</div></section>`
+ }
+ function matrix(c,z,x){
+   const rows=Object.entries(x.metrics).filter(([,r])=>r.group===z.group)
+   const prior=where(z,x.prior)
+   return `<div class="finMatrix"><div class="finTabs">${c.tabs('finGroup',['核心指标','利润表','资产负债表','现金流量表','附注'],z.group)}<i></i><small>点击指标查看公式与原文</small></div>
+   <div class="scroll"><table><thead><tr><th>指标　/　亿 ${x.unit}</th><th>口径</th><th>${x.term}</th><th>${x.prior||'上年同期'}</th><th>同比</th></tr></thead>
+   <tbody>${rows.map(([k,r])=>`<tr><td>${c.btn('finMetric',r.label+' <small>↗</small>',k)}</td><td><small>${r.instant?'期末':'累计'}</small></td>
+   <td>${c.btn('finMetric',amount(r.value,r.unit),k,'',r.reason)}</td>
+   <td>${c.btn('finMetric',prior&&prior.unit===x.unit?amount(r.priorValue,r.unit):'—',k)}</td><td>${c.btn('finMetric',change(r),k,'',r.why)}</td></tr>`).join('')}</tbody></table></div></div>`
+ }
+ function radar(c,z,x){
+   const {btn}=c,alerts=x.alerts,focus=alerts[z.issue],ai=z.answer
+   const candidates=alerts.concat(x.topics)
+   const ready=candidates.filter(a=>a.ready).length
+   const options=alerts.map((a,i)=>btn('finIssue',`<span>0${i+1}</span><div><b>${html(a.title)}</b><small>${html(a.detail)}</small></div><small>${a.ready?'有原页':'待核'}</small>`,i,i===z.issue?'sel':'')).join('')
+   const sources=focus?[...new Set(focus.refs.map(([t])=>t))].map(t=>{
+     const r=where(z,t),keys=focus.refs.filter(([term])=>term===t)
+     const count=keys.filter(([,k])=>r.pins[k]).length
+     return btn(r.pdf?'finProof':'finLocate',`<b>${t}</b>　${r.pdf?`原页 ${count}/${keys.length}　↗`:'收录原文　↓'}`,t)
+   }).join(''):''
+   return `<aside class="finRadar scroll"><header><strong>财务雷达</strong><span>${alerts.length}</span><i></i><small>本机筛查</small></header>
+   ${[...x.gaps,x.comparison].filter(Boolean).map(g=>`<p class="finWarn">${html(g)}</p>`).join('')}
+   <div class="finList">${options||`<p>${x.sector!==(x.code.endsWith('.HK')?'004':'通用')?'行业专用报表，暂停通用筛查。':'可比数据未触发筛查线。请核对缺失科目与来源。'}</p>`}</div>
+   ${focus?`<div class="finInspect"><small>核验问题　/　0${z.issue+1}</small><h3>${html(focus.question)}</h3>
+   ${btn('finProof','查看计算与证据 ↗',x.term,'accent')}<div>${sources}</div></div>`:''}
+   <div class="finAI"><b>✦　AI 复核</b><p>${ready?`${ready} 组原文已定位，其中 ${x.topics.length} 组可供 AI 额外比对。`:'逐项定位财报原文后，可请 AI 选择优先问题，提出反证和核查步骤。'}</p>
+   ${ready?btn('finPreview',z.busy?'正在处理…':'预览复核材料 ↗','','primary'):btn('finSources','核对原始财报 ↗','','active')}
+   ${ai?ai.empty?'<p>AI 未找到足够依据。</p>':`<h4>优先核验 · ${html(candidates.find(a=>a.key===ai.focus).title)}</h4>${['hypothesis','counter','test'].map((k,i)=>`<p>${['假设','反证','查证'][i]}　${html(ai[k])}</p>`).join('')}${btn('finAIProof','所引原页与原值 ↗','','accent')}`:''}</div>
+   <p class="finStamp">东方财富 F10　·　${x.seen.slice(0,16).replace('T',' ')} 收录<br>${btn('finReload','重读本机资料 ↻')} ${btn('pdfList','公告库 ↗','reports')}</p></aside>`
+ }
+
+ function files(c,z,terms){
+   return terms.map(t=>{
+     const r=where(z,t)
+     if(!r)return `<p>${html(t)}　缺少报告</p>`
+     const link=r.listing
+     return `<div class="finFile"><b>${t}　${html(r.report)} · ${r.unit}</b>
+       <p>${r.pdf?html(r.pdf.title)+' · '+r.pdf.pages+' 页 · '+r.pdf.digest.slice(0,12):'尚未收录可核验的原文'}</p>
+       ${link?`<a href="${html(link.url)}" target="_blank" rel="noopener noreferrer">报告全文 ↗</a>　`:''}
+       ${r.pdf?c.btn('finPage','查看原件首页',t,'active'):c.btn('finLocate','查找并收录原文',t,'primary')}
+       ${r.pdf?c.btn('pdfOpen','逐页研读 ↗',r.pdf.id,'accent'):''}
+       ${r.pdf&&r.results?.uid===r.pdf.uid?'<small>　使用发行人全年业绩公告</small>':''}</div>`
+   }).join('')
+ }
+ function proof(c,z,key,ai=false){
+   const x=selected(z),r=x.metrics[key],y=where(z,x.prior)
+   const a=ai?x.alerts.concat(x.topics).find(signal=>signal.key===z.answer.focus):x.alerts[z.issue]
+   if(!r&&!a)return
+   const refs=r?[...r.refs,...(y?.metrics[key].refs||[])]:a.refs
+   const terms=[...new Set(refs.map(([t])=>t))]
+   const cards=refs.map(([t,k])=>{
+     const row=where(z,t),f=z.packet.fields[k],pin=row?.pins[k],v=row?.values[k]
+     const quote=pin?`<p>${html(pin.quote)}</p>${c.btn('finPage',`第 ${pin.page} 页 · 行 ${pin.line} · × ${pin.scale} ↗`,t+'|'+k,'active')}`:'<small>原页待核</small>'
+     const dates=row&&f?row.dates[f.table]:null
+     return `<div class="finRef"><small>${t}　/　${html(f?.label||k)}　·　${f?.instant?'期末':row?row.start+' 起累计':'缺期'}</small>
+     <b>${v==null?'缺少原值':v.toLocaleString('en-US',{maximumFractionDigits:15})+' '+row.unit}</b>
+     <small>${f?html(f.report+' · '+f.column):'该市场未映射'} ${html(row?.ids[k]||'')}</small>
+     ${row?`<small>v${row.revision} · ${row.version.slice(0,10)} · ${dates?'公告 '+dates[0]+' 更新 '+dates[1]:'披露时间未知'} · 本机 ${row.seen.slice(0,16).replace('T',' ')}</small>`:''}
+     ${quote}${row?.earlier.length?`<details><summary>以前版本</summary>${row.earlier.map(old=>`<p>v${old.revision} · ${old.seen.slice(0,10)}　${html(String(old.values[k]??'缺失'))} ${old.unit}</p>`).join('')}</details>`:''}</div>`
+   }).join('')
+   const lead=r?`<strong>${amount(r.value,r.unit)} ${r.unit==='元'?'亿 '+x.unit:''}　${change(r)}</strong>
+     <p>${html(r.formula)}　·　${r.instant?'期末存量':'期间累计，未年化'}</p>
+     <p>${html(r.why|| (r.unit==='%'?'同比为本期比率减同期比率，单位为百分点（pp）':'同比 =（本期值 ÷ 同期值 − 1）× 100%'))}</p>`:
+     `<strong>${html(a.detail)}</strong><p>${html(a.question)}</p><p>${html(({stock:'存货同比 − 营收同比',receivable:'应收同比 − 营收同比',exception:'|归母 − 扣非归母| ÷ 归母 × 100%'})[a.key]||x.metrics[a.key]?.formula||'')}
+      ${x.prior&&a.refs.some(([t])=>t===x.prior)?'　同比 =（本期值 ÷ 上年同期值 − 1）× 100%，增速差取两项同比之差。':''}</p>`
+   z.proof={key,ai}
+   c.dialog(html((r?r.label:a.title)+' · '+x.code),`<div class="finProof">${lead}
+     <small>东方财富 F10 · 表内原值以元计。原文按项目、年份顺序、币种、单位与金额定位，需人工复核列头和附注。</small>
+     <div>${cards}</div>${files(c,z,terms)}</div>`)
+ }
+ function bind(c){
+   if(!live(c))return
+   const z=study(c),field=c.q('#finTerm')
+   if(field)field.onchange=()=>financeAction(c,'finTerm',field.value)
+   if(!z.packet&&!z.busy&&!z.error&&z.mode==='财务透视')request(c,z,'investStatements')
+ }
+ function redraw(c,focus){
+   const offsets=['.finSplit','.finCore','.finRadar','.finMatrix .scroll'].map(s=>[s,c.q(s)?.scrollTop])
+   c.render()
+   for(const [s,top] of offsets){
+     const node=c.q(s)
+     if(node&&top)node.scrollTop=top
+   }
+   if(focus)c.q(focus)?.scrollIntoView({block:'nearest'})
+ }
+ async function request(c,z,op,extra={}){
+   if(z.busy||!visible(c,z))return
+   const token={},term=selected(z)?.term
+   z.busy=token;z.error='';redraw(c)
+   const ok=()=>visible(c,z)&&z.busy===token&&term===selected(z)?.term
+   try{
+     const result=await api(op,{scene:'invest',code:c.s.code,...extra},c.zone)
+     if(!ok())return
+     if(op==='investFinancialPreview'){
+       const rt=result.runtime
+       z.ticket=result.ticket
+       c.dialog('预览 · AI 财务复核',`<div class="finPreview"><b>${html(rt.configured?rt.provider+' / '+rt.model:rt.error||'请配置模型')}</b>
+        <p>仅提交当前标的的公开报表数据与匹配原文。不会发送账户、持仓或买入理由。此次回复仅在当前视图保留。</p>
+        <details><summary>查看完整指令与材料</summary><pre>${html((result.instructions||'')+'\n'+result.prompt)}</pre></details>
+        ${z.ticket?c.btn('finSend','确认并复核','','primary'):''}</div>`)
+     }else if(op==='investFinancialGenerate'){
+       z.answer=result
+       if(!result.empty)z.issue=Math.max(0,selected(z).alerts.findIndex(a=>a.key===result.focus))
+     }else if(result.code===c.s.code){
+       z.packet=result;z.answer=null;z.ticket=null
+       if(op==='investStatementLocate'){
+         const {s}=c
+         for(const r of result.periods){
+           if(r.pdf&&!s.filings.some(f=>f.id===r.pdf.id))s.filings.unshift(r.pdf)
+           for(const link of [r.listing,r.results]){
+             if(link&&!s.library.some(f=>f.uid===link.uid))s.library.unshift(link)
+           }
+         }
+       }
+       if(op==='investStatementSync')z.term=''
+       if(op==='investStatementLocate'){
+         const doc=result.periods.find(r=>r.version===extra.version)
+         if(doc?.pdf)toast(`${doc.term}　已收录 ${doc.pdf.pages} 页，定位 ${Object.keys(doc.pins).length} 个科目`)
+       }
+       if(op!=='investStatementLocate')z.issue=0
+     }
+   }catch(e){
+     if(ok()){
+       z.error=e.message
+       if(op==='investStatementLocate'){
+         try{
+           const local=await api('investStatements',{scene:'invest',code:c.s.code},c.zone)
+           if(ok()&&local.code===c.s.code){z.packet=local;z.answer=null}
+         }catch{}
+       }
+     }
+   }finally{
+     if(z.busy===token)z.busy=null
+     if(visible(c,z))redraw(c,op==='investFinancialGenerate'?'.finAI':null)
+   }
+ }
+ async function originalPage(c,z,k){
+   const [t,id,requested]=k.split('|'),x=where(z,t),pin=x.pins[id],pdf=x.pdf,page=Number(requested||pin?.page||1)
+   if(!pdf||!Number.isInteger(page)||page<1||page>pdf.pages){toast('页码超出原件范围');return}
+   if(c.q('.finProof'))z.back=z.proof
+   else if(!c.q('.finOriginal'))z.back=null
+   const path=t+'|'+(id||'')+'|'
+   c.dialog(html(pdf.title),`<div class="finOriginal"><header>
+     ${z.back?c.btn('finBack','‹ 证据','','accent'):''}
+     ${page>1?c.btn('finPage','上一页',path+(page-1)):''}
+     <input id="finPageNum" type="number" min="1" max="${pdf.pages}" value="${page}" aria-label="原件页码"> / ${pdf.pages}
+     ${c.btn('finJump','跳转',path)} ${page<pdf.pages?c.btn('finPage','下一页',path+(page+1)):''}
+     <i></i><small>${pdf.digest.slice(0,12)}</small></header>
+     <p>${html(pin?.page===page?pin.quote:'人工核页 · 以发行人列头、单位与附注为准')}</p><div>正在读取原页…</div></div>`)
+   c.pop.scrollTop=0
+   const box=c.q('.finOriginal>div')
+   try{
+     const data=await api('investFilingImage',{scene:'invest',id:pdf.id,page,expectedDigest:pin?.digest||pdf.digest},c.zone)
+     if(visible(c,z)&&c.pop.open&&box.isConnected)box.innerHTML=`<img src="${html(data.image)}" alt="财报原页 ${page}">`
+   }catch(e){if(visible(c,z)&&box.isConnected)box.textContent=e.message}
+ }
+ function financeAction(c,a,k){
+   if(!live(c))return false
+   const z=study(c),x=selected(z)
+   if(z.busy){toast('正在读取财报，请稍候。');return true}
+   switch(a){
+   case 'finMode':z.mode=k;break
+   case 'finTerm':z.term=k;z.issue=0;z.answer=null;z.ticket=null;break
+   case 'finGroup':z.group=k;break
+   case 'finIssue':z.issue=+k;break
+   case 'finSync':request(c,z,'investStatementSync');return true
+   case 'finReload':request(c,z,'investStatements');return true
+   case 'finSources':
+     c.dialog('原始财报 · '+x.code,`<p>按报告期查找发行人全文。港股年报无法读取时将尝试同一截止日的全年业绩公告。</p>${files(c,z,[x.term,x.prior].filter(Boolean))}`);return true
+   case 'finLocate':
+     if(c.pop.open)c.pop.close()
+     request(c,z,'investStatementLocate',{version:where(z,k).version});return true
+   case 'finAIProof':proof(c,z,'',true);return true
+   case 'finMetric':case 'finProof':proof(c,z,a==='finMetric'?k:'');return true
+   case 'finBack':proof(c,z,z.back.key,z.back.ai);return true
+   case 'finJump':originalPage(c,z,k+c.q('#finPageNum').value);return true
+   case 'finPage':originalPage(c,z,k);return true
+   case 'finPreview':request(c,z,'investFinancialPreview',{version:x.version,snapshot:z.packet.snapshot});return true
+   case 'finSend':
+     c.pop.close()
+     request(c,z,'investFinancialGenerate',{version:x.version,snapshot:z.packet.snapshot,ticket:z.ticket})
+     z.ticket=null;return true
+   default:return false
+   }
+   if(a==='finIssue')redraw(c,'.finInspect')
+   else c.render()
+   return true
  }
  function select(c,e){
    c.v.work.event=e;c.v.work.filter='全部';c.go('资讯')
@@ -234,12 +490,13 @@ const InvestResearch=(()=>{
    }catch(ex){box.textContent=ex.message}finally{button.disabled=false}
  }
  function action(c,a,k){
+   if(a.startsWith('fin'))return financeAction(c,a,k)
    switch(a){
    case 'discloseSync':syncDisclosure(c);break
    case 'report':add(c,true);break
    case 'addEvent':add(c,false);break
    case 'record':record(c);break
-   case 'quarter':c.v.work.period=events(c).find(x=>x.term===k);c.go('研究');break
+   case 'quarter':c.v.work.period=events(c).find(x=>x.term===k);study(c).mode='披露摘要';c.go('研究');break
    case 'disclosure':select(c,events(c).find(x=>x.term===k));break
    case 'event':select(c,events(c)[+k]);break
    case 'filter':c.v.work.filter=k;c.render();break
@@ -281,10 +538,10 @@ const InvestResearch=(()=>{
    const {e}=active(c)
    return e?{title:'事件跟踪',question:'这条披露是否改变原判断？还需要核验哪些材料？',evidence:evidence(c,e),source:e.url||e.source}:{}
  }
- return {reportView,memo,news,eventMemo,feed,action,events,flags,select,windowData,financials}
+ return {reportView,bind,memo,news,eventMemo,feed,action,events,flags,select,windowData,financials}
 })()
 if(typeof module!=='undefined')module.exports=InvestResearch
 else{
- Invest.register('研究',{view:InvestResearch.reportView,memo:InvestResearch.memo,action:InvestResearch.action,feed:InvestResearch.feed})
+ Invest.register('研究',{view:InvestResearch.reportView,bind:InvestResearch.bind,memo:InvestResearch.memo,action:InvestResearch.action,feed:InvestResearch.feed})
  Invest.register('资讯',{view:InvestResearch.news,bind:c=>{c.q('.story.chosen')?.scrollIntoView({block:'nearest'})},memo:InvestResearch.eventMemo,events:InvestResearch.flags,select:(c,flag)=>InvestResearch.select(c,flag.item)})
 }
