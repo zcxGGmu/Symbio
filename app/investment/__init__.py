@@ -97,6 +97,11 @@ def multiples(d):
     return valuation.action(d)
 
 
+def match(d):
+    from . import matching
+    return matching.action(d)
+
+
 def sample(d):
     from . import samples
     return samples.action(d)
@@ -126,6 +131,7 @@ def alert(d):
 
 
 ACTIONS = {'investCapacity':capacity,'investSources':market,'investDirectory':market,'investQuotes':market,
+           'investMatch':match,'investMatchSave':match,'investMatchList':match,'investMatchRead':match,
            'investSample':sample,'investSampleFreeze':sample,'investSampleRead':sample,
            'investSampleList':sample,'investSamplePlan':sample,'investSamplePreview':sample,
            'investSampleImport':sample,

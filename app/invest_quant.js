@@ -139,7 +139,7 @@ const InvestQuant=(()=>{
  // of the fixed-pool simulator and never overwrites its positions or estimated returns.
  const label={open:'交易日',half:'半日市',closed:'休市',missing:'待核',in:'在池',out:'调出',
    trading:'交易',halted:'停牌',delisted:'退市',unknown:'待核'}
- const kinds={member:'成分',status:'状态',calendar:'日历',action:'公司行动',count:'应有总数',bar:'原价'}
+ const kinds={notice:'除权提示',terms:'当日交易参数',auction:'竞价成交',member:'成分',status:'状态',calendar:'日历',action:'公司行动',count:'应有总数',bar:'原价'}
  const marketName=m=>m==='HK'?'港股':'A 股'
  const stamp=t=>html(t?.replace('T',' ').replace('+08:00','')||'—')
  const button=(key,title,cls='')=>`<button type="button" data-sample="${html(key)}" class="${cls}">${html(title)}</button>`
@@ -186,7 +186,7 @@ const InvestQuant=(()=>{
      ${version(s.digest)}<small>回看 ${html(s.span)} 个交易日　动量 ${html(s.weight)}%　低波 ${100-s.weight}%　${saved?'只读留档 · '+stamp(saved):'本机当时已知'}</small></div>
      <i></i><div>成分 / 应有<strong>${html(s.count)} / ${html(s.coverage?.value||'—')}</strong></div>
      <div>可计算<strong>${s.rows.filter(r=>r.signal).length}</strong></div>
-     ${saved?'':button('freeze','冻结留档','primary')}</div>
+     ${saved?(s.ranked.length?button('match','模拟下一开盘','primary'):''):button('freeze','冻结留档','primary')}</div>
      <div class="sampleHint">${problems.length?`<b class="accent">暂停排名 · 存在幸存者偏差风险</b>　${html(problems.join('，'))}`:'成分数量与记录相符。仅对可计算的交易中标的排名。'}
        <small>来源完整性须另核，成分数量相符仍可能存在幸存者偏差。计划日历不含临时调整，缺失的公司行动可能影响信号。此截面不参与固定池回测。</small></div>
      <div class="sampleBar">${button('rows','历史成分',panel!=='calendar'?'active':'')}${button('calendar','交易日历',panel==='calendar'?'active':'')}
@@ -199,7 +199,9 @@ const InvestQuant=(()=>{
      <details><summary>列名与取值说明</summary><p>kind,date,code,value,published,source<br>
      date 为生效日。published 可填 YYYY-MM-DD 或带秒和 +08:00 的时刻，只有日期时最早次日可见。source 填来源和文号。<br>
      member 为 in / out，status 为 trading / halted / delisted。状态持续至下一次变化。count 填信号日成分总数，代码留空。<br>
-     calendar 逐日填 open / closed / half，代码留空。action 填 split:0.5 等除权日前价格乘数，支持 cash、rights、combined、unknown 或 none。bar 填未复权的 开:高:低:收:股数。</p></details>
+     calendar 逐日填 open / closed / half，代码留空。action 填 split:0.5 等除权日前价格乘数，支持 cash、rights、combined、unknown 或 none。bar 填未复权的 开:高:低:收:股数。<br>
+     模拟下一开盘需要两个执行日记录。terms 填 normal:参考价 或 risk:参考价（沪深主板风险警示），港元普通股填 pos:参考价:每手股数。特殊安排填 special。须在模拟申报前收录。<br>
+     auction 填开盘集合竞价成交价:成交股数，发布时间填当日实际撮合时刻，须在 09:30:00 或之前收录。不使用日线代替。</p></details>
      <div class="sampleBar"><input type="file" accept=".csv,text/csv" aria-label="历史记录 CSV">
      <input aria-label="计划日历年份" name="year" type="number" min="1900" max="2100" value="${year}">
      ${button('plan','填入缺失的计划日历')}</div>
@@ -212,6 +214,79 @@ const InvestQuant=(()=>{
      <i></i>${p.changes.length?button('import','确认追加版本','primary'):''}</div>`+
      table(['生效日','代码','类型','值','发布时间','来源','新版本'],p.changes.map(({item:x,revision})=>
       `<tr>${[x.date,x.code,kinds[x.kind],x.value,x.published,x.source,'v'+revision].map(v=>'<td>'+html(v)+'</td>').join('')}</tr>`).join(''))
+ }
+
+ // Order defaults come only from the frozen ranking and its unadjusted closing prices.
+ function matchForm(s,opts,input){
+   const hk=s.market==='HK',price=code=>String(last(s.rows.find(x=>x.code===code).bars).close)
+   const orders=input?.orders||s.ranked.slice(0,Math.min(10,opts.hold||3)).map(code=>({
+     code,side:'buy',qty:hk?'':code.startsWith('688')?200:100,limit:price(code)}))
+   const choices=input||{capital:opts.capital||1000000,commission:hk?8:3,minimum:hk?0:5,slip:0,participation:10}
+   const field=(key,title,max,step)=>`<label>${title}<input type="number" name="${key}" required min="${key==='participation'?1:0}" max="${max}" step="${step}" value="${html(choices[key])}"></label>`
+   return `<div class="matchBox">
+    <div class="sampleBar">${button('rows','‹　冻结信号')}<strong>开盘模拟</strong><span class="tag">${marketName(s.market)} · ${hk?'HKD':'CNY'}</span>
+    <i></i>${button('matchList','本信号的模拟留档','accent')}</div>
+    <div class="sampleHint">信号　${stamp(s.until)}　${version(s.digest)}<small>按冻结排名预填，限价取未复权收盘。仅填虚拟资金与持仓。模拟留档随行情库明文备份，请勿填写私人账目。事后自选参数有回看偏差。</small></div>
+    <div class="matchFields">${field('capital','期初现金',1e12,'.01')}${field('commission',hk?'佣金 bp':'含规费佣金 bp',100,'.001')}
+      ${field('minimum','最低佣金',10000,'.01')}${field('slip','滑点成本 bp',500,'.001')}${field('participation','竞价参与上限 %',100,1)}</div>
+    <div class="matchEdit"><b>限价委托 · 每行一笔</b>
+    <p>证券代码，方向（买 / 卖），股数，限价，期初可卖股数。用英文逗号分隔。同一代码的期初数量须一致，最多 50 笔。港股数量请按当日每手股数填写。</p>
+    <textarea aria-label="模拟限价委托" name="orders" rows="5" spellcheck="false">${html(orders.map(x=>[x.code,x.side==='buy'?'买':'卖',x.qty,x.limit,input?.positions[x.code]||0].join(',')).join('\n'))}</textarea>
+    <div class="sampleBar">${button('matchRun','模拟下一开盘','primary')}<small>先按行预留资金，竞价按价格、同价按行优先 · 整笔撮合 · 无真实订单</small></div>
+    <details open><summary>执行前需要核对的资料</summary>
+    <p>在「导入记录」补齐逐日日历、交易状态、执行日 terms 与 auction。按北京时间 ${hk?'09:10 申报，09:20–09:22 竞价，须按当日每手股数填写数量':'09:19 申报，09:25 竞价'}。只读截至 09:30:00 已收录的首版竞价价量，缺少记录会标明原因。滑点按成交额单列，不改变竞价价。</p>
+    <p>${hk?'仅港元普通股开市前竞价。假定券商允许即日回转，卖出款未模拟交收和提现。':'仅常规有涨跌幅限制的 A 股竞价。买入股数当日不可卖。'} 特殊安排与除权日暂停撮合。成交量上限仅为模型假设，无法还原真实排队。</p></details></div></div>`
+ }
+ function parseOrders(field,sample){
+   const positions={},orders=[]
+   for(const line of field('orders').trim().split(/\r?\n/)){
+     if(!line.trim())continue
+     const row=line.split(/[,，]/).map(x=>x.trim()),[code,side,qty,limit,held]=row
+     if(row.length!==5||!['买','卖'].includes(side)||!/^\d+$/.test(qty)||!/^\d+$/.test(held)||!limit)
+       throw Error('请检查委托第 '+(orders.length+1)+' 行的五列，数量和期初股数须为整数。')
+     if(Object.hasOwn(positions,code)&&positions[code]!==Number(held))throw Error('同一代码须填写相同的期初可卖股数。')
+     if(!sample.ranked.includes(code)&&Number(held))throw Error('期初股数只可填入本次有效排名中的股票。')
+     if(sample.ranked.includes(code))positions[code]=Number(held)
+     orders.push({code,side:side==='买'?'buy':'sell',qty:Number(qty),limit})
+   }
+   return {sample:sample.digest,orders,positions,capital:field('capital'),minimum:field('minimum'),
+     commission:field('commission'),slip:field('slip'),participation:Number(field('participation'))}
+ }
+ const feeNames={commission:'佣金',stamp:'印花税',transfer:'过户费',slippage:'滑点成本',settlement:'交收费',
+   exchange:'交易费',sfc:'证监会征费',afrc:'会财局征费'}
+ function matchLine(t){
+   const r=t.rule,p=t.proof,ok=t.result==='filled',balance=x=>html(x.cash+' / '+x.shares+' / '+x.available)
+   const facts=[p.status,p.terms,p.action,p.notice,p.execution?.calendar,p.execution?.status,p.execution?.terms,p.execution?.action,p.execution?.notice,p.auction]
+   const distinct=facts.filter((x,i)=>x&&facts.findIndex(v=>v?.version===x.version)===i)
+   return `<details class="matchTrade"><summary><span>#${html(t.index)}　${html(t.code)}</span>
+    <span>${t.side==='buy'?'买':'卖'} ${html(t.qty)} 股 · 限 ${html(t.limit)}</span>
+    <b class="${ok?'down':'accent'}">${ok?'已成交　'+html(t.price):t.result==='pending'?'待核':t.priority?'未成交':'拒单'}</b>
+    <span>${ok?'净额 '+html(t.net):html(t.reason)}</span></summary>
+    <div class="matchAudit"><b>${html(t.reason)}</b>　${version(t.id)}
+    <p>记账顺序 #${html(t.sequence)}　同股竞价顺序 ${html(t.priority??'—')}　信号排名 ${html(t.rank||'—')}　前收 ${html(t.priorClose||'—')}　${p.closeVersion?version(p.closeVersion):''}
+    　${t.at?'成交 '+stamp(t.at):t.checked?'核对 '+stamp(t.checked):'申报前检查'}</p>
+    ${r?`<p>${html(r.board)} · ${html(r.edition)}　${html(r.resale)}<br>起报 ${html(r.minimum)} 股　递增 ${html(r.step)} 股　单笔上限 ${html(r.maximum)} 股　
+      ${r.board==='港股 POS'?'首阶段限价':'涨跌幅'} ±${html(r.percent)}%　${html(r.low)} – ${html(r.high)}　限价最小变动 ${html(t.tick??'—')}
+      <br>印花税 ${html(r.stampBp)} bp · ${r.settlementBp?'双向　交收费 '+html(r.settlementBp)+' bp':'仅卖出　过户费 '+html(r.transferBp)+' bp'}</p>`:''}
+    <p>申报可用现金 ${html(t.free)}　可卖 ${html(t.sellable)} 股　预留需求 ${html(t.required??'—')}
+      ${t.capacity!=null?'　竞价容量 '+html(t.capacity)+' 股，已占 '+html(t.used)+' 股':''}</p>
+    ${ok?`<p>成交额 ${html(t.gross)}　成本合计 ${html(t.total)}<br>${Object.entries(t.fees).map(([k,v])=>html(feeNames[k]+' '+v)).join('　')}</p>`:''}
+    <p>现金 / 持股 / 可卖　${balance(t.before)}　→　${balance(t.after)}</p>
+    ${distinct.map(evidence).join('')}</div></details>`
+ }
+ function matchView(r,saved){
+   const fills=r.orders.filter(t=>t.result==='filled').length,o=r.input
+   return `<div class="matchBox"><div class="sampleBar">${button('rows','‹　冻结信号')}<strong>模拟成交与拒单</strong><i></i>
+     ${button('matchEdit','调整委托')}${button('matchList','模拟留档')}${saved?'':button('matchSave','保存本次模拟','primary')}</div>
+     <div class="sampleHead"><div><strong>${marketName(r.market)} · ${html(r.unit)}</strong>　${version(r.digest)}
+     <small>${saved?'只读留档 · '+stamp(saved):'开盘竞价模拟 · 不涉及真实账户'}</small></div><i></i>
+     <div>成交 / 委托<strong>${fills} / ${r.orders.length}</strong></div><div>成本合计<strong>${html(r.fees)}</strong></div>
+     <div>期末现金<strong>${html(r.cash)}</strong></div></div>
+     <div class="sampleHint">信号　${stamp(r.signal)}　→　申报　${stamp(r.submit)}　${version(r.sample)}
+     <small>期初 ${html(o.capital)}　佣金 ${html(o.commission)} bp，最低 ${html(o.minimum)}　滑点 ${html(o.slip)} bp　竞价参与上限 ${html(o.participation)}%　北京时间</small></div>
+     <details class="matchPath"><summary>交易日历 · ${r.calendar.length} 条记录</summary>${r.calendar.map(evidence).join('')}</details>
+     ${r.orders.map(matchLine).join('')}
+     <div class="sampleHint"><small>点开委托查看价格、费用与来源。现金为模拟记账余额，不表示可提现。未重建排队，参与率和佣金均为假设。</small></div></div>`
  }
  function sampleOpen(c){
    const {v,pop}=c,par=c.q('#params')?.elements,work=v.work,page=v.page,stock=v.code
@@ -230,9 +305,9 @@ const InvestQuant=(()=>{
    const root=c.q('.sampleDesk'),get=s=>root.querySelector(s),body=get('.sampleBody'),notice=get('[role=status]')
    const field=k=>get('[name="'+k+'"]').value
    const active=()=>c.active()&&pop.open&&root.isConnected&&v.page===page&&v.work===work&&v.code===stock
-   let sample,saved,expected,busy=false
+   let sample,saved,expected,report,busy=false
    function invalidate(){
-     sample=saved=expected=null
+     sample=saved=expected=report=null
      body.innerHTML='';notice.textContent='参数已变，请重新查询或导入。'
    }
    root.oninput=e=>{
@@ -244,7 +319,8 @@ const InvestQuant=(()=>{
      const scope={market:field('market'),pool:field('pool').trim()}
      const apiCall=(op,data={})=>api('investSample'+op,{scene:'invest',...data},c.zone)
      if(key==='input'){
-       if(get('textarea'))return
+       const area=get('textarea')
+       if(area&&area.name!=='orders')return
        expected=null;notice.textContent=''
        body.innerHTML=sampleImport(Number((field('at')||v.db?.now||new Date().toISOString()).slice(0,4)))
        return
@@ -257,7 +333,26 @@ const InvestQuant=(()=>{
      const controls=root.querySelectorAll('button,input,select,textarea')
      controls.forEach(x=>x.disabled=true)
      try{
-       if(key==='build'){
+       if(key.startsWith('match')){
+         const callMatch=(suffix,data)=>api('investMatch'+suffix,{scene:'invest',...data},c.zone)
+         if(key==='matchList'){
+           const {items}=await callMatch('List',{sample:sample.digest})
+           if(!active())return
+           body.innerHTML='<div class="sampleHistory">'+button('rows','‹　冻结信号','accent')+button('match','新建模拟')+
+             '<p>最近 50 份模拟留档 · 当前信号</p>'+items.map(x=>button('matchRead:'+x.id,x.saved.replace('T',' ')+'　'+x.id.slice(0,16))).join('')+(items.length?'':'尚未保存模拟记录。')+'</div>'
+         }else if(key==='match'||key==='matchEdit'){
+           body.innerHTML=matchForm(sample,opt,key==='matchEdit'?report.input:null)
+         }else if(key==='matchRun'){
+           const fresh=await callMatch('',parseOrders(field,sample))
+           if(!active()||fresh.sample!==sample.digest)return
+           report=fresh;body.innerHTML=matchView(report)
+         }else{
+           const entry=key==='matchSave'?await callMatch('Save',{...report.input,sample:sample.digest,expected:report.digest,confirm:true})
+             :await callMatch('Read',{id:key.slice(10)})
+           if(!active()||entry.report.sample!==sample.digest)return
+           report=entry.report;body.innerHTML=matchView(report,entry.saved)
+         }
+       }else if(key==='build'){
          const at=field('at')
          const until=at?at+(at.length===16?':00':'')+'+08:00':''
          const next=await apiCall('',{...scope,until,span:Number(field('span')),weight:Number(field('weight'))})

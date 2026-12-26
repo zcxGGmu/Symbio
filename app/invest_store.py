@@ -225,6 +225,9 @@ def restore(base, raw):
         if db.execute("SELECT 1 FROM notes WHERE kind IN ('sample-input-v1','sample-frozen-v1') LIMIT 1").fetchone():
             from investment import samples
             samples.validate_archive(db)
+        if db.execute("SELECT 1 FROM notes WHERE kind='auction-replay-v1' LIMIT 1").fetchone():
+            from investment import matching
+            matching.validate_archive(db)
         watch_settings(db)
         if db.execute("SELECT 1 FROM notes WHERE kind IN ('wire-v1','wire-link-v1')").fetchone():
             from investment import wire

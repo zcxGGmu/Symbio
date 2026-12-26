@@ -69,6 +69,9 @@ def validate(item,seen):
         check(value in ('unknown','none') or
               re.fullmatch(r'(split|cash|rights|combined):[0-9]{1,4}(?:\.[0-9]{1,12})?',value)
               and Decimal('0.0001')<=Decimal(value.split(':')[1])<=1000,'公司行动需填类别与正的价格乘数。')
+    elif kind in ('terms','auction'):
+        from . import matching
+        matching.validate_input(kind,market,dt,value,published)
     elif kind=='bar':
         raw_bar(value,dt)
         check(effective<=seen.date(),'不能导入未来日线。')

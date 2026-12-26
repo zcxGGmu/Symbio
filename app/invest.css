@@ -960,3 +960,25 @@ dialog:has(.sampleDesk)>section{padding:0}
 .sampleImport input[type=number]{width:86px}
 .sampleImport textarea{font:13px/1.65 ui-monospace,monospace;white-space:pre}
 .sampleHistory button{width:100%;justify-content:start;padding:12px;border-bottom:1px solid var(--line);white-space:normal}
+
+/* INV-26 · frozen signal, opening orders and their dated evidence */
+.matchFields{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px;padding:16px 20px;border-block:1px solid var(--edge)}
+.matchFields label{font-size:.91em;color:var(--dim)}
+.matchFields input{display:block;margin-top:6px;color:var(--fg)}
+.matchEdit,.matchAudit,.matchPath{padding:12px 20px}
+.matchEdit .sampleBar{padding:8px 0;background:none;border:0}
+.matchEdit textarea{font:14px/1.7 ui-monospace,monospace}
+.matchTrade,.matchPath{border-block-start:1px solid var(--edge)}
+.matchTrade>summary{display:grid;grid-template-columns:1.15fr 1.4fr 1fr 2fr;align-items:center;gap:14px;padding:14px 20px;color:var(--fg)}
+.matchTrade>summary span:first-child{color:var(--a)}
+.matchTrade>summary span:first-child:before{content:'▸　'}
+.matchTrade[open]>summary span:first-child:before{content:'▾　'}
+.matchTrade>summary:hover,.matchTrade[open]>summary{background:var(--high)}
+.matchAudit{background:var(--panel)}
+.matchAudit .sampleSource,.matchPath .sampleSource{padding-inline:0}
+.matchAudit p{line-height:1.7;overflow-wrap:anywhere}
+.matchBox .sampleHead strong{overflow-wrap:anywhere}
+@media(max-width:850px){
+ .matchTrade>summary{grid-template-columns:1fr 1.5fr;gap:5px}
+ .matchFields{grid-template-columns:repeat(3,minmax(0,1fr))}
+}
