@@ -26,16 +26,17 @@ def hk_codes(day):
     return {r['c']: int(r['i']) for r in rows}
 
 
-def notices(code, now):
+def notices(code, now, since=None):
     num, market = store.symbol(code)
+    size = 100 if since else 40
     if market == 'HK':
         sid = hk_codes(now.date()).get(num)
         desk.check(sid, '未匹配披露易编号')
         url = HKEX+'/search/titleSearchServlet.do?'+urlencode(dict(
             lang='ZH',category=0,market='SEHK',searchType=1,documentType=-1,t1code=-2,t2Gcode=-2,
-            t2code=-2,stockId=sid,fromDate=(now-timedelta(days=120)).strftime('%Y%m%d'),
-            toDate=now.strftime('%Y%m%d'),sortDir=0,sortBy='DateTime',rowRange=40))
-        for row in json.loads(store.fetch(url)['result'])[:40]:
+            t2code=-2,stockId=sid,fromDate=(since or now-timedelta(days=120)).strftime('%Y%m%d'),
+            toDate=now.strftime('%Y%m%d'),sortDir=0,sortBy='DateTime',rowRange=size))
+        for row in json.loads(store.fetch(url)['result'])[:size]:
             if num not in re.findall(r'\b\d{5}\b',row['STOCK_CODE']):
                 continue
             link = row['FILE_LINK']
@@ -44,15 +45,21 @@ def notices(code, now):
             stamp = datetime.strptime(row['DATE_TIME'],'%d/%m/%Y %H:%M')
             yield 'hk-'+str(int(row['NEWS_ID'])), stamp, text(row['TITLE']), HKEX+link, '港交所披露易'
     else:
-        url = 'https://np-anotice-stock.eastmoney.com/api/security/ann?'+urlencode(
-            dict(sr=-1,page_size=40,page_index=1,ann_type='A',stock_list=num))
-        for row in store.fetch(url)['data']['list'][:40]:
+        params = dict(sr=-1,page_size=size,page_index=1,ann_type='A',stock_list=num)
+        if since:
+            params.update(begin_time=str(since),end_time=str(now.date()))
+        url = 'https://np-anotice-stock.eastmoney.com/api/security/ann?'+urlencode(params)
+        for row in store.fetch(url)['data']['list'][:size]:
             if not any(x['stock_code']==num for x in row['codes']):
                 continue
             ident = row['art_code']
             if not re.fullmatch('AN[0-9]+',ident):
                 continue
-            stamp = datetime.strptime(row['display_time'][:19],'%Y-%m-%d %H:%M:%S')
+            published = row.get('display_time') or (row.get('notice_date') or '')[:10]+' 23:59:00'
+            try:
+                stamp = datetime.strptime(published[:19],'%Y-%m-%d %H:%M:%S')
+            except ValueError:
+                continue
             link = 'https://data.eastmoney.com/notices/detail/'+num+'/'+ident+'.html'
             yield 'cn-'+ident, stamp, text(row['title']), link, '东方财富 · 公司公告'
 
@@ -93,6 +100,9 @@ def accounts(code, now):
             if len(currencies)!=1:
                 continue
             unit = next(iter(currencies))
+            # MAININDICATOR can contain converted RMB amounts even for HKD reporters.
+            if unit != 'CNY':
+                continue
             start = date.fromisoformat(row['START_DATE'][:10])
             stamp = now.strftime('%Y-%m-%d %H:%M')
         else:
@@ -132,7 +142,8 @@ def sync(code):
         with store.connect() as db:
             db.execute('BEGIN IMMEDIATE')
             for uid, doc in rows.items():
-                precision = 'minute' if key=='notices' else 'unknown' if code.endswith('.HK') else 'date'
+                precision = ('date' if uid.startswith('cn-') and doc['time']=='23:59' else 'minute'
+                             ) if key=='notices' else 'unknown' if code.endswith('.HK') else 'date'
                 store.write_event(db,code,uid,doc,precision)
             result[key] = len(rows)
     return result

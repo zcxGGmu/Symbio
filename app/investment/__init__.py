@@ -71,6 +71,11 @@ def focus(d):
     return relevance.action(d)
 
 
+def statement(d):
+    from . import statements
+    return statements.action(d)
+
+
 def personal(d):
     from . import ledger
     return ledger.action(d)
@@ -90,6 +95,7 @@ def alert(d):
 
 
 ACTIONS = {'investCapacity':capacity,'investSources':market,'investDirectory':market,'investQuotes':market,
+           'investStatements':statement,'investStatementSync':statement,'investStatementLocate':statement,
            'investWatch':watch,'investMinutes':market,'investAlerts':alert,'investAlertRules':alert,
            'investAlertDetail':alert,'investAlertPermit':alert,'investAlertPreview':alert,
            'investAlertGenerate':alert,'investAlertAuto':alert,

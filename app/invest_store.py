@@ -216,6 +216,9 @@ def restore(base, raw):
             event_versions(row['code'], row['ident'], json.loads(row['payload']))
         for row in db.execute("SELECT * FROM notes WHERE kind='price-revision'"):
             price_revision(row)
+        for row in db.execute("SELECT DISTINCT code FROM notes WHERE kind='statement-v1'"):
+            from investment import statements
+            statements.history(db,row[0])
         watch_settings(db)
         if db.execute("SELECT 1 FROM notes WHERE kind='ledger' OR id='private-portfolio-v1'").fetchone():
             from investment import vault
