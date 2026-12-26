@@ -98,3 +98,89 @@ class Search(Fixture):
             self.assertEqual(self.call('bookIndexStatus', **key)['state'], 'empty')
             self.assertEqual(self.call('bookFullSearch', **key, term='石阶')['hits'], hits)
             self.assertEqual(self.call('bookIndexBuild', **key)['state'], 'ready')
+
+    def test_expansion_keeps_raw_spelling_and_longest_literal_alias(self):
+        key = self.edition('# 记录\n🌊Tide tides tideless Tide.\n潮水、小潮、潮、小潮。\n'
+                           'study studies studied studying Restudy.\nRUN ran Running run runners.\n[.*] <i>')
+        queries = [
+            ('tide', ['潮', '小潮', '潮水'], ['Tide','tides','Tide','潮水','小潮','潮','小潮']),
+            ('study', [], ['study','studies','studied','studying']),
+            ('run', [], ['RUN','ran','Running','run']),
+            ('不存在', ['[.*]', '<i>'], ['[.*]', '<i>']),
+        ]
+        original = self.call('bookOpen', book=key['book'], version=key['version'], chapter='c1')
+        for indexed in (False, True):
+            if indexed:
+                self.call('bookIndexBuild', **key)
+            for term, aliases, words in queries:
+                result = self.call('bookFullSearch', **key, term=term, mode='expand', aliases=aliases)
+                self.assertEqual([h['word'] for h in result['hits']], words)
+                for h in result['hits']:
+                    a = h['anchor']
+                    p = original['paragraphs'][h['ordinal'] - 1]
+                    self.assertEqual(p['text'][a['start']:a['end']], h['word'])
+                    kind = 'alias' if h['word'] in aliases else 'exact' if h['word'] == term else 'form'
+                    self.assertEqual(h['kind'], kind)
+        self.assertEqual(self.call('bookFullSearch', **key, term='Tide')['total'], 2)
+        for options in (dict(mode='other'), dict(mode='exact', aliases=['潮']), dict(aliases=['潮']*6),
+                        dict(aliases=['x\n']), dict(aliases=['x'*41]), dict(aliases=[False]), dict(aliases='x')):
+            with self.assertRaises(ValueError):
+                self.call('bookFullSearch', **key, term='潮', **dict({'mode':'expand'}, **options))
+
+    def test_cutoff_precedes_counts_context_headings_pages_and_model_selection(self):
+        import books
+        import json
+        key = self.edition('# 序曲\n海潮。\n# 灯塔\n🌊潮起。夜航者看见灯塔。后文机密，潮起。\n# 结局秘密\n潮起。')
+        at = self.call('bookOpen', book=key['book'], version=key['version'], chapter='c2')
+        row = at['paragraphs'][1]
+        limit = dict(row['anchor'], end=row['text'].index('后文'))
+        query = dict(key, term='海潮', aliases=['灯塔'], mode='expand', until=limit)
+        for indexed in (False, True):
+            if indexed:
+                self.call('bookIndexBuild', **key)
+            r = self.call('bookFullSearch', **query)
+            self.assertEqual((r['total'], [h['kind'] for h in r['hits']]), (3, ['exact','alias','alias']))
+            self.assertEqual(self.call('bookFullSearch', **dict(query, offset=3))['hits'], [])
+            self.assertNotIn('后文', str(r))
+            self.assertNotIn('结局', str(r))
+            single = self.call('bookFullSearch', **key, term='潮起', until=dict(limit, end=2))
+            self.assertEqual(single['total'], 0)
+            for bad in (None, {}, dict(limit, chapter='c99'), dict(limit, version='abc'),
+                        dict(limit, end=9999), dict(limit, start=False), dict(limit, revision='stale')):
+                with self.assertRaises(ValueError):
+                    self.call('bookFullSearch', **dict(query, until=bad, term='没有命中'))
+        h = r['hits'][-1]
+        quote = h['excerpt']
+        self.assertEqual(quote['text'], '夜航者看见灯塔。')
+        material = dict(row['anchor'], start=quote['start'], end=quote['end'])
+        args = dict(book=key['book'], version=key['version'], chapter='c2', revision=at['revision'], scope=['p2'])
+        guide = dict(schema=1, view='map', edges=[], missing=[], nodes=[
+            dict(id='n1', kind='observation', text='航标', detail='有人看见灯塔。',
+                 ask='谁看见了？', refs=[dict(source='s1', quote='看见灯塔')])])
+        with patch.object(books, '_pending', {}), mock_text(json.dumps(guide)) as send:
+            preview = self.call('bookGuidePreview', **args, question='看到了什么？', anchors=[material])
+            send.assert_not_called()
+            self.assertEqual(json.loads(preview['prompt'].splitlines()[-1])['passages'],
+                             [dict(source='s1', text=quote['text'])])
+            answer = self.call('bookGuideGenerate', **args, ticket=preview['ticket'], snapshot=preview['snapshot'])
+            send.assert_called_once()
+            ref = answer['guide']['nodes'][0]['refs'][0]
+            self.assertEqual(self.call('bookLocate', **args, anchor=ref['anchor'])['text'], '看见灯塔')
+
+    def test_pdf_page_ceiling_and_exact_coordinates(self):
+        import importlib.util
+        if not importlib.util.find_spec('pymupdf'):
+            self.skipTest('Optional PDF component unavailable')
+        from test_books_pdf import encoded, sample
+        key = self.edition(encoded(sample()), format='pdf')
+        self.call('bookIndexBuild', **key)
+        with patch.object(library.pdf, 'parse', side_effect=AssertionError):
+            result = self.call('bookFullSearch', **key, term='line', mode='expand', aliases=['Evidence'])
+            self.assertEqual(result['hits'][-1]['anchor']['page'], 2)
+            until = result['hits'][1]['anchor']
+            first = self.call('bookFullSearch', **key, until=until, term='line')
+            self.assertEqual(first['total'], 2)
+            self.assertEqual(first['hits'][1]['excerpt']['text'], 'Second line')
+            self.assertNotIn('Third', str(first))
+            with self.assertRaises(ValueError):
+                self.call('bookFullSearch', **key, term='line', until=dict(until, page=2))

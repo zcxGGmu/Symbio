@@ -1,5 +1,6 @@
 """Offline edition search. Only committed, verified sections can accelerate a query."""
 import json
+import re
 
 from . import library as lib
 
@@ -113,36 +114,146 @@ def index(d):
     return _status(item, start + len(batch))
 
 
+# These are local leads, never substituted into a quotation or sent with a prompt.
+_IRREGULAR = (
+    ('be', 'am', 'is', 'are', 'was', 'were', 'being', 'been'),
+    ('go', 'goes', 'went', 'gone', 'going'),
+    ('read', 'reads', 'reading'), ('run', 'runs', 'ran', 'running'),
+    ('write', 'writes', 'wrote', 'written', 'writing'),
+    ('see', 'sees', 'saw', 'seen', 'seeing'), ('child', 'children'),
+    ('think', 'thinks', 'thought', 'thinking'), ('find', 'finds', 'found', 'finding'),
+    ('make', 'makes', 'made', 'making'), ('take', 'takes', 'took', 'taken', 'taking'),
+)
+
+
+def _forms(word):
+    """Conservative English headword expansion. Alias spelling stays reader-controlled."""
+    if not re.fullmatch('[a-z]{2,40}', word):
+        return set()
+    for forms in _IRREGULAR:
+        if word in forms:
+            return set(forms)
+    if re.search('[^aeiou]y$', word):
+        return {word[:-1] + suffix for suffix in ('ies', 'ied')} | {word + 'ing'}
+    plural = word + ('es' if word.endswith(('s', 'x', 'z', 'ch', 'sh')) else 's')
+    if word.endswith('e') and not word.endswith(('ee', 'ie')):
+        return {plural, word + 'd', word[:-1] + 'ing'}
+    double = re.fullmatch('[^aeiou]*[aeiou][b-df-hj-np-tv-z]', word) and word[-1] not in 'wxy'
+    stem = word + word[-1] if double else word
+    return {plural, stem + 'ed', stem + 'ing'}
+
+
+def _matcher(d, term):
+    mode = d.get('mode', 'exact')
+    aliases = d.get('aliases', [])
+    lib._check(mode in ('exact', 'expand') and isinstance(aliases, list) and len(aliases) <= 5
+               and (not aliases or mode == 'expand'), '请核对匹配方式，最多填写 5 个别名。')
+    if mode == 'exact':
+        return [tuple(_pairs(term))], None, {}
+    primary = term.translate(_LOWER)
+    names = {word:'form' for word in _forms(primary)}
+    for alias in aliases:
+        lib._check(isinstance(alias, str) and 0 < len(alias.strip()) <= 40
+                   and not lib._CONTROL.search(alias) and '\n' not in alias and '\r' not in alias,
+                   '每个别名请填写 1 至 40 字单行文字。')
+        names[alias.strip().translate(_LOWER)] = 'alias'
+    names[primary] = 'form'
+
+    def pattern(word):
+        value = re.escape(word)
+        return r'(?<!\w)' + value + r'(?!\w)' if re.fullmatch('[a-z]+', word) else value
+
+    # Longest spelling wins at one position. No user-supplied regex syntax.
+    words = sorted(names, key=lambda w: (-len(w), w))
+    regex = re.compile('|'.join(map(pattern, words)), re.ASCII | re.IGNORECASE)
+    return [tuple(_pairs(w)) for w in words], regex, names
+
+
+def _ceiling(item, sections, until):
+    from . import _resolve
+    for section in sections:
+        if section['chapter'] == until.get('chapter'):
+            source = lib._chapter(item, section)
+            row = _resolve(source.rows([k for k, _ in source.blocks]), until)
+            return int(source.chapter[1:]), row['ordinal'], until['end']
+    raise ValueError('阅读上限已失效，请重新定位。')
+
+
+def _excerpt(text, start, end):
+    """An optional sentence for the reading map, clipped at the already applied ceiling."""
+    stops = '。！？!?；;\n'
+    left = max(0, start - 96)
+    right = min(len(text), end + 96)
+    for i in range(start - 1, left - 1, -1):
+        if text[i] in stops or (text[i] == '.' and text[i+1].isspace()):
+            left = i + 1
+            break
+    for i in range(end, right):
+        if text[i] in stops or (text[i] == '.' and (i+1 == len(text) or text[i+1].isspace())):
+            right = i + (text[i] != '\n')
+            break
+    while left < start and text[left].isspace():
+        left += 1
+    return dict(start=left, end=right, text=text[left:right])
+
+
+def _matches(text, term, regex, names):
+    if regex:
+        for m in regex.finditer(text):
+            word = m.group()
+            yield m.start(), m.end(), 'exact' if word == term else names[word.translate(_LOWER)]
+    else:
+        start = text.find(term)
+        while start >= 0:
+            end = start + len(term)
+            yield start, end, 'exact'
+            start = text.find(term, end)
+
+
 def full_search(d):
-    """Keep literal, non-overlapping matches and half-open Unicode offsets."""
-    lib._check(_KEYS | {'term'} <= set(d) <= _KEYS | {'term', 'offset'})
+    """Resolve hits in book order. The original exact search also works without an index."""
+    lib._check(_KEYS | {'term'} <= set(d) <= _KEYS | {'term', 'offset', 'mode', 'aliases', 'until'})
     term = lib._text(d, 'term', 80, True)
     offset = d.get('offset', 0)
     lib._check(type(offset) is int and 0 <= offset <= 4 * 1024**2, '请核对查找位置。')
-    pairs = tuple(_pairs(term))
+    pairs, regex, names = _matcher(d, term)
+    until = d.get('until')
+    lib._check('until' not in d or isinstance(until, dict), '请选择阅读上限。')
+
+    def accept(seq, bits):
+        return ((until is not None and f'c{seq}' == until.get('chapter'))
+                or any(_possible(bits, p) for p in pairs))
+
     with lib._database(d) as db:
         item, raw, binding = _source(db, d)
-        status, sections = _inspect(db, item, binding, lambda seq, bits: _possible(bits, pairs))
+        status, sections = _inspect(db, item, binding, accept)
     if status['state'] != 'ready':
         sections = lib._sections(item, raw)
+    limit = _ceiling(item, sections, until) if until is not None else None
     hits = []
     total = 0
     for section in sections:
+        seq = int(section['chapter'][1:])
+        if limit and seq > limit[0]:
+            break
         source = lib._chapter(item, section)
         for ordinal, (block, text) in enumerate(source.blocks, 1):
-            count = text.count(term)
-            if count and total + count > offset and len(hits) < 20:
-                start = 0
-                for index in range(count):
-                    start = text.index(term, start)
-                    end = start + len(term)
-                    if total + index >= offset:
-                        anchor = source.anchor(ordinal, block, start, end)
-                        hits.append(dict(anchor=anchor, ordinal=ordinal, heading=section['heading'],
-                                         before=text[max(0, start-24):start], after=text[end:end+32]))
-                        if len(hits) == 20:
-                            break
-                    start = end
-            total += count
+            if limit and (seq, ordinal) > limit[:2]:
+                break
+            if limit and (seq, ordinal) == limit[:2]:
+                text = text[:limit[2]]
+            if not regex:
+                count = text.count(term)
+                if len(hits) == 20 or total + count <= offset:
+                    total += count
+                    continue
+            for start, end, kind in _matches(text, term, regex, names):
+                total += 1
+                if total > offset and len(hits) < 20:
+                    anchor = source.anchor(ordinal, block, start, end)
+                    hits.append(dict(anchor=anchor, ordinal=ordinal, kind=kind, word=text[start:end],
+                                     heading=f'第 {seq} 节' if limit else section['heading'],
+                                     before=text[max(0, start-24):start], after=text[end:end+32],
+                                     excerpt=_excerpt(text, start, end)))
     return dict(book=item['book'], version=item['version'], term=term, offset=offset,
-                total=total, hits=hits, index=status)
+                mode=d.get('mode', 'exact'), until=until, total=total, hits=hits, index=status)
