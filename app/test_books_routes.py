@@ -1,5 +1,9 @@
 """Disposable multi-book routes, using the real ticket and archive contracts."""
 import json
+from unittest.mock import patch
+
+import desk
+from books import archive as arc
 
 from ai_mock import mock_text
 from test_books_archive import Fixture
@@ -112,3 +116,67 @@ class Routes(Fixture):
         three = self.generate(dict(stops=self.plan['stops']+[stop('s3','风向')],
                                    pairs=self.plan['pairs']+[pair('s3','s1'),pair('s2','s3')]))
         self.assertEqual(len(three['pairs']),3)
+
+    def state(self):
+        return dict(order=['s1','s2'],cursor='s2',done=['s1'],notes={'s1':'这个条件不够','s2':''},summary='有待比较')
+
+    def save(self):
+        return self.call('bookRouteSave',picks=self.picks,draftKey=self.generate()['draftKey'],**self.state())
+
+    def test_saved_plan_order_progress_restore_and_conflict(self):
+        first = self.save()
+        key = dict(id=first['id'],rev=first['rev'])
+        self.assertEqual(self.call('bookRouteOpen',**key),first)
+        self.assertEqual(self.call('bookRoutes')['items'][0]['position'],2)
+        self.assertEqual(self.call('bookRoutes',practice=True)['items'],[])
+        state = dict(self.state(),done=['s1','s2'],summary='重新核对时间',order=['s2','s1'])
+        with mock_text('') as send:
+            changed = self.call('bookRouteUpdate',**key,**state)
+            for op in ('bookRouteUpdate','bookRouteRemove'):
+                with self.assertRaises(ValueError):
+                    self.call(op,**key,**(state if op=='bookRouteUpdate' else {}))
+            key['rev'] = 2
+            self.assertEqual(changed['summary'],'重新核对时间')
+            self.assertEqual(self.call('bookRoutes')['items'][0]['position'],1)
+            backed = self.snap()
+            self.assertEqual(json.loads(backed[arc.INDEX])['schema'],5)
+            counts = self.restore(self.zipread(backed))
+            self.assertEqual(counts['routes'],1)
+            with patch.object(desk,'DATA',self.out):
+                self.assertEqual(self.call('bookRouteOpen',**key),changed)
+            self.call('bookRouteRemove',**key)
+            self.assertEqual(json.loads(self.snap()[arc.INDEX])['schema'],1)
+            send.assert_not_called()
+
+    def test_draft_binding_and_snapshot_revalidation(self):
+        draft = self.generate()['draftKey']
+        for change in (dict(picks=self.picks[:2]),dict(practice=True),dict(cursor='s3'),
+                       dict(done=['s1']*2),dict(order=['s2']*2),dict(notes={}),dict(summary='x'*1201)):
+            with self.assertRaises(ValueError):
+                self.call('bookRouteSave',**dict(dict(self.state(),picks=self.picks,draftKey=draft),**change))
+        self.assertEqual(self.call('bookRoutes')['items'],[])
+        self.save()
+        members = self.snap()
+        for mutate in (lambda r:r.update(second=None),lambda r:r['payload'].update(order=['s1']),
+                       lambda r:r['payload']['stops'][0].update(quote='伪造的原文'),
+                       lambda r:r['payload']['stops'][0]['anchor'].update(start=99),
+                       lambda r:r['payload']['pairs'][0].update(right='s3'),
+                       lambda r:r['payload'].update(ticket='secret')):
+            meta = json.loads(members[arc.INDEX])
+            mutate(meta['routes'][0])
+            with self.assertRaises(ValueError):
+                self.restore(dict(members,**{arc.INDEX:arc._encode(meta)}))
+
+    def test_archived_versions_and_cascading_delete_only_for_stops(self):
+        first = self.save()
+        for item,expected in ((self.c,0),(self.a,1)):
+            key = dict(book=item['book'],version=item['version'])
+            self.call('bookArchive',**key,archived=True,rev=1)
+            if expected:
+                with self.assertRaises(ValueError):
+                    self.call('bookRouteOpen',id=first['id'],rev=1)
+                self.snap()
+            preview = self.call('bookDeletePreview',**key,rev=2)
+            self.assertEqual(preview['impact'].get('routes',0),expected)
+            self.call('bookDelete',**key,rev=2,confirmation=preview['confirmation'])
+            self.assertEqual(len(self.call('bookRoutes')['items']),1-expected)

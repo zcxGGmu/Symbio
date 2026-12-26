@@ -8,11 +8,18 @@ import time
 import desk
 import engine
 from . import _citation, _plain, _question, _unique_fields
-from . import library as lib
+from . import library as lib, outcomes
 
 _check = lib._check
 _BOOK = {'book', 'version', 'editionRev'}
+_STATE = {'order','cursor','done','notes','summary'}
+_REF = {'id','rev'}
 _FIELDS = {
+    'bookRoutes': set(),
+    'bookRouteSave': {'draftKey','picks'} | _STATE,
+    'bookRouteOpen': _REF,
+    'bookRouteUpdate': _REF | _STATE,
+    'bookRouteRemove': _REF,
     'bookRouteClues': _BOOK | {'question', 'offset'},
     'bookRoutePreview': {'question', 'picks'},
     'bookRouteGenerate': {'question', 'picks', 'ticket'},
@@ -196,4 +203,126 @@ def action(d):
     if op=='bookRouteClues':
         with lib._database(d) as db:
             return _clues(db,d)
-    return _generate(d)
+    if op in ('bookRoutePreview','bookRouteGenerate'):
+        return _generate(d)
+    with lib._database(d,op not in ('bookRoutes','bookRouteOpen')) as db:
+        return _saved(db,d)
+
+# References bind deletion of a book to every plan that actually cites it.
+_SLOTS = ('first','second','third')
+_MISSING = '路线已更新或移除，请从多书共读重新打开。'
+_EXPIRED = '路线草稿已过期或选材有变，请重新预览。'
+
+
+def ensure(db):
+    if not lib._routes_ready(db):
+        outcomes.ensure(db)
+        db.execute("""CREATE TABLE routes(
+            id TEXT PRIMARY KEY, rev INTEGER NOT NULL, updated INTEGER NOT NULL,
+            first TEXT NOT NULL REFERENCES editions(version) ON DELETE CASCADE,
+            second TEXT REFERENCES editions(version) ON DELETE CASCADE,
+            third TEXT REFERENCES editions(version) ON DELETE CASCADE,
+            payload TEXT NOT NULL)""")
+        db.execute('PRAGMA user_version=5')
+
+
+def validate(row, chapters, headings=None):
+    """Use the same source and comparison checks for live routes and untrusted ZIPs."""
+    p = row['payload']
+    _check(isinstance(p,dict) and set(p)==_STATE | {'question','demo','stops','pairs'} and
+           _question(p)==p['question'] and type(p['demo']) is bool, _INVALID)
+    _check(isinstance(p['stops'],list) and 1<=len(p['stops'])<=3, _INVALID)
+    rows, versions, stops = {}, [], []
+    for s in p['stops']:
+        _check(isinstance(s,dict) and isinstance(s.get('anchor'),dict) and
+               s.get('source') in ('s1','s2','s3','s4','s5','s6'), _INVALID)
+        a = s['anchor']
+        key = (desk.ident(a.get('version')), a.get('chapter'))
+        _check(isinstance(key[1],str) and key in chapters, _STALE)
+        passage = _passage(chapters[key],a)
+        if headings:
+            passage['heading'] = headings[key]
+        _check(all(r['text'].strip()!=passage['text'].strip() for r in rows.values()), _INVALID)
+        rows[s['source']] = passage
+        versions.append(key[0])
+        stops.append({k:v for k,v in s.items() if k!='anchor'})
+    _check([row[k] for k in _SLOTS] == versions+[None]*(3-len(versions)), _INVALID)
+    checked = _checked(dict(stops=stops,pairs=p['pairs']),rows)
+    order, cursor, done, notes = (p[k] for k in ('order','cursor','done','notes'))
+    _check(isinstance(order,list) and len(order)==len(rows) and all(isinstance(k,str) for k in order)
+           and set(order)==set(rows) and cursor in order and isinstance(done,list) and len(done)<=len(order)
+           and all(k in order for k in done) and len(done)==len(set(done))
+           and isinstance(notes,dict) and set(notes)==set(rows), _INVALID)
+    for value in [p['summary'],*notes.values()]:
+        outcomes._text(value)
+    return dict(p,stops=checked,id=row['id'],rev=row['rev'],updated=row['updated'])
+
+
+def _detail(db,row):
+    chapters, headings = {}, {}
+    for s in row['payload']['stops']:
+        a = s['anchor']
+        item, sections = lib._read(db,a['book'],a['version'])
+        section = next((c for c in sections if c['chapter']==a['chapter']),None)
+        _check(section,_STALE)
+        key = (a['version'],a['chapter'])
+        chapters[key] = lib._chapter(item,section)
+        headings[key] = section['heading']
+    return validate(row,chapters,headings)
+
+
+def _list(db):
+    entries = []
+    if lib._routes_ready(db):
+        for r in db.execute('SELECT * FROM routes ORDER BY updated DESC'):
+            p = json.loads(r['payload'])
+            entries.append(dict(id=r['id'],rev=r['rev'],updated=r['updated'],question=p['question'],
+                                versions=[r[k] for k in _SLOTS if r[k]],demo=p['demo'],
+                                done=len(p['done']),position=p['order'].index(p['cursor'])+1))
+    return dict(items=entries)
+
+
+def _from_draft(db,d):
+    key = d['draftKey']
+    with _lock:
+        saved = isinstance(key,str) and _drafts.get(key)
+    _check(saved and time.monotonic()<saved[0] and
+           saved[1]==lib._stamp([str(desk.root()),d['picks']]), _EXPIRED)
+    for pick in d['picks']:
+        item = lib._edition(db,pick['book'],pick['version'])
+        _check(not item['archived'] and item['rev']==pick['editionRev'], _STALE)
+    p = json.loads(saved[2])
+    for s in p['stops']:
+        for k in ('ordinal','citation','heading','text'):
+            del s[k]
+    versions = [s['anchor']['version'] for s in p['stops']]
+    return dict(id=desk.uid(),rev=1,updated=outcomes._now(),payload=p,
+                **dict(zip(_SLOTS,versions+[None]*(3-len(versions)))))
+
+
+def _saved(db,d):
+    op = d['op']
+    if op=='bookRoutes':
+        return _list(db)
+    create = op=='bookRouteSave'
+    if create:
+        row = _from_draft(db,d)
+    else:
+        old = lib._routes_ready(db) and db.execute('SELECT * FROM routes WHERE id=?',(desk.ident(d['id']),)).fetchone()
+        _check(old and type(d['rev']) is int and old['rev']==d['rev'], _MISSING)
+        if op=='bookRouteRemove':
+            db.execute('DELETE FROM routes WHERE id=?',(old['id'],))
+            return dict(removed=old['id'])
+        row = dict(old,payload=json.loads(old['payload'],object_pairs_hook=_unique_fields))
+        if op=='bookRouteOpen':
+            return _detail(db,row)
+        row.update(rev=row['rev']+1,updated=outcomes._now(row['updated']))
+    row['payload'].update({k:d[k] for k in _STATE})
+    detail = _detail(db,row)
+    row['payload'] = json.dumps(row['payload'],ensure_ascii=False)
+    if create:
+        ensure(db)
+        db.execute('INSERT INTO routes VALUES(:id,:rev,:updated,:first,:second,:third,:payload)',row)
+    else:
+        db.execute('UPDATE routes SET rev=:rev,updated=:updated,payload=:payload WHERE id=:id',row)
+    return detail

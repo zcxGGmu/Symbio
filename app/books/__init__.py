@@ -608,6 +608,11 @@ def _route(d):
 
 
 ACTIONS = {
+    'bookRoutes': _route,
+    'bookRouteSave': _route,
+    'bookRouteOpen': _route,
+    'bookRouteUpdate': _route,
+    'bookRouteRemove': _route,
     'bookRouteClues': _route,
     'bookRoutePreview': _route,
     'bookRouteGenerate': _route,

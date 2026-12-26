@@ -20,10 +20,12 @@ FORMAT = 1
 EPUB_FORMAT = 2
 PDF_FORMAT = 3
 OUTCOME_FORMAT = 4
+ROUTE_FORMAT = 5
 _TABLES = {
     'editions': tuple(s.strip() for s in lib._META.split(',')),
     'sources': ('version', 'original', 'digest'),
     'marks': ('id', 'version', 'chapter', 'kind', 'anchors', 'color', 'thought', 'rev', 'updated'),
+    'routes': ('id','rev','updated','first','second','third','payload'),
     'outcomes': ('id','version','rev','updated','due','payload'),
     'records': ('id', 'version', 'chapter', 'updated', 'payload'),
     'positions': ('version', 'anchor', 'ordinal', 'position', 'rev', 'updated'),
@@ -137,7 +139,9 @@ def _check_db(db):
         expected.update(('marks','positions'))
     if schema >= 3:
         expected.add('records')
-    if schema == 4:
+    if schema >= 5:
+        expected.add('routes')
+    if schema >= 4:
         expected.add('outcomes')
     names = {r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
     _check(names == expected and all(tuple(r[1] for r in db.execute(f'PRAGMA table_info({t})'))
@@ -149,7 +153,7 @@ def _snapshot(root, practice):
     path = lib._file(root)
     members = {}
     meta = dict(schema=FORMAT, practice=practice, studies=_studies(root, practice),
-                editions=[], sources=[], marks=[], positions=[], records=[], outcomes=[])
+                editions=[], sources=[], marks=[], positions=[], records=[], outcomes=[], routes=[])
     with lib._connect(path) as db:
         if db is not None:
             tables = _check_db(db)
@@ -186,6 +190,10 @@ def _snapshot(root, practice):
         meta['schema'] = OUTCOME_FORMAT
     else:
         del meta['outcomes']
+    if meta['routes']:
+        meta['schema'] = ROUTE_FORMAT
+    else:
+        del meta['routes']
     if not meta['records']:
         del meta['records']
     members[INDEX] = _encode(meta)
@@ -211,6 +219,10 @@ def _chapters(meta, members, paths):
     needed.update((row['version'], row['anchor']['chapter']) for row in meta['positions'])
     for row in meta.get('records', []) + meta.get('outcomes', []):
         needed.update((row['version'], a['chapter']) for a in row['payload'].get('anchors', []))
+    for row in meta.get('routes', []):
+        for s in row['payload']['stops']:
+            a = s['anchor']
+            needed.add((a['version'],a['chapter']))
     editions, titles, fingerprints = {}, {}, set()
     for item in meta['editions']:
         _check(isinstance(item, dict) and set(item) == set(_TABLES['editions']))
@@ -241,14 +253,15 @@ def _validate(members, practice):
            and all(isinstance(v, bytes) and 0 < len(v) <= limit(k) for k,v in members.items())
            and sum(map(len, members.values())) <= MAX_BYTES)
     meta = _decode(members[INDEX])
-    _check(isinstance(meta, dict) and set(meta) | {'records','outcomes'} == {'schema','practice','studies', *_TABLES}
-           and type(meta['schema']) is int and meta['schema'] in (FORMAT, EPUB_FORMAT, PDF_FORMAT, OUTCOME_FORMAT)
+    _check(isinstance(meta, dict) and set(meta) | {'records','outcomes','routes'} == {'schema','practice','studies', *_TABLES}
+           and type(meta['schema']) is int and meta['schema'] in (FORMAT, EPUB_FORMAT, PDF_FORMAT, OUTCOME_FORMAT, ROUTE_FORMAT)
            and all(isinstance(meta.get(k, []), list) for k in _TABLES), '书库备份版本不兼容或缺少记录。')
     _check(meta['practice'] is practice, '备份与当前资料区不匹配。')
     _check(len(meta['sources']) == len(meta['editions']) == len(members)-1)
     paths = {item['version']:_source(item['version'], item['format']) for item in meta['editions']}
     _check('outcomes' not in meta or meta['outcomes'])
-    _check(meta['schema'] == (OUTCOME_FORMAT if meta.get('outcomes') else PDF_FORMAT if any(k.endswith('.pdf') for k in paths.values()) else
+    _check('routes' not in meta or meta['routes'])
+    _check(meta['schema'] == (ROUTE_FORMAT if meta.get('routes') else OUTCOME_FORMAT if meta.get('outcomes') else PDF_FORMAT if any(k.endswith('.pdf') for k in paths.values()) else
                               EPUB_FORMAT if any(k.endswith('.epub') for k in paths.values()) else FORMAT))
     seen = set()
     for row in meta['sources']:
@@ -317,6 +330,16 @@ def _validate(members, practice):
             if linked:
                 _check(linked['version'] == row['version'] and
                        linked['payload']['anchors'] == row['payload']['anchors'])
+    plans = meta.get('routes',[])
+    if plans:
+        from . import routes
+        chapters = {(v,k):source for v,sections in editions.items() for k,(source,_) in sections.items()}
+        for row in plans:
+            _check(isinstance(row,dict) and set(row)==set(_TABLES['routes']) and
+                   desk.ident(row['id']) not in ids and _positive(row['rev']) and
+                   _positive(row['updated']) and row['updated']<253402128000000000)
+            ids.add(row['id'])
+            routes.validate(row,chapters)
     studies = _validate_studies(meta['studies'], practice)
     counts = dict(maps=maps, notes=notes, versions=len(editions), archived=sum(e['archived'] for e in meta['editions']),
                   highlights=sum(r['kind']=='highlight' for r in meta['marks']),
@@ -327,6 +350,8 @@ def _validate(members, practice):
         counts.update(outcomes=len(journals), plans=sum(bool(r['due']) for r in journals),
                       entries=sum(len(r['payload']['history']) for r in journals),
                       recalls=sum(e['kind']=='recall' for r in journals for e in r['payload']['history']))
+    if plans:
+        counts['routes'] = len(plans)
     _check(any(counts.values()) and _encode(meta) == members[INDEX])
     return meta, counts
 
@@ -369,13 +394,16 @@ def _rebuild(folder, members, meta):
             if meta.get('outcomes'):
                 from . import outcomes
                 outcomes.ensure(db)
+            if meta.get('routes'):
+                from . import routes
+                routes.ensure(db)
             for table, columns in _TABLES.items():
                 sql = f"INSERT INTO {table} ({','.join(columns)}) VALUES ({','.join('?' for _ in columns)})"
                 for item in meta.get(table, []):
                     row = dict(item)
                     if table == 'sources':
                         row['original'] = members[paths[row['version']]]
-                    if table in ('records','outcomes'):
+                    if table in ('records','outcomes','routes'):
                         row['payload'] = json.dumps(row['payload'], ensure_ascii=False)
                     if table == 'marks':
                         row['anchors'] = json.dumps(row['anchors'], sort_keys=True)

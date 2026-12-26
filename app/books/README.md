@@ -397,6 +397,7 @@ R02 用 `book`、`version`、`chapter` 和按原文块顺序计算的 `revision`
 
 | 时点 | 需要协调的最小变更 | 复现或交付依据 |
 | --- | --- | --- |
+| R11 打包待主控 | 增加 `books/routes.py`。首次保存路线才升级 SQLite v5。快照含路线用格式 5，否则按内容沿用 1–4。删除被引用的版本会删除整条关联路线，确认页显示条数 | `(cd app && python3 -B -m unittest test_books_routes)`。与主控联调打包及全局备份白名单 |
 | R10 打包待主控 | 增加 `books/outcomes.py`。首次写入研读才建立 SQLite v4，含研读的快照使用格式 4，保留 1–3 读取与无研读时的旧格式输出 | `(cd app && python3 -B -m unittest test_books_outcomes)`。与主控核对公共备份恢复、删除影响及入口资源 |
 | R09 打包待主控 | 增加 `books/pdf.py` 和固定样书 `books/mist.pdf`，评估 PyMuPDF 依赖许可、安装包隔离运行时加载原生库和签名。源码验证使用已有 PyMuPDF 1.26.5，缺失时仅 PDF 操作不可用。公共备份使用书库 `limit` 和格式 3 校验 | `(cd app && python3 -B -m unittest test_books_pdf)`。未配备依赖时该套件跳过，需在已配备环境验证。禁止借用其他模块资料或文件服务 |
 | R08 打包待主控 | 保持现有 `books/entry.js` 在 `app.js` 前加载，静态资源白名单不变。[构建清单](../packaging/build.py) 在已有 `books/__init__.py` 之外增加 `books/library.py`、`books/records.py`、`books/archive.py`、`books/backup.py`、`books/epub.py` 与固定样书 `books/shore.epub` | 运行 `node app/test_workbench_routes.cjs`。打包副本打开书库，添加合成材料，保存地图并做一次备份恢复。文档图不打包 |
@@ -505,6 +506,7 @@ find app -maxdepth 1 -name 'test_books*.cjs' -print
 | R10 研读工作台 | 起点 `1d8c470`。从划线、共读选材或已存地图写研读，合书回想后对照原答、历史、原文，按需预览 AI 核对和 Markdown。浏览器实测跨页 PDF 研读、重载后作答、两版对照、AI 引文与原页回跳、680 像素窄窗、真实写入文件。`checkEpub` 另测跨章图、三版历史、追问和取消。74 项阅读及 19 项公共 Python 检查、3 组 Node 通过 | 临时合成资料，AI 离线替身。未切换主客户端。正式接入见 7.3。下一项 R11 多书选材和阅读路线 |
 | R10 插图页手记回跳 | 起点 `9c1f355`。书内含无文字层的 PDF 页面时也能从「划线与手记」返回该页。仅在打开书页时认可无文字的页面位置，选文与引证仍须非空。`checkEpub` 用含纯插图页的第二本合成 PDF 保存手记并经成果目录往返，74 项阅读和 19 项公共 Python 测试、3 组 Node 通过 | 无 OCR，手记只留在本机。下一项 R11 |
 | R11 多书选材、生成与对照 | 起点 `89f4f29`。`bookRouteClues` 按指定版本在本机找词、列出已有划线与可手选原文。`bookRoutePreview/Generate` 仅使用经确认的问题和至多三本书各两段文字，逐站校验唯一引文并检查每对书的关系。`test_books_routes test_books_guide test_ai_contract` 14 项通过 | 临时库和离线替身。下一项接入按站保存、恢复和备份 |
+| R11 按站保存 | 起点 `e2e0eb0`。保存已核验的站点和两两对照、顺序、停留位置、读完状态、逐站回答和总判断。测试覆盖旧票据、版本冲突、归档、删除影响、跨区和 ZIP 重建。`test_books_routes test_books_outcomes test_books_archive test_books_backup test_books_library` 40 项及 `node app/test_books_reader.cjs` 通过 | 仅合成资料。下一项接入多书界面和原文跳转 |
 
 每次交接在此处追加一行，记录任务编号、完成范围、验证命令与结果、模拟与真实验证区别、遗留问题、主控依赖和下一项。提交号以本节 Git 命令核对，在交接消息中提供工作树、分支、基线、最终 SHA 和同步状态。每次只暂存本项文件并检查 `git diff --cached --check`。本批次本地基线与其他会话历史不随功能提交推送，最终集成由主控协调。
 

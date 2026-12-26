@@ -1106,7 +1106,7 @@ const BookReader=(()=>{
  function copyCounts(n){
    const rows=[['书籍版本',n.versions],['已归档',n.archived],['划线',n.highlights],
      ['读书笔记',n.thoughts+n.notes],['AI 共读',n.maps],['书签',n.bookmarks],['续读位置',n.progress],
-     ['练习修订',n.revisions],...(n.outcomes?[['研读成果',n.outcomes],['回答版本',n.entries],['主动回想',n.recalls],['回想计划',n.plans]]:[])]
+     ['练习修订',n.revisions],...(n.routes?[['多书路线',n.routes]]:[]),...(n.outcomes?[['研读成果',n.outcomes],['回答版本',n.entries],['主动回想',n.recalls],['回想计划',n.plans]]:[])]
    return `<div class="copyCounts">${rows.map(([label,value])=>
      `<div><b>${value}</b><small>${label}</small></div>`).join('')}</div>`
  }
@@ -1206,7 +1206,7 @@ const BookReader=(()=>{
    return `<div class="deleteSheet"><div class="where danger">不可撤销</div>
      <h1>删除这个本地版本？</h1><h2>${escape(item.title)}</h2><p>${material(item)}　·　${escape(item.version.slice(0,6))}</p>
      <p>将删除此版本的书目和${paper(item.format)?'手录材料':'本地正文副本'}，共 ${item.format==='pdf'?item.paragraphCount+' 页':item.sectionCount+' 节、'+item.paragraphCount+' 段'}。${remaining?'同书另外 '+remaining+' 个版本会保留。':'这是本书最后一个版本。'}</p>
-     <p>将同时移除 ${l.removal.impact?.highlights||0} 处划线、${l.removal.impact?.thoughts||0} 条想法、${l.removal.impact?.bookmarks||0} 个书签、${l.removal.impact?.maps||0} 条共读记录${l.removal.impact?.progress?'和续读位置':''}。${l.removal.impact?.outcomes?`同时删除 ${l.removal.impact.outcomes} 条研读及全部历史，含 ${l.removal.impact.plans} 个回想计划。已导出的文件仍会保留。`:''}</p>
+     <p>将同时移除 ${l.removal.impact?.highlights||0} 处划线、${l.removal.impact?.thoughts||0} 条想法、${l.removal.impact?.bookmarks||0} 个书签、${l.removal.impact?.maps||0} 条共读记录${l.removal.impact?.progress?'和续读位置':''}。${l.removal.impact?.outcomes?`同时删除 ${l.removal.impact.outcomes} 条研读及全部历史，含 ${l.removal.impact.plans} 个回想计划。已导出的文件仍会保留。`:''}${l.removal.impact?.routes?`另有 ${l.removal.impact.routes} 条引用此书的多书路线及其中的判断会一并删除。`:''}</p>
      <p>此版本的段落链接将失效。不会删除电脑上的源文件、已有导出或备份，无法撤回已经发送的内容。</p>
      <div class="libTools">${btn('backShelf','保留版本','soft')+btn('delete','确认删除本地版本','go erase')}</div></div>`
  }

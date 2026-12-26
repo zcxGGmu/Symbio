@@ -13,7 +13,7 @@ import desk
 from . import epub, pdf
 
 
-SCHEMA = 4
+SCHEMA = 5
 PARSER = 1
 BYTE_LIMIT = 224 * 1024
 PAPER = ('excerpt', 'retelling')
@@ -87,7 +87,7 @@ def _connect(path, write=False):
             if schema == 1 and write:
                 _upgrade(db)
             else:
-                _check(schema in (1, 2, 3, SCHEMA), '书库格式不兼容，请保留原库并检查版本。')
+                _check(schema in (1, 2, 3, 4, SCHEMA), '书库格式不兼容，请保留原库并检查版本。')
             yield db
     except (sqlite3.Error, OSError):
         raise ValueError('本地书库暂时不可用，请检查存储空间和书库文件。') from None
@@ -113,7 +113,11 @@ def _records_ready(db):
 
 
 def _outcomes_ready(db):
-    return db is not None and db.execute('PRAGMA user_version').fetchone()[0] == SCHEMA
+    return db is not None and db.execute('PRAGMA user_version').fetchone()[0] >= 4
+
+
+def _routes_ready(db):
+    return db is not None and db.execute('PRAGMA user_version').fetchone()[0] >= 5
 
 
 def _ready(db):
@@ -560,6 +564,10 @@ def manage(d):
             if journals:
                 impact.update(outcomes=len(journals), plans=sum(bool(j['due']) for j in journals),
                               journalChanges=sum(j['rev'] for j in journals))
+        if _routes_ready(db):
+            count = db.execute('SELECT COUNT(*) FROM routes WHERE ? IN (first,second,third)', (version,)).fetchone()[0]
+            if count:
+                impact['routes'] = count
         confirmation = _stamp(['delete', d['practice'], item, remaining, impact])
         if op == 'bookDeletePreview':
             return dict(item=item, remaining=remaining, impact=impact, confirmation=confirmation)
