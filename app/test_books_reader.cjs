@@ -30,9 +30,17 @@ const requests=[]
 function checkSample(){
  const {execFileSync}=require('node:child_process')
  const output=execFileSync('python3',['-B','-c',`
-import json, sys, books
-results = [books.ACTIONS[r['op']](dict(r['body'], practice=r['practice']))
-           for r in json.load(sys.stdin)]
+import json, sys, desk, tempfile
+from pathlib import Path
+with tempfile.TemporaryDirectory() as tmp:
+    desk.DATA = Path(tmp)/'data'
+    results = [desk.action(dict(r['body'], op=r['op'], practice=r['practice']))
+               for r in json.load(sys.stdin)]
+    for result in results:
+        # The file-only practice fixture has no on-disk history.
+        for name in ('maps', 'notes'):
+            if name in result:
+                assert result.pop(name) == []
 json.dump(results, sys.stdout)
 `],{cwd:__dirname,input:JSON.stringify(requests)})
  const preview=requests.map(({op,body,practice})=>sample(op,body,practice))
@@ -510,7 +518,7 @@ async function checkLibrary(){
   host.clientWidth=1300
   const bookReader=vm.runInContext('BookReader',env)
   const calls=[]
-  let release,delay=false
+  let release,delay=false,kept
   const controller=new AbortController()
   // The actual desktop uses desk.action. Feed the preview's synthetic replies
   // here and verify the real renderer sends the captured zone and scoped IDs.
@@ -519,7 +527,18 @@ async function checkLibrary(){
     assert.equal(body.scene,'read')
     assert.notEqual(body.book,'shop-diary')
     calls.push({op,body})
+    if(op==='bookRecordSave'){
+      assert.equal(body.saveKey,'test')
+      assert(!body.guide&&!body.question&&!body.thought)
+      return {...kept,item:{id:'test1',question:kept.question,anchors:kept.paragraphs.map(p=>p.anchor),updated:1000}}
+    }
+    if(op==='bookRecordOpen')return {...kept,id:'test1',saveKey:null}
+    if(op==='bookRecordRemove')return {removed:body.id}
     const data=sample(op,body,true)
+    if(op==='bookGuideGenerate'){
+      data.saveKey='test'
+      kept=data
+    }
     if(delay&&op==='bookGuideGenerate')return new Promise(resolve=>{release=()=>resolve(data)})
     return data
   }})
@@ -606,9 +625,22 @@ async function checkLibrary(){
   missing(/私密的判断|可是昨天的本子/)
   await click('generate')
   shown(/回到划线处/)
+  shown(/保存共读/)
+  await click('keepMap')
+  shown(/已存入摘记/)
+  await click('source')
+  await click('showMarks')
+  shown(/回看地图/)
+  await click('revisit-test1')
+  assert.equal(calls.at(-1).op,'bookRecordOpen')
+  shown(/已存入摘记/)
   await click('cite-0')
   shown(/<mark>今天的潮水来得比昨天晚<\/mark>/)
   await click('showMarks')
+  await click('forgetRecord-test1')
+  shown(/确认移除/)
+  await click('removeRecord-test1')
+  missing(/回看地图/)
   await click('saved-0')
   shown(/私密的判断/)
   await click('eraseClip')

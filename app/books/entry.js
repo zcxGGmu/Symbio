@@ -319,11 +319,12 @@ const BookReader=(()=>{
    return `<div class="reader">
      ${readerNav(s)}
      <article class="journal"><div class="mapTop"><div class="eyebrow">小店日记　 /　 第三章</div>${recordsButton()}</div><h1>我的摘记</h1>
-     <div class="hint">练习摘记仅在本次窗口中保留，刷新或关闭后清空。</div>
+     <div class="hint">${s.book.notes?'已保存的摘记和共读可在练习区重开。':'练习摘记仅在本次窗口中保留，刷新或关闭后清空。'}</div>
+     ${mapHistory(s)}
      ${notes.length?notes.map(([key,note])=>`<section>
       ${btn('note-'+key,label(note.ref)+' · 原文 '+icon('arrow',15),'link')}
       <blockquote>${sourceText(s,note.ref)}</blockquote>
-      <p>${escape(note.text)}</p></section>`).join(''):'<p class="empty">对照原句，写下你的第一条想法。</p>'}
+      <p>${escape(note.text)}</p>${note.id?removeRecord(s,note.id):''}</section>`).join(''):'<p class="empty">对照原句，写下你的第一条想法。</p>'}
      ${btn('write',icon('note',16)+' 写一条摘记','soft')}</article></div>`
  }
  function companion(s){
@@ -350,9 +351,9 @@ const BookReader=(()=>{
     ${memo(ref,s)}`
  }
  function memo(ref,s){
-   return `<div class="memo"><textarea data-do="draft" aria-label="我的判断" placeholder="写下你的判断，仅本窗口保留…" rows="2" maxlength="1200">${escape(s.drafts[ref]||'')}</textarea>
+   return `<div class="memo"><textarea data-do="draft" aria-label="我的判断" placeholder="${s.book.notes?'写下自己的想法…':'写下你的判断，仅本窗口保留…'}" rows="2" maxlength="1200">${escape(s.drafts[ref]||'')}</textarea>
      <div>${icon('book',15)} ${label(ref)}
-     ${btn('save','记入摘记 '+icon('up',14),'save','记入本次窗口的练习摘记')}</div>
+     ${btn('save','记入摘记 '+icon('up',14),'save',s.book.notes?'保存到本机练习摘记':'记入本次窗口的练习摘记')}</div>
     </div>`
  }
  function toolbar(s,hasBoard){
@@ -588,7 +589,9 @@ const BookReader=(()=>{
    })
    check(edges.every(e=>ids.includes(e.from)&&ids.includes(e.to)&&e.from<e.to&&Object.hasOwn(relations,e.kind)))
    const active=Math.max(0,nodes.findIndex(n=>n.kind==='inference'))
-   return {nodes,edges,missing,active,runtime:data.runtime,question:data.question}
+   for(const n of nodes)n.doubt=data.doubts?.includes(n.id)||false
+   return {nodes,edges,missing,active,runtime:data.runtime,question:data.question,
+     saveKey:data.saveKey,recordId:data.id}
  }
  const offline=r=>r?.provider==='mock'||r?.provider==='sample'
  const modelName=r=>offline(r)?'离线示例':r?.model||'未配置'
@@ -703,8 +706,11 @@ const BookReader=(()=>{
        <svg aria-hidden="true" class="wires"></svg>
        ${rows.map(row=>`<div class="tier">${row.map(item=>card(a,item)).join('')}</div>`).join('')}
       </div>`}
-    <div class="underMap">${s.book.item?'':demoButton('soft fromMap')}<span>${icon('shield',15)} ${n.refs.length?(s.book.item?.format==='excerpt'?'仅核对录入文字':'引文已逐字核对'):'需要更多依据'}</span>
-      ${n.refs.length?btn('doubt',n.doubt?'撤销存疑':'依据不支持？','link doubt','',pressed(!!n.doubt)):''}
+    <div class="underMap">
+      ${a.recordId?'<small class="keptMap" role="status">✓ 已存入摘记</small>':a.saveKey?
+        btn('keepMap',icon('note',15)+' 保存共读','soft','将问题、选段位置、地图和存疑标记存入本机摘记'):''}
+      ${s.book.item?'':demoButton('soft fromMap')}<span>${icon('shield',15)} ${n.refs.length?(s.book.item?.format==='excerpt'?'仅核对录入文字':'引文已逐字核对'):'需要更多依据'}</span>
+      ${n.refs.length&&!a.recordId?btn('doubt',n.doubt?'撤销存疑':'依据不支持？','link doubt','',pressed(!!n.doubt)):''}
       ${btn('explain','伴读解析 '+icon('right',16),'link')}
       ${btn('source',(s.book.item?'返回材料 ':'阅读原书 ')+icon('forward',15),'link')}</div>
     <div class="proof" aria-live="polite">${n.doubt?`<div class="caution">你已对这个节点的依据存疑。可回到原文查证，或${btn('adjust','调整选材','link')}。</div>`:''}${proof(s)}</div>
@@ -868,10 +874,28 @@ const BookReader=(()=>{
        <p class="libNotice">${icon('shield',15)} 仅选中文字和问题，想法留在本机</p>
      </div></div>`
  }
+ function removeRecord(w,id){
+   return w.removing===id?`<div class="removeRecord">移除这条记录？已有备份仍保留。
+     ${btn('retainRecord','取消','link')}${btn('removeRecord-'+id,'确认移除','link danger')}</div>`:
+     btn('forgetRecord-'+id,'移除','link forget')
+ }
+ function mapHistory(w){
+   const rows=(w.book.maps||[]).filter(m=>w.book.item||m.anchors.every(a=>refs(w).includes(spanId(w,a))))
+   if(!rows.length)return ''
+   return `<div class="mapHistory"><div class="libRow"><b>${icon('map',16)} 共读记录</b><small>本机 · ${rows.length} 条</small></div>
+     ${rows.map(m=>{
+       const heading=w.book.contents?.find(c=>c.chapter===m.chapter)?.heading||w.book.heading
+       const date=new Date(m.updated/1000).toLocaleDateString('zh-CN')
+       return `<div class="keptRow">${btn('revisit-'+m.id,`<small>${m.demo?'离线示例':'AI 共读'} · ${escape(heading)} · ${date}</small>
+          <span>${escape(m.question)}</span><em>回看地图 ${icon('arrow',14)}</em>`,'savedInk jade')}
+          ${removeRecord(w,m.id)}</div>`
+     }).join('')}</div>`
+ }
  function marksPanel(w){
    const all=w.book.marks
    return `<div class="inkPanel marginList"><div class="libRow"><h2>我的摘记</h2>${btn('showMarks',icon('close'),'pane','关闭摘记')}</div>
-     <p class="libNotice">本版 · ${all.length} 条记录</p>
+     ${mapHistory(w)}
+     <p class="libNotice">本版划线与书签 · ${all.length} 条</p>
      ${all.map((m,i)=>{
        const section=w.book.contents.find(c=>c.chapter===m.chapter)
        return btn('saved-'+i,`<small>${m.kind==='bookmark'?'书签':'划线'}　·　${escape(section?.heading||'')}　·　第 ${Number(m.anchors[0].block.slice(1))} 段</small>
@@ -1032,7 +1056,7 @@ const BookReader=(()=>{
    return `<div class="deleteSheet"><div class="where danger">不可撤销</div>
      <h1>删除这个本地版本？</h1><h2>${escape(item.title)}</h2><p>${material(item)}　·　${escape(item.version.slice(0,6))}</p>
      <p>将删除此版本的书目和${paper(item.format)?'手录材料':'本地正文副本'}，共 ${item.sectionCount} 节、${item.paragraphCount} 段。${remaining?'同书另外 '+remaining+' 个版本会保留。':'这是本书最后一个版本。'}</p>
-     <p>将同时移除 ${l.removal.impact?.highlights||0} 处划线、${l.removal.impact?.thoughts||0} 条想法、${l.removal.impact?.bookmarks||0} 个书签${l.removal.impact?.progress?'和续读位置':''}。</p>
+     <p>将同时移除 ${l.removal.impact?.highlights||0} 处划线、${l.removal.impact?.thoughts||0} 条想法、${l.removal.impact?.bookmarks||0} 个书签、${l.removal.impact?.maps||0} 条共读记录${l.removal.impact?.progress?'和续读位置':''}。</p>
      <p>此版本的段落链接将失效。不会删除电脑上的源文件、已有导出或备份，无法撤回已经发送的内容。</p>
      <div class="libTools">${btn('backShelf','保留版本','soft')+btn('delete','确认删除本地版本','go erase')}</div></div>`
  }
@@ -1070,7 +1094,7 @@ const BookReader=(()=>{
     ${btn('fullText',icon('search',17),'pane','全书查找',pressed(!!w.showResults))}
     ${btn('font','Aa','pane','阅读排版',pressed(!!w.font))}
     ${btn('focusMode',icon(w.focus?'close':'book',16)+'<span>'+(w.focus?'退出专注':'专注')+'</span>','pane',w.focus?'退出专注':'专注阅读',pressed(!!w.focus))}
-    ${btn('showMarks',icon('note',16)+'<span>摘记</span> '+w.book.marks.length,'pane markCount','我的摘记',pressed(!!w.showMarks))}
+    ${btn('showMarks',icon('note',16)+'<span>摘记</span> '+(w.book.marks.length+(w.book.maps?.length||0)),'pane markCount','我的摘记',pressed(!!w.showMarks))}
    </div>`
  }
  function resumeStrip(w){
@@ -1245,14 +1269,19 @@ const BookReader=(()=>{
      chapter=chapter||resume?.anchor.chapter||'c1'
      const wasFocused=!!local.read?.focus
      const key={book:item.book,version:item.version,chapter}
-     return send('bookOpen',key,data=>{
+     return send('bookOpen',{...key,history:true},data=>{
        const book=readChapter(data,key)
        const w=makeSession(book)
        book.marks??=[]
+       book.maps??=[]
        const id=move?.resume||(resume&&book.progress?.ordinal)||1
        Object.assign(w,{view:'source',source:id,readAt:id,question:'',picked:[],parts:{},type:typePrefs,focus:wasFocused,
          peek:!!(move?.mark||move?.anchor||move?.status),moved:move?.status})
        if(book.progress&&!(local.positions[book.version]?.rev>book.progress.rev))local.positions[book.version]=book.progress
+       if(move?.record){
+         w.peek=true
+         restoreMap(w,move.record)
+       }
        if(move?.mark)openSaved(w,move.mark)
        if(offlineFile&&move?.demoInk){
          const row=rowAt(w,4),text='今天的潮水来得比昨天晚'
@@ -1629,8 +1658,67 @@ const BookReader=(()=>{
        return 'point-'+atlas.active
      })
    }
+   const recordOps=['keepMap','revisit','forgetRecord','retainRecord','removeRecord']
+   function restoreMap(w,data){
+     checkLocal(w,data)
+     const {question,paragraphs}=data
+     check(paragraphs.every(p=>matches(rowAt(w,p.ordinal),p.anchor,p.text)))
+     const atlas=checkedGuide({question,paragraphs},data)
+     w.atlas=atlas;w.list=false;w.view='map';w.removing=null
+     if(w.book.item){
+       atlas.local=true
+       w.toc=w.panel=w.showMarks=w.focus=w.showResults=false
+       w.clip=null;w.question=question;w.source=paragraphs[0].ordinal
+       w.picked=paragraphs.map(p=>p.ordinal)
+       w.parts=Object.fromEntries(paragraphs.map(p=>[p.ordinal,p.anchor]))
+     }else{
+       w.study={question,paragraphs}
+       w.last=paragraphs[0].ordinal
+       drawer=''
+       selectPoint(atlas.active)
+     }
+   }
+   function recordAction(w,cmd,id){
+     if(cmd==='keepMap'){
+       const a=w.atlas
+       if(!a?.saveKey||a.recordId)return
+       const doubts=a.nodes.filter(n=>n.doubt).map(n=>n.id)
+       return send('bookRecordSave',{...w.book.item?bookPayload(w):{},saveKey:a.saveKey,doubts},data=>{
+         checkLocal(w,data)
+         check(data.item.id&&data.item.question===a.question)
+         w.book.maps.unshift(data.item)
+         a.recordId=data.item.id;delete a.saveKey
+         return 'point-'+a.active
+       })
+     }
+     if(cmd==='retainRecord'){w.removing=null;return draw()}
+     const item=w.book.maps?.find(m=>m.id===id)||w.notes.find(n=>n.id===id)
+     if(!item)return
+     if(cmd==='forgetRecord'){w.removing=id;return draw()}
+     const anchors=item.anchors||[item.anchor]
+     const payload=w.book.item?{...address(anchors[0]),revision:anchors[0].revision,
+       scope:anchors.map(a=>a.block),id}:{id}
+     if(cmd==='removeRecord'&&w.removing===id)return send('bookRecordRemove',payload,data=>{
+       check(data.removed===id)
+       w.removing=null
+       w.book.maps=w.book.maps.filter(x=>x.id!==id)
+       w.notes=w.notes.filter(x=>x.id!==id)
+       if(w.atlas?.recordId===id)w.atlas=null
+     })
+     if(cmd==='revisit')return send('bookRecordOpen',payload,data=>{
+       check(data.id===id&&data.question===item.question&&data.paragraphs.length===anchors.length&&
+         data.paragraphs.every((p,i)=>sameSpan(p.anchor,anchors[i])))
+       if(w.book.chapter!==data.chapter&&w.book.item){
+         readLocal(w.book.item,data.chapter,{record:data})
+         return
+       }
+       restoreMap(w,data)
+       return 'point-'+w.atlas.active
+     })
+   }
    function readerAction(key,w){
      const [cmd,num]=key.split('-'),id=Number(num)
+     if(recordOps.includes(cmd))return recordAction(w,cmd,num)
      if(['font','fontDefault','face','leading','measure','size','focusMode'].includes(cmd))return changePage(w,cmd,id)
      w.font=false
      if(key==='resume')return returnToBook(w)
@@ -1776,11 +1864,12 @@ const BookReader=(()=>{
    }
    function openChapter(){
      s=null
-     return send('bookOpen',{},book=>{
+     return send('bookOpen',{history:true},book=>{
        readChapter(book)
        if(session?.book.revision!==book.revision)session=makeSession(book)
        s=session
        s.book=book
+       if(book.notes)s.notes=book.notes
      })
    }
    function locate(dest,anchor){
@@ -2034,12 +2123,13 @@ const BookReader=(()=>{
        else rightOff=!rightOff
        return draw(drawer?'close':key)
      }
-     if(pending==='bookStudySave')return
+     if(['bookStudySave','bookNoteSave','bookRecordSave','bookRecordRemove'].includes(pending))return
      if(key==='generate')return generate()
      if(key==='preview'&&(pending||s.view!=='map'))return
      invalidate()
      const [cmd,index]=key.split('-'),id=Number(index)
      let focus=key
+     if(recordOps.includes(cmd))return recordAction(s,cmd,index)
      if(key==='demo'||key==='studies'||key==='lesson'){
        review=null;drawer=''
        if(key!=='lesson'&&(key!=='studies'||s.view!=='lesson'))s.lesson=lessonDraft(s)
@@ -2150,7 +2240,15 @@ const BookReader=(()=>{
      }else if(key==='save'){
        const ref=selected(s),text=s.drafts[ref]?.trim()
        if(!text)return q('draft')?.focus()
-       s.notes.unshift({ref,text,anchor:rowAt(s,ref).anchor})
+       const anchor=rowAt(s,ref).anchor
+       if(s.book.notes)return send('bookNoteSave',{text,anchor},data=>{
+         check(data.item?.ref===ref&&data.item.text===text)
+         s.notes.unshift(data.item)
+         delete s.drafts[ref]
+         s.view='notes';drawer=''
+         return 'notes'
+       })
+       s.notes.unshift({ref,text,anchor})
        delete s.drafts[ref]
        s.view='notes';focus='notes'
      }else return
@@ -3109,6 +3207,14 @@ const BookReader=(()=>{
  .savedInk{width:100%;background:var(--paper);border:1px solid var(--rule);border-left:3px solid var(--tint);
    display:block;text-align:left;padding:14px 15px;margin-bottom:10px}
  .savedInk:hover{background:var(--side)}
+ .keptMap,.mapHistory .libRow b{color:var(--pine);font-weight:600}
+ .mapHistory{margin:18px 0 22px;text-align:left}
+ .keptRow{display:grid;grid-template-columns:1fr auto;align-items:center;gap:6px}
+ .keptRow .savedInk{min-width:0;overflow-wrap:anywhere}
+ .keptRow .savedInk em{font-size:12px;line-height:1.6;color:var(--pine)}
+ .mapHistory small,.forget{font-size:12px;color:var(--muted)}
+ .removeRecord{grid-column:1/-1;color:var(--ocher);font-size:13px}
+ .removeRecord button{margin-left:6px}
  .savedInk span,.savedInk em{margin-top:7px;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;white-space:pre-wrap}
  .savedInk span{font:600 calc(16px + var(--fd))/1.7 var(--serif)}
  .savedInk em{font-style:normal;color:var(--muted)}
