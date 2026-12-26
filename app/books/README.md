@@ -260,6 +260,10 @@ R03 要求模型返回下列结构。本例选取 p2 和 p3，依次编号为 `s
 
 ### 6.1 本地存储提案
 
+**R05 已落地**　[本地书库](library.py) 使用每个资料区独立的 `书籍/library.sqlite3`。格式 `user_version=1`，`editions` 按不可变版本 ID 保存书目信息、格式、指纹、解析版本、计数和归档状态，`sources` 按版本单独保存输入的 UTF-8 字节及 SHA-256。两表同事务写入，删除版本级联删除原件。未知结构拒绝写入。归档和恢复仅增加状态版本 `rev`，旧段落锚点仍可核对，导读须重新预览。公共备份尚未接入，两个资料区均只试用合成材料。
+
+**当前解析边界**　纯文本识别中文章标题和 Chapter 序号，Markdown 识别行首井号标题。保留标题行、标记、正文空格及原始字节，折行符分段，跳过空行，超长行按 1,600 码点拆段，每节至多 48 段，最多 640 节及 15,000 段。文件按去 BOM 和统一换行后的内容去重，纸书结合书目、录入类型与位置。跨版本定位只在同书中查找唯一匹配及邻文，转述或歧义交给读者重新选取，不改旧锚点。转述只允许生成无引文的待核问题，纸书短摘仅核对录入内容。
+
 书库根目录使用 `desk.root()/书籍/`。建议用 SQLite 管理结构化记录，原件按服务端生成的版本 ID 单独保存，索引、封面缩略图和临时文件可重建。下表是逻辑对象，表名、依赖和归档格式待 R05、R07 结合主控意见确定。写入前校验数据版本，迁移失败保留旧库和可重试入口。
 
 | 对象 | 最少保留 | 维护原则 |
@@ -303,12 +307,15 @@ R01 至 R04 只用白名单中的 `entry.js` 和 `__init__.py`。渲染器、局
 
 R02 用 `book`、`version`、`chapter` 和按原文块顺序计算的 `revision` 标识本次阅读的文本。`scope` 先限制可查范围，`anchors` 再指定实际参与本轮的完整段落。查找时优先匹配原句，其次匹配连续关键词，最后尝试练习书内的一小组关联词。每段最多给一处命中，按类型、匹配长度和书中次序排列。未命中不会自动扩大范围。修改问题、范围或资料区后，迟到的旧结果不能改写新页面。
 
-下表中的 `bookOpen`、`bookLocate`、`bookSearch`、`bookSelection`、`bookGuidePreview`、`bookGuideGenerate`、`bookStudies` 和 `bookStudySave` 已在练习区实现，其余为后续计划。前端调用 `api(op, {...payload, scene:'read'}, zone)`，`zone` 使用挂载时捕获的布尔 `practice`。后端以 `books.ACTIONS` 显式登记 `handler(d)`。每次检查对象归属、版本和输入长度。后台任务显式传递已校验的根路径，不依赖请求线程状态。
+下表除最后两行外均已接入服务。练习书和研读记录仅限练习区。前端调用 `api(op, {...payload, scene:'read'}, zone)`，`zone` 使用挂载时捕获的布尔 `practice`。后端以 `books.ACTIONS` 显式登记 `handler(d)`。每次检查对象归属、版本和输入长度。后台任务显式传递已校验的根路径，不依赖请求线程状态。
 
 | 建议操作 | 最小输入 | 返回和限制 |
 | --- | --- | --- |
-| `bookLibrary` | 筛选与分页 | 书目列表。无跨区对象 |
-| `bookOpen` | `book=shop-diary`、`version=v1`、`chapter=credit`，可选 `scope` 块 ID 列表 | 版本、正文指纹 `revision`、章节与带锚点的段落。仅限练习区合成材料 |
+| `bookLibrary` | 当前资料区 | `items` 按导入倒序列出所有版本，含已归档，不返回原件 |
+| `bookImportPreview`、`bookImport` | `synthetic=true`、`format=txt/md/excerpt/retelling`、`title/edition/text`，作者、译者、章页和原书 ID 可选。登记需附预览的 `confirmation` | 首段预览、计数或 `duplicate`。小文本直接走本机 API，最多 224 KiB，手录最多 4,000 字。二次核对内容和重复项，返回 `item` |
+| `bookArchive`、`bookDeletePreview`、`bookDelete` | `book/version/rev`，切换归档带 `archived`，删除须先归档并附影响预览的 `confirmation` | 新状态、剩余版本数和影响范围或已删除版本 ID |
+| `bookRelocate` | 旧 `book/version/chapter/anchor` 和同书目标版本 `target` | `unique` 与新位置建议或 `manual`，无写入 |
+| `bookOpen` | 书库 `book/version/chapter` 或练习书 `shop-diary/v1/credit`，可选 `scope` 块 ID 列表 | 版本、正文指纹 `revision`、章节与带锚点的段落，书库另带目录 `contents` 和版本元数据 `item` |
 | `bookLocate`、`bookSearch` | 同一版本与章节、`revision`、`scope`，另带 `anchor` 或 `question` | 原句和位置，或按短语、关键词、关联线索排序的候选及查阅数量。锚点含版本、指纹、块 ID 和原文 Unicode 码点区间 `[start, end)` |
 | `bookSelection` | 同一版本与章节、`revision`、`scope`、`question`、整段 `anchors` | 重新读取所选原文，按书内顺序返回，最多 6 段、4,000 字。没有模型调用或持久化 |
 | `bookGuidePreview` | 与 `bookSelection` 相同，`scope` 收窄到最终选段 | 实际 `prompt` 和本轮材料、服务、型号、指令。仅在已配置时返回 `snapshot` 和一次性 `ticket`，不附加历史和摘记 |
@@ -326,7 +333,8 @@ R02 用 `book`、`version`、`chapter` 和按原文块顺序计算的 `revision`
 | --- | --- | --- |
 | R01 起 | [index.html](../index.html)、[server.py](../server.py)、[构建清单](../packaging/build.py) 增加确定的脚本、局部样式与 Python 文件。建议在 `books/entry.js` 之后、`app.js` 之前加载 `map.js` 再加载 `reader.js` | 提供最终文件列表与顺序。运行 `node app/test_workbench_routes.cjs` 并在打包副本打开阅读页检查资源。文档图不打包 |
 | R04 前 | [app.js](../app.js)、[原生窗口](../Symbio.m) 核对局部草稿的离开与关闭保护。全局侧栏显隐仅使用主控认可的方式 | 输入一半的想法，依次切场景、切资料区、关闭窗口。取消离开后文字和焦点还在 |
-| R05 前 | 普通 `/api` 在基线只接收最多 512,000 字节。与主控约定本机原生文件选择或受限上传，返回分区、临时句柄、大小和指纹，模块消费一次 | 合成一个超过限制的 EPUB，验证可导入、取消、错区及句柄过期。不得借用 `/knowledge-region` 或 `/maker-file` |
+| R05 源码已接入 | [构建清单](../packaging/build.py) 的 Python 载荷加入 `books/library.py`，由 `books/__init__.py` 延迟导入，无新静态资源 | 在打包副本从练习书打开本地书库，调用 `bookLibrary`。清单未更新时显示缺少书库的提示，原练习仍可用 |
+| 大文件通道 | 普通 `/api` 在基线只接收最多 512,000 字节。与主控约定本机原生文件选择或受限上传，返回分区、临时句柄、大小和指纹，模块消费一次 | 合成一个超过限制的 EPUB，验证可导入、取消、错区及句柄过期。不得借用 `/knowledge-region` 或 `/maker-file` |
 | R07 前 | [desk.py](../desk.py) 与 [restore_backup.py](../restore_backup.py) 接入书库清单、原件白名单和恢复检查 | 提交归档示例、格式版本、冲突处理和模块往返测试。主控复测旧备份、损坏包与空库恢复 |
 | R14 前 | 协作箱、记忆批准与来源回执沿用现有流程。提供最小的来源 ID、版本、材料类型、摘要和待核项 | 确认发送、取消、来源删除各走一次。未经确认不创建任务，不写记忆 |
 
@@ -400,6 +408,7 @@ find app -maxdepth 1 -name 'test_books*.cjs' -print
 | R03 动态阅读地图 | 起点 `39adbe7`。第 8.2 节 33 项 Python 测试与 3 组 Node 检查通过。Edge 在临时端口联测应用页面、本机服务、真实票据和模型替身，验证单节点、五节点、长标题、跨层连线和多段引用。另测离线页及 WebKit 深浅色、窄窗 | 尚未调用真实模型或启动完整 AppKit 客户端。无新增运行依赖。R04 接续互动讲解、修正和临时存储 |
 | R04 练习研读服务 | 起点 `09b5faf`。`(cd app && python3 -B -m unittest test_books_study test_books_sources test_books_guide test_workbench_routes)` 通过 20 项检查。隔离临时根验证重开、改版、冲突、范围、越区、损坏与写入失败 | 只在主动保存时写入 `desk.root()/书籍/练习研读/正文指纹/记录ID/版本.json`，不含模型请求和回复，未接入公共备份。下一步接入演示、追问与修正界面 |
 | R04 互动讲解和修正 | 起点 `a67e042`。第 8.2 节 38 项 Python 测试及 3 组 Node 检查通过，覆盖全部 101 个整数比例、两条追问、无引文节点、修正和切区。Edge 用临时端口和离线模型替身走通生成地图、演示、返回原文、保存两版、重新加载后重开。另测离线网页和 WebKit 深浅色、窄窗 | 未启动完整 AppKit，未调用真实模型，未接入全局离开保护或公共备份。无新增运行资源。下一项为 R05 |
+| R05 本地书库服务 | 起点 `374014c`。第 8.2 节加 `test_books_library` 共 47 项 Python 检查通过。覆盖临时双区、导入确认、重复和并发、中断回滚、重开、原件校验、跨版本定位、归档删除及模型替身 | 仅合成资料，运行包需主控增加 `books/library.py`，公共备份和大文件通道待接入。下一步接入阅读界面 |
 
 每次交接在此处追加一行，记录任务编号、完成范围、验证命令与结果、模拟与真实验证区别、遗留问题、主控依赖和下一项。提交号以本节 Git 命令核对，在交接消息中提供工作树、分支、基线、最终 SHA 和同步状态。每次只暂存本项文件并检查 `git diff --cached --check`。本批次本地基线与其他会话历史不随功能提交推送，最终集成由主控协调。
 

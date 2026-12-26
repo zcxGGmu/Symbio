@@ -1,4 +1,4 @@
-"""Versioned practice sources and one-shot, evidence-checked reading maps.
+"""Versioned reading sources and one-shot, evidence-checked reading maps.
 
 Coordinates are half-open Unicode code point offsets in the unchanged source.
 Only this module and books/entry.js are on the desktop's current manifest.
@@ -25,10 +25,14 @@ class Chapter:
     version: str
     chapter: str
     blocks: tuple
+    kind: str = 'sample'
+    rev: int = 1
 
     @cached_property
     def revision(self):
         body = json.dumps(self.blocks, ensure_ascii=False, separators=(',', ':'))
+        if self.kind != 'sample':
+            body = f'{self.kind}/{body}'
         return hashlib.sha256(body.encode('utf-8')).hexdigest()
 
     def identity(self):
@@ -60,7 +64,17 @@ MAX_ROWS = 6
 MAX_CHARS = 4000
 
 
-def _chapter(d):
+def _library():
+    # The old desktop manifest contains only this file. Keep practice usable
+    # until the host includes books/library.py in its Python payload.
+    try:
+        from . import library
+    except ImportError:
+        raise ValueError('此安装包尚未包含本地书库，请更新后再试。') from None
+    return library
+
+
+def _sample(d):
     if d.get('scene') != 'read' or d.get('practice') is not True:
         raise ValueError('请在书籍阅读练习区打开这本书。')
     source = SAMPLE
@@ -70,11 +84,20 @@ def _chapter(d):
     return source
 
 
+def _chapter(d):
+    if d.get('book') == SAMPLE.book:
+        return _sample(d)
+    return _library().chapter(d)[0]
+
+
 def _open(d):
-    source = _chapter(d)
+    if d.get('book') == SAMPLE.book:
+        source = _sample(d)
+        meta = dict(title='小店日记', edition='练习版 v1', heading='赊账的熟客')
+    else:
+        source, meta = _library().chapter(d)
     blocks = _blocks(source, d) if 'scope' in d else [key for key, _ in source.blocks]
-    return dict(source.identity(), title='小店日记', edition='练习版 v1',
-                heading='赊账的熟客', paragraphs=list(source.rows(blocks)))
+    return dict(source.identity(), **meta, paragraphs=list(source.rows(blocks)))
 
 
 def _blocks(source, d):
@@ -120,7 +143,7 @@ def _locate(d):
                 text=row['text'][anchor['start']:anchor['end']])
 
 
-def _match(text, question):
+def _match(text, question, sample=True):
     phrase = question.strip('“”「」‘’"？?。！! ')
     if phrase and phrase in text:
         return 0, phrase
@@ -130,6 +153,8 @@ def _match(text, question):
             fragment = question[i:i+size]
             if fragment.isalnum() and fragment in text and fragment not in ('这个', '那个', '有多', '一个', '怎么'):
                 return 1, fragment
+    if not sample:
+        return None
     for terms, word in RELATED:
         if word in text and any(term in question for term in terms):
             return 2, word
@@ -141,7 +166,7 @@ def _search(d):
     question = _question(d)
     matches = []
     for row in rows:
-        result = _match(row['text'], question)
+        result = _match(row['text'], question, source.kind == 'sample')
         if result:
             level, word = result
             start = row['text'].index(word)
@@ -170,8 +195,12 @@ def _selection(d):
     characters = sum(len(row['text']) for row in paragraphs)
     if characters > MAX_CHARS:
         raise ValueError('本轮超过 4,000 字，请减少段落。')
-    return dict(source.identity(), question=question, paragraphs=paragraphs,
-                characters=characters)
+    result = dict(source.identity(), question=question, paragraphs=paragraphs, characters=characters)
+    if source.kind != 'sample':
+        result.update(format=source.kind, editionRev=source.rev)
+        if 'editionRev' in d and d['editionRev'] != source.rev:
+            raise ValueError('版本状态已改变，请重新预览。')
+    return result
 
 
 # One confirmed turn. Keep only source coordinates and the reader's question
@@ -191,12 +220,18 @@ missing 是最多三条仍需核对的资料，每条最多 40 字。材料不�
 """
 
 
-def _guide_request(selection, snapshot):
+def _guide_request(selection, snapshot, practice):
     materials = [dict(source=f's{i}', text=row['text'])
                  for i, row in enumerate(selection['paragraphs'], 1)]
-    prompt = _GUIDE + json.dumps(dict(question=selection['question'], passages=materials),
+    guide = _GUIDE
+    if selection.get('format') == 'retelling':
+        guide = guide.replace('本轮资料', '以下全部是读者转述，未经原书核对。只允许 question 节点，refs 必须为空。'
+                              '只提出待核问题，不得转引、添加引号或推断页码。\n本轮资料')
+    elif selection.get('format') == 'excerpt':
+        guide = guide.replace('本轮资料', '以下是读者手工录入的纸书短摘，只能核对录入文字，未验证原页。\n本轮资料')
+    prompt = guide + json.dumps(dict(question=selection['question'], passages=materials),
                                  ensure_ascii=False, separators=(',', ':'))
-    context = dict(op='bookGuide', scene='read', practice=True, template=1, snapshot=snapshot,
+    context = dict(op='bookGuide', scene='read', practice=practice, template=1, snapshot=snapshot,
                    anchors=[row['anchor'] for row in selection['paragraphs']])
     return prompt, context
 
@@ -204,7 +239,7 @@ def _guide_request(selection, snapshot):
 def _preview(d):
     selection = _selection(d)
     snapshot = secrets.token_urlsafe(20)
-    prompt, context = _guide_request(selection, snapshot)
+    prompt, context = _guide_request(selection, snapshot, d['practice'])
     preview = engine.preview(prompt, context)
     result = dict(selection, prompt=prompt, runtime=preview['runtime'])
     if not preview.get('ticket') or not preview['runtime'].get('configured'):
@@ -212,7 +247,9 @@ def _preview(d):
     now = time.monotonic()
     # Only the final selection can be sent, independently of the search scope.
     frozen = {k: selection[k] for k in ('book','version','chapter','revision','question')}
-    frozen.update(scene='read', practice=True, anchors=[dict(a) for a in context['anchors']],
+    if 'editionRev' in selection:
+        frozen['editionRev'] = selection['editionRev']
+    frozen.update(scene='read', practice=d['practice'], anchors=[dict(a) for a in context['anchors']],
                   scope=[a['block'] for a in context['anchors']])
     with _guard:
         for key, (expires, _, _) in list(_pending.items()):
@@ -281,6 +318,8 @@ def _map(raw, selection):
             node[name] = _plain(node[name], limit)
         refs = node['refs']
         _require(isinstance(refs, list) and len(refs) <= 3)
+        if selection.get('format') == 'retelling':
+            _require(node['kind'] == 'question' and not refs, '转述只能生成待核问题，不能用作原文依据。')
         _require(refs or node['kind'] in ('question', 'hypothesis'), '地图中的判断缺少原文依据。')
         node['refs'] = [_citation(ref, sources) for ref in refs]
         _require(len({r['source'] for r in node['refs']}) == len(refs))
@@ -294,6 +333,10 @@ def _map(raw, selection):
         pairs.add((a, b))
     _require(len(nodes) == 1 or {v for pair in pairs for v in pair} == ids)
     data['missing'] = [_plain(text, 40) for text in missing]
+    if selection.get('format') == 'retelling':
+        prose = data['missing'] + [n[key] for n in nodes for key in ('text', 'detail', 'ask')]
+        _require(not any(re.search(r"[‘’'『』]|第?\s*\d+\s*页", t) for t in prose),
+                 '转述不能补引号或页码。')
     return data
 
 
@@ -308,11 +351,11 @@ def _generate(d):
         expires, expected, frozen = _pending.get(key, (0, None, None))
         _require(frozen and ticket == expected and time.monotonic() < expires, expired)
         _require(all(d[name] == frozen[name] for name in (
-            'book', 'version', 'chapter', 'revision', 'scope')), expired)
+            'practice', 'book', 'version', 'chapter', 'revision', 'scope')), expired)
         del _pending[key]
     # Never hold the snapshot lock across a model call. Re-read on both sides.
     selection = _selection(frozen)
-    prompt, context = _guide_request(selection, key)
+    prompt, context = _guide_request(selection, key, frozen['practice'])
     trace = {}
     raw = engine.generate(prompt, ticket=ticket, context=context, trace=trace)
     _require(time.monotonic() < expires and _selection(frozen) == selection, expired)
@@ -389,6 +432,7 @@ def _latest(folder):
 
 def _studies(d):
     import desk
+    _sample(d)
     source, _ = _scope(d)
     items = []
     with desk.LOCK:
@@ -401,6 +445,7 @@ def _studies(d):
 
 def _save_study(d):
     import desk
+    _sample(d)
     source, rows = _scope(d)
     fields = _study_fields(d, rows)
     scope = [r['anchor']['block'] for r in rows]
@@ -434,6 +479,13 @@ def _save_study(d):
 
 
 ACTIONS = {
+    'bookLibrary': lambda d: _library().shelf(d),
+    'bookImportPreview': lambda d: _library().ingest(d),
+    'bookImport': lambda d: _library().ingest(d),
+    'bookArchive': lambda d: _library().manage(d),
+    'bookDeletePreview': lambda d: _library().manage(d),
+    'bookDelete': lambda d: _library().manage(d),
+    'bookRelocate': lambda d: _library().relocate(d),
     'bookOpen': _open,
     'bookLocate': _locate,
     'bookSearch': _search,
