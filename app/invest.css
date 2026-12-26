@@ -796,3 +796,34 @@ dialog:has(.finProof,.finPreview,.finOriginal){width:min(830px,95vw)}
  .vrDesk .bkColumns>section{border-bottom:1px solid var(--edge)}
  .vrLabel{flex-wrap:wrap;gap:5px}
 }
+
+/* Public news and source editions */
+.wireDesk{display:grid;grid-template-columns:minmax(320px,31%) 1fr;grid-template-rows:56px minmax(0,1fr)}
+.wireDesk>header{grid-column:1/-1;gap:10px;padding:0 21px;overflow:auto}
+.wireQueue{display:grid;grid-template-rows:auto auto minmax(0,1fr) auto;min-height:0;border-right:1px solid var(--edge);background:#ffffff02}
+.wireForm,.wireFilters,.wireOps{display:flex;align-items:center;gap:5px;flex-wrap:wrap}
+.wireForm{margin:16px 18px 8px;background:var(--high);padding:4px 7px;border-radius:6px}
+.wireForm input{background:transparent;border:0;flex:1;min-width:0;padding:4px 6px}
+.wireFilters{display:grid;grid-template-columns:repeat(6,1fr);padding:0 16px 12px;border-bottom:1px solid var(--line);gap:3px}
+.wireFilters button{font-size:.94em;color:var(--dim)}
+.wireFilters button.on,.wireStep button.accent{color:var(--a);background:color-mix(in srgb,var(--a) 10%,transparent)}
+.wireQueue .story{gap:7px;padding:16px 21px}
+.wireQueue .story.chosen{background:linear-gradient(110deg,color-mix(in srgb,var(--a) 11%,transparent),#ffffff01)}
+.wireQueue b,.wireQueue [role=alert]{color:var(--a);padding:8px}
+.wireQueue .story strong{line-height:1.5}
+.wireCount,.wireBlank{color:var(--dim);padding:12px 20px;font-size:.89em;border-top:1px solid var(--line)}
+.wireDetail{min-width:0;overflow-wrap:anywhere;background:linear-gradient(148deg,#ffffff03,transparent 62%)}
+.wireLead,.wirePath,.wireDetail>.comparison{padding:24px clamp(20px,3vw,52px)}
+.wireLead h2{font-size:1.66em;line-height:1.4;margin:14px 0}
+.wireLead p,.wireStep p{line-height:1.75;margin:8px 0 14px;color:color-mix(in srgb,var(--fg) 82%,transparent)}
+.wireOps{margin-top:16px;gap:12px}
+.wirePath{border-top:1px solid var(--line);padding-top:0}
+.wireDetail header{height:54px;background:none;border:0;padding:0}
+.wireDetail header strong{font-size:1.1em}
+.wireStep{display:grid;grid-template-columns:135px minmax(0,1fr);gap:13px;line-height:1.7;padding:5px 0;position:relative}
+.wireStep>small{padding-top:5px}
+.wireStep>div{padding-left:21px;border-left:1px solid var(--edge)}
+.wireStep>div:before{position:absolute;margin:11px 0 0 -25px;content:'';width:7px;height:7px;border-radius:50%;background:var(--a);box-shadow:0 0 0 4px var(--panel)}
+.wireStep summary{cursor:pointer;margin:4px 0;color:var(--dim)}
+.wireDetail>.comparison{height:300px}
+@media(max-width:1120px){.wireDesk>header{gap:2px;padding:0 8px}.wireDesk>header button{padding:5px}.wireStep{grid-template-columns:115px 1fr}}

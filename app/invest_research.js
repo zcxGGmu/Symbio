@@ -745,6 +745,7 @@ const InvestResearch=(()=>{
    return events(c).slice(0,8).map((e,i)=>c.btn('event',e.date+'　'+html(e.title),i,'note')).join('')||c.btn('page','添加资讯 ↗','资讯','accent')
  }
  function active(c){
+   if(c.v.live)return wireList(wireState(c))
    const list=events(c).filter(x=>!c.v.work.filter||c.v.work.filter==='全部'||x.kind===c.v.work.filter)
    return {list,e:list.includes(c.v.work.event)?c.v.work.event:list[0]}
  }
@@ -784,7 +785,149 @@ const InvestResearch=(()=>{
     <small style="left:${Math.min(78,x(index)/9)}%">${a[index].date} 首个收盘</small></div>
     <small>${a[0].date}　至　${last(a).date}　·　${c.s.adjust}　·　涨跌同期出现不代表因果关系</small></div>`
  }
+
+ const wires=new WeakMap()
+ function wireState(c){
+   const rows=records(c)
+   let z=wires.get(c.v)
+   if(!z||z.stock!==c.s||z.cut!==c.v.cut||z.rows!==rows||z.count!==rows.length){
+     z={stock:c.s,cut:c.v.cut,rows,count:rows.length,filter:'全部'}
+     wires.set(c.v,z)
+   }
+   if(c.v.work.event){
+     z.id=c.v.work.event.uid;z.filter='全部';z.query=''
+     delete c.v.work.event
+   }
+   return z
+ }
+ function wireCurrent(c,z){
+   return c.active()&&c.v.live&&c.v.page==='资讯'&&c.s.code===c.v.code&&c.v.cut===z.cut&&wires.get(c.v)===z
+ }
+ async function wireLoad(c,z,op='investWire',extra={}){
+   if(z.busy||!wireCurrent(c,z)||z.cut&&op!=='investWire')return
+   z.busy=op;z.error=''
+   if(op!=='investWire')c.render()
+   try{
+     const request={scene:'invest',code:c.s.code,until:z.cut?M.closeAt(c.s,z.cut):''}
+     if(op==='investWireSync'){
+       c.v.work.wireNext=Date.now()+601000
+       const result=await api(op,{scene:'invest'},c.zone)
+       if(!wireCurrent(c,z))return
+       toast(`公开源 ${result.success} / ${result.total}　新增或修订 ${result.changed} 条`)
+       op='investWire'
+     }
+     const packet=await api(op,{...request,...extra},c.zone)
+     if(wireCurrent(c,z))z.packet=packet
+   }catch(e){if(wireCurrent(c,z))z.error=e.message}
+   finally{
+     z.busy=''
+     if(wireCurrent(c,z))c.render()
+   }
+ }
+ function newsBind(c){
+   c.q('.story.chosen')?.scrollIntoView({block:'nearest'})
+   if(!c.v.live)return
+   const z=wireState(c)
+   if(!z.packet&&!z.error&&!z.busy)wireLoad(c,z)
+   const input=c.q('#wireQuery')
+   if(input)input.onkeydown=e=>{if(e.key==='Enter')wireAction(c,'wireFind')}
+   if(!c.v.work.wireAuto||z.cut)return
+   const t=setInterval(()=>{
+     if(!document.hidden&&!c.pop.open&&wireCurrent(c,z)&&!z.busy&&Date.now()>=c.v.work.wireNext)
+       wireLoad(c,z,'investWireSync')
+   },15000)
+   return ()=>clearInterval(t)
+ }
+ function wireList(z){
+   const filter=z.filter
+   const list=(z.packet?.groups||[]).filter(g=>
+     (filter==='全部'||filter==='本股'&&g.related||filter==='更正'&&g.updated||g.members.some(m=>m.channel===filter))&&
+     (!z.query||g.members.some(m=>(m.title+m.source+m.text).toLowerCase().includes(z.query.toLowerCase()))))
+   const group=list.find(g=>g.members.some(x=>x.uid===z.id))||list[0]
+   const e=group?.members.find(x=>x.uid===z.id)||group?.members.find(x=>x.uid===group.id)
+   return {group,e,list}
+ }
+ function wireAction(c,a,k){
+   if(!c.v.live)return false
+   const z=wireState(c)
+   switch(a){
+   case 'wireLoad':wireLoad(c,z);return true
+   case 'wireSync':wireLoad(c,z,'investWireSync');return true
+   case 'wireAuto':
+     if(z.cut)return true
+     c.v.work.wireAuto=!c.v.work.wireAuto
+     if(c.v.work.wireAuto&&!c.v.work.wireNext)c.v.work.wireNext=Date.now()+601000
+     break
+   case 'wireFilter':z.filter=k;break
+   case 'wirePick':z.id=k;break
+   case 'wireFind':z.query=c.q('#wireQuery').value.trim();break
+   case 'wireClear':z.query='';break
+   case 'wireLink':{
+     const {e}=wireList(z)
+     if(e?.uid.startsWith('wire-')&&!z.cut&&confirm((e.linked?'解除':'建立')+'与 '+c.s.code+' 的公开资讯关联？关联保存在本机行情库，和持仓无关。'))
+       wireLoad(c,z,'investWireLink',{uid:e.uid,version:e.evidence.version,link:!e.linked})
+     return true
+   }
+   case 'wireHealth':
+     c.dialog('公开资讯源 · UTC+8',`<p>固定 HTTPS 地址，仅读取公开列表。上游延迟未知。单源最多 32 条，不发送代码、自选或持仓。公司披露请另行同步。</p>
+     ${(z.packet?.feeds||[]).map(f=>`<p><b>${html(f.name)}</b>　${html(f.kind)}　${f.count?f.count+' 条':html(f.warning||'未刷新')}<br><small>最近成功　${html(f.good?.slice(0,19).replace('T',' ')||'—')}</small></p>`).join('')}
+     <p>每 10 分钟可更新一次。自动更新限本窗口、前台资讯页，不启动后台任务。</p>${c.btn('wireLoad','重读本机快照')}`);return true
+   default:return false
+   }
+   c.render()
+   return true
+ }
+ function wireDesk(c){
+   const {btn,s,v}=c,z=wireState(c),{group:g,e,list}=wireList(z)
+   const feeds=z.packet?.feeds||[],ok=feeds.filter(f=>f.count).length
+   const story=b=>{
+     const x=b.members.find(x=>x.uid===b.id)
+     const recent=b.members.find(x=>x.uid===b.last)
+     return btn('wirePick',`<small>${html(stampWire(recent).replace('T',' '))}　·　${html(b.kind)} ${b.updated?'<b>更新</b>':''}</small>
+       <strong>${html(x.title)}</strong><small>${html(x.source)} ${b.related?' · 本股':''}${b.members.length>1?'　/　'+b.members.length+' 份来源':''}</small>`,b.id,'story '+(b===g?'chosen':''))
+   }
+   const chain=g?.members.flatMap(m=>[...m.earlier,m].map(x=>({x,m})))||[]
+   const versions=chain.sort((a,b)=>stampWire(a.x).localeCompare(stampWire(b.x)))
+   return `<main class="wireDesk">
+    <header><strong>资讯与事件</strong><em></em>${btn('search',c.badge(s)+html(s.name)+'　'+s.code+'　⌄')}<i></i>
+      ${z.cut?'<small>回放至 '+z.cut+' · 收盘可见</small>'+btn('live','退出回放','','active'):
+        btn('wireHealth',feeds.length?'来源 '+ok+' / '+feeds.length:'来源状态','','dim')+
+        btn('wireAuto',v.work.wireAuto?'自动 · 10 分钟':'自动更新 关','',v.work.wireAuto?'active':'dim')+
+        btn('wireSync',z.busy==='investWireSync'?'刷新中…':'刷新公开资讯 ↻','','primary')+syncButton(c)+btn('rss','RSS ↗')+btn('addEvent','＋ 录入')}
+    </header>
+    <section class="wireQueue"><div class="wireForm"><input id="wireQuery" placeholder="搜索标题、摘要和来源" maxlength="60" value="${html(z.query||'')}">${btn('wireFind','搜索','','accent')}${z.query?btn('wireClear','清除'):''}</div>
+      <div class="wireFilters">${c.tabs('wireFilter',['全部','本股','更正','公司','财报','订阅','监管','行业','宏观','政策','市场','快讯'],z.filter)}</div>
+      <div class="scroll">${z.error?`<p role="alert">${html(z.error)} ${btn('wireLoad','重读本机','','accent')}</p>`:''}
+      ${list.map(story).join('')||`<div class="empty">${z.busy?'正在读取…':'未找到匹配材料'}</div>`}</div>
+      <div class="wireCount">${list.length} 组　·　最新 300 份个股材料 / 450 份公开资讯</div>
+    </section>
+    <section class="wireDetail scroll">${e?`<div class="wireLead"><small class="accent">${html(e.channel)}　 /　${html(e.relation||'公共市场')}　 /　${html(release(e))}　UTC+8</small>
+      <h2>${html(e.title)}</h2>
+      <p>${html(e.text||'仅有标题和发布索引。请核对原文。')}</p>
+      <small>${html(e.source)}　·　${e.channel==='公司'&&/^(cn-|hk-)/.test(e.uid)||!e.text?'仅标题，不作正文判断':e.kind==='订阅'?'来源节选，影响待核':'本机材料'}　·　${html(provenance(e))}</small>
+      <div class="wireOps">${wireUrl(e)}
+       ${z.cut?'':(e.uid.startsWith('wire-')?btn('wireLink',e.linked?'解除关联':'关联至 '+s.code,'','active'):'')+
+        (s.library?.some(x=>x.uid===e.uid)?btn('pdfCollect','读取 PDF',e.uid,'active'):'')+
+        (e.uid.startsWith('manual-')?btn('removeEvent','移除材料'):'')}
+       ${g.related?btn('draft','建立跟踪任务','','accent'):''}
+       ${e.data?btn('quarter','查看财报 ↗',e.term):btn('page','个股研究 ↗','研究')}</div></div>
+      <div class="wirePath"><header><strong>来源与更正</strong><i></i><small>${versions.length} 条记录　·　同题转载待核</small></header>
+        ${versions.map(({x,m},i)=>`<div class="wireStep"><small>${html(stampWire(x).replace('T',' '))}</small>
+          <div>${btn('wirePick',html(m.source)+'　'+(x===m&&m===e?'● ':''),m.uid,m===e?'accent':'')}
+          <small>${x.evidence.revision>1?'同源更新':x.uid===g.id?'主来源':/更正|修订|修訂/.test(x.title)?'关联更正':'同题来源'}　v${x.evidence.revision}</small>
+          <details><summary>${html(x.title)}</summary><p>${html(x.text||'仅有标题')}<br>${html(release(x))}　·　${html(provenance(x))}　${wireUrl(x)}</p></details></div></div>`).join('')}
+      </div>
+      ${g.related?eventPlot(c,e):'<div class="wireBlank">市场资讯尚未关联本股，不推断公司影响。</div>'}`:
+      '<div class="empty">选择一条材料查看来源。公开资讯需要单独刷新。</div>'}</section></main>`
+ }
+ function wireUrl(e){
+   return e.url?`<a href="${html(e.url)}" target="_blank" rel="noopener noreferrer">阅读原文 ↗</a>`:''
+ }
+ function stampWire(x){
+   return (x.evidence.revision>1?x.evidence.acquired?.slice(0,16):x.evidence.published)||'时点未知'
+ }
  function news(c){
+   if(c.v.live)return wireDesk(c)
    const {btn,tabs,v,s}=c,{list,e}=active(c)
    return `<main class="news"><section><header><strong>资讯与事件</strong><i></i>${syncButton(c)}${btn('rss','订阅读取 ↗','','accent')}${btn('addEvent','＋ 录入')}</header>
    <div class="tabs">${tabs('filter',['全部','财报','公司','行业','订阅'],v.work.filter||'全部')}</div>
@@ -812,6 +955,7 @@ const InvestResearch=(()=>{
    }catch(ex){box.textContent=ex.message}finally{button.disabled=false}
  }
  function action(c,a,k){
+   if(a.startsWith('wire'))return wireAction(c,a,k)
    if(a.startsWith('fin'))return financeAction(c,a,k)
    switch(a){
    case 'discloseSync':syncDisclosure(c);break
@@ -826,7 +970,11 @@ const InvestResearch=(()=>{
      const e=active(c).e
      if(e&&!c.v.demo&&confirm('移除这条材料？已存任务不会变化。')){
        const rows=records(c)
-       const remove=()=>{if(rows.includes(e))rows.splice(rows.indexOf(e),1);if(c.active())c.render()}
+       const remove=()=>{
+         const i=rows.findIndex(x=>x===e||e.uid&&x.uid===e.uid)
+         if(i>=0)rows.splice(i,1)
+         if(c.active())c.render()
+       }
        if(c.v.live)api('investMaterial',{code:c.s.code,remove:e.uid},c.zone).then(remove).catch(e=>toast(e.message))
        else remove()
      }
@@ -860,10 +1008,10 @@ const InvestResearch=(()=>{
    const {e}=active(c)
    return e?{title:'事件跟踪',question:'这条披露是否改变原判断？还需要核验哪些材料？',evidence:evidence(c,e),source:e.url||e.source}:{}
  }
- return {reportView,bind,memo,news,eventMemo,feed,action,events,flags,select,windowData,financials,distribution}
+ return {reportView,bind,memo,news,newsBind,eventMemo,feed,action,events,flags,select,windowData,financials,distribution}
 })()
 if(typeof module!=='undefined')module.exports=InvestResearch
 else{
  Invest.register('研究',{view:InvestResearch.reportView,bind:InvestResearch.bind,memo:InvestResearch.memo,action:InvestResearch.action,feed:InvestResearch.feed})
- Invest.register('资讯',{view:InvestResearch.news,bind:c=>{c.q('.story.chosen')?.scrollIntoView({block:'nearest'})},memo:InvestResearch.eventMemo,events:InvestResearch.flags,select:(c,flag)=>InvestResearch.select(c,flag.item)})
+ Invest.register('资讯',{view:InvestResearch.news,bind:InvestResearch.newsBind,memo:InvestResearch.eventMemo,events:InvestResearch.flags,select:(c,flag)=>InvestResearch.select(c,flag.item)})
 }

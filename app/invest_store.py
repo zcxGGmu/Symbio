@@ -223,6 +223,9 @@ def restore(base, raw):
             from investment import valuation
             valuation.inputs(db,row[0])
         watch_settings(db)
+        if db.execute("SELECT 1 FROM notes WHERE kind IN ('wire-v1','wire-link-v1')").fetchone():
+            from investment import wire
+            wire.validate(db)
         if db.execute("SELECT 1 FROM notes WHERE kind='ledger' OR id='private-portfolio-v1'").fetchone():
             from investment import vault
             vault.read(db)

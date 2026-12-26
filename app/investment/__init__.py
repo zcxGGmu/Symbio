@@ -84,6 +84,11 @@ def statement(d):
     return financial_review.enrich(statements.action(d))
 
 
+def news(d):
+    from . import wire
+    return wire.action(d)
+
+
 def multiples(d):
     from . import valuation
     return valuation.action(d)
@@ -108,6 +113,7 @@ def alert(d):
 
 
 ACTIONS = {'investCapacity':capacity,'investSources':market,'investDirectory':market,'investQuotes':market,
+           'investWire':news,'investWireSync':news,'investWireLink':news,
            'investStatements':statement,'investStatementSync':statement,'investStatementLocate':statement,
            'investFinancialPreview':statement,'investFinancialGenerate':statement,
            'investCommitmentPreview':statement,'investCommitmentGenerate':statement,
