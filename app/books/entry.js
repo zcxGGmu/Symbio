@@ -380,7 +380,7 @@ const BookReader=(()=>{
     <div class="brand">${symbol()} AI 共读</div>
     <h1>今天想读懂什么？</h1>
     <p>从一个问题出发，沿阅读地图回到原句，<br>再用自己的话检验理解。</p>
-    <div class="welcomeActions">${btn('library',icon('book',17)+' 本地书库','soft')}<slot></slot></div></div>${art}</div>
+    <div class="welcomeActions">${btn('library',icon('book',17)+' 本地书库','soft')+journalButton()}<slot></slot></div></div>${art}</div>
     <div class="foot"><span>书库试用仅限合成材料。切换到练习区可体验离线共读。</span>
       ${btn('board',icon('board',17)+' 打开组件画布','soft')}</div></div>`
  }
@@ -733,6 +733,7 @@ const BookReader=(()=>{
     <div class="underMap">
       ${a.recordId?'<small class="keptMap" role="status">✓ 已存入摘记</small>':a.saveKey?
         btn('keepMap',icon('note',15)+' 保存共读','soft','将问题、选段位置、地图和存疑标记存入本机摘记'):''}
+      ${a.recordId&&s.journals?journalButton('jFromMap','写研读'):''}
       ${s.book.item?'':demoButton('soft fromMap')}<span>${icon('shield',15)} ${n.refs.length?(s.book.item?.format==='excerpt'?'仅核对录入文字':'引文已逐字核对'):'需要更多依据'}</span>
       ${n.refs.length&&!a.recordId?btn('doubt',n.doubt?'撤销存疑':'依据不支持？','link doubt','',pressed(!!n.doubt)):''}
       ${btn('explain','伴读解析 '+icon('right',16),'link')}
@@ -922,7 +923,7 @@ const BookReader=(()=>{
          `<div class="lenses">${lenses.map(([label,question],i)=>btn('lens-'+i,label,'','',pressed(w.question===question))).join('')}</div>`}
        <textarea aria-label="问 AI" rows="3" maxlength="160" data-field="question" id="readerQuestion" placeholder="围绕划线写下问题…">${escape(w.question)}</textarea>
        ${btn('askClip',icon('star',16)+' 预览划线共读','go')}
-       ${btn('includeClip','加入本轮材料 '+icon('forward',15),'link')}
+       <div class="jWrite">${btn('includeClip','加入本轮材料 '+icon('forward',15),'link')}${w.journals?journalButton('jFromClip','写研读'):''}</div>
        <p class="libNotice">${icon('shield',15)} 仅选中文字和问题，想法留在本机</p>
      </div></div>`
  }
@@ -946,6 +947,7 @@ const BookReader=(()=>{
  function marksPanel(w){
    const all=w.book.marks
    return `<div class="inkPanel marginList"><div class="libRow"><h2>我的摘记</h2>${btn('showMarks',icon('close'),'pane','关闭摘记')}</div>
+     ${w.journals?journalButton():''}
      ${mapHistory(w)}
      <p class="libNotice">本版划线与书签 · ${all.length} 条</p>
      ${all.map((m,i)=>{
@@ -1063,6 +1065,7 @@ const BookReader=(()=>{
        `<section class="seaHero"><div><div class="where">${icon('star',18)} AI 共读</div>
        <h1>从一段文字，读到一个问题</h1><p>选出在意的段落，让 AI 梳理线索。每条引文都能回到书里。</p>
        ${add}${tryBooks}${!l.items.length&&!l.offline?btn('example','试读文本样本','link'):''}</div>${seascape()}</section>`}
+     ${l.dueCount&&!l.archive?`<div class="jActions jReminder">${btn('jToday',icon('book',17)+' 今天有 '+l.dueCount+' 个问题可回想 '+icon('forward',15),'soft')}</div>`:''}
      <div class="libRow"><h2>本地书库</h2><div class="switch">
       ${btn('active','在读　'+(l.items.length-count),'','',pressed(!l.archive))}
       ${btn('archived','已归档　'+count,'','',pressed(l.archive))}</div></div>
@@ -1100,7 +1103,7 @@ const BookReader=(()=>{
  function copyCounts(n){
    const rows=[['书籍版本',n.versions],['已归档',n.archived],['划线',n.highlights],
      ['读书笔记',n.thoughts+n.notes],['AI 共读',n.maps],['书签',n.bookmarks],['续读位置',n.progress],
-     ['研读修订',n.revisions]]
+     ['练习修订',n.revisions],...(n.outcomes?[['研读成果',n.outcomes],['回答版本',n.entries],['主动回想',n.recalls],['回想计划',n.plans]]:[])]
    return `<div class="copyCounts">${rows.map(([label,value])=>
      `<div><b>${value}</b><small>${label}</small></div>`).join('')}</div>`
  }
@@ -1200,7 +1203,7 @@ const BookReader=(()=>{
    return `<div class="deleteSheet"><div class="where danger">不可撤销</div>
      <h1>删除这个本地版本？</h1><h2>${escape(item.title)}</h2><p>${material(item)}　·　${escape(item.version.slice(0,6))}</p>
      <p>将删除此版本的书目和${paper(item.format)?'手录材料':'本地正文副本'}，共 ${item.format==='pdf'?item.paragraphCount+' 页':item.sectionCount+' 节、'+item.paragraphCount+' 段'}。${remaining?'同书另外 '+remaining+' 个版本会保留。':'这是本书最后一个版本。'}</p>
-     <p>将同时移除 ${l.removal.impact?.highlights||0} 处划线、${l.removal.impact?.thoughts||0} 条想法、${l.removal.impact?.bookmarks||0} 个书签、${l.removal.impact?.maps||0} 条共读记录${l.removal.impact?.progress?'和续读位置':''}。</p>
+     <p>将同时移除 ${l.removal.impact?.highlights||0} 处划线、${l.removal.impact?.thoughts||0} 条想法、${l.removal.impact?.bookmarks||0} 个书签、${l.removal.impact?.maps||0} 条共读记录${l.removal.impact?.progress?'和续读位置':''}。${l.removal.impact?.outcomes?`同时删除 ${l.removal.impact.outcomes} 条研读及全部历史，含 ${l.removal.impact.plans} 个回想计划。已导出的文件仍会保留。`:''}</p>
      <p>此版本的段落链接将失效。不会删除电脑上的源文件、已有导出或备份，无法撤回已经发送的内容。</p>
      <div class="libTools">${btn('backShelf','保留版本','soft')+btn('delete','确认删除本地版本','go erase')}</div></div>`
  }
@@ -1475,7 +1478,8 @@ const BookReader=(()=>{
          ${btn('unpick-'+i,icon('close',14),'pane','移除'+pageRef(p))}</div>`).join('')}</div>
         <div class="libRow"><small>共 ${rowLength(rows)} 字</small>${btn('clearPicks','清空选段','link')}</div>
         ${w.suggested?`<small>${escape(w.suggested)}</small>`:''}
-        ${btn('localPreview',icon('star',17)+(count>1?(pdf?' 预览跨页地图请求':' 预览跨章地图请求'):' 预览 AI 阅读地图'),'go')}`:
+        ${btn('localPreview',icon('star',17)+(count>1?(pdf?' 预览跨页地图请求':' 预览跨章地图请求'):' 预览 AI 阅读地图'),'go')}
+        ${w.journals?`<div class="jWrite">${journalButton('jFromRows','写研读')}</div>`:''}`:
         `<div class="clueBox"><p>${pdf?'拖过原页文字即可划线，拖到页底可跨页。选好后加入共读。':'点击段号，或划选原文加入共读。翻到下一节，选段会跟着你。'}</p>
          ${btn('suggest',icon('map',17)+(pdf?' 本机推荐跨页选段':' 本机推荐跨章选段'),'soft')}
          <small>${pdf?'每页一处，发送前可逐页核对':'按问题匹配，或选取最多三节的开篇'}</small></div>`}
@@ -1501,6 +1505,7 @@ const BookReader=(()=>{
         ${btn('mark-'+p.ordinal,icon('close',15),'pane','移除第 '+p.ordinal+' 段')}</div>`).join(''):
       `<p class="libNotice">选中一句话即可划线、写想法或问 AI。点段号可加入整段。</p>`}
      ${btn('localPreview',icon('star',17)+' 预览 AI 阅读地图','go','',rows.length?'':'disabled')}
+     ${rows.length&&w.journals?`<div class="jWrite">${journalButton('jFromRows','写研读')}</div>`:''}
      <p class="libNotice">${icon('shield',15)} 只发送确认过的问题与选段</p>
     </div></div>`
  }
@@ -1516,6 +1521,200 @@ const BookReader=(()=>{
      ${localIndex(l)}<div class="readingColumn">${isPdf(w)&&!review&&!map?pdfBar(w):''}<main tabindex="0" class="${isPdf(w)&&!review&&!map?'pdfMain':''}">${middle}</main>${!map&&!review?resumeStrip(w):''}</div><aside class="right">${right}</aside>
      </div>`
  }
+ // R10 · One journal per question and edition. Recall replaces the entire desk.
+ const journalButton=(key='journal',text='研读成果')=>btn(key,icon('note',16)+text,'soft')
+ const dateText=t=>new Date(t/1000).toLocaleDateString('zh-CN',{year:'numeric',month:'short',day:'numeric'})
+ const studyKind={start:'初次研读',edit:'修订',recall:'主动回想'}
+ const localDay=(offset=0)=>{
+   const now=new Date()
+   now.setDate(now.getDate()+offset)
+   return [now.getFullYear(),String(now.getMonth()+1).padStart(2,'0'),String(now.getDate()).padStart(2,'0')].join('-')
+ }
+ const journalArt=()=>svg('0 0 340 154',`<g stroke-width=".8">
+   <circle cx="209" cy="76" r="59" stroke="#ebd29b" opacity=".55"/>
+   <circle cx="209" cy="76" r="44" stroke="#ebd29b" stroke-dasharray="1 5"/>
+   <circle cx="209" cy="61" r="19" fill="#f4da9c" stroke="none"/>
+   <path d="M142 143Q191 126 209 143Q226 126 285 143" stroke="#e6c489" stroke-width="2"/>
+   ${repeat(23,i=>`<path d="M${60+i*3} ${95+i*2}Q${143+i*2} ${33+i*4} 209 139Q${250-i} ${37+i*3} ${331-i*2} ${68+i*3}" stroke="${i%3?'#9cd2b8':'#f0daab'}" opacity="${.33+i*.025}"/>`)}
+   <g fill="#ffe9b5" stroke="none"><path d="M122 20q0 13 12 13-12 0-12 13 0-13-12-13 12 0 12-13M300 30q0 8 8 8-8 0-8 8 0-8-8-8 8 0 8-8"/>
+   <circle cx="274" cy="17" r="1.6"/><circle cx="85" cy="64" r="1.8"/></g></g>`)
+ function journalRows(o){
+   const rows=o.rows.filter(r=>{
+     const book=o.books.get(r.version)
+     return (!o.edition||r.version===o.edition)&&
+       (o.filter==='due'?r.due&&r.due<=o.today:o.filter==='pending'?r.pending:
+        o.filter==='map'?r.kind==='map':o.filter==='ink'?['highlight','pageNote'].includes(r.kind):!r.kind)&&
+       [book.title,book.author,book.edition,r.question,r.thought].join(' ').toLowerCase().includes(o.term.trim().toLowerCase())
+   })
+   if(o.order==='first')rows.reverse()
+   return rows.map(r=>{
+     const item=o.books.get(r.version),due=r.due&&r.due<=o.today
+     const label=r.kind==='map'?(r.demo?'地图 · 离线示例':'AI 阅读地图'):r.kind==='highlight'?'划线':r.kind?'手记':
+       (r.linked?'关联地图':'研读')+' · '+r.count+' 版'
+     const title=r.question||r.thought||(r.anchors[0].page?pageRange(r.anchors):pageRef({anchor:r.anchors[0],ordinal:Number(r.anchors[0].block.slice(1))}))
+     return `<section class="jRow">
+       <div class="jSpine">${icon(r.kind==='map'?'map':r.kind?'note':'book',20)}</div>
+       ${btn('jOpen-'+r.index,`<small>${escape(item.title)}　·　${escape(item.edition)}　/　${label}</small>
+         <strong>${escape(title)}</strong><small>${dateText(r.updated)}${r.pending?'　·　<span>尚待核对</span>':''}${r.due?'　·　'+(due?'到期可回想':r.due+' 回想'):''}</small>`,'jRowText')}
+       ${r.kind?btn('jOpen-'+r.index,(r.kind==='map'?'回看地图':'打开摘记')+icon('arrow',15),'link'):
+         `<div class="jActions">${btn('jRecall-'+r.index,'合书回想',due?'go':'soft')+btn('jOpen-'+r.index,icon('chevron',18),'pane','查看研读详情')}</div>`}
+       </section>`
+   }).join('')||`<div class="jEmpty">${icon('book',26)}<h2>${o.term||o.edition?'没有符合条件的记录':o.filter==='due'?'今天的回想已完成':'这里还没有记录'}</h2>
+     <p>打开一本书，划选一句原文或保存一张 AI 地图，再点「写研读」。</p>${btn('jExit',o.fromReader?'返回阅读':'去书库','soft')}</div>`
+ }
+ function journalHome(o){
+   const due=o.rows.filter(r=>r.due&&r.due<=o.today).sort((a,b)=>a.due.localeCompare(b.due))
+   const categories=[['all','全部研读'],['due','到期回想'],['pending','待核'],['map','AI 地图'],['ink','划线与手记']]
+   return `<div class="jWrap jHome">
+    <div class="jHero"><div class="where">${icon('star',16)} 阅读手记　/　${o.today.replaceAll('-',' · ')}</div>
+      <h1>${due.length?'今天有 '+due.length+' 个问题值得回想':'研读成果'}</h1>
+      ${due.length?btn('jRecall-'+due[0].index,'开始合书回想 '+icon('forward',15),'soft'):'<p>从原句出发，留下自己的判断。合上书，再回答一次。</p>'}${journalArt()}</div>
+    <div class="jFilters">${categories.map(([k,name])=>btn('jFilter-'+k,name,'','',pressed(o.filter===k))).join('')}</div>
+    <div class="jSearch"><label>${icon('search',16)}<input type="search" data-field="termJournal" placeholder="搜索书名、问题或想法" aria-label="检索研读成果" value="${escape(o.term)}"></label>
+    <select data-jselect="edition" aria-label="按书筛选"><option value="">全部在读书籍</option>${[...o.books.values()].map(t=>`<option value="${t.version}" ${o.edition===t.version?'selected':''}>${escape(t.title+' · '+t.edition)}</option>`).join('')}</select>
+    <select data-jselect="order" aria-label="研读排序"><option value="recent">最近修改</option><option value="first" ${o.order==='first'?'selected':''}>最早修改</option></select></div>
+    <div class="jRows">${journalRows(o)}</div></div>`
+ }
+ function journalField(o,k,label,hint,rows=3){
+   return `<label class="jField">${label}<textarea rows="${rows}" maxlength="${k==='question'?160:1200}" aria-label="${label}" data-field="j-${k}" placeholder="${hint}">${escape(o[k]||'')}</textarea></label>`
+ }
+ function duePicker(o){
+   return `<div class="jPlan"><b>下次合书回想</b>
+    <div class="jDates">${[['1','明天'],['3','三天后'],['7','一周后'],['none','不安排']].map(([k,v])=>
+     btn('jDue-'+k,v,'','',pressed(o.due===(k==='none'?'':localDay(+k))))).join('')}
+    <input type="date" aria-label="自定回想日期" min="${localDay()}" data-field="j-due" value="${escape(o.due)}"></div>
+    <small>只在书库提醒，可随时改期或取消。</small></div>`
+ }
+ function journalSource(o,p,i,active){
+   const retold=o.item.format==='retelling'
+   const quote=o.quote?.index===i?o.quote:null
+   const label=(retold?'转述 · 待核':o.item.format==='excerpt'?'手录短摘':'原文')+'　'+pageRef(p)
+   return `<section class="jSource"><div class="libRow"><small>${icon('book',14)} ${label}</small>
+     ${active?btn('jSource-'+i,'定位 '+icon('arrow',14),'link','回到第 '+(i+1)+' 处依据'):''}</div>
+     <p>${quote?highlight(p,quote):escape(p.text)}</p>
+     ${quote?btn('jBackQuote','返回伴读核对','link'):''}</section>`
+ }
+ function journalMap(o){
+   const c=o.detail?.companion||o.companion
+   if(!c)return o.detail?.mapId?'<p class="libNotice">关联地图已移除，原句仍可核对。</p>':''
+   return `<div class="jMap"><div class="where">${icon('map',17)} 共读地图　·　${c.demo?'离线示例':'AI 分析'}</div>
+     ${c.nodes.map((n,i)=>`<details><summary>${c.doubts.includes(n.id)?'存疑 · ':''}${escape(n.text)}</summary>
+       <p>${escape(n.detail)}</p><small>${escape(n.ask)}</small>${o.mode==='new'?btn('jAsk-'+i,'以此追问研读','link'):''}</details>`).join('')}
+     ${o.mode==='detail'?btn('jMap','打开关联地图 '+icon('arrow',15),'link'):''}</div>`
+ }
+ function journalReview(r,version='now'){
+   if(!r)return ''
+   return `<div class="jReview"><div class="where">${icon('star')} AI 伴读核对${r.demo?' · 离线示例':''}</div>
+    <b>回答与原文</b><p>${escape(r.aligned)}</p>
+    ${r.refs.map((a,i)=>btn('jQuote-'+version+'-'+i,`<span>依据 ${Number(a.source.slice(1))}　${escape(a.quote)}</span> ${icon('arrow',15)}`,'jQuote')).join('')}
+    <b>还缺什么依据</b><p>${escape(r.limit)}</p><b>再想一步</b><p>${escape(r.ask)}</p>
+    ${version==='now'?btn('jFollow','＋ 把追问加入待核项','link'):''}
+    <small>引文已逐字核对，判断由你决定。</small></div>`
+ }
+ function journalVersion(h,i,current=false){
+   return `<section class="jVersion ${current?'jCurrent':''}">
+     <div class="libRow"><b>第 ${i+1} 版　·　${studyKind[h.kind]}</b><small>${dateText(h.at)}</small></div>
+     ${h.answer?`<small>合书原答</small><p>${escape(h.answer)}</p>`:''}
+     <small>我的判断</small><p>${escape(h.judgment)}</p>
+     ${h.pending?`<small>仍待核对</small><p>${escape(h.pending)}</p>`:''}
+     ${journalReview(h.review,i)}</section>`
+ }
+ function journalVersions(o){
+   const h=o.detail.history
+   const pick=(k,label)=>`<label>${label}<select aria-label="${label}" data-jselect="${k}">${h.map((v,i)=>`<option value="${i}" ${o[k]===i?'selected':''}>第 ${i+1} 版 · ${studyKind[v.kind]}</option>`).join('')}</select></label>`
+   return `<div class="jActions jPrimary">
+      ${btn('jStart',icon('book',16)+' 合书回想','go')+btn('jEdit','改写判断','soft')}
+      ${h.length>1?btn('jCompare',o.compare?'单版查看':'历史对照','soft','',pressed(o.compare)):''}
+      ${btn('jExport','导出 Markdown '+icon('arrow',15),'link')}</div>
+     ${o.compare?`<p class="jDelta">${icon('note',14)}
+       ${h[o.before].judgment===h[o.entry].judgment?'判断相同':'判断有变化'}　·　
+       ${h[o.before].pending===h[o.entry].pending?'待核项相同':!h[o.entry].pending?'所看版本无待核项':'待核项有变化'}</p>`:''}
+     <div class="jVersions ${o.compare?'jPair':''}">
+     ${o.compare?`<div>${pick('before','对照版本')+journalVersion(h[o.before],o.before)}</div>`:''}
+     <div>${h.length>1?pick('entry','查看版本'):''}${journalVersion(h[o.entry],o.entry,true)}</div></div>
+     <div class="jActions jManage"><small>${o.detail.due?'下次回想　'+o.detail.due:'尚未安排回想'}</small>
+     ${btn('jPlan','安排回想','link')+btn('jRemove','删除研读','link danger')}</div>`
+ }
+ function journalForm(o){
+   const reveal=o.mode==='reveal',old=o.detail?.history.at(-1)
+   return `${o.mode==='new'?journalField(o,'question','研读问题','合上书后，你想再回答什么？',2):''}
+     ${reveal?`<div class="jPair"><section class="jVersion jCurrent"><b>这次的合书原答</b><p>${escape(o.answer)}</p></section>
+       <section class="jVersion"><b>上次判断 · 第 ${o.detail.count} 版</b><p>${escape(old.judgment)}</p>
+       ${old.pending?`<small>当时的疑问</small><p>${escape(old.pending)}</p>`:''}</section></div>`:''}
+     ${reveal&&o.item.format!=='retelling'?`<div class="jActions">${btn('jPreview',icon('star',16)+(o.review?' 重新核对':' 请伴读核对'),'soft')}
+       ${o.review?btn('jDropReview','移除本次 AI 核对','link'):'<small>先预览，确认后才发送</small>'}</div>
+       ${journalReview(o.review)}`:''}
+     ${reveal?`<div class="jActions">${btn('jKeep','保留上次判断','link')+btn('jUse','用本次回答改写','link')}</div>`:''}
+     ${journalField(o,'judgment',reveal?'核对后的判断':'我的判断','用自己的话写下理解和理由…',4)}
+     ${journalField(o,'pending','仍待核对（可选）','还差哪条证据？下一次准备验证什么？',2)}
+     ${duePicker(o)}
+     <div class="jActions">${btn('jSave',icon('check',17)+(reveal?' 保存本次回想':o.mode==='new'?' 保存研读':' 另存为新版本'),'go')}
+       <small>${o.review?'附存上方 AI 核对，保留合书原答':'只在本机书库保存'}</small></div>`
+ }
+ function journalBlind(o){
+   return `<div class="jBlind"><div class="jHero"><div class="where">${icon('book')} 主动回想　/　合书作答</div>
+      <h1>${escape(o.blind.question)}</h1>${journalArt()}</div>
+      <div class="jPaper">${journalField(o,'answer','我的回答','试着从记忆中说出判断，再写出支持它的细节…',4)}
+      <div class="jActions">${btn('jReveal','写好了，对照原文 '+icon('forward',16),'go')}
+      ${btn('jSkip','这次跳过','link')+btn('jTomorrow','明天再想','link')}</div>
+      <small>答后才显示原句、旧答和伴读提示。跳过会保留原计划。</small></div></div>`
+ }
+ function journalPreview(o){
+   const r=o.preview,demo=offline(r.runtime)
+   return `<div class="jWrap jNarrow"><div class="jPaper">
+    <div class="where">${icon('shield',16)} 发送前核对　·　${demo?'离线示例':escape(r.runtime.model||'未配置')}</div>
+    <h2>${escape(o.detail.question)}</h2>
+    <p>发送本次合书原答和 ${o.detail.paragraphs.length} 处选文。上次判断、待核项和笔记留在本机。</p>
+    <p>${escape([r.runtime.provider,r.runtime.host].filter(Boolean).join(' · '))}</p>
+    <details open><summary>实际请求正文与系统指令</summary><pre>${escape(r.prompt)}</pre><pre>${escape(r.instructions||'')}</pre></details>
+    <div class="jActions">${r.ticket?btn('jGenerate',demo?'演示伴读核对':'确认发送并核对','go'):`<p>${escape(r.runtime.error||'当前模型不可用，可继续手动核对。')}</p>`}
+      ${btn('jCancelAI','返回作答','link')}</div></div></div>`
+ }
+ function journalExport(o){
+   const p=o.exported
+   return `<div class="jWrap jNarrow"><div class="jPaper">
+     <div class="where">${icon('note',16)} 本机导出　/　Markdown</div><h2>${escape(o.detail.question)}</h2>
+     <div class="jActions">${btn('jOne','仅第 '+(o.entry+1)+' 版',o.all?'link':'soft','',pressed(!o.all))}
+       ${btn('jAll','全部 '+o.detail.count+' 版',o.all?'soft':'link','',pressed(o.all))}
+       <label><input type="checkbox" data-jselect="includeAI" ${o.includeAI?'checked':''}> 附上 AI 核对与关联地图</label></div>
+     ${p?`<pre class="jMarkdown">${escape(p.markdown)}</pre>
+       <small>明文副本保存在 ${escape(p.directory)}。不会随书库删除或恢复。</small>
+       <div class="jActions">${btn('jCopy','复制 Markdown','soft')+btn('jWrite','写入 .md 文件','go')}</div>
+       ${o.path?`<p class="jNotice" role="status">已写入　${escape(o.path)}</p>`:''}`:btn('jRefresh','重新预览','soft')}
+     </div></div>`
+ }
+ function journalBody(o){
+   if(o.mode==='home')return journalHome(o)
+   if(o.mode==='blind')return journalBlind(o)
+   if(o.mode==='ai')return journalPreview(o)
+   if(o.mode==='export')return journalExport(o)
+   const d=o.detail,detail=o.mode==='detail',rows=d?.paragraphs||o.paragraphs
+   const title=o.mode==='new'?'写研读':o.mode==='reveal'?'回想对照':o.mode==='edit'?'改写判断':o.mode==='plan'?'回想计划':'研读成果'
+   return `<div class="jWrap jSpread">
+     <div class="jPaper">
+       <div class="where">${icon('note',15)} ${title}　/　${escape(o.item.title)}</div>
+       ${o.mode==='new'?'':`<h1>${escape(d.question)}</h1>`}
+       ${o.mode==='plan'?duePicker(o)+`<div class="jActions">${btn('jSavePlan','保存计划','go')+btn('jClearPlan','取消回想计划','link')}</div>`:
+         detail?journalVersions(o):journalForm(o)}
+     </div>
+     <aside class="jEvidence"><div class="where">${icon('quote',17)} 研读依据　·　${rows.length} 处</div>
+       <small>${escape(o.item.edition)}　·　${formats[o.item.format]}${paper(o.item.format)?'　·　待核原书':''}</small>
+       ${rows.map((p,i)=>journalSource(o,p,i,detail)).join('')}${journalMap(o)}</aside>
+   </div>`
+ }
+ function journalView(o,pending,failure){
+   const home=o.mode==='home',blind=o.mode==='blind'
+   return `<div class="desk lib studyDesk">
+     <header class="libBar">${btn(home?'jExit':'jBack',icon('back',16)+(home?(o.fromReader?' 返回阅读':' 书库'):' 返回'),'link')}
+       <strong>${blind?'合书回想':'研读成果'}</strong>
+       ${home||blind?`<small>${icon('shield',14)} 本机书库</small>`:btn('jHome',icon('list',16)+' 全部研读','link')}</header>
+     ${failure?`<div role="alert" class="alert">${escape(failure)} ${btn('dismissError','知道了','link')}</div>`:''}
+     ${pending?`<div role="status" class="libProgress">${pending==='bookRecallGenerate'?'正在逐句核对… '+btn('cancel','停止等待','link'):'正在本机核对…'}</div>`:''}
+     ${o.notice?`<div class="jNotice" role="status">${escape(o.notice)}</div>`:''}
+     <div class="libBody">${pending==='bookRecallOpen'?'':journalBody(o)}</div>
+   </div>`
+ }
+
  function localDesk(l,pending,failure){
    const w=l.read
    const body=w?localReader(l,pending,failure):l.backups?backups(l):l.removal?deletion(l):l.preview?inspectImport(l):l.form?intake(l):catalogue(l)
@@ -1524,9 +1723,10 @@ const BookReader=(()=>{
     <header class="libBar">${btn(sub?'backShelf':'exitLibrary',icon('back',16)+(sub?' 书库':' 返回共读'),'link')}
      ${w?`${btn('toc',icon('list',17)+' 目录','pane miniToc','',pressed(w.toc))}<strong>${escape(w.book.title)}</strong>
        ${pageTools(w)}
+       ${!l.offline&&!w.review?btn(l.backToJournal?'jReturn':'journal',icon('note',16)+'<span>'+(l.backToJournal?'返回研读':'研读')+'</span>','pane jShort',l.backToJournal?'返回研读':'研读成果'):''}
        ${w.atlas&&!w.review?btn(w.view==='map'?'source':'map',w.view==='map'?'读材料':'返回地图','soft'):''}
        ${w.review?'':btn('panel',icon('star',16)+(w.panel?' 读材料':w.view==='map'?' 伴读解析':' AI 共读 · '+materialRows(w).length),'ask miniPanel')}`:
-       `<strong>${l.practice?'练习区':'正式区'}　/　书籍阅读</strong>${!sub&&!l.offline?btn('backups',icon('shield',16)+' 备份与恢复','soft'):'<small>'+(l.offline?'离线示例':'本机试用')+'</small>'}`}
+       `<strong>${l.practice?'练习区':'正式区'}　/　书籍阅读</strong>${!sub&&!l.offline?journalButton()+btn('backups',icon('shield',16)+' 备份与恢复','soft'):'<small>'+(l.offline?'离线示例':'本机试用')+'</small>'}`}
     </header>
     ${w?.font?typePanel(w):''}
     ${failure&&!w?.review?`<div class="alert" role="alert">${escape(failure)} ${btn('dismissError','知道了','link')}</div>`:''}
@@ -1556,14 +1756,15 @@ const BookReader=(()=>{
      if(signal.aborted)return 'ready'
      const w=local?.read
      commitScroll(w)
-     if(positionRequests.size||/^(book(Backup|Restore|Import|Archive|Delete)|book\w+(Save|Remove))$/.test(pending))return 'saving'
-     return changedForm()||changedThought(w?.clip)||unsavedMap(w)||changedPractice()?'draft':'ready'
+     if(positionRequests.size||['bookOutcomeEdit','bookRecallPlan','bookOutcomeExport'].includes(pending)||/^(book(Backup|Restore|Import|Archive|Delete)|book\w+(Save|Remove))$/.test(pending))return 'saving'
+     return local?.journal?.dirty||changedForm()||changedThought(w?.clip)||unsavedMap(w)||changedPractice()?'draft':'ready'
    }
    signal.addEventListener('abort',()=>local?.read?.resize?.disconnect(),{once:true})
    window.addEventListener?.('beforeunload',event=>{
      if(closeState()!=='ready'){event.preventDefault();event.returnValue=''}
    },{signal})
    function drawLocal(style,focus){
+     if(local.journal)return drawJournal(style,focus)
      if(local.read?.clip?.edit&&host.clientWidth<=850)local.read.panel=true
      const main=root.querySelector('main'),side=root.querySelector('.right')
      const keep=!focus||focus==='term'||focus==='font'||focus==='paint'||focus==='thoughtField'||focus==='question'||focus.startsWith('mark-')||focus==='panel'||focus==='doubt'||focus.startsWith('point-')
@@ -1630,7 +1831,7 @@ const BookReader=(()=>{
      w.panel=host.clientWidth<=850
    }
    function refreshPages(w,main){
-     if(!main||w.proof||local?.read!==w||signal.aborted||!main.isConnected)return
+     if(!main||w.proof||local?.journal||local?.read!==w||signal.aborted||!main.isConnected)return
      const viewport=main.getBoundingClientRect()
      if(!viewport.height)return
      const pages=[]
@@ -1746,16 +1947,18 @@ const BookReader=(()=>{
      w.resize=resize
    }
 
-   function localShelf(refresh=false){
+   function localShelf(refresh=false,journals=false){
      local?.read?.resize?.disconnect()
      const archive=local?.archive||false,items=local?.items||[]
      local={practice,offline:offlineFile,archive,items,filters,positions:local?.positions||{}}
      if(refresh)return send('bookLibrary',{},data=>{
        check(Array.isArray(data.items))
        local.items=data.items
+       local.dueCount=data.dueCount||0
        const seen=local.positions
        local.positions=data.positions||{}
        for(const [key,p] of Object.entries(seen))if(local.items.some(i=>i.version===key)&&p.rev>(local.positions[key]?.rev||0))local.positions[key]=p
+       if(journals){journalList();return}
        return offlineFile?'example':'add'
      })
      draw(offlineFile?'example':'add')
@@ -1777,6 +1980,7 @@ const BookReader=(()=>{
      return send('bookOpen',{...key,history:true},data=>{
        const book=readChapter(data,key)
        const w=makeSession(book)
+       w.journals=!offlineFile
        book.marks??=[]
        book.maps??=[]
        const id=move?.resume||(resume&&book.progress?.ordinal)||1
@@ -2210,7 +2414,7 @@ const BookReader=(()=>{
    }
    function capture(){
      const w=local?.read
-     if(!w||pending||w.review||w.view!=='source'||w.clip?.edit)return
+     if(!w||local.journal||pending||w.review||w.view!=='source'||w.clip?.edit)return
      const spans=captureLines(root,w)
      if(!spans.length)return
      commitScroll(w);invalidate()
@@ -2455,16 +2659,254 @@ const BookReader=(()=>{
      if(key==='map')w.panel=false
      draw(key)
    }
+   const journalKey=item=>({book:item.book,version:item.version,editionRev:item.rev})
+   const journalRef=(item,r)=>({...journalKey(item),id:r.id,rev:r.rev})
+   const leaveJournal=o=>!o?.dirty||window.confirm('还有未保存的研读内容，确定放弃？')
+   function journalList(filter='all',edition=''){
+     return send('bookOutcomes',{},data=>{
+       const books=new Map(local.items.filter(t=>!t.archived).map(t=>[t.version,t]))
+       const rows=[...data.items,...data.links].filter(r=>books.has(r.version)).sort((a,b)=>b.updated-a.updated)
+       rows.forEach((r,i)=>{r.index=i})
+       local.journal={mode:'home',fromReader:!!local.read,books,rows,filter,edition,term:'',order:'recent',today:data.today}
+       delete local.backToJournal
+       return 'jExit'
+     })
+   }
+   function journalNew(w,key){
+     const map=key==='jFromMap'?w.atlas:null
+     const paragraphs=map?map.paragraphs:key==='jFromClip'?w.clip.anchors.map(a=>sliceRow(rowAt(w,spanId(w,a)),a)):materialRows(w)
+     if(!paragraphs.length)return
+     const companion=map?{question:map.question,demo:offline(map.runtime),nodes:map.nodes,doubts:map.nodes.filter(n=>n.doubt).map(n=>n.id)}:null
+     local.journal={mode:'new',fromReader:true,item:w.book.item,paragraphs,companion,mapId:map?.recordId||'',
+       question:map?.question||w.question||'',judgment:'',pending:'',due:'',dirty:false}
+     draw('question')
+   }
+   function journalDetail(o,data,notice=''){
+     check(data.version===o.item.version&&data.history?.length===data.count)
+     Object.assign(o,{mode:'detail',detail:data,ref:journalRef(o.item,data),dirty:false,entry:data.count-1,quote:null,
+       before:Math.max(0,data.count-2),compare:false,notice,preview:null,review:null,reviewKey:null,
+       exported:null,answer:'',judgment:'',pending:'',due:data.due})
+     return 'jStart'
+   }
+   function journalBlindOpen(o,r){
+     const ref=journalRef(o.item,r)
+     o.quote=null
+     return send('bookRecallOpen',ref,data=>{
+       check(data.id===ref.id&&data.rev===ref.rev)
+       Object.assign(o,{mode:'blind',ref,blind:data,answer:'',dirty:false,notice:'',review:null,reviewKey:null})
+       return 'answer'
+     })
+   }
+   function journalStart(key){
+     const w=local.read
+     if(['jFromMap','jFromClip','jFromRows'].includes(key))return journalNew(w,key)
+     if(key==='jReturn'&&local.backToJournal){
+       local.journal=local.backToJournal
+       local.journal.fromReader=true
+       delete local.backToJournal
+       return draw('jStart')
+     }
+     return journalList(key==='jToday'?'due':'all',w?.book.version||'')
+   }
+   function journalExit(){
+     delete local.journal
+     if(local.read)return draw(local.read.view==='source'?'position':'map')
+     return localShelf(true)
+   }
+   function journalRead(o,item,chapter,move){
+     if(!replaceMap(local.read))return
+     local.backToJournal=o
+     delete local.journal
+     if(unsavedMap(local.read))local.read.atlas=null
+     return readLocal(item,chapter,move)
+   }
+   function journalMapOpen(o,item,id,anchors){
+     return send('bookRecordOpen',{...sourceRange(anchors),id},data=>{
+       check(data.id===id&&data.version===item.version)
+       journalRead(o,item,data.chapter,{record:data})
+     })
+   }
+   function journalMarkdown(o){
+     o.exported=null;o.path=''
+     const args={...o.ref,entry:o.entry+1,all:o.all,includeAI:o.includeAI}
+     return send('bookOutcomeMarkdown',args,data=>{
+       o.exported=data;o.mode='export'
+       return 'jWrite'
+     })
+   }
+   function journalChange(o,key,value){
+     if(key==='includeAI'){o.includeAI=value;return journalMarkdown(o)}
+     if(['entry','before'].includes(key)){
+       const other=key==='entry'?'before':'entry'
+       o.quote=null
+       if(o[other]===+value)o[other]=o[key]
+       o[key]=+value
+     }else if(['edition','order'].includes(key))o[key]=value
+     draw()
+   }
+   function journalAction(o,key){
+     const [cmd,index]=key.split('-'),i=Number(index),d=o.detail
+     o.notice=''
+     if(key==='jExit'||key==='jHome'||key==='jBack'||key==='jSkip'){
+       if(key==='jBack'&&o.mode==='ai'){o.mode='reveal';o.preview=null;return draw()}
+       if(!leaveJournal(o))return draw()
+       if(key==='jExit'||key==='jBack'&&o.mode==='new')return journalExit()
+       if(key==='jBack'&&d&&['export','edit','plan'].includes(o.mode)){
+         o.mode='detail';o.dirty=false;o.due=d.due;return draw('jStart')
+       }
+       return journalList()
+     }
+     if(cmd==='jFilter'){o.filter=index;return draw()}
+     if(cmd==='jRecall'||cmd==='jOpen'){
+       const r=o.rows[i]
+       o.item=o.books.get(r.version)
+       if(r.kind==='map')return journalMapOpen(o,o.item,r.id,r.anchors)
+       if(r.kind)return journalRead(o,o.item,r.chapter,{mark:r})
+       if(cmd==='jRecall')return journalBlindOpen(o,r)
+       return send('bookOutcomeOpen',journalRef(o.item,r),data=>journalDetail(o,data))
+     }
+     if(key==='jStart')return journalBlindOpen(o,d)
+     if(key==='jCompare'){o.compare=!o.compare;o.quote=null;return draw()}
+     if(key==='jPlan'){o.mode='plan';return draw('jSavePlan')}
+     if(key==='jEdit'){
+       const h=d.history[o.entry]
+       Object.assign(o,{mode:'edit',judgment:h.judgment,pending:h.pending})
+       return draw('judgment')
+     }
+     if(cmd==='jAsk'){
+       if(o.question.trim()&&o.question!==o.companion.question&&o.dirty&&!window.confirm('用这条追问替换刚才输入的研读问题？'))return
+       o.question=o.companion.nodes[i].ask;o.dirty=true;return draw('question')
+     }
+     if(cmd==='jQuote'){
+       const review=index==='now'?o.review:d.history[i].review
+       const ref=review.refs[Number(key.split('-')[2])],n=Number(ref.source.slice(1))-1
+       const text=d.paragraphs[n].text,offset=text.indexOf(ref.quote)
+       if(offset<0||offset!==text.lastIndexOf(ref.quote)){failure='引文位置已变化，请重新打开研读。';return draw()}
+       const start=Array.from(text.slice(0,offset)).length
+       o.quote={key,index:n,start,end:start+Array.from(ref.quote).length}
+       draw()
+       root.querySelector('.jSource mark')?.scrollIntoView({block:'nearest'})
+       return
+     }
+     if(key==='jBackQuote'){
+       const button=o.quote.key
+       o.quote=null;draw()
+       q(button)?.scrollIntoView({block:'center'})
+       q(button)?.focus({preventScroll:true})
+       return
+     }
+     if(key==='jFollow'){
+       if(!o.pending.includes(o.review.ask)){
+         const value=[o.pending.trim(),o.review.ask].filter(Boolean).join('\n')
+         if(value.length>1200){failure='待核项已满，请先缩短内容。';return draw()}
+         o.pending=value
+       }
+       draw()
+       root.querySelector('[data-field="j-pending"]')?.focus()
+       return
+     }
+     if(cmd==='jSource'){
+       const p=d.paragraphs[i]
+       return journalRead(o,o.item,p.anchor.chapter,{anchor:p.anchor,ordinal:p.ordinal,text:p.text})
+     }
+     if(key==='jMap')return journalMapOpen(o,o.item,d.mapId,d.paragraphs.map(p=>p.anchor))
+     if(cmd==='jDue'){o.due=index==='none'?'':localDay(i);o.dirty=true;return draw()}
+     if(['jSavePlan','jClearPlan','jTomorrow'].includes(key)){
+       if(key==='jTomorrow'&&!leaveJournal(o))return draw()
+       const due=key==='jTomorrow'?localDay(1):key==='jClearPlan'?'':o.due
+       return send('bookRecallPlan',{...o.ref,due},data=>{
+         if(key==='jTomorrow'){o.dirty=false;journalList();return}
+         return journalDetail(o,data,due?'下次回想已安排在 '+due:'回想计划已取消')
+       })
+     }
+     if(key==='jReveal'){
+       if(!o.answer.trim()){failure='先用自己的话回答，再对照原文。';return draw('answer')}
+       return send('bookRecallReveal',{...o.ref,answer:o.answer},data=>{
+         check(data.id===o.ref.id&&data.answer===o.answer.trim())
+         Object.assign(o,{mode:'reveal',detail:data,answer:data.answer,judgment:data.answer,pending:data.history.at(-1).pending,
+           due:data.due>localDay()?data.due:'',dirty:true})
+         return 'jPreview'
+       })
+     }
+     if(key==='jKeep'||key==='jUse'){
+       if(o.judgment.trim()&&![o.answer,d.history.at(-1).judgment].includes(o.judgment)&&!window.confirm('替换刚才改写的判断？'))return
+       o.judgment=key==='jKeep'?d.history.at(-1).judgment:o.answer
+       return draw('judgment')
+     }
+     if(key==='jPreview')return send('bookRecallPreview',{...o.ref,answer:o.answer},data=>{
+       check(data.runtime&&typeof data.prompt==='string')
+       o.mode='ai';o.preview=data;return 'jCancelAI'
+     })
+     if(key==='cancel'||key==='jCancelAI'){o.mode='reveal';o.preview=null;return draw('jPreview')}
+     if(key==='jGenerate'&&o.preview?.ticket){
+       const ticket=o.preview.ticket
+       delete o.preview.ticket
+       o.mode='reveal';o.preview=null
+       o.quote=null
+       return send('bookRecallGenerate',{...o.ref,answer:o.answer,ticket},data=>{
+         check(data.reviewKey&&data.review?.refs?.every(ref=>{
+           const p=d.paragraphs[Number(ref.source.slice(1))-1]
+           return p&&ref.quote&&p.text.includes(ref.quote)
+         }))
+         o.review=data.review;o.reviewKey=data.reviewKey
+         return 'jFeedback'
+       })
+     }
+     if(key==='jDropReview'){o.quote=null;o.review=null;o.reviewKey=null;return draw('jPreview')}
+     if(key==='jSave'){
+       const creating=o.mode==='new',recall=o.mode==='reveal'
+       if(creating&&!o.question.trim()){failure='请为下一次回想留一个问题。';return draw('question')}
+       if(!o.judgment.trim()){failure='请用自己的话写下判断。';return draw('judgment')}
+       const body={judgment:o.judgment,pending:o.pending,due:o.due}
+       if(creating)Object.assign(body,journalKey(o.item),{anchors:o.paragraphs.map(p=>p.anchor),mapId:o.mapId,question:o.question})
+       else Object.assign(body,o.ref)
+       if(recall){body.answer=o.answer;if(o.reviewKey)body.reviewKey=o.reviewKey}
+       return send(creating?'bookOutcomeSave':recall?'bookRecallSave':'bookOutcomeEdit',body,data=>
+         journalDetail(o,data,creating?'研读已保存':recall?'已保存合书原答与核对后的判断':'已另存新版，原判断仍可对照'))
+     }
+     if(key==='jRemove'&&window.confirm('删除这条研读的全部历史与回想计划？原书、划线、共读地图和已有导出仍会保留。')){
+       return send('bookOutcomeRemove',o.ref,result=>{check(result.removed===o.ref.id);journalList()})
+     }
+     if(key==='jExport'){o.all=false;o.includeAI=false;return journalMarkdown(o)}
+     if(['jOne','jAll','jRefresh'].includes(key)){if(key!=='jRefresh')o.all=key==='jAll';return journalMarkdown(o)}
+     if(key==='jWrite'&&o.exported){
+       return send('bookOutcomeExport',{...o.ref,entry:o.entry+1,all:o.all,includeAI:o.includeAI,confirmation:o.exported.confirmation},
+         data=>{o.path=data.path;return 'jPath'})
+     }
+     if(key==='jCopy'){
+       const token=serial
+       return Promise.resolve().then(()=>navigator.clipboard.writeText(o.exported.markdown))
+         .then(()=>o.notice='已复制 Markdown',()=>o.notice='无法访问剪贴板，请选中预览文字复制或直接写入文件。')
+         .finally(()=>{if(!signal.aborted&&serial===token&&local?.journal===o)draw()})
+     }
+   }
+   function drawJournal(style,focus){
+     const o=local.journal
+     const scroll=root.querySelector('.studyDesk .libBody')?.scrollTop
+     local.read?.resize?.disconnect()
+     wiring.disconnect()
+     root.innerHTML=style+journalView(o,pending,failure)
+     if(pending)root.querySelectorAll?.('button:not([data-do=cancel]),input,textarea,select').forEach(el=>el.disabled=true)
+     if(failure)return
+     const body=root.querySelector('.studyDesk .libBody')
+     if(body&&!focus&&scroll)body.scrollTop=scroll
+     if(focus==='jFeedback'||focus==='jPath')root.querySelector(focus==='jFeedback'?'.jReview':'.jNotice')?.scrollIntoView({block:'center'})
+     else if(['question','answer','judgment'].includes(focus))root.querySelector('[data-field="j-'+focus+'"]')?.focus({preventScroll:true})
+     else if(focus)q(focus)?.focus({preventScroll:true})
+   }
+
    function localAction(key){
      if(pending&&key!=='cancel')return
      invalidate()
      const l=local
      if(key==='dismissError')return draw()
+     if(l.journal)return journalAction(l.journal,key)
      if(l.read?.clip?.edit&&!['saveThought','dropThought','dismissError'].includes(key)){
        failure='请先保存或取消正在编辑的想法。'
        return draw('thoughtField')
      }
      commitScroll(l.read)
+     if(!offlineFile&&['jFromMap','jFromRows','jFromClip','jReturn','journal','jToday'].includes(key))return journalStart(key)
      if(['backShelf','example','epubExample','pdfExample'].includes(key)&&changedForm()&&!window.confirm('材料还没有登记，确定放弃本次输入？'))return
      if(key==='backShelf')return replaceMap(l.read)&&localShelf(true)
      if(!offlineFile&&!l.read){
@@ -2836,6 +3278,9 @@ const BookReader=(()=>{
    function act(key){
      if(signal.aborted)return
      if(local)return localAction(key)
+     if(key==='journal'&&!pending&&!offlineFile){
+       invalidate();review=null;drawer='';return localShelf(true,true)
+     }
      if(key==='library'&&!pending){invalidate();review=null;drawer='';return localShelf(true)}
      if(key==='board')return components?.()
      if(!practice)return
@@ -3002,6 +3447,7 @@ const BookReader=(()=>{
    },{signal})
    root.addEventListener('keydown',e=>{
      if(local){
+       if(local.journal){if(e.key==='Escape'&&local.journal.mode!=='home'){e.preventDefault();act('jBack')}return}
        if(e.key==='Enter'&&!e.isComposing&&e.target.dataset.field==='term'){e.preventDefault();act('runFind')}
        else if(e.key==='Escape'&&local.read?.showResults){e.preventDefault();act('fullText')}
        else if(e.key==='Escape'&&local.read?.font){e.preventDefault();act('font')}
@@ -3022,6 +3468,20 @@ const BookReader=(()=>{
        const key=e.target.dataset.field
        if(!key||pending)return
        ++serial
+       if(local.journal){
+         const o=local.journal
+         if(key==='termJournal'){
+           o.term=e.target.value
+           const list=root.querySelector('.jRows')
+           if(list)list.innerHTML=journalRows(o)
+         }else if(key.startsWith('j-')){
+           const k=key.slice(2)
+           o[k]=k==='question'?e.target.value.replace(/[\r\n]+/g,' '):e.target.value
+           o.dirty=true
+           if(k==='due')root.querySelectorAll?.('.jDates button').forEach(el=>el.setAttribute('aria-pressed','false'))
+         }
+         return
+       }
        if(key==='catalogQuery'){
          filters.term=e.target.value
          const list=root.querySelector('.shelfEntries')
@@ -3067,6 +3527,11 @@ const BookReader=(()=>{
    root.addEventListener('change',e=>{
      if(local){
        if(pending)return
+       if(local.journal){
+         const field=e.target.dataset.jselect
+         if(field)return journalChange(local.journal,field,field==='includeAI'?e.target.checked:e.target.value)
+         return
+       }
        if(['start','end'].includes(e.target.dataset.bound)){
          const w=local.read,c=w?.clip,key=e.target.dataset.bound
          if(!isPdf(w)||!c||c.edit||c.id)return
@@ -3103,7 +3568,7 @@ const BookReader=(()=>{
    themeObserver.observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']})
    const wiring=new ResizeObserver(()=>{
      const atlas=local?local.read?.atlas:s?.atlas
-     if(!signal.aborted&&atlas)connect(root.querySelector('.constellation'),atlas)
+     if(!signal.aborted&&!local?.journal&&atlas)connect(root.querySelector('.constellation'),atlas)
    })
    const observer=new ResizeObserver(layout)
    signal.addEventListener('abort',()=>{observer.disconnect();themeObserver.disconnect();wiring.disconnect();review=null;local=null;if(s){s.atlas=null;if(s.lesson)s.lesson.prompt=null;for(const l of s.exercises.values())l.prompt=null}},{once:true})
@@ -4289,6 +4754,128 @@ const BookReader=(()=>{
  }
 
 
+ /* R10. In the journal the text column and its sources scroll as a single spread. */
+ .studyDesk{background:linear-gradient(112deg,var(--side),var(--light) 55%,var(--side))}
+ .studyDesk .libBar{gap:18px}
+ .studyDesk .libBar small{color:var(--muted);font-size:12px}
+ .studyDesk .libBody{scroll-padding-block:20px}
+ .jWrap,.jBlind{max-width:1180px;width:100%;margin:auto;padding:clamp(14px,2.5cqw,34px);padding-bottom:48px}
+ .jNarrow,.jBlind{max-width:830px}
+ .jReminder{margin-block:16px}
+ .jHome{max-width:1060px}
+ .jHero{position:relative;overflow:hidden;border-radius:17px;background:radial-gradient(ellipse at 85% 90%,#3a7564,transparent 55%),linear-gradient(117deg,#0c3731,#165342);color:#fff9e9;padding:25px 33% 26px 30px;min-height:150px;box-shadow:0 9px 20px #0b342a0c}
+ .jHero>svg{height:100%;max-width:38%;position:absolute;bottom:0;right:3%}
+ .jHero .where{color:#d4eadc;letter-spacing:.12em;font-size:12px}
+ .jHero h1{margin:12px 0 9px;font-size:clamp(23px,2.5cqw,30px)}
+ .jHero p{color:#dfede3;font-size:14px}
+ .jHero .soft{margin-top:6px;background:#fcf0cf;color:#204739;padding:9px 16px}
+ .jFilters,.jSearch,.jActions,.jDates,.jSearch label,.jRow{display:flex;align-items:center;gap:12px}
+ .jFilters{gap:22px;border-bottom:1px solid var(--rule);margin:12px 0 16px;overflow:auto}
+ .jFilters button{padding:10px 2px;white-space:nowrap;border-radius:0;color:var(--muted);border-bottom:2px solid transparent}
+ .jFilters button[aria-pressed=true]{border-color:var(--pine);color:var(--pine);font-weight:650}
+ .studyDesk .jSearch select,.jSearch label,.jDates input{border:1px solid var(--rule);border-radius:9px;background:var(--ground);color:var(--shade);padding:9px 12px}
+ .jSearch label{flex:1;min-width:120px}
+ .jSearch input,.jDates input{min-width:0;color:var(--text);font:inherit}
+ .jSearch input{flex:1;width:100%;background:transparent;border:none}
+ .studyDesk .jSearch select{margin:0;max-width:29%;width:auto}
+ .jRows{margin-top:16px;background:var(--ground);border-radius:14px;border:1px solid var(--rule);padding:0 22px}
+ .jRow{gap:16px;padding:19px 0}
+ .jRow+.jRow{border-top:1px solid var(--rule)}
+ .jSpine{display:grid;place-items:center;flex:none;width:43px;height:56px;background:linear-gradient(100deg,#226752,#10392f);color:#eadbb3;border-radius:3px 8px 8px 3px;box-shadow:inset 4px 0 #0e302855,inset 5px 0 #f3e0a562,0 4px 7px #0b301519}
+ .jRow:nth-child(3n+2) .jSpine{background:linear-gradient(100deg,#566a86,#26344e)}
+ .jRow:nth-child(3n) .jSpine{background:linear-gradient(100deg,#a26748,#6a382b)}
+ .jRowText{min-width:0;flex:1;flex-direction:column;align-items:start;text-align:left;gap:4px}
+ .jRowText strong{font:600 18px/1.55 var(--serif);display:-webkit-box;overflow:hidden;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+ .jRowText:hover strong,.jRowText small:first-child{color:var(--pine)}
+ .studyDesk small,.jEmpty p{font-size:13px;color:var(--muted)}
+ .jRowText small span{color:var(--ocher)}
+ .jEmpty{padding:38px 10px;text-align:center}
+ .jEmpty h2,.jEmpty p{margin:10px 0 14px}
+ .jSpread{display:grid;grid-template-columns:minmax(0,1fr) clamp(285px,30cqw,370px);align-items:start;gap:22px}
+ .jPaper,.jEvidence{padding:clamp(18px,2.5cqw,32px);background:var(--paper);border:1px solid var(--rule);border-radius:17px;box-shadow:0 5px 20px #103d2d07;min-width:0}
+ .jPaper h1,.jPaper h2{font-size:clamp(22px,2.1cqw,28px);margin:11px 0 18px}
+ .jPaper p,.jEvidence p,.jReview p{line-height:1.85;white-space:pre-wrap}
+ .jActions,.jDates{flex-wrap:wrap;gap:9px 14px}
+ .jPaper .jActions,.jPlan{margin:18px 0}
+ .jPaper .jActions:last-child{margin-bottom:0}
+ .jManage{border-top:1px solid var(--rule);padding-top:16px}
+ .jManage small{flex:1}
+ .jEvidence{padding:22px;background:var(--ground)}
+ .jEvidence>.where{margin-bottom:6px}
+ .jSource{padding:14px 0;border-top:1px solid var(--rule);margin-top:14px}
+ .jSource+.jSource{margin-top:0}
+ .jSource p,.jVersion>p,.jBlind textarea{font:calc(17px + var(--fd))/1.85 var(--serif)}
+ .jSource p{margin-top:8px;max-height:240px;overflow:auto;user-select:text;-webkit-user-select:text}
+ .jMap,.jReview{background:linear-gradient(145deg,var(--mist),var(--side));border-radius:12px;padding:17px}
+ .jMap .where{margin-bottom:10px}
+ .jMap details{font-size:14px;padding:8px 0;border-top:1px solid color-mix(in srgb,var(--pine) 13%,transparent)}
+ .studyDesk summary{cursor:pointer;color:var(--pine);font-weight:600}
+ .jMap p,.jMap .link{margin:6px 0}
+ .jMap small{display:block}
+ .jPair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+ .jPair>div{min-width:0}
+ .jVersions label,.jField,.jPlan>b{display:block;font-size:14px;font-weight:600;color:var(--shade)}
+ .jVersions label{margin:0 0 10px}
+ .jVersions select{font-size:13px}
+ .jVersion{margin:0;padding:18px 20px;background:var(--light);border-radius:12px;border:1px solid var(--rule)}
+ .jVersion .libRow{gap:6px;flex-wrap:wrap}
+ .jVersion b{color:var(--pine)}
+ .jVersion>small{display:block;margin:15px 0 2px}
+ .jVersion>p{margin-top:5px}
+ .jCurrent{background:linear-gradient(145deg,var(--bloom),var(--paper));border-color:color-mix(in srgb,var(--pine) 28%,var(--paper))}
+ .jField{margin:16px 0 0}
+ .studyDesk .jField textarea{height:auto;min-height:80px;margin-top:8px;font:calc(17px + var(--fd))/1.8 var(--serif);padding:12px 16px;background:var(--ground)}
+ .jDates{gap:8px;margin:9px 0}
+ .jDates button{padding:6px 12px;border:1px solid var(--rule);font-size:13px}
+ .jDates button[aria-pressed=true]{color:var(--pine);background:var(--mist);border-color:var(--pine)}
+ .jDates input{padding:6px 10px;color-scheme:light dark;font-size:13px}
+ .jBlind .jHero{border-radius:18px 18px 0 0;min-height:135px}
+ .jBlind .jPaper{border-radius:0 0 18px 18px}
+ .jBlind .jField{margin-top:0}
+ .studyDesk .jBlind textarea{height:clamp(135px,20vh,220px);line-height:2.05;background:repeating-linear-gradient(transparent,transparent calc(2.05em - 1px),var(--rule) calc(2.05em - 1px),var(--rule) 2.05em) content-box;border-color:transparent;padding:8px 0}
+ .jReview{margin:18px 0 0}
+ .jReview b{display:block;margin:14px 0 4px;color:var(--shade);font-size:13px}
+ .jQuote{display:flex;width:100%;text-align:left;justify-content:space-between;border-radius:0 8px 8px 0;padding:5px 10px;margin-top:9px;border-left:2px solid var(--goldline);font:16px/1.7 var(--serif);white-space:pre-wrap}
+ .jQuote:hover,.jQuote:focus-visible{background:var(--paper)}
+ .jReview .link{margin-top:8px}
+ .jDelta{font-size:13px;color:var(--pine);margin:0 0 12px}
+ .jSource mark{background:var(--warm);color:var(--text);border-bottom:2px solid var(--goldline)}
+ .jSource .link{margin-top:4px}
+ @container book-surface (min-width:861px){
+   .jEvidence{position:sticky;top:18px;max-height:max(240px,calc(var(--available) - 140px));overflow:auto}
+ }
+ .jReview small{display:block;margin-top:14px}
+ .studyDesk pre{border:1px solid var(--rule);padding:16px;background:var(--light);white-space:pre-wrap;overflow-wrap:anywhere;user-select:text;-webkit-user-select:text;font:14px/1.8 ui-monospace,monospace;border-radius:10px;max-height:39vh;overflow:auto}
+ .jNarrow details{margin:18px 0}
+ .jNotice{font-size:14px;padding:10px 20px;color:var(--pine);background:var(--mist);text-align:center;user-select:text;-webkit-user-select:text}
+ .jActions.jManage{padding-bottom:2px}
+ .lib .jWrite{display:flex;margin-top:10px;gap:9px;flex-wrap:wrap}
+ .lib .jWrite button{flex:1}
+ .welcomeActions{flex-wrap:wrap}
+ @container book-surface (max-width:860px){
+   .jSpread{grid-template-columns:1fr;gap:14px;max-width:730px}
+   .jHero>svg{max-width:32%}
+   .libBar .jShort span{display:none}
+ }
+ @container book-surface (max-width:580px){
+   .jPair{grid-template-columns:1fr}
+   .jRow{flex-wrap:wrap;gap:9px}
+   .jRowText{min-width:65%}
+   .jRow .jActions,.jRow>.link{margin-left:auto}
+   .jSpine{width:32px;height:43px}
+   .jRows{padding:0 14px}
+   .jSearch{flex-wrap:wrap}
+   .jSearch label{flex-basis:100%}
+   .studyDesk .jSearch select{max-width:48%;flex:1}
+   .jFilters{gap:15px}
+   .jHero{padding:20px;min-height:0}
+   .jHero>svg{display:none}
+   .studyDesk .libBar{gap:6px}
+   .jPaper,.jEvidence{padding:16px}
+   .jPaper .go,.jPaper .soft{padding:8px 10px}
+   .libBar .jShort{padding:3px}
+   .libBar .jShort[aria-label="研读成果"]{display:none}
+ }
  @media(prefers-reduced-motion:reduce){button{transition:none}}
  `
  return {mount}
