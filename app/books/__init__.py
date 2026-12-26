@@ -656,6 +656,7 @@ def _report(d):
 
 
 ACTIONS = {
+    'bookReportEvidence': _report,
     'bookReports': _report,
     'bookReportOpen': _report,
     'bookReportCite': _report,

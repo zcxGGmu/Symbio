@@ -24,6 +24,7 @@ ROUTE_FORMAT = 5
 PAIR_FORMAT = 6
 TABLE_FORMAT = 7
 REPORT_FORMAT = 8
+EVIDENCE_FORMAT = 9
 _TABLES = {
     'editions': tuple(s.strip() for s in lib._META.split(',')),
     'sources': ('version', 'original', 'digest'),
@@ -165,6 +166,10 @@ def _check_db(db):
     return expected
 
 
+def _report_format(rows):
+    return EVIDENCE_FORMAT if any('evidence' in h for row in rows for h in row['payload']['history']) else REPORT_FORMAT
+
+
 def _snapshot(root, practice):
     path = lib._file(root)
     members = {}
@@ -219,7 +224,7 @@ def _snapshot(root, practice):
     else:
         del meta['roundtables']
     if meta['reports']:
-        meta['schema'] = REPORT_FORMAT
+        meta['schema'] = _report_format(meta['reports'])
     else:
         del meta['reports']
     if not meta['records']:
@@ -247,6 +252,9 @@ def _chapters(meta, members, paths):
     needed.update((row['version'], row['anchor']['chapter']) for row in meta['positions'])
     for row in meta.get('records', []) + meta.get('outcomes', []) + meta.get('reports', []):
         needed.update((row['version'], a['chapter']) for a in row['payload'].get('anchors', []))
+    for row in meta.get('reports', []):
+        for h in row['payload']['history']:
+            needed.update((row['version'], v['anchor']['chapter']) for v in h.get('evidence', []))
     for row in meta.get('routes', []):
         for s in row['payload']['stops']:
             a = s['anchor']
@@ -291,7 +299,7 @@ def _validate(members, practice):
            and sum(map(len, members.values())) <= MAX_BYTES)
     meta = _decode(members[INDEX])
     _check(isinstance(meta, dict) and set(meta) | {'records','outcomes','routes','comparisons','roundtables','reports'} == {'schema','practice','studies', *_TABLES}
-           and type(meta['schema']) is int and meta['schema'] in (FORMAT, EPUB_FORMAT, PDF_FORMAT, OUTCOME_FORMAT, ROUTE_FORMAT, PAIR_FORMAT, TABLE_FORMAT, REPORT_FORMAT)
+           and type(meta['schema']) is int and meta['schema'] in (FORMAT, EPUB_FORMAT, PDF_FORMAT, OUTCOME_FORMAT, ROUTE_FORMAT, PAIR_FORMAT, TABLE_FORMAT, REPORT_FORMAT, EVIDENCE_FORMAT)
            and all(isinstance(meta.get(k, []), list) for k in _TABLES), '书库备份版本不兼容或缺少记录。')
     _check(meta['practice'] is practice, '备份与当前资料区不匹配。')
     _check(len(meta['sources']) == len(meta['editions']) == len(members)-1)
@@ -301,7 +309,7 @@ def _validate(members, practice):
     _check('comparisons' not in meta or meta['comparisons'])
     _check('roundtables' not in meta or meta['roundtables'])
     _check('reports' not in meta or meta['reports'])
-    _check(meta['schema'] == (REPORT_FORMAT if meta.get('reports') else
+    _check(meta['schema'] == (_report_format(meta['reports']) if meta.get('reports') else
                               TABLE_FORMAT if meta.get('roundtables') else PAIR_FORMAT if meta.get('comparisons') else
                               ROUTE_FORMAT if meta.get('routes') else OUTCOME_FORMAT if meta.get('outcomes') else PDF_FORMAT if any(k.endswith('.pdf') for k in paths.values()) else
                               EPUB_FORMAT if any(k.endswith('.epub') for k in paths.values()) else FORMAT))
@@ -481,6 +489,8 @@ def _rebuild(folder, members, meta):
             if meta.get('reports'):
                 from . import reports
                 reports.ensure(db)
+                if meta['schema'] == EVIDENCE_FORMAT:
+                    db.execute('PRAGMA user_version=9')
             for table, columns in _TABLES.items():
                 sql = f"INSERT INTO {table} ({','.join(columns)}) VALUES ({','.join('?' for _ in columns)})"
                 for item in meta.get(table, []):

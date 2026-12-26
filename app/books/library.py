@@ -13,7 +13,7 @@ import desk
 from . import epub, pdf
 
 
-SCHEMA = 8
+SCHEMA = 9
 PARSER = 1
 BYTE_LIMIT = 224 * 1024
 PAPER = ('excerpt', 'retelling')
@@ -87,7 +87,7 @@ def _connect(path, write=False):
             if schema == 1 and write:
                 _upgrade(db)
             else:
-                _check(schema in (1, 2, 3, 4, 5, 6, 7, SCHEMA), '书库格式不兼容，请保留原库并检查版本。')
+                _check(schema in (1, 2, 3, 4, 5, 6, 7, 8, SCHEMA), '书库格式不兼容，请保留原库并检查版本。')
             yield db
     except (sqlite3.Error, OSError):
         raise ValueError('本地书库暂时不可用，请检查存储空间和书库文件。') from None

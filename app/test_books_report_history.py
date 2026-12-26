@@ -16,7 +16,7 @@ def checked(state='已核对', note=''):
     return dict(state=state, note=note)
 
 
-class History(examples.Fixture):
+class ReportFixture(examples.Fixture):
     epub = examples.Reports.epub
     rows = examples.Reports.rows
     prepare = examples.Reports.prepare
@@ -60,6 +60,8 @@ class History(examples.Fixture):
         self.cite(saved, 1)
         return self.save(saved, self.second)
 
+
+class History(ReportFixture):
     def test_proof_required_single_use_untrusted_client_and_lazy_storage(self):
         before = self.snap()
         d = self.draft()
@@ -217,9 +219,17 @@ class History(examples.Fixture):
             draft = self.generate(spans, self.prepare(spans))
             self.cite(draft, 0)
             saved = self.save(draft, [checked()])
+        prior = dict(spans[0], start=0, end=10)
+        with self.assertRaises(ValueError):
+            self.call('bookReportEvidence', **self.ref(saved), point=0, role='支持',
+                      anchor=dict(prior, page=2), quote='First line')
+        saved = self.call('bookReportEvidence', **self.ref(saved), point=0, role='支持',
+                          anchor=prior, quote='First line')
         self.restore(self.zipread(self.snap()))
         with patch.object(desk, 'DATA', self.out):
             data = self.call('bookReportOpen', **self.ref(saved))
+            self.assertEqual(data['history'][-1]['evidence'][0]['anchor'], prior)
+            self.assertEqual(data['history'][-1]['reviews'][0]['state'], '待核')
             self.assertEqual(data['coverage']['empty'], 1)
             self.assertEqual(data['report']['points'][0]['support'][0]['anchor']['start'], 11)
             self.assertEqual(data['report']['points'][0]['limits'][0]['anchor']['page'], 2)

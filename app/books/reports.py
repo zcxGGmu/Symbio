@@ -143,6 +143,7 @@ def action(d):
 _ADDRESS = {'book', 'version', 'editionRev'}
 _REF = _ADDRESS | {'id', 'rev'}
 _OPERATIONS = {
+    'bookReportEvidence': _REF | {'point', 'role', 'anchor', 'quote'},
     'bookReports': _ADDRESS,
     'bookReportOpen': _REF,
     'bookReportCite': _REF | {'saveKey', 'point', 'ref'},
@@ -186,14 +187,77 @@ def _remember(d, payload, key='', rev=0):
     return token
 
 
-def _reviews(values, points):
+def _reviews(values, points, evidence=False):
     _check(isinstance(values, list) and len(values) == len(points), _INVALID)
     for item in values:
         _check(isinstance(item, dict) and set(item) == {'state', 'note'}
                and item['state'] in ('待核', '已核对', '存疑')
                and isinstance(item['note'], str) and len(item['note']) <= 1200
                and not lib._CONTROL.search(item['note']), '请核对每项判断，个人批注限 1,200 字。')
-    _check(any(x['state'] != '待核' for x in values), '请至少核对一项或标记一处存疑。')
+    _check(evidence or any(x['state'] != '待核' for x in values), '请至少核对一项或标记一处存疑。')
+
+
+def additions(entry, point):
+    return [v for v in entry.get('evidence', []) if v['point'] == point]
+
+
+def _refs(data, i):
+    p = data['report']['points'][i]
+    return p['support'] + p['limits'] + (additions(data['history'][-1], i) if data['history'] else [])
+
+
+def _position(a):
+    return int(a['chapter'][1:]), int(a['block'][1:]), a['end']
+
+
+def _anchors(data):
+    # Old revisions also appear in the comparison view, including after a restore.
+    return data['anchors'] + [v['anchor'] for h in data['history'] for v in h.get('evidence', [])]
+
+
+def _evidence(chapters, points, previous, i, role, anchor, quote):
+    from . import _resolve as locate
+    _check(type(i) is int and 0 <= i < len(points) and role in ('支持', '限制', '反例')
+           and isinstance(quote, str) and 2 <= len(quote.strip()) <= len(quote) <= 272, _INVALID)
+    chapter = chapters[anchor['chapter']]
+    row = locate(chapter.rows([anchor['block']]), anchor)
+    original = row['text'][anchor['start']:anchor['end']]
+    _check(original == quote, '摘句与原书不一致，请重新查找。')
+    prior = [v for v in previous if v['point'] == i]
+    _check(len(prior) < 3, '每条判断最多补充三处原文。')
+    for ref in points[i]['support'] + points[i]['limits'] + prior:
+        a = ref['anchor']
+        _check((a['chapter'], a['block']) != (anchor['chapter'], anchor['block'])
+               or a['start'] >= anchor['end'] or a['end'] <= anchor['start'],
+               '这处文字与本项已有证据重叠，请换一处原文。')
+    return dict(point=i, role=role, anchor=anchor, ordinal=row['ordinal'], quote=original)
+
+
+def _after_add(reviews, i):
+    return [dict(v, state='待核') if n == i and v['state'] == '已核对' else v for n, v in enumerate(reviews)]
+
+
+def _validate_change(entry, history, index, chapters, points):
+    values = entry['reviews']
+    evidence = entry.get('evidence', [])
+    _check(isinstance(evidence, list) and ('evidence' not in entry or evidence), _INVALID)
+    _reviews(values, points, bool(evidence))
+    if not index:
+        _check(not evidence, _INVALID)
+        return
+    last = history[index-1]
+    prior = last.get('evidence', [])
+    _check(last['reviews'] != values or evidence != prior, _INVALID)
+    if entry['fromRev']:
+        original = history[entry['fromRev']-1]
+        _check(values == original['reviews'] and lib._stamp(evidence) == lib._stamp(original.get('evidence', [])), _INVALID)
+    elif len(evidence) == len(prior)+1:
+        new = evidence[-1]
+        proof = _evidence(chapters, points, prior, new['point'], new['role'], new['anchor'], new['quote'])
+        _check(lib._stamp(evidence) == lib._stamp(prior + [proof])
+               and values == _after_add(last['reviews'], proof['point']), _INVALID)
+    else:
+        _check(lib._stamp(evidence) == lib._stamp(prior), _INVALID)
 
 
 def validate(row, chapters):
@@ -221,16 +285,12 @@ def validate(row, chapters):
     _check(type(row['rev']) is int and isinstance(history, list) and len(history) == row['rev'] > 0
            and type(row['updated']) is int and 0 < row['updated'] < 253402128000000000, _INVALID)
     last = 0
-    previous = None
     for i, entry in enumerate(history):
-        _check(isinstance(entry, dict) and set(entry) == {'at', 'fromRev', 'reviews'}
+        _check(isinstance(entry, dict) and set(entry) - {'evidence'} == {'at', 'fromRev', 'reviews'}
                and type(entry['at']) is int and last < entry['at'] <= row['updated']
                and type(entry['fromRev']) is int and 0 <= entry['fromRev'] <= i, _INVALID)
-        _reviews(entry['reviews'], points)
-        source = entry['fromRev']
-        _check(entry['reviews'] != previous and
-               (not source or entry['reviews'] == history[source-1]['reviews']), _INVALID)
-        last, previous = entry['at'], entry['reviews']
+        _validate_change(entry, history, i, chapters, checked['points'])
+        last = entry['at']
     _check(last == row['updated'], _INVALID)
     return picked
 
@@ -239,7 +299,8 @@ def _summary(row):
     data = row['payload']
     states = [v['state'] for v in data['history'][-1]['reviews']]
     return dict(id=row['id'], version=row['version'], rev=row['rev'], updated=row['updated'],
-                question=data['question'], demo=data['demo'], until=data['anchors'][-1], total=len(states),
+                question=data['question'], demo=data['demo'], until=max(_anchors(data), key=_position),
+                added=len(data['history'][-1].get('evidence', [])), total=len(states),
                 checked=states.count('已核对'), doubts=states.count('存疑'),
                 pending=[dict(point=i, state=states[i], claim=p['claim'], check=p['check'])
                          for i, p in enumerate(data['report']['points']) if states[i] != '已核对'])
@@ -257,12 +318,17 @@ def _load(db, d):
     return _unpack(row)
 
 
-def _append(row, values, source=0):
+def _append(row, values, source=0, extra=None):
     h = row['payload']['history']
-    _check(not h or h[-1]['reviews'] != values, '当前判断与批注没有变化。')
+    evidence = h[source-1].get('evidence', []) if h else []
+    if extra:
+        evidence = evidence + [extra]
+    _check(not h or h[-1]['reviews'] != values or h[-1].get('evidence', []) != evidence, '当前判断与批注没有变化。')
     row['updated'] = max(time.time_ns()//1000, row['updated']+1)
     row['rev'] += 1
     h.append(dict(at=row['updated'], fromRev=source, reviews=values))
+    if evidence:
+        h[-1]['evidence'] = evidence
 
 
 def _book(d, db):
@@ -279,13 +345,13 @@ def _limit(d, item, sections):
 
 
 def _within(anchor, limit):
-    return limit is None or (int(anchor['chapter'][1:]), int(anchor['block'][1:]), anchor['end']) <= limit
+    return limit is None or _position(anchor) <= limit
 
 
 def _operate(d):
     op = d['op']
     saving = op == 'bookReportSave'
-    writing = saving or op in ('bookReportRemove', 'bookReportRestore')
+    writing = saving or op in ('bookReportRemove', 'bookReportRestore', 'bookReportEvidence')
     with lib._database(d, writing) as db:
         item = _book(d, db)
         if op == 'bookReports':
@@ -314,8 +380,13 @@ def _operate(d):
                 _check(all(row['payload'][k] == v for k,v in original.items()), _STALE)
         data = row['payload']
         item, sections = lib._read(db, d['book'], d['version'])
-        _check(_within(data['anchors'][-1], _limit(d, item, sections)), '报告超出阅读上限。')
-        chapters = lib.selected_chapters(item, sections, data['anchors'])
+        anchors = _anchors(data)
+        if op == 'bookReportEvidence':
+            _check(isinstance(d['anchor'], dict), _INVALID)
+            anchors.append(d['anchor'])
+        limit = _limit(d, item, sections)
+        _check(all(_within(a, limit) for a in anchors), '报告超出阅读上限。')
+        chapters = lib.selected_chapters(item, sections, anchors)
         picked = _resolve(data['anchors'], chapters) if creating else validate(row, chapters)
         if op == 'bookReportRemove':
             db.execute('DELETE FROM reports WHERE id=?', (key,))
@@ -324,20 +395,24 @@ def _operate(d):
                     del _sessions[handle]
             return dict(removed=key)
         points = data['report']['points']
+        if op == 'bookReportEvidence':
+            prior = data['history'][-1]
+            extra = _evidence(chapters, points, prior.get('evidence', []), d['point'], d['role'], d['anchor'], d['quote'])
+            _append(row, _after_add(prior['reviews'], d['point']), extra=extra)
         if op == 'bookReportCite':
             i, j = d['point'], d['ref']
             _check(type(i) is int and 0 <= i < len(points) and type(j) is int)
-            refs = points[i]['support'] + points[i]['limits']
+            refs = _refs(data, i)
             _check(0 <= j < len(refs))
             session['seen'].add((i, j))
             return dict(ref=refs[j], editionRev=item['rev'])
         if saving:
             values = d['reviews']
-            _reviews(values, points)
+            _reviews(values, points, not creating and bool(data['history'][-1].get('evidence')))
             prior = data['history'][-1]['reviews'] if not creating else []
             for i, p in enumerate(points):
                 if values[i]['state'] == '已核对' and (not prior or prior[i]['state'] != '已核对'):
-                    _check(all((i, j) in session['seen'] for j in range(len(p['support'] + p['limits']))),
+                    _check(all((i, j) in session['seen'] for j in range(len(_refs(data, i)))),
                            '请先逐条回查该判断的支持与限制原句。')
             _append(row, values)
         if op == 'bookReportRestore':
@@ -347,6 +422,8 @@ def _operate(d):
         if writing:
             validate(row, chapters)
             ensure(db)
+            if op == 'bookReportEvidence':
+                db.execute('PRAGMA user_version=9')
             payload = json.dumps(data, ensure_ascii=False, separators=(',', ':'))
             if creating:
                 db.execute('INSERT INTO reports VALUES(?,?,?,?,?)',
@@ -363,7 +440,7 @@ def _operate(d):
 
 def history(d):
     fields = lib._BASE | _OPERATIONS[d['op']]
-    if d['op'] in ('bookReports', 'bookReportOpen') and 'until' in d:
+    if 'until' in d:
         fields = fields | {'until'}
     _check(set(d) == fields, '请核对报告请求。')
     try:

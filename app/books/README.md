@@ -6,6 +6,10 @@
 
 **R20 回原书检索**　在已存报告的判断下点「在原书中查证」，输入关键词或点已有引句，在本版按原文精确匹配。沿用书库索引和离线回退、阅读上限、每页 20 处及句子截取。查找词不进入 AI 请求。点「回原书」跳到具体字位，点「回到报告」重新核对本版并返回对应判断。
 
+**R20 报告补证接口**　`bookReportEvidence` 将当前版原文绑定到一个判断，原件重读、字位与摘句逐字核对，拒绝错版、过期修订、越界和同项证据重叠。支持、限制或反例每项合计最多三处，每处 2–272 字。追加会新增修订，保留批注和原始 AI 结果，原已核对的判断回到待核。核对需包括新增原句。恢复旧版同时恢复该版证据，阅读上限覆盖历史中最远一处。
+
+首次补证将书库升级到版本 9。书库快照存在补证历史才用格式 9，可读 1–8。旧版阅读模块不能打开新版库与含补证的备份，主控联调需同步新版书库验证和恢复入口。
+
 **R19 报告存档与恢复**　生成后在本机短期保留经校验的 AI 底稿，最多 64 份，核对会话有效 1 小时。只有主动保存才写入当前资料区的书库。保存请求只提交读者对各项的判断状态和批注以及核对会话、版次和修订标识。至少核对或存疑一项，未作判断的项目保留「待核」。新标「已核对」的项目须逐条回查支持和限制引文。读者笔记每项最多 1,200 字，不随模型请求发送。
 
 书库表版本 8 按需在首次报告写入事务中创建。书库专用备份有报告才使用清单版本 8。旧版 1–7 仍可读取。保留选文锚点、原始问题、模型判断与引句、离线标记和个人修订历史，不保存模型配置、系统提示词、生成票据或整段原书副本。每次重开、写入、恢复均按原件重建位置校验。恢复历史会新增修订，不覆盖其他版本。删除书籍版次同时移除该版报告，旧备份独立保留。新版数据库和含报告的清单需新版阅读模块。公共备份、正式资料与安装包兼容性仍待主控联调。
@@ -484,7 +488,7 @@ R02 用 `book`、`version`、`chapter` 和按原文块顺序计算的 `revision`
 | R07 离开待主控 | 在 [app.js](../app.js) 切场景与切区前、`SymbioDesktop.closeState()` 中读取同步的 `BookDesk.closeState()`。`saving` 时等待写入后重试，`draft` 时要求确认，`ready` 或未挂载时沿用公共检查。已有书籍侧返回画布确认，避免重复提示 | 输入一半的想法，依次切场景、切资料区、[关闭窗口](../Symbio.m)。取消后文字和焦点还在。另测恢复中关闭窗口、进度写入中切区 |
 | 大文件通道 | 普通 `/api` 在基线只接收最多 512,000 字节。与主控约定本机原生文件选择或受限上传，返回分区、临时句柄、大小和指纹，模块消费一次 | 合成一个超过限制的 EPUB，验证可导入、取消、错区及句柄过期。不得借用 `/knowledge-region` 或 `/maker-file` |
 | R07 待主控 | [desk.py](../desk.py) 归档 `books.archive.snapshot(base, practice=当前区)` 的成员并计入公共清单。[restore_backup.py](../restore_backup.py) 完成公共清单核对后对书籍使用 `limit(name)` 白名单，`read_members(archive, entries, practice=预期区)` 读入，跳过逐文件解压，在新建目录内一次 `restore(folder, members, practice=预期区)`。无书库返回空映射。预期区从用户所选恢复范围取得 | `(cd app && python3 -B -m unittest test_books_archive)`。主控复测旧备份、损坏包与空库恢复，禁止将书库原件交给通用解压器 |
-| R18–R19 集成待主控 | 打包加入 `books/reports.py` 及 R16 的 `books/search.py`。按书籍入口分派报告操作。报告首次写入时升级 SQLite 至 8，快照按内容使用 1–8，主控沿用书库专用校验与恢复入口 | `(cd app && python3 -B -m unittest test_books_reports test_books_report_history test_books_archive test_books_backup)` 和 `node app/test_books_reader.cjs`，联调关闭保护和备份副本恢复 |
+| R18–R19 集成待主控 | 打包加入 `books/reports.py` 及 R16 的 `books/search.py`。按书籍入口分派报告操作。报告首次写入时升级 SQLite 至 8，R20 补证后 SQLite 为 9，快照按内容使用 1–9，主控沿用书库专用校验与恢复入口 | `(cd app && python3 -B -m unittest test_books_reports test_books_report_history test_books_archive test_books_backup)` 和 `node app/test_books_reader.cjs`，联调关闭保护和备份副本恢复 |
 | R16 打包待主控 | 增加 `books/search.py`。沿用书籍分派、阅读入口及现有导入限制。可选表 `search_sections` 含原文分节副本和相邻字对筛选位图，只在本资料区书库内生成，按原件摘要、书目、版次、解析及索引版本逐节校验。归档清除，删除级联清除。书库逻辑快照不含此表，恢复后按需重建。公共备份不可直接复制 SQLite | `(cd app && python3 -B -m unittest test_books_search)`，验证断点、修复、原件回退与恢复 |
 | R15 打包待主控 | 增加 `books/genres.py`，沿用 `books/entry.js` 和 `books/__init__.py` 注册的 `bookGenrePreview/Generate`。按版次、上限锚点、读法和有序选文授权，返回逐项核对的原文位置。无新表或备份格式 | `(cd app && python3 -B -m unittest test_books_genres)` 与 `node app/test_books_reader.cjs`，仅用临时书库 |
 | R14 打包与联调待主控 | 增加 `books/dispatch.py`，沿用 `books/entry.js`。`bookDispatches` 返回研读索引与发件状态，`bookDispatchOpen` 按类型、记录 ID、修订与版次核对材料。`bookDispatchPreview/Generate` 使用模型票据，`bookLetterPreview/Send` 使用独立的一次性确认。`bookLetterTrace/Withdraw` 使用协作任务 ID 与当前修订 | `(cd app && python3 -B -m unittest test_books_dispatch test_desk)`。在两资料区各核对取消、发送、接收、验收、回执、来源删除和撤回。核对公共备份与书库同时还原后仍能追溯 |
@@ -638,6 +642,7 @@ find app -maxdepth 1 -name 'test_books*.cjs' -print
 | R19 报告界面 | 起点 `498e64c`。按书籍版次与阅读上限列出报告，逐项保存判断和存疑、修订对照、原句回查、旧版恢复与删除。干净副本运行 142 项书籍和 33 项公共 Python、4 组 Node 与脚本语法检查通过。四个独立进程验证保存、重开修订、恢复和再查。合成样张浏览器验证浅深色和 390 像素窄窗 | 样张用临时内存记录，正式实现写入专用书库。主控待验真实模型、打包、公共备份和资料隔离 |
 | R20 未决问题 | 起点 `b47f8d8`。按观点汇总待核和存疑，回到对应判断。8 项报告存档回归及 Node 报告交互通过 | 合成版次、离线模型。接下来接原书检索 |
 | R20 查原书 | 起点 `ec6d2e5`。本版逐字检索、原句定位和回到原判断。7 项检索 Python、两组 Node 报告交互通过 | 合成 EPUB 和 PDF，下一项补证及恢复 |
+| R20 补证存档 | 起点 `fa182ec`。38 项报告和书库回归通过，另复核 PDF 页码、跨章 EPUB、错误备份拒绝及含反例的 ZIP 副本恢复 | 使用合成材料。接下来接补证界面 |
 
 每次交接在此处追加一行，记录任务编号、完成范围、验证命令与结果、模拟与真实验证区别、遗留问题、主控依赖和下一项。提交号以本节 Git 命令核对，在交接消息中提供工作树、分支、基线、最终 SHA 和同步状态。每次只暂存本项文件并检查 `git diff --cached --check`。本批次本地基线与其他会话历史不随功能提交推送，最终集成由主控协调。
 
