@@ -387,6 +387,58 @@ def chapter(d):
                                          heading=section['heading'], contents=index, **extra)
 
 
+def plates(sections, rows):
+    """First illustration per selected section, for local orientation only."""
+    ids = {r['anchor']['chapter'] for r in rows}
+    images = {}
+    for section in sections:
+        if section['chapter'] in ids:
+            for block in section.get('layout', ()):
+                if block['role'] == 'image':
+                    images[section['chapter']] = block['src']
+                    break
+    return images
+
+
+def epub_clues(d):
+    """One text candidate per section, with a local illustration. No annotations or model calls."""
+    _check(set(d) == _BASE | {'book','version','editionRev','question'})
+    question = _text(d, 'question', 160)
+    with _database(d) as db:
+        item, sections = _read(db, d['book'], d['version'])
+    _check(item['format'] == 'epub' and type(d['editionRev']) is int and item['rev']==d['editionRev'])
+    def pairs(text):
+        return {text[i:i+2] for i in range(len(text)-1) if text[i:i+2].isalnum()}
+    terms = pairs(question.lower()) - {'什么','怎么','哪些','如何','是否','一个','这个'}
+    candidates = []
+    for index, section in enumerate(sections):
+        best = None
+        for block in section['layout']:
+            if block['role'] not in ('body','quote','list'):
+                continue
+            i = block['ordinal']
+            text = section['lines'][i-1]
+            if len(text) < 2:
+                continue
+            hit = len(terms & pairs(text.lower())) if terms else 0
+            score = (hit, int(len(text) >= 12), -i)
+            if best is None or best[0] < score:
+                best = (score, i)
+        if best:
+            candidates.append((-best[0][0], index, best[1]))
+    top = sorted(candidates)[:3]
+    rows = []
+    for _, index, i in top:
+        source = _chapter(item, sections[index])
+        row = next(source.rows([f'p{i}']))
+        rows.append(row)
+    while sum(len(r['text']) for r in rows) > 4000:
+        rows.pop()
+    rows.sort(key=lambda r:int(r['anchor']['chapter'][1:]))
+    return dict(book=item['book'], version=item['version'], editionRev=item['rev'], paragraphs=rows,
+                plates=plates(sections, rows), matched=sum(n < 0 for n,_,_ in top[:len(rows)]))
+
+
 def full_search(d):
     """Bound response size; return exact codepoint coordinates, not a chapter dump."""
     term = _text(d, 'term', 80, True)

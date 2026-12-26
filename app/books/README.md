@@ -1,8 +1,10 @@
 # Symbio 书籍阅读工作台 · AI 共读开发与交接计划
 
-> **当前进度**　R07 书库专用备份、校验恢复、共读记录和阅读内离开保护已完成合成资料试用。下一项为 **R08 本地 EPUB**。应用沿用公共单轮 AI 接口，模型调用用离线替身验证。正式资料开放、公共备份、安装包和真实模型效果仍待验收。
+> **当前进度**　R08 本地 EPUB 图文阅读、跨章共读和地图回看已完成合成资料试用。下一项为 **R09 文字型 PDF**。应用沿用公共单轮 AI 接口，模型调用用离线替身验证。正式资料开放、公共备份、安装包和真实模型效果仍待验收。
 
 **R08 图文试读**　源码版重启后在「书籍阅读 → 本地书库」点「试读图文 EPUB」。核对[《海岸观测手札》](shore.epub)的三节目录、插图与注释数量，确认入库。点击插图可放大，展开段落下方的脚注可读说明。自选合成文件走「添加阅读材料 → EPUB」，单本不超过 352 KiB，解包后不超过 4 MiB、512 项。使用书内阅读顺序和目录标签，按每节最多 48 个文字段重排。支持 UTF-8 XHTML、内嵌 PNG/JPEG 和可识别的脚注，按统一阅读样式显示，不执行书内脚本、样式或外部链接。暂不支持固定版式、加密资源、SVG 图像及互动内容。
+
+**R08 跨章试读**　在正文点段号或划选文字加入共读，翻到第二节继续选。也可在未选段时填写问题，点「本机推荐跨章选段」，逐条检查或移除。点击「预览跨章地图请求」，核对问题、文字和目标服务后再生成。点地图上方的章名看相关节点，点伴读引文回原句，再点「返回地图」。选中单条引证的观察节点时，图标取自对应章节的首幅插图，仅作定位。保存后可在「我的摘记」中离线重开。试用时可用样书三节开篇对照水痕、时钟与实测记录。
 
 **R07 备份试用**　源码客户端重启后，在「书籍阅读」→「本地书库」右上方点「备份与恢复」。先在书中保存想法与共读，再点「立即备份」，核对各类记录数。「校验与恢复」仅预览，选定目的地后才开始恢复。当前区已有书库时只可「恢复为独立副本」，不更换正在阅读的书库。ZIP 不加密，不上传。仅限合成资料测试，公共「指南与备份」尚未包含书库，文件预览页不提供备份。
 
@@ -20,7 +22,7 @@
 
 **R05 试读**　在新标签页打开 [书库预览](design/preview.html#library)，点「试读合成样本」→「确认入库并打开」。在《潮汐手记》第一节勾选段号 03 和 04，问“今天的潮水真的来得更晚吗？”→「预览 AI 阅读地图」→「演示生成地图」。选「比较缺少依据」核对原句，点「用这个问题再读」继续。窄窗从上方「目录」「AI 共读」「伴读解析」切换。离线 HTML 只演示内置样本，地图按选段组合预置内容，刷新即清空。旧预览路径仍从《小店日记》开始，顶部可进「本地书库」。
 
-**源码试用**　在当前资料区进入「书籍阅读」→「本地书库」→「添加阅读材料」。粘贴合成文本或选取小型 UTF-8 TXT、Markdown 文件，也可以手工录入合成短摘或转述。检查书目、版次和节选后再登记。打开书后可用「本节找线索」，点击段号增减材料。每轮最多 6 段、4,000 字，确认页显示目标模型、实际提示与选段。未确认不发送。书籍按资料区落盘，未保存的导读地图、问题和本次选择仅在当前章节暂存。换章、换版或离开时请留意未保存内容。R04 的买卖演示与研读记录专属练习书。
+**源码试用**　在当前资料区进入「书籍阅读」→「本地书库」→「添加阅读材料」。粘贴合成文本或选取小型 UTF-8 TXT、Markdown 文件，也可以手工录入合成短摘或转述。检查书目、版次和节选后再登记。打开书后可用「本节找线索」，点击段号增减材料。每轮最多 6 段、4,000 字，确认页显示目标模型、实际提示与选段。未确认不发送。书籍按资料区落盘，普通文本的未保存地图、问题和选择只在当前章节暂存。EPUB 支持在同一版本内跨节带着问题、选段和地图查阅原文。换书、换版或离开前请主动保存。R04 的买卖演示与研读记录专属练习书。
 
 **版本与删除**　从在读条目「添加版本」导入小幅修订的合成文本。选择一个段落或定位引文，然后在目录切换同书版本。仅在原句唯一且邻文吻合时高亮新位置，其余情况重新选段。归档保留原件，可从「已归档」恢复。删除只针对一个已归档版本，确认前能看到正文数量和其余版本的保留情况。具体边界见[数据与导入](#六数据与导入)。
 
@@ -170,7 +172,7 @@
 
 ## 四、开发任务表
 
-**当前状态**　R01 至 R04 练习版及 R05 至 R07 书籍模块试用已完成，R07 公共流程等待主控接入。R08 至 R17 待开发。下表按能演示的结果划阶段。任务编号用于验收和交接，每个可独立验证的增量按仓库约定单独提交。排期以 R04 试读结果、原件接入和备份联调情况为依据。
+**当前状态**　R01 至 R04 练习版及 R05 至 R08 书籍模块试用已完成，R07 与 R08 的公共流程等待主控接入。R09 至 R17 待开发。下表按能演示的结果划阶段。任务编号用于验收和交接，每个可独立验证的增量按仓库约定单独提交。排期以 R04 试读结果、原件接入和备份联调情况为依据。
 
 | 优先级 | 完成范围 | 评审时要回答的问题 |
 | --- | --- | --- |
@@ -335,7 +337,7 @@ R03 要求模型返回下列结构。本例选取 p2 和 p3，依次编号为 `s
 3. 原有 `busy` 和 `leave()` 保护公共编辑。阅读模块在替换未保存的地图、放弃想法或导入材料、放弃研读修正及返回画布前检查状态，另注册随页面解绑的 `beforeunload` 提醒。草稿不会随书库导出。卸载后才触发的 `abort` 无法代替离开前保护。切区、返回画布、关闭窗口、打开设置均需验证编辑内容是否安全。
 4. [知识收集阅读器](../knowledge_reading.js)、[区域选取](../knowledge_region.js)、[知识会话](../knowledge_session.py) 属于复盘。只复用已约定的只读能力，不接管其聚焦、文件上传或会话。投资披露阅读也有独立归属。书籍模块不写入这些库。
 
-R01 至 R04 只用白名单中的 `entry.js` 和 `__init__.py`。渲染器、局部样式与矢量插图封装在同一入口，内层 Shadow DOM 随场景卸载。预览页、`design/offline.js` 和截图无需打包。R05 至 R07 仍沿用这一脚本入口。新增 Python 文件见 7.3。
+R01 至 R04 只用白名单中的 `entry.js` 和 `__init__.py`。渲染器、局部样式与矢量插图封装在同一入口，内层 Shadow DOM 随场景卸载。预览页、`design/offline.js` 和截图无需打包。R05 至 R08 仍沿用这一脚本入口。新增 Python 文件见 7.3。
 
 ### 7.2 业务操作与后续草案
 
@@ -346,7 +348,9 @@ R02 用 `book`、`version`、`chapter` 和按原文块顺序计算的 `revision`
 | 建议操作 | 最小输入 | 返回和限制 |
 | --- | --- | --- |
 | `bookLibrary` | 当前资料区 | `items` 按导入倒序列出所有版本，含已归档，不返回原件 |
-| `bookImportPreview`、`bookImport` | `synthetic=true`、`format=txt/md/excerpt/retelling`、`title/edition/text`，作者、译者、章页和原书 ID 可选。登记需附预览的 `confirmation` | 首段预览、计数或 `duplicate`。小文本直接走本机 API，最多 224 KiB，手录最多 4,000 字。二次核对内容和重复项，返回 `item` |
+| `bookEpubInspect`、`bookEpubExample` | 前者传 `text`（EPUB 原件的 Base64），后者无需额外参数 | 返回书名、作者、目录标题、字数、插图与注释计数，不入库。后者另返回固定合成样书的 `text` |
+| `bookEpubClues` | `book/version/editionRev/question` | 在本机按问题的相邻字词重合度及正文次序选最多三节，每节一段。返回 `paragraphs`、命中节数 `matched` 和仅供定位的本地插图 `plates`，不自动提交 |
+| `bookImportPreview`、`bookImport` | `synthetic=true`、`format=txt/md/excerpt/retelling/epub`、`title/edition/text`，作者、译者、章页和原书 ID 可选。登记需附预览的 `confirmation` | 首段预览、计数或 `duplicate`。小文本直接走本机 API，最多 224 KiB，手录最多 4,000 字。EPUB 的 `text` 为最多 352 KiB 原件的 Base64。二次核对内容和重复项，返回 `item` |
 | `bookArchive`、`bookDeletePreview`、`bookDelete` | `book/version/rev`，切换归档带 `archived`，删除须先归档并附影响预览的 `confirmation` | 新状态、剩余版本数和影响范围或已删除版本 ID |
 | `bookRelocate` | 旧 `book/version/chapter/anchor` 和同书目标版本 `target` | `unique` 与新位置建议或 `manual`，无写入 |
 | `bookOpen` | 书库 `book/version/chapter` 或练习书 `shop-diary/v1/credit`，可选 `scope` 块 ID 列表 | 版本、正文指纹 `revision`、章节与带锚点的段落，书库另带目录 `contents` 和版本元数据 `item` |
@@ -401,14 +405,14 @@ git diff --name-status baseline/parallel-43a1a3b...HEAD
 git log --oneline baseline/parallel-43a1a3b..HEAD -- app/books 'app/test_books*'
 ```
 
-先读 [原文与选材测试](../test_books_sources.py)、[阅读交互测试](../test_books_reader.cjs)、[前端路由测试](../test_workbench_routes.cjs) 和 [公共 AI 契约测试](../test_ai_contract.py)。再看 [导读测试](../test_books_guide.py) 和第 5.3 节。接着检查 [练习研读测试](../test_books_study.py)。检查 [R05 书库服务测试](../test_books_library.py) 和 [交互测试](../test_books_reader.cjs) 的 `checkLibrary`。再看 [R06 阅读状态和选区测试](../test_books_reading.py)。R07 检查 [快照测试](../test_books_archive.py)、[共读记录测试](../test_books_records.py) 与 [书库 ZIP 测试](../test_books_backup.py)。R08 先以合成 EPUB 验证目录、阅读顺序和定位。新增格式必须扩展快照白名单、原件校验及恢复往返，保留格式 1 的读取能力。资源、备份、原生文件通道和关闭保护由主控协调。仅使用合成样本，R04 练习记录不能混入正式书库。
+先读 [原文与选材测试](../test_books_sources.py)、[阅读交互测试](../test_books_reader.cjs)、[前端路由测试](../test_workbench_routes.cjs) 和 [公共 AI 契约测试](../test_ai_contract.py)。再看 [导读测试](../test_books_guide.py) 和第 5.3 节。接着检查 [练习研读测试](../test_books_study.py)。检查 [R05 书库服务测试](../test_books_library.py) 和 [交互测试](../test_books_reader.cjs) 的 `checkLibrary`。再看 [R06 阅读状态和选区测试](../test_books_reading.py)。R07 检查 [快照测试](../test_books_archive.py)、[共读记录测试](../test_books_records.py) 与 [书库 ZIP 测试](../test_books_backup.py)。R08 检查 [EPUB 解析与跨章测试](../test_books_epub.py) 以及 `checkEpub`。R09 先用合成 PDF 核对页序、印刷页码和选区。新增格式必须扩展快照白名单、原件校验及恢复往返，保留格式 1 的读取能力。资源、备份、原生文件通道和关闭保护由主控协调。仅使用合成样本，R04 练习记录不能混入正式书库。
 
 ### 8.2 检查命令与环境
 
 在仓库根目录运行现有阅读基线检查。
 
 ```sh
-(cd app && python3 -B -m unittest test_books_backup test_books_records test_books_archive test_books_reading test_books_library test_books_study test_books_guide test_books_sources test_board test_workbench_routes test_ai_contract)
+(cd app && python3 -B -m unittest test_books_epub test_books_backup test_books_records test_books_archive test_books_reading test_books_library test_books_study test_books_guide test_books_sources test_board test_workbench_routes test_ai_contract)
 node app/test_workbench_routes.cjs
 node app/test_scene_order.cjs
 node app/test_books_reader.cjs
@@ -467,6 +471,7 @@ find app -maxdepth 1 -name 'test_books*.cjs' -print
 | R08 EPUB 导入与备份 | 起点 `6cd8552`。新增 `books/epub.py`，读取可重排 XHTML、spine、目录标题、PNG/JPEG 与脚注，沿用书库原件及段落定位。`test_books_epub` 验证同名章节、脚注、危险内容、重开、重复导入与混合备份 | 仅合成资料，单本 352 KiB，解包后 4 MiB。主控打包需加入 `books/epub.py`。下一步实现跨章证据与地图 |
 | R08 跨章共读服务 | 起点 `94e67ab`。沿用预览和生成票据，按章节及段落校验范围。测试同名章节同序号的局部引用、改版失效、错区、错引、漏章、存疑标记和跨章记录恢复 | 仅使用离线模型替身。下一步接入图文阅读与跨章选段界面 |
 | R08 图文书架与正文 | 起点 `625547b`。新增原创合成样书 `shore.epub`，三幅海岸插画、三个章节与脚注。`checkEpub` 连接前端事件与隔离 Python 书库，验证预览、登记、图片顺序、字号和续读。58 项阅读测试与 19 项公共 Python 测试、3 组 Node 通过 | 安装包需增加固定样书，禁止开放任意书籍路径。下一步对接跨章材料区与地图 |
+| R08 跨章地图与引证 | 起点 `3834d37`。临时书库从文件选择器导入样书，核对首屏图文、插图放大、脚注、本机推荐、三节请求、章节插图与引证跳转、保存。59 项阅读、19 项公共 Python 测试和 3 组 Node 通过。`checkEpub` 另测从第二节倒选第一节、存疑后离线重开及移除选段 | 模型使用离线替身，未接触私人资料。大文件、安装包、全局备份与关闭流程见 7.3。下一阶段 R09 文字型 PDF |
 
 每次交接在此处追加一行，记录任务编号、完成范围、验证命令与结果、模拟与真实验证区别、遗留问题、主控依赖和下一项。提交号以本节 Git 命令核对，在交接消息中提供工作树、分支、基线、最终 SHA 和同步状态。每次只暂存本项文件并检查 `git diff --cached --check`。本批次本地基线与其他会话历史不随功能提交推送，最终集成由主控协调。
 

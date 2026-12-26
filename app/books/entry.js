@@ -589,8 +589,8 @@ const BookReader=(()=>{
        [n.text,n.detail,n.ask].every(t=>typeof t==='string'&&t.trim())&&Array.isArray(n.refs))
      check(n.refs.length||['question','hypothesis'].includes(n.kind))
      for(const r of n.refs){
-       const row=study.paragraphs.find(p=>p.ordinal===r.ordinal)
-       check(row&&r.source==='s'+(study.paragraphs.indexOf(row)+1)&&matches(row,r.anchor,r.quote))
+       const row=study.paragraphs.find((p,i)=>r.source==='s'+(i+1))
+       check(row&&row.ordinal===r.ordinal&&matches(row,r.anchor,r.quote))
      }
      return n.id
    })
@@ -598,7 +598,7 @@ const BookReader=(()=>{
    const active=Math.max(0,nodes.findIndex(n=>n.kind==='inference'))
    for(const n of nodes)n.doubt=data.doubts?.includes(n.id)||false
    return {nodes,edges,missing,active,runtime:data.runtime,question:data.question,
-     saveKey:data.saveKey,recordId:data.id}
+     paragraphs:study.paragraphs,cross:chapterCount(study.paragraphs)>1,saveKey:data.saveKey,recordId:data.id}
  }
  const offline=r=>r?.provider==='mock'||r?.provider==='sample'
  const modelName=r=>offline(r)?'离线示例':r?.model||'未配置'
@@ -615,7 +615,7 @@ const BookReader=(()=>{
       <div class="meta">${icon('book',16)} ${item?escape(item.title+' · '+item.edition+' · '+formats[item.format]):'小店日记　·　第三章'}　·　${r.paragraphs.length} 段</div>
     </div>
     <div class="lineTitle"><span>本轮材料</span>${running?'':btn('adjust','调整选材 '+icon('arrow',15),'link')}</div>
-    ${r.paragraphs.map((p,i)=>`<div class="proofRow"><small>${two(i)}</small><div><b>${label(p.ordinal)}</b>
+    ${r.paragraphs.map((p,i)=>`<div class="proofRow"><small>${two(i)}</small><div><b>${item?.format==='epub'?pageRef(p):label(p.ordinal)}</b>
         <p>${escape(p.text)}</p></div></div>`).join('')}
     <div class="targetModel" role="status">
       ${failure?`<p class="problem">${escape(failure)}</p>`:pending?
@@ -667,10 +667,13 @@ const BookReader=(()=>{
  }
  function card(a,n){
    const i=a.nodes.indexOf(n)
-   const ref=n.refs.map(r=>r.ordinal).sort().join('、')
-   return btn('point-'+i,`<span class="engraving">${vignette(n,a.local)}</span>
+   const ref=a.cross?[...new Set(n.refs.map(r=>chapterNo(r.anchor)))].sort((x,y)=>x-y).join('、'):
+     n.refs.map(r=>r.ordinal).sort().join('、')
+   const plate=a.cross&&n.kind==='observation'&&n.refs.length===1&&a.plates?.[n.refs[0].anchor.chapter]
+   const art=plate&&validPlate(plate)?`<img class="chapterPrint" src="${plate}" alt="" title="章节插图 · 仅供定位">`:vignette(n,a.local)
+   return btn('point-'+i,`<span class="engraving">${art}</span>
      <span class="cardBody"><small>${two(i)}<i></i>${n.doubt?'依据存疑':kinds[n.kind]}</small>
-     <strong>${escape(n.text)}</strong>${ref?`<span>第 ${ref} 段 ${icon('arrow',13)}</span>`:''}</span>`,
+     <strong>${escape(n.text)}</strong>${ref?`<span>第 ${ref} ${a.cross?'节':'段'} ${icon('arrow',13)}</span>`:''}</span>`,
      'point '+n.kind+(Array.from(n.text).length>7?' verbose':''),'',pressed(a.active===i))
  }
  function connections(a,n){
@@ -681,6 +684,10 @@ const BookReader=(()=>{
    }).join('')
  }
  function proofText(s,r){
+   if(isEpub(s)){
+     const p=s.atlas.paragraphs[Number(r.source.slice(1))-1]
+     return highlight(p,{start:r.anchor.start-p.anchor.start,end:r.anchor.end-p.anchor.start})
+   }
    const row=rowAt(s,r.ordinal),a=s.parts?.[r.ordinal]
    if(!a)return highlight(row,r.anchor)
    const {start,end}=r.anchor
@@ -692,22 +699,32 @@ const BookReader=(()=>{
      <div class="source">${icon('idea',17)} ${n.kind==='hypothesis'?'假设情境，非原文':'待查证，暂无直接引文'}</div>
      <p>${escape(n.ask)}</p></section>`
    return n.refs.map((r,i)=>`<section class="trace">
-     <div class="source">${icon('quote',17)} ${label(r.ordinal)} · ${s.book.item?.format==='excerpt'?'录入短摘':'原文'}
+     <div class="source">${icon('quote',17)} ${isEpub(s)?pageRef(r):label(r.ordinal)} · ${s.book.item?.format==='excerpt'?'录入短摘':'原文'}
        ${btn('cite-'+i,(s.book.item?.format==='excerpt'?'定位短摘 ':'定位原文 ')+icon('arrow',15),'link')}</div>
      <p>${proofText(s,r)}</p></section>`).join('')
  }
+ function chapterRibbon(w){
+   const a=w.atlas,n=currentNode(w)
+   const ids=[...new Set(a.paragraphs.map(p=>chapterNo(p.anchor)))]
+   return `<div class="chapterRibbon" aria-label="按章节查证节点">${ids.map(id=>{
+     const chapter=w.book.contents[id-1]
+     const active=n.refs.some(r=>chapterNo(r.anchor)===id)
+     return btn('traceChapter-'+id,`<b>${two(id-1)}</b><span>${escape(chapter.heading)}</span>`,'','',pressed(active))
+   }).join('')}</div>`
+ }
  function atlasPage(s){
    const a=s.atlas,n=currentNode(s),rows=layers(a)
-   return `<div class="guide live">
-    <div class="mapTop"><span>${icon('star',20)} AI 阅读地图</span>
+   return `<div class="guide live ${a.cross?'across':''}">
+    <div class="mapTop"><span>${icon('star',20)} ${a.cross?'AI 跨章地图':'AI 阅读地图'}</span>
      <div class="mapTools">${btn('adjust','调整选材','link')}${btn('preview','重新生成','soft again')}
        <div class="switch">
         ${btn('diagram',icon('map',16),'','关系图',pressed(!s.list))}
         ${btn('list',icon('list',16),'','顺序列表',pressed(s.list))}
        </div></div></div>
     <div class="intro"><h1>${escape(a.question)}</h1>
-      <div>${escape(modelName(a.runtime))} · ${s.book.item?escape((paper(s.book.item.format)?formats[s.book.item.format]+' · ':'')+s.book.heading):'第三章'}<i></i>${a.nodes.length} 个节点 · ${a.edges.length} 条关系</div>
+      <div>${escape(modelName(a.runtime))} · ${a.cross?chapterCount(a.paragraphs)+' 节对读':s.book.item?escape((paper(s.book.item.format)?formats[s.book.item.format]+' · ':'')+s.book.heading):'第三章'}<i></i>${a.nodes.length} 个节点 · ${a.edges.length} 条关系</div>
     </div>
+    ${a.cross?chapterRibbon(s):''}
     ${s.list?`<div class="atlasList">${a.nodes.map(item=>`<div>${card(a,item)}${connections(a,item)}</div>`).join('')}</div>`:
       `<div class="constellation" role="group" aria-label="阅读地图，选中节点查看解释和原文">
        <svg aria-hidden="true" class="wires"></svg>
@@ -731,11 +748,12 @@ const BookReader=(()=>{
        ${btn('map','返回阅读地图 '+icon('arrow',15),'link')}</div></div>${memo(s.source,s)}`
    }
    return `<div class="mentor analysis"><div class="assistant">
-      <div class="brand">${symbol()} AI 伴读</div><span class="offline">${offline(a.runtime)?'离线示例':'导读草稿'}</span></div>
+      <div class="brand">${symbol()} AI 伴读</div><span class="offline">${a.recordId?'已保存':offline(a.runtime)?'离线示例':'导读草稿'}</span></div>
     <div class="turn ${n.kind}" aria-live="polite">
       <div class="where"><i></i> 节点 ${two(a.active)}　·　${kinds[n.kind]}</div>
       <h2>${escape(n.text)}</h2><p>${escape(n.detail)}</p>
-      ${n.refs.map((r,i)=>btn('cite-'+i,'核对第 '+r.ordinal+' 段 '+icon('arrow',14),'link')).join('')}
+      ${n.refs.map((r,i)=>isEpub(s)?btn('cite-'+i,`<small>${pageRef(r)} ${icon('arrow',14)}</small><span>${escape(r.quote)}</span>`,'refCard'):
+         btn('cite-'+i,'核对第 '+r.ordinal+' 段 '+icon('arrow',14),'link')).join('')}
     </div>
     <div class="inquiry"><div class="where">${icon('idea',18)} 想一想</div><h3>${escape(n.ask)}</h3>${s.book.item?btn('follow','用这个问题再读 '+icon('arrow',15),'link'):demoButton()}</div>
     ${a.edges.length?`<div class="chain"><div class="where">${icon('map',16)} 关联节点</div>${connections(a,n)}</div>`:''}
@@ -785,8 +803,33 @@ const BookReader=(()=>{
  const sameSpan=(a,b)=>a&&b&&sameEdition(a,b)&&a.revision===b.revision&&a.block===b.block&&a.start===b.start&&a.end===b.end
  const spanId=(w,a)=>w.book.paragraphs.find(p=>p.anchor.block===a.block)?.ordinal
  const sliceRow=(p,a)=>({...p,anchor:a,text:Array.from(p.text).slice(a.start,a.end).join('')})
+ const chapterNo=a=>Number(a.chapter.slice(1))
+ const chapterCount=rows=>new Set(rows.map(p=>p.anchor.chapter)).size
+ const pageRef=p=>'第 '+chapterNo(p.anchor)+' 节 · '+label(p.ordinal)
+ const rowLength=rows=>rows.reduce((sum,p)=>sum+p.anchor.end-p.anchor.start,0)
  const materialRows=w=>w.book.paragraphs.filter(p=>w.picked.includes(p.ordinal))
-   .map(p=>w.parts[p.ordinal]?sliceRow(p,w.parts[p.ordinal]):p)
+   .map(p=>w.parts[p.ordinal]?sliceRow(p,w.parts[p.ordinal]):p).concat(w.carry||[])
+   .sort((a,b)=>chapterNo(a.anchor)-chapterNo(b.anchor)||a.ordinal-b.ordinal)
+ function setMaterials(w,rows){
+   check(rows.length<=6&&rowLength(rows)<=4000)
+   const picked=[],carry=[],parts={}
+   for(const p of rows){
+     const a=p.anchor
+     check(a.version===w.book.version&&a.book===w.book.book&&a.block==='p'+p.ordinal&&
+       w.book.contents.some(c=>c.chapter===a.chapter)&&Array.from(p.text).length===a.end-a.start)
+     if(a.chapter!==w.book.chapter){carry.push(p);continue}
+     const row=rowAt(w,p.ordinal)
+     check(matches(row,a,p.text))
+     picked.push(p.ordinal)
+     if(!sameSpan(a,row.anchor))parts[p.ordinal]=a
+   }
+   Object.assign(w,{picked,carry,parts})
+ }
+ function sourceRange(anchors){
+   const a=anchors[0],mixed=anchors.some(x=>x.chapter!==a.chapter)
+   return {book:a.book,version:a.version,chapter:a.chapter,revision:a.revision,
+     scope:anchors.map(x=>mixed?x.chapter+'/'+x.block:x.block)}
+ }
  const clipText=(w,anchors)=>anchors.map(a=>sliceRow(rowAt(w,spanId(w,a)),a).text).join('\n')
  const penMarks=w=>w.book.marks.filter(m=>m.kind==='highlight'&&m.chapter===w.book.chapter)
  function linesForSelection(w,first,start,last,end){
@@ -893,7 +936,7 @@ const BookReader=(()=>{
      ${rows.map(m=>{
        const heading=w.book.contents?.find(c=>c.chapter===m.chapter)?.heading||w.book.heading
        const date=new Date(m.updated/1000).toLocaleDateString('zh-CN')
-       return `<div class="keptRow">${btn('revisit-'+m.id,`<small>${m.demo?'离线示例':'AI 共读'} · ${escape(heading)} · ${date}</small>
+       return `<div class="keptRow">${btn('revisit-'+m.id,`<small>${m.demo?'离线示例':'AI 共读'} · ${new Set(m.anchors.map(a=>a.chapter)).size>1?'跨章地图':escape(heading)} · ${date}</small>
           <span>${escape(m.question)}</span><em>回看地图 ${icon('arrow',14)}</em>`,'savedInk jade')}
           ${removeRecord(w,m.id)}</div>`
      }).join('')}</div>`
@@ -1152,6 +1195,7 @@ const BookReader=(()=>{
 
  function localIndex(l){
    const w=l.read,b=w.book,t=b.item
+   const selectedSections=isEpub(w)?new Set(materialRows(w).map(p=>p.anchor.chapter)):new Set()
    const options=l.items.map((item,i)=>item.book===b.book&&!item.archived?
      `<option value="${i}" ${item.version===b.version?'selected':''}>${escape(item.edition)} · ${escape(item.version.slice(0,6))}</option>`:'').join('')
    return `<aside class="left indexPane" aria-label="书籍目录">${jacket(t)}
@@ -1159,7 +1203,7 @@ const BookReader=(()=>{
       ${l.items.filter(i=>i.book===t.book&&!i.archived).length>1?
         `<label>切换版本，查找第 ${w.source} 段<select data-edition>${options}</select></label>`:''}
       <div class="chapters"><div class="libRow"><b>目录</b><small>${b.contents.length} 节</small></div>
-       ${b.contents.map((c,i)=>btn('section-'+i,`<small>${two(i)}</small><span>${escape(c.heading)}</span>`,
+       ${b.contents.map((c,i)=>btn('section-'+i,`<small>${two(i)}</small><span>${escape(c.heading)}</span>${selectedSections.has(c.chapter)?icon('star',14):''}`,
         'chapter'+(c.chapter===b.chapter?' current':''),'',pressed(c.chapter===b.chapter))).join('')}</div>
      </aside>`
  }
@@ -1196,8 +1240,9 @@ const BookReader=(()=>{
  }
 
 
+ const validPlate=src=>/^data:image\/(png|jpeg);base64,[a-zA-Z0-9+/]+=*$/.test(src)
  function epubArt(block,index){
-   check(/^data:image\/(png|jpeg);base64,[a-zA-Z0-9+/]+=*$/.test(block.src)&&
+   check(validPlate(block.src)&&
      [block.width,block.height].every(n=>Number.isInteger(n)&&n>0&&n<=4096))
    return `<figure class="epubFigure">${btn('plate-'+index,`<img loading="lazy" src="${block.src}" alt="${escape(block.alt)}"
      width="${block.width}" height="${block.height}"><span>${icon('search',15)} 放大</span>`,'openPlate','放大书中插图')}</figure>`
@@ -1263,7 +1308,44 @@ const BookReader=(()=>{
  }
 
 
+ const crossQuestions=['对照这些章节，哪些证据改变了最初的判断？','前后的说法有哪些呼应或矛盾？','还有哪些解释值得回到原文核对？']
+ function orbital(){
+   return svg('0 0 312 92',`<g fill="none" stroke="#a9dbc4">
+     ${repeat(11,i=>`<path opacity="${.1+i*.022}" d="M-6 ${76+i*3}C77 ${72-i*5} 177 ${3+i*4} 321 ${51+i*4}"/>`)}
+     <path stroke="#ead897" d="M42 54Q96 -2 155 37T266 22" stroke-dasharray="3 3"/>
+     ${[[42,54],[155,37],[266,22]].map(([x,y],i)=>`<g transform="translate(${x},${y})">
+       <circle r="18" opacity=".4"/><circle r="13" stroke="#ede0ae" fill="#17574e"/>
+       <text text-anchor="middle" y="4" font-size="11" stroke="none" fill="#fff3c7">${['I','II','III'][i]}</text></g>`).join('')}
+     <path fill="#ffe4a7" stroke="none" d="M213 16q0 10 10 10-10 0-10 10 0-10-10-10 10 0 10-10Z"/>
+   </g>`)
+ }
+ function epubDesk(w){
+   const rows=materialRows(w),count=chapterCount(rows)
+   const theme=['追踪观点','对照异同','寻找反例']
+   return `<div class="epubDesk inkPanel"><div class="atlasBanner">
+     <div class="where">${icon('star',17)} AI 共读</div>
+     <h2>跨章阅读地图</h2>
+     <p>把不同章节的证据放在一起读</p>${orbital()}</div>
+     <div class="questions">
+       <div class="libRow"><label for="readerQuestion">想读懂什么？</label>${btn('fullText','全书查找 '+icon('search',14),'link')}</div>
+       <textarea id="readerQuestion" rows="2" maxlength="160" data-field="question" placeholder="输入问题，或选择一个共读角度…">${escape(w.question)}</textarea>
+       <div class="angles">${theme.map((label,i)=>btn('theme-'+i,label,'','',pressed(w.question===crossQuestions[i]))).join('')}</div>
+       <div class="libRow selectedLines"><b>共读选段</b><small>${count} 节　·　${rows.length} / 6 段</small></div>
+       ${rows.length?`<div class="chapterTrail">${rows.map((p,i)=>`<div>
+         ${btn('evidence-'+i,`<small><b>${two(chapterNo(p.anchor)-1)}</b>${escape(w.book.contents[chapterNo(p.anchor)-1].heading)}　·　${label(p.ordinal)}</small>
+           <span>${escape(p.text)}</span>`,'passage')}
+         ${btn('unpick-'+i,icon('close',14),'pane','移除'+pageRef(p))}</div>`).join('')}</div>
+        <div class="libRow"><small>共 ${rowLength(rows)} 字</small>${btn('clearPicks','清空选段','link')}</div>
+        ${w.suggested?`<small>${escape(w.suggested)}</small>`:''}
+        ${btn('localPreview',icon('star',17)+(count>1?' 预览跨章地图请求':' 预览 AI 阅读地图'),'go')}`:
+        `<div class="clueBox"><p>点击段号，或划选原文加入共读。翻到下一节，选段会跟着你。</p>
+         ${btn('suggest',icon('map',17)+' 本机推荐跨章选段','soft')}
+         <small>按问题匹配，或选取最多三节的开篇</small></div>`}
+       <p class="libNotice">${icon('shield',14)} 核对后才发送文字，插图与笔记留在本机</p>
+     </div></div>`
+ }
  function readingPrompt(w){
+   if(isEpub(w))return epubDesk(w)
    const t=w.book.item,retelling=t.format==='retelling'
    const rows=materialRows(w)
    const chars=rows.reduce((n,p)=>n+p.anchor.end-p.anchor.start,0)
@@ -1288,7 +1370,8 @@ const BookReader=(()=>{
    const w=l.read,review=w.review,map=w.view==='map'&&!review
    const middle=review?reviewPage(review,pending,failure,w.book.item):map?atlasPage(w):folio(w)
    const right=review?`<div class="mentor"><div class="brand">${symbol()} 发送前核对</div>
-     <div class="turn"><h2>${escape(w.book.heading)}</h2><p>${sourceLabel(w.book.item)}</p>
+     <div class="turn"><h2>${isEpub(w)?'核对 '+chapterCount(review.paragraphs)+' 节选段':escape(w.book.heading)}</h2><p>${isEpub(w)?'只提交下列原文，配图和笔记不发送。':sourceLabel(w.book.item)}</p>
+     ${isEpub(w)?review.paragraphs.map(p=>`<div class="previewChapter">${pageRef(p)}<br>${escape(w.book.contents[chapterNo(p.anchor)-1].heading)}</div>`).join(''):''}
       <p>${w.book.item.format==='retelling'?'这些文字是读者转述。只生成待查问题，不会当成引文。':'仅使用勾选的材料生成一张地图。可回到对应段落核对引文。'}</p></div></div>`:
      map?atlasSide(w):w.showResults?bookFinder(w):w.showMarks?marksPanel(w):w.clip?clipPanel(w):readingPrompt(w)
    return `<div class="localSpread ${w.focus&&!map&&!review?'focused':''} ${w.panel?'panelOpen':''} ${w.toc?'tocOpen':''} ${review?'reviewing':''}">
@@ -1304,7 +1387,7 @@ const BookReader=(()=>{
      ${w?`${btn('toc',icon('list',17)+' 目录','pane miniToc','',pressed(w.toc))}<strong>${escape(w.book.title)}</strong>
        ${pageTools(w)}
        ${w.atlas&&!w.review?btn(w.view==='map'?'source':'map',w.view==='map'?'读材料':'返回地图','soft'):''}
-       ${w.review?'':btn('panel',icon('star',16)+(w.panel?' 读材料':w.view==='map'?' 伴读解析':' AI 共读 · '+w.picked.length),'ask miniPanel')}`:
+       ${w.review?'':btn('panel',icon('star',16)+(w.panel?' 读材料':w.view==='map'?' 伴读解析':' AI 共读 · '+materialRows(w).length),'ask miniPanel')}`:
        `<strong>${l.practice?'练习区':'正式区'}　/　书籍阅读</strong>${!sub&&!l.offline?btn('backups',icon('shield',16)+' 备份与恢复','soft'):'<small>'+(l.offline?'离线示例':'本机试用')+'</small>'}`}
     </header>
     ${w?.font?typePanel(w):''}
@@ -1345,7 +1428,9 @@ const BookReader=(()=>{
      if(local.read?.clip?.edit&&host.clientWidth<=850)local.read.panel=true
      const main=root.querySelector('main'),side=root.querySelector('.right')
      const keep=!focus||focus==='term'||focus==='font'||focus==='paint'||focus==='thoughtField'||focus==='question'||focus.startsWith('mark-')||focus==='panel'||focus==='doubt'||focus.startsWith('point-')
-     const scroll=keep?main?.scrollTop:0,scrollSide=keep?side?.scrollTop:0
+     const enteringMap=local.read?.view==='map'&&!local.read.review&&!main?.querySelector('.live')
+     const scroll=keep&&!enteringMap?main?.scrollTop:0
+     const scrollSide=keep&&!enteringMap&&!focus?.startsWith('point-')?side?.scrollTop:0
      const scrollForm=root.querySelector('.libBody')?.scrollTop
      wiring.disconnect()
      root.innerHTML=style+localDesk(local,pending,failure)
@@ -1388,7 +1473,9 @@ const BookReader=(()=>{
    }
    const address=({book,version,chapter})=>({book,version,chapter})
    function readLocal(item,chapter,move){
-     if(!replaceMap(local.read))return draw()
+     const prior=local.read
+     const keep=isEpub(prior)&&prior.book.version===item.version&&!move?.record
+     if((!keep||move?.include)&&!replaceMap(prior))return draw()
      const resume=!chapter&&local.positions[item.version]
      chapter=chapter||resume?.anchor.chapter||'c1'
      const wasFocused=!!local.read?.focus
@@ -1402,6 +1489,20 @@ const BookReader=(()=>{
        Object.assign(w,{view:'source',source:id,readAt:id,question:'',picked:[],parts:{},type:typePrefs,focus:wasFocused,
          peek:!!(move?.mark||move?.anchor||move?.status),moved:move?.status})
        if(book.progress&&!(local.positions[book.version]?.rev>book.progress.rev))local.positions[book.version]=book.progress
+       if(keep){
+         check(prior.book.item.rev===book.item.rev)
+         setMaterials(w,materialRows(prior))
+         Object.assign(w,{question:prior.question,atlas:prior.atlas,list:prior.list,suggested:prior.suggested})
+       }
+       if(isEpub(w)){
+         w.plates={}
+         if(keep)for(const p of materialRows(w)){
+           const k=p.anchor.chapter
+           if(prior.plates?.[k])w.plates[k]=prior.plates[k]
+         }
+         const plate=book.layout.find(block=>block.role==='image')
+         if(plate)w.plates[book.chapter]=plate.src
+       }
        if(move?.record){
          w.peek=true
          restoreMap(w,move.record)
@@ -1546,7 +1647,11 @@ const BookReader=(()=>{
      w.showResults=false;w.panel=false;w.toc=false;w.focus=false
      if(move.include){
        w.question=move.question||'这段文字如何解释'+w.term+'？'
-       w.parts={};w.picked=[move.ordinal];w.atlas=null;w.panel=host.clientWidth<=850
+       if(isEpub(w)){
+         const other=materialRows(w).filter(p=>p.anchor.chapter!==w.book.chapter||p.ordinal!==move.ordinal)
+         setMaterials(w,[...other,rowAt(w,move.ordinal)])
+       }else{w.parts={};w.picked=[move.ordinal]}
+       w.atlas=null;w.suggested='';w.panel=host.clientWidth<=850
      }
    }
 
@@ -1709,9 +1814,10 @@ const BookReader=(()=>{
        const a=parts[id]||rowAt(w,id).anchor
        return n+a.end-a.start
      },0)
-     if(picks.size>6||chars>4000){failure='本轮最多 6 段、4,000 字。请先减少材料。';return draw()}
+     const carried=only?[]:w.carry||[]
+     if(picks.size+carried.length>6||chars+rowLength(carried)>4000){failure='本轮最多 6 段、4,000 字。请先减少材料。';return draw()}
      if(!replaceMap(w))return
-     w.picked=[...picks];w.parts=parts;w.clip=null;w.atlas=null
+     w.picked=[...picks];w.parts=parts;w.carry=carried;w.suggested='';w.clip=null;w.atlas=null
      if(only)return localPreview(w)
      w.panel=host.clientWidth<=850
      draw('question')
@@ -1793,28 +1899,33 @@ const BookReader=(()=>{
 
 
    function localPreview(w){
-     if(!w.picked.length){failure='请先点段号选取一至六段材料。';return draw()}
      const paragraphs=materialRows(w)
-     const question=w.question.trim()||(w.book.item.format==='retelling'?'要核对这段转述，还需要查哪些材料？':'哪些是直接观察，哪些是推断？还需要查证什么？')
+     if(!paragraphs.length){failure='请先点段号选取一至六段材料。';return draw()}
+     const question=w.question.trim()||(chapterCount(paragraphs)>1?crossQuestions[0]:w.book.item.format==='retelling'?'要核对这段转述，还需要查哪些材料？':'哪些是直接观察，哪些是推断？还需要查证什么？')
      w.question=question;w.panel=false;w.toc=false
      w.review={question,paragraphs}
-     const payload={...bookPayload(w,paragraphs),question,anchors:paragraphs.map(p=>p.anchor)}
+     const anchors=paragraphs.map(p=>p.anchor)
+     const payload={...sourceRange(anchors),question,anchors}
      return send('bookGuidePreview',payload,data=>{
-       checkLocal(w,data);checkStudy(w.review,data)
+       checkGuideRange(w,data,paragraphs);checkStudy(w.review,data)
        check(data.runtime&&typeof data.prompt==='string')
        w.review=data
        return 'cancel'
      })
    }
+   function checkGuideRange(w,data,rows){
+     const a=rows[0].anchor
+     check(a.book===w.book.book&&a.version===w.book.version&&sameEdition(data,a)&&data.revision===a.revision)
+   }
    function localGenerate(w){
      if(!w.review?.ticket||!w.review.snapshot||!w.review.runtime?.configured)return
      const {snapshot,ticket,paragraphs}=w.review
      delete w.review.ticket
-     return send('bookGuideGenerate',{...bookPayload(w,paragraphs),snapshot,ticket},data=>{
-       checkLocal(w,data)
+     return send('bookGuideGenerate',{...sourceRange(paragraphs.map(p=>p.anchor)),snapshot,ticket},data=>{
+       checkGuideRange(w,data,paragraphs)
        const atlas=checkedGuide(w.review,data)
        if(w.book.item.format==='retelling')check(atlas.nodes.every(n=>n.kind==='question'&&!n.refs.length))
-       w.atlas={...atlas,local:true}
+       w.atlas={...atlas,local:true,plates:w.plates}
        w.list=false;w.view='map';w.review=null
        return 'point-'+atlas.active
      })
@@ -1823,15 +1934,15 @@ const BookReader=(()=>{
    function restoreMap(w,data){
      checkLocal(w,data)
      const {question,paragraphs}=data
-     check(paragraphs.every(p=>matches(rowAt(w,p.ordinal),p.anchor,p.text)))
+     if(!w.book.item)check(paragraphs.every(p=>matches(rowAt(w,p.ordinal),p.anchor,p.text)))
      const atlas=checkedGuide({question,paragraphs},data)
      w.atlas=atlas;w.list=false;w.view='map';w.removing=null
      if(w.book.item){
        atlas.local=true
+       if(isEpub(w))atlas.plates=w.plates={...w.plates,...data.plates}
        w.toc=w.panel=w.showMarks=w.focus=w.showResults=false
        w.clip=null;w.question=question;w.source=paragraphs[0].ordinal
-       w.picked=paragraphs.map(p=>p.ordinal)
-       w.parts=Object.fromEntries(paragraphs.map(p=>[p.ordinal,p.anchor]))
+       setMaterials(w,paragraphs)
      }else{
        w.study={question,paragraphs}
        w.last=paragraphs[0].ordinal
@@ -1844,8 +1955,8 @@ const BookReader=(()=>{
        const a=w.atlas
        if(!a?.saveKey||a.recordId)return
        const doubts=a.nodes.filter(n=>n.doubt).map(n=>n.id)
-       return send('bookRecordSave',{...w.book.item?bookPayload(w):{},saveKey:a.saveKey,doubts},data=>{
-         checkLocal(w,data)
+       return send('bookRecordSave',{...w.book.item?sourceRange(a.paragraphs.map(p=>p.anchor)):{},saveKey:a.saveKey,doubts},data=>{
+         checkGuideRange(w,data,a.paragraphs)
          check(data.item.id&&data.item.question===a.question)
          w.book.maps.unshift(data.item)
          a.recordId=data.item.id;delete a.saveKey
@@ -1857,8 +1968,7 @@ const BookReader=(()=>{
      if(!item)return
      if(cmd==='forgetRecord'){w.removing=id;return draw()}
      const anchors=item.anchors||[item.anchor]
-     const payload=w.book.item?{...address(anchors[0]),revision:anchors[0].revision,
-       scope:anchors.map(a=>a.block),id}:{id}
+     const payload=w.book.item?{...sourceRange(anchors),id}:{id}
      if(cmd==='removeRecord'&&w.removing===id)return send('bookRecordRemove',payload,data=>{
        check(data.removed===id)
        w.removing=null
@@ -1876,6 +1986,24 @@ const BookReader=(()=>{
        if(!replaceMap(w))return
        restoreMap(w,data)
        return 'point-'+w.atlas.active
+     })
+   }
+   function visitEvidence(w,ref){
+     const {anchor,ordinal}=ref
+     if(anchor.chapter===w.book.chapter)return goLine(w,ordinal,anchor)
+     return readLocal(w.book.item,anchor.chapter,{anchor,ordinal,text:ref.quote||ref.text})
+   }
+   function suggest(w){
+     const {book,version,rev:editionRev}=w.book.item
+     const question=w.question.trim()
+     return send('bookEpubClues',{book,version,editionRev,question},data=>{
+       check(data.book===book&&data.version===version&&data.editionRev===editionRev)
+       if(!data.paragraphs.length)throw Error('没有找到正文，请点段号手动选取。')
+       setMaterials(w,data.paragraphs)
+       Object.assign(w.plates,data.plates)
+       w.suggested=data.matched?'本机按问题匹配，其他章节取开篇。':'本机选取各节开篇，可调整后再预览。'
+       if(!question)w.question=crossQuestions[0]
+       return 'localPreview'
      })
    }
    function readerAction(key,w){
@@ -1913,24 +2041,46 @@ const BookReader=(()=>{
      if(['showMarks','saved','ink','pencil','closeClip','paint','color','thought','dropThought','saveThought','eraseClip',
        'keepClip','confirmErase','lens','focusClip','askClip','includeClip'].includes(cmd))return inkAction(w,key,cmd,num)
      if(w.clip?.tools)w.clip.tools=false
-     if(key==='cancel'){w.review=null;w.toc=false;return draw('localPreview')}
+     if(key==='cancel'){
+       w.review=null;w.toc=false
+       if(isEpub(w)&&w.view==='source')w.panel=host.clientWidth<=850
+       return draw('localPreview')
+     }
      if(key==='toc'){w.toc=!w.toc;w.panel=false;return draw('toc')}
      if(key==='panel'||key==='explain'){w.panel=!w.panel;w.toc=false;return draw('panel')}
      if(cmd==='section')return readLocal(w.book.item,w.book.contents[id].chapter)
+     if(isEpub(w)){
+       const rows=materialRows(w)
+       if(key==='suggest'&&!rows.length)return suggest(w)
+       if(cmd==='evidence')return visitEvidence(w,rows[id])
+       if(cmd==='unpick'||key==='clearPicks'){
+         if(!replaceMap(w))return
+         setMaterials(w,key==='clearPicks'?[]:rows.filter((_,i)=>i!==id))
+         w.atlas=null;w.suggested=''
+         return draw()
+       }
+       if(cmd==='theme'){w.question=crossQuestions[id];return draw('question')}
+       if(cmd==='traceChapter'){
+         w.atlas.active=w.atlas.nodes.findIndex(n=>n.refs.some(r=>chapterNo(r.anchor)===id))
+         w.panel=false
+         return draw('point-'+w.atlas.active)
+       }
+     }
      if(cmd==='line')return goLine(w,id,w.parts[id]||w.hits?.find(h=>h.ordinal===id)?.anchor)
      if(cmd==='mark'&&rowAt(w,id)){
        const picks=w.picked.includes(id)?w.picked.filter(i=>i!==id):[...w.picked,id]
-       if(picks.length>6||picks.reduce((n,i)=>n+(w.parts[i]?w.parts[i].end-w.parts[i].start:rowAt(w,i).anchor.end),0)>4000){
+       const carried=w.carry||[]
+       if(picks.length+carried.length>6||picks.reduce((n,i)=>n+(w.parts[i]?w.parts[i].end-w.parts[i].start:rowAt(w,i).anchor.end),rowLength(carried))>4000){
          failure='每轮最多 6 段、4,000 字。请先移除一段。'
        }else{
          if(!replaceMap(w))return
          delete w.parts[id];w.clip=null;w.showMarks=false;w.showResults=false
-         w.picked=picks;w.source=id;w.highlight=null;w.atlas=null;w.moved=null
+         w.picked=picks;w.suggested='';w.source=id;w.highlight=null;w.atlas=null;w.moved=null
        }
        return draw(key)
      }
      if(key==='ideas'){
-       const ideas=w.book.item.format==='retelling'?['要核对这段转述，还需要查哪些材料？','哪些说法需要回到书里确认？']:
+       const ideas=isEpub(w)?crossQuestions:w.book.item.format==='retelling'?['要核对这段转述，还需要查哪些材料？','哪些说法需要回到书里确认？']:
         ['哪些是直接观察，哪些是推断？','哪两处细节值得放在一起读？','如果结论不成立，还可能有什么解释？']
        resetHits(w)
        w.question=ideas[(ideas.indexOf(w.question)+1)%ideas.length]
@@ -1942,14 +2092,14 @@ const BookReader=(()=>{
      if(key==='adjust'||key==='follow'){
        if(!replaceMap(w))return
        if(key==='follow'){resetHits(w);w.question=currentNode(w).ask}
-       w.review=null;w.view='source';w.panel=key==='follow'&&host.clientWidth<=850;w.toc=false;w.atlas=null
+       w.review=null;w.view='source';w.panel=(isEpub(w)||key==='follow')&&host.clientWidth<=850;w.toc=false;w.atlas=null
        return draw('question')
      }
      if(!w.atlas)return
      if(key==='source'){w.view='source';w.panel=false;w.toc=false;return draw('position')}
      if(cmd==='cite'){
        const ref=currentNode(w).refs[id]
-       return goLine(w,ref.ordinal,ref.anchor)
+       return visitEvidence(w,ref)
      }
      if(cmd==='jump'||cmd==='point'){
        w.atlas.active=id
@@ -2534,6 +2684,7 @@ const BookReader=(()=>{
        }else if(local.read&&key==='question'){
          resetHits(local.read)
          local.read.question=e.target.value.replace(/[\r\n]+/g,' ')
+         root.querySelectorAll?.('.angles button').forEach((el,i)=>el.setAttribute('aria-pressed',String(local.read.question===crossQuestions[i])))
          root.querySelectorAll?.('.lenses button').forEach(el=>el.setAttribute('aria-pressed','false'))
        }else if(local.read?.clip&&key==='thought')local.read.clip.draft=e.target.value
        else if(local.form&&!local.preview){
@@ -3572,6 +3723,61 @@ const BookReader=(()=>{
  .refine .switch button{padding:8px}
  .libItem .itemText{min-width:0}
  .openCover{display:block;flex-shrink:0}
+ /* R08 · chapter trail and evidence navigation */
+ .epubDesk{width:100%;min-width:0;padding:18px}
+ .atlasBanner{border-radius:15px;color:#fff7dc;position:relative;overflow:hidden;padding:20px 20px 71px;
+     background:radial-gradient(ellipse at right bottom,#326f62 0%,transparent 70%),linear-gradient(139deg,#0b3736,#165345)}
+ .atlasBanner .where{color:#b1deca;letter-spacing:.12em}
+ .atlasBanner h2{font-size:calc(24px + var(--fd));margin:7px 0 3px;letter-spacing:.045em}
+ .atlasBanner p{color:#cce6d7;font-size:13px}
+ .atlasBanner>svg{position:absolute;left:0;bottom:-6px;width:100%;height:80px}
+ .epubDesk .questions{padding:20px 0}
+ .epubDesk .libRow{gap:6px;flex-wrap:wrap}
+ .epubDesk .libRow .link{font-size:13px}
+ .epubDesk textarea{margin:7px 0 10px;min-height:68px}
+ .angles{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+ .angles button{color:var(--shade);font-size:calc(12px + var(--fd));border:1px solid var(--rule);padding:6px 0}
+ .angles button:hover,.angles button[aria-pressed=true]{color:var(--pine);border-color:var(--jade);background:var(--mist)}
+ .epubDesk .selectedLines{margin:16px 0 10px;padding-top:17px}
+ .clueBox{padding:14px 14px 12px;border-radius:12px;background:var(--light);border:1px solid var(--rule)}
+ .clueBox p{color:var(--shade);font-size:calc(14px + var(--fd));line-height:1.8;margin-bottom:14px}
+ .clueBox .soft{width:100%;padding:10px 4px}
+ .clueBox small,.epubDesk .questions>small{display:block;margin-top:10px;text-align:center;font-size:12px}
+ .epubDesk .libNotice{font-size:12px;line-height:1.7;justify-content:center}
+ .chapterTrail{position:relative}
+ .chapterTrail>div{display:flex;align-items:flex-start;gap:5px}
+ .chapterTrail>div:not(:last-child):before{content:"";position:absolute;left:11px;height:calc(100% - 62px);border-left:1px dashed var(--goldline);top:10px}
+ .chapterTrail .passage{display:block;text-align:left;flex:1;min-width:0;padding:0 0 11px;position:relative}
+ .passage small,.chapterRibbon button{display:flex;align-items:center;gap:7px;line-height:1.5}
+ .passage small{color:var(--pine);font-weight:550;overflow-wrap:anywhere}
+ .passage small b,.chapterRibbon b{display:grid;place-items:center;flex:none;width:24px;height:24px;font:600 12px var(--serif);
+   border-radius:50%;background:var(--mist);color:var(--pine)}
+ .passage span{margin:4px 0 0 31px;font:calc(14px + var(--fd))/1.65 var(--serif);color:var(--shade);
+   display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere}
+ .passage:hover span,.refCard:hover span{color:var(--pine);text-decoration:underline}
+ .chapterTrail .pane{padding:5px;color:var(--muted)}
+ .indexPane .chapter svg{color:var(--ocher)}
+ .previewChapter{border-left:2px solid var(--goldline);padding:4px 14px;margin-top:14px;font-size:14px;color:var(--shade)}
+ .chapterRibbon{display:flex;align-items:center;justify-content:center;gap:6px;margin:16px 0 3px;flex-wrap:wrap}
+ .chapterRibbon button{font-size:12px;color:var(--shade);padding:4px 9px 4px 4px;border:1px solid var(--rule);border-radius:30px;background:var(--ground)}
+ .chapterRibbon button[aria-pressed=true],.chapterRibbon button:hover{border-color:var(--jade);background:var(--mist);color:var(--pine)}
+ .chapterRibbon button[aria-pressed=true] b{background:var(--pine);color:var(--paper)}
+ .chapterRibbon span{max-width:11em;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+ .across .constellation{gap:40px}
+ .across .intro h1{font-size:calc(clamp(21px,2.3cqw,28px) + var(--fd))}
+ .across .intro{padding-top:13px}
+ .refCard{display:block;width:100%;text-align:left;margin-top:10px;padding:11px 15px;border:1px solid var(--rule);background:var(--light);border-radius:10px}
+ .refCard small{display:flex;color:var(--pine);justify-content:space-between}
+ .refCard span{display:block;margin-top:4px;font:calc(16px + var(--fd))/1.6 var(--serif)}
+ @container book-surface (max-width:850px){
+   .epubDesk{display:block;max-width:650px;margin:0 auto}
+   .atlasBanner{padding:13px 16px 17px}
+   .atlasBanner>svg{width:43%;right:0;left:auto;opacity:.75}
+ }
+ @container book-surface (max-width:520px){
+   .atlasBanner>svg{width:30%;opacity:.3}
+   .chapterRibbon span{max-width:6em}.chapterRibbon button{gap:3px}
+ }
  /* R08 · reflowable illustrated pages */
  .epubInput{background:var(--bloom);padding:20px;border:1px dashed var(--jade);border-radius:12px;text-align:center}
  .lib .epubInput label{justify-content:center;gap:9px;padding:6px;font-size:16px}
@@ -3611,6 +3817,33 @@ const BookReader=(()=>{
    .libTypes:has([data-do=fmt-epub]){grid-template-columns:repeat(3,minmax(0,1fr))}
    .epubSheet{padding-inline:16px 24px}.epubSheet .textLine{gap:7px}
    .epubSheet .epubCaption p{padding:0}.epubSheet h1{padding-inline:33px}
+ }
+ .coast strong{text-wrap:balance;font-size:11cqw}
+ .chapterPrint{width:100%;aspect-ratio:1;object-fit:cover;border-radius:50%;border:2px solid var(--paper);box-shadow:0 0 0 1px var(--goldline)}
+ .across .point{min-height:78px;padding:10px 15px;gap:13px}
+ .across .engraving{max-width:54px}
+ .across .cardBody strong{font-size:calc(17px + var(--fd))}
+ @media(max-height:820px){
+   .epubSheet{padding-top:13px}
+   .epubSheet h1{margin:4px auto 12px;font-size:calc(26px + var(--fd))}
+   .epubNumber,.epubSheet .bookRule{display:none}
+   .epubFigure{margin-top:10px}
+   .epubSheet .epubCaption{margin-bottom:3px}
+   .epubSheet .textLine{padding-block:4px}
+   .epubDesk{padding:13px 16px}
+   .atlasBanner{padding:13px 16px 16px}
+   .atlasBanner h2{margin:4px 0 0;font-size:calc(21px + var(--fd))}
+   .atlasBanner p{display:none}
+   .atlasBanner>svg{width:42%;right:-8px;left:auto;top:6px}
+   .epubDesk .questions{padding-top:12px}
+   .epubDesk .selectedLines{padding-top:12px;margin-top:13px}
+   .epubDesk .questions textarea{margin-top:5px;min-height:60px;padding-block:6px}
+   .clueBox{padding:10px 12px}.clueBox p{margin-bottom:9px}
+   .across.live{padding-top:13px}.across .intro{padding-top:6px}
+   .across .intro h1{font-size:calc(22px + var(--fd))}
+   .across .intro>div{margin-top:6px}.across .chapterRibbon{margin-top:10px}
+   .across .constellation{margin:4px -10px;padding-block:10px;gap:35px}
+   .across .point{min-height:70px;padding:7px 13px}
  }
  .libItem .bound.dusk,.indexPane .bound.dusk{background:linear-gradient(155deg,#2d3440,#526876 68%,#263949)}
  .libItem .bound.clay,.indexPane .bound.clay{background:linear-gradient(155deg,#592e2a,#9f5944 68%,#542f2a)}

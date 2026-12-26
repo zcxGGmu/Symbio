@@ -146,6 +146,8 @@ def action(d):
             payload = json.loads(row['payload'], object_pairs_hook=_unique_fields)
             result = checked_record(payload)
             if op == 'bookRecordOpen':
+                if source.kind == 'epub':
+                    result['plates'] = lib.plates(sections, result['paragraphs'])
                 return {**source.identity(), **result, 'id':key}
             db.execute('DELETE FROM records WHERE id=?', (key,))
             return dict(source.identity(), removed=key)

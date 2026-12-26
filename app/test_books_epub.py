@@ -157,6 +157,22 @@ class AcrossChapters(EpubFixture):
     def generate(self, p):
         return self.call('bookGuideGenerate', **self.scope, ticket=p['ticket'],snapshot=p['snapshot'])
 
+    def test_local_clues_are_editable_candidates_only(self):
+        before = self.snap()
+        with mock_text('') as send:
+            args = dict(self.key,editionRev=1,question='石阶发生了什么变化？')
+            data = self.call('bookEpubClues', **args)
+            self.assertEqual([r['anchor'] for r in data['paragraphs']],
+                             [chapter['paragraphs'][1]['anchor'] for chapter in (self.first,self.second)])
+            self.assertEqual(data['matched'], 2)
+            self.assertEqual(set(data['plates']), {'c1'})
+            self.assertNotIn('昨日下雨',str(data))
+            for diff in (dict(practice=True),dict(editionRev=2),dict(prompt='伪造')):
+                with self.assertRaises(ValueError):
+                    self.call('bookEpubClues', **dict(args,**diff))
+            self.assertEqual(self.snap(),before)
+            send.assert_not_called()
+
     def test_scope_prompt_exact_citations_and_history_after_restore(self):
         with mock_text(json.dumps(self.guide)) as send:
             p = self.preview()
@@ -187,6 +203,7 @@ class AcrossChapters(EpubFixture):
             self.assertEqual(self.call('bookOpen',**self.key,chapter='c2',history=True)['maps'],[saved])
             data = self.call('bookRecordOpen', **self.scope,id=saved['id'])
             self.assertEqual(data['guide'],result['guide'])
+            self.assertEqual(data['plates']['c1'],'data:image/png;base64,'+b64(PNG))
             self.assertEqual(data['doubts'],['n2'])
             self.call('bookRecordRemove', **self.scope,id=saved['id'])
             send.assert_not_called()
