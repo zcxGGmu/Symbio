@@ -186,12 +186,12 @@ const BookReader=(()=>{
  }
  function guide(s){
    const compact=s.range!==0
-   const question=compact?at(s.range).title:'老客来得更勤，钱箱怎么更空了？'
+   const question=baseQuestion(s)
    const links=compact?'<path class="infer" d="M50 27V74"/>':
     `<path d="M50 16V26Q50 33 44 33H31Q24 33 24 40V50"/>
      <path class="infer" d="M50 26Q50 33 56 33H69Q76 33 76 40V50M24 50V60Q24 67 31 67H44Q50 67 50 74V85M76 50V60Q76 67 69 67H56Q50 67 50 74"/>`
    return `<div class="guide">
-    <div class="mapTop"><span>${icon('map',19)} AI 阅读地图<small>离线示例</small></span><div class="mapTools">${searchButton()}<div class="switch">
+    <div class="mapTop"><span>${icon('map',19)} AI 阅读地图<small>离线示例</small></span><div class="mapTools">${btn('search',icon('search',15)+' 提问选段','link')}${previewButton()}<div class="switch">
       ${btn('diagram',icon('map',16),'','关系图',pressed(!s.list))}
       ${btn('list',icon('list',16),'','顺序列表',pressed(s.list))}
     </div></div></div>
@@ -284,6 +284,7 @@ const BookReader=(()=>{
      <div class="where">${icon('star',17)} 我的共读问题</div><h1>${escape(s.study.question)}</h1>
      <small>${escape(s.book.edition)}　·　第三章　·　${s.study.paragraphs.length} 段原文</small>
     </div>
+    <div class="generateRow">${previewButton()}<small>先核对模型与发送内容</small></div>
     <div class="pathway">
     ${s.study.paragraphs.map((row,i)=>`<section class="stop ${s.id===row.ordinal?'active':''}">
       ${btn('node-'+row.ordinal,`<small>0${i+1}</small><div><b>${label(row.ordinal)}</b>
@@ -296,7 +297,7 @@ const BookReader=(()=>{
  }
  function readerNav(s){
    const back=s.view==='source'?s.returnTo:'map'
-   const title=back==='search'?'返回选材':back==='notes'?'返回摘记':s.study?'返回共读问题':'返回阅读地图'
+   const title=back==='search'?'返回选材':back==='notes'?'返回摘记':s.study&&!s.atlas?'返回共读问题':'返回阅读地图'
    return `<div class="mapTop">${btn(back,icon('back',16)+title,'link')}
      ${back==='search'?'':searchButton()}</div>`
  }
@@ -307,7 +308,7 @@ const BookReader=(()=>{
      ${refs(s).map(i=>`<p id="p${i}" tabindex="-1" class="${i===s.source?'target':''}">
        ${btn('source-'+i,'0'+i,'para','定位第 '+i+' 段')}
        ${i===s.source?highlight(rowAt(s,i),s.highlight):sourceText(s,i)}
-       ${btn('inspect-'+i,icon('star',16),'inspect','在阅读地图中查看第 '+i+' 段的解读')}</p>`).join('')}
+       ${!s.atlas||forParagraph(s,i)>=0?btn('inspect-'+i,icon('star',16),'inspect','在阅读地图中查看第 '+i+' 段的解读'):''}</p>`).join('')}
      <div class="end">◆</div></article>
      <div class="hint">${icon('star',16)} 选择段落旁的星标，回到对应的导读节点。</div></div>`
  }
@@ -345,7 +346,10 @@ const BookReader=(()=>{
      <div aria-live="polite">${done?`<p class="feedback">${item.replies[answer]}</p>
       ${order.length>1?btn('next-'+order[(order.indexOf(id)+1)%order.length],'换个问题 '+icon('forward',15),'link'):''}`:''}</div>
     </div></div>
-    <div class="memo"><textarea data-do="draft" aria-label="我的判断" placeholder="写下你的判断，仅本窗口保留…" rows="2" maxlength="1200">${escape(s.drafts[ref]||'')}</textarea>
+    ${memo(ref,s)}`
+ }
+ function memo(ref,s){
+   return `<div class="memo"><textarea data-do="draft" aria-label="我的判断" placeholder="写下你的判断，仅本窗口保留…" rows="2" maxlength="1200">${escape(s.drafts[ref]||'')}</textarea>
      <div>${icon('book',15)} ${label(ref)}
      ${btn('save','记入摘记 '+icon('up',14),'save','记入本次窗口的练习摘记')}</div>
     </div>`
@@ -372,13 +376,212 @@ const BookReader=(()=>{
       ${btn('board',icon('board',17)+' 打开组件画布','soft')}</div></div>`
  }
 
+ // R03. Text and relationships come from the checked guide, never executable markup.
+ const kinds={observation:'原文观察',inference:'推断',hypothesis:'假设反例',question:'待核问题'}
+ const relations={supports:'支持',contrast:'对照',possible_explanation:'可能解释',raises:'引出'}
+ const currentNode=s=>s.atlas.nodes[s.atlas.active]
+ function forParagraph(s,id){
+   const cites=n=>n.refs.some(r=>r.ordinal===id)
+   return cites(currentNode(s))?s.atlas.active:s.atlas.nodes.findIndex(cites)
+ }
+ const two=i=>String(i+1).padStart(2,'0')
+ const baseQuestion=s=>s.range?at(s.range).title:'老客来得更勤，钱箱怎么更空了？'
+ const previewButton=()=>btn('preview',icon('star',17)+' 生成阅读地图','ask launch')
+ function checkStudy(study,data){
+   check(data.question===study.question&&data.paragraphs?.length===study.paragraphs.length&&
+     data.paragraphs.every((p,i)=>p.ordinal===study.paragraphs[i].ordinal&&
+       matches(study.paragraphs[i],p.anchor,p.text,true)))
+ }
+ function checkedGuide(study,data){
+   checkStudy(study,data)
+   const {nodes,edges,missing,schema,view}=data.guide
+   check(schema===1&&view==='map'&&Array.isArray(nodes)&&nodes.length&&nodes.length<=5&&
+     Array.isArray(edges)&&Array.isArray(missing)&&missing.every(t=>typeof t==='string'))
+   const ids=nodes.map((n,i)=>{
+     check(n.id==='n'+(i+1)&&Object.hasOwn(kinds,n.kind)&&
+       [n.text,n.detail,n.ask].every(t=>typeof t==='string'&&t.trim())&&Array.isArray(n.refs))
+     check(n.refs.length||['question','hypothesis'].includes(n.kind))
+     for(const r of n.refs){
+       const row=study.paragraphs.find(p=>p.ordinal===r.ordinal)
+       check(row&&r.source==='s'+(study.paragraphs.indexOf(row)+1)&&matches(row,r.anchor,r.quote))
+     }
+     return n.id
+   })
+   check(edges.every(e=>ids.includes(e.from)&&ids.includes(e.to)&&e.from<e.to&&Object.hasOwn(relations,e.kind)))
+   const active=Math.max(0,nodes.findIndex(n=>n.kind==='inference'))
+   return {nodes,edges,missing,active,runtime:data.runtime,question:data.question}
+ }
+ const offline=r=>r?.provider==='mock'||r?.provider==='sample'
+ const modelName=r=>offline(r)?'离线示例':r?.model||'未配置'
+ function reviewPage(r,pending,failure){
+   const ready=r.ticket&&r.snapshot&&!failure&&!pending, demo=offline(r.runtime)
+   const running=pending==='bookGuideGenerate'
+   const blocked=r.runtime&&!ready&&!pending&&!failure
+   return `<div class="finder review">
+    <div class="mapTop">${btn('cancel',icon('back',16)+(running?' 停止等待':' 返回阅读'),'link')}
+      <span class="local">${icon('shield',15)} ${running?'等待回复':demo?'本机演示':'发送前核对'}</span></div>
+    <div class="questionBox">
+      <div class="where">${icon('star',17)} ${running?'正在生成阅读地图':'AI 阅读地图'}</div>
+      <h1>${escape(r.question)}</h1>
+      <div class="meta">${icon('book',16)} 小店日记　·　第三章　·　${r.paragraphs.length} 段原文</div>
+    </div>
+    <div class="lineTitle"><span>本轮材料</span>${running?'':btn('adjust','调整选材 '+icon('arrow',15),'link')}</div>
+    ${r.paragraphs.map((p,i)=>`<div class="proofRow"><small>${two(i)}</small><div><b>${label(p.ordinal)}</b>
+        <p>${escape(p.text)}</p></div></div>`).join('')}
+    <div class="targetModel" role="status">
+      ${failure?`<p class="problem">${escape(failure)}</p>`:pending?
+        (running?'等待模型回复。停止等待后将忽略回复，已发出的请求可能仍在处理。':'正在本机核对原文和模型配置…'):
+        blocked?`<p class="problem">${escape(r.runtime.error||'当前模型不可用。')} 可返回原文继续阅读。</p>`:
+        demo?'离线示例使用预设的练习材料和关系，不会发出模型请求。':
+        `<b>${escape(r.runtime.model)}</b>　${[r.runtime.backend,r.runtime.provider,r.runtime.host].filter(Boolean).map(escape).join(' · ')}`}
+    </div>
+    ${r.prompt?`<details><summary>${demo?'查看演示材料与说明':'查看完整请求正文与系统指令'}</summary>
+      <pre>${escape(r.prompt)}</pre><pre>${escape(r.instructions||'未取得模型指令')}</pre></details>`:''}
+    <div class="confirm"><small>${demo?'仅在本机演示':'不附摘记或历史。服务可能保留发送内容。'}</small>
+      ${ready?btn('generate',icon('star',17)+(demo?' 演示生成地图':' 确认发送并生成'),'go'):
+      pending?'':btn('preview','重新预览 '+icon('forward',16),'go')}</div>
+   </div>`
+ }
+ function reviewSide(){
+   return `<div class="mentor reviewSide">
+    <div class="brand">${symbol()} AI 导读</div>
+    <div class="turn"><h2>从原文到判断</h2>
+      <p>模型会围绕你的问题，整理所选段落之间的关系。只在你确认后生成一次。</p></div>
+    ${[['observation','从书里找出直接依据'],['inference','把可能的解释和事实分开'],['question','标出还需要查证的地方']].map(([kind,t])=>
+      `<div class="readingKey ${kind}"><i></i><div><b>${kinds[kind]}</b><p>${t}</p></div></div>`).join('')}
+    <div class="hint">${icon('shield',16)} 本机会逐条核对引文和段落位置。</div></div>`
+ }
+ // Topological layers derived from the returned edges. Split broad layers
+ // into pairs to keep long Chinese labels readable at desktop side-panel widths.
+ function layers(atlas){
+   const rank={},rows=[]
+   for(const n of atlas.nodes){
+     const parents=atlas.edges.filter(e=>e.to===n.id).map(e=>rank[e.from]+1)
+     let depth=Math.max(0,...parents)
+     while(rows[depth]?.length>=2)depth++
+     rank[n.id]=depth
+     ;(rows[depth]??=[]).push(n)
+   }
+   return rows
+ }
+ function vignette(n){
+   if(n.kind==='question')return svg('0 0 92 76',`<g stroke-width="2.2">
+     <circle cx="39" cy="33" r="25"/><circle cx="39" cy="33" r="21"/>
+     <path d="M57 51l5 5m-3 2 5-5 15 13q3 3 0 6t-6 0zM31 28a8 8 0 1 1 12 7q-4 2-4 7m0 4v1"/>
+     <path d="M70 10q0 8 8 8-8 0-8 8 0-8-8-8 8 0 8-8z" fill="currentColor"/></g>`)
+   if(n.kind==='hypothesis')return svg('0 0 92 76',`<g stroke-width="2"><path d="M46 6v56M27 70q19-16 38 0zM9 24l74-10M8 50l13-27 13 27H8q13 20 26 0M58 43l13-27 13 27H58q13 20 26 0"/><circle cx="46" cy="19" r="4" fill="var(--paper)"/></g>`)
+   const id=n.refs[0]?.ordinal
+   return id===1?shop():id===2?cash():ledger()
+ }
+ function card(a,n){
+   const i=a.nodes.indexOf(n)
+   const ref=n.refs.map(r=>r.ordinal).sort().join('、')
+   return btn('point-'+i,`<span class="engraving">${vignette(n)}</span>
+     <span class="cardBody"><small>${two(i)}<i></i>${n.doubt?'依据存疑':kinds[n.kind]}</small>
+     <strong>${escape(n.text)}</strong>${ref?`<span>第 ${ref} 段 ${icon('arrow',13)}</span>`:''}</span>`,
+     'point '+n.kind+(Array.from(n.text).length>7?' verbose':''),'',pressed(a.active===i))
+ }
+ function connections(a,n){
+   return a.edges.filter(e=>e.from===n.id||e.to===n.id).map(e=>{
+     const next=e.from===n.id,i=a.nodes.findIndex(x=>x.id===(next?e.to:e.from))
+     return btn('jump-'+i,`<small>${next?relations[e.kind]+' →':'← '+relations[e.kind]}</small>
+       ${escape(a.nodes[i].text)} ${icon('arrow',13)}`,'related')
+   }).join('')
+ }
+ function proof(s){
+   const n=currentNode(s)
+   if(!n.refs.length)return `<section class="trace uncertain">
+     <div class="source">${icon('idea',17)} ${n.kind==='hypothesis'?'假设情境，非原文':'待查证，暂无直接引文'}</div>
+     <p>${escape(n.ask)}</p></section>`
+   return n.refs.map((r,i)=>`<section class="trace">
+     <div class="source">${icon('quote',17)} ${label(r.ordinal)} · 原文
+       ${btn('cite-'+i,'定位原文 '+icon('arrow',15),'link')}</div>
+     <p>${highlight(rowAt(s,r.ordinal),r.anchor)}</p></section>`).join('')
+ }
+ function atlasPage(s){
+   const a=s.atlas,n=currentNode(s),rows=layers(a)
+   return `<div class="guide live">
+    <div class="mapTop"><span>${icon('star',20)} AI 阅读地图</span>
+     <div class="mapTools">${btn('adjust','调整选材','link')}${btn('preview','重新生成','soft again')}
+       <div class="switch">
+        ${btn('diagram',icon('map',16),'','关系图',pressed(!s.list))}
+        ${btn('list',icon('list',16),'','顺序列表',pressed(s.list))}
+       </div></div></div>
+    <div class="intro"><h1>${escape(a.question)}</h1>
+      <div>${escape(modelName(a.runtime))} · 第三章<i></i>${a.nodes.length} 个节点 · ${a.edges.length} 条关系</div>
+    </div>
+    ${s.list?`<div class="atlasList">${a.nodes.map(item=>`<div>${card(a,item)}${connections(a,item)}</div>`).join('')}</div>`:
+      `<div class="constellation" role="group" aria-label="阅读地图，选中节点查看解释和原文">
+       <svg aria-hidden="true" class="wires"></svg>
+       ${rows.map(row=>`<div class="tier">${row.map(item=>card(a,item)).join('')}</div>`).join('')}
+      </div>`}
+    <div class="underMap"><span>${icon('shield',15)} ${n.refs.length?'引文已逐字核对':'需要更多依据'}</span>
+      ${n.refs.length?btn('doubt',n.doubt?'撤销存疑':'依据不支持？','link doubt','',pressed(!!n.doubt)):''}
+      ${btn('explain','伴读解析 '+icon('right',16),'link')}
+      ${btn('source','阅读原书 '+icon('forward',15),'link')}</div>
+    <div class="proof" aria-live="polite">${n.doubt?`<div class="caution">你已对这个节点的依据存疑。可回到原文查证，或${btn('adjust','调整选材','link')}。</div>`:''}${proof(s)}</div>
+   </div>`
+ }
+ function atlasSide(s){
+   const a=s.atlas,n=currentNode(s)
+   if(s.view==='source'&&forParagraph(s,s.source)<0){
+     return `<div class="mentor analysis"><div class="brand">${symbol()} AI 伴读</div>
+       <div class="turn"><h2>${label(s.source)}</h2><p>这段原文没有被本轮地图直接引用。</p>
+       ${btn('map','返回阅读地图 '+icon('arrow',15),'link')}</div></div>${memo(s.source,s)}`
+   }
+   return `<div class="mentor analysis"><div class="assistant">
+      <div class="brand">${symbol()} AI 伴读</div><span class="offline">${offline(a.runtime)?'离线示例':'导读草稿'}</span></div>
+    <div class="turn ${n.kind}" aria-live="polite">
+      <div class="where"><i></i> 节点 ${two(a.active)}　·　${kinds[n.kind]}</div>
+      <h2>${escape(n.text)}</h2><p>${escape(n.detail)}</p>
+      ${n.refs.map((r,i)=>btn('cite-'+i,'核对第 '+r.ordinal+' 段 '+icon('arrow',14),'link')).join('')}
+    </div>
+    <div class="inquiry"><div class="where">${icon('idea',18)} 想一想</div><h3>${escape(n.ask)}</h3></div>
+    ${a.edges.length?`<div class="chain"><div class="where">${icon('map',16)} 关联节点</div>${connections(a,n)}</div>`:''}
+    ${a.missing.length?`<div class="missing"><b>还缺哪些材料</b><p>${a.missing.map(escape).join('、')}</p></div>`:''}
+    </div>${n.refs.length||s.view!=='map'?memo(selected(s),s):
+      `<div class="noRef">${icon('shield',17)} 这个节点没有直接引文。选择一段原文再记摘记。</div>`}`
+ }
+ // Draw against measured button boxes so type size and wrapping cannot desync links.
+ function connect(box,a){
+   if(!box)return
+   const origin=box.getBoundingClientRect()
+   const points=a.nodes.map((n,i)=>{
+     const button=box.querySelector(`[data-do="point-${i}"]`)
+     const rect=button.getBoundingClientRect()
+     return {x:rect.left-origin.left+rect.width/2,top:rect.top-origin.top,
+       bottom:rect.bottom-origin.top,row:button.parentElement}
+   })
+   const index=id=>a.nodes.findIndex(n=>n.id===id)
+   const focused=a.nodes[a.active].id
+   const labels=[]
+   const wires=a.edges.map((e,i)=>{
+     const p=points[index(e.from)],q=points[index(e.to)]
+     const x=p.x,y=p.bottom,u=q.x,v=q.top,m=(v+y)/2
+     const skip=p.row.nextElementSibling!==q.row
+     const side=x+u<origin.width?9+i:origin.width-9-i
+     const d=skip?`M${x} ${y} C${x} ${y+25} ${side} ${y+8} ${side} ${y+29} V${v-29} C${side} ${v-8} ${u} ${v-25} ${u} ${v}`:
+       `M${x} ${y} C${x} ${m+11} ${u} ${m-11} ${u} ${v}`
+     const hot=e.from===focused||e.to===focused
+     // A narrow or crowded edge keeps its full label in the outline and inspector.
+     const cx=(x+u)/2
+     if(!skip&&v-y>=35&&!labels.some(t=>Math.abs(t.x-cx)<77&&Math.abs(t.y-m)<23)){
+       labels.push({x:cx,y:m,text:relations[e.kind]})
+     }
+     return `<g class="${e.kind} ${hot?'lit':''}"><path d="${d}"/>
+      <circle cx="${x}" cy="${y+1}" r="3"/><path class="tip" d="M${u-4} ${v-7}l4 5 4-5"/></g>`
+   }).join('')
+   box.querySelector('.wires').innerHTML=wires+labels.map(t=>
+     `<text x="${t.x}" y="${t.y+4}" text-anchor="middle">${t.text}</text>`).join('')
+ }
+
  function mount({host,practice,signal,components,request}){
    if(signal.aborted)return
    const shell=document.createElement('div')
    const root=shell.attachShadow({mode:'open'})
    host.replaceChildren(shell)
    // Only the last action on the live mount may change the reading session.
-   let s,serial=0,pending='',failure=''
+   let s,serial=0,pending='',failure='',review=null
    function invalidate(){
      ++serial
      pending='';failure=''
@@ -399,6 +602,7 @@ const BookReader=(()=>{
      }catch(error){
        if(signal.aborted||token!==serial)return
        pending=''
+       if(review)delete review.ticket
        failure=error.message||'读取失败，请重新尝试。'
        draw()
      }
@@ -420,12 +624,13 @@ const BookReader=(()=>{
        check(found.ordinal===dest&&matches(row,found.anchor,found.text)&&
          found.anchor.start===wanted.start&&found.anchor.end===wanted.end)
        if(s.view!=='source')s.returnTo=s.view
+       if(s.atlas&&forParagraph(s,dest)>=0)s.atlas.active=forParagraph(s,dest)
        if(dest!==selected(s))s.id=s.last=dest
        s.view='source';s.source=dest;s.highlight=found.anchor;s.checked.add(dest)
        return 'paragraph'
      })
    }
-   function search(){
+   function search(preselect){
      const question=s.find.question.trim()
      if(!question){failure='写下一个问题，或选择下面的例子。';return draw('query')}
      s.find=newSearch(question)
@@ -437,7 +642,7 @@ const BookReader=(()=>{
            Object.hasOwn(matchName,hit.kind)&&matches(rowAt(s,hit.ordinal),hit.anchor,hit.word))
          picked.push(hit.ordinal)
        }
-       s.find={question,result,picked,manual:false}
+       s.find={question,result,picked:preselect||picked,manual:!!preselect}
        return picked.length?'pick-'+picked[0]:'manual'
      })
    }
@@ -453,6 +658,38 @@ const BookReader=(()=>{
        return 'node-'+s.id
      })
    }
+   function selectPoint(index){
+     s.atlas.active=index
+     const ref=currentNode(s).refs[0]
+     s.id=s.last=ref?.ordinal||s.last
+   }
+   function preview(){
+     drawer=''
+     review=s.study||{question:baseQuestion(s),paragraphs:allowed(s)}
+     // Keep volatile authorization outside the resumable reading session.
+     review={question:review.question,paragraphs:review.paragraphs}
+     const anchors=review.paragraphs.map(row=>row.anchor)
+     return send('bookGuidePreview',{question:review.question,anchors},data=>{
+       checkStudy(review,data)
+       check(data.runtime&&typeof data.prompt==='string')
+       review=data
+       return 'cancel'
+     })
+   }
+   function generate(){
+     if(pending||!review?.ticket||!review.snapshot||!review.runtime?.configured)return
+     const {ticket,snapshot,question,paragraphs}=review
+     delete review.ticket
+     return send('bookGuideGenerate',{ticket,snapshot},data=>{
+       const atlas=checkedGuide(review,data)
+       s.study={question,paragraphs}
+       s.atlas=atlas;s.list=false;s.view='map'
+       selectPoint(atlas.active)
+       review=null;drawer=''
+       return 'point-'+atlas.active
+     })
+   }
+
    let drawer='',leftOff=false,rightOff=false,smallLeft,smallRight
    const q=key=>root.querySelector(`[data-do="${key}"]`)
    function layout(){
@@ -477,24 +714,35 @@ const BookReader=(()=>{
         ${failure?btn('retry','重新打开','soft')+btn('board','组件画布','link'):''}</div>`
        return
      }
+     const previous=root.querySelector('main')
+     const refocus=focus?.startsWith('point-')||focus==='doubt'
+     const scroll=refocus&&previous?.querySelector('.live')?previous.scrollTop:0
      const opened=drawer==='left'||drawer==='right'
      const left=smallLeft?drawer==='left':!leftOff
      const right=smallRight?drawer==='right':!rightOff
      const panel=(key,content)=>`<aside class="${key} ${drawer===key?'drawer':''}" ${drawer===key?'role="dialog" aria-modal="true"':opened?'inert':''}
        aria-label="${key==='left'?'章节目录':panelName(s)}">
        ${drawer===key?btn('close',icon('close'),'close','关闭') : ''}${content}</aside>`
-     const middle=s.view==='search'?searchPage(s,pending):s.view==='map'?
-       (s.study?studyPage(s):guide(s)):s.view==='source'?original(s):notebook(s)
+     const middle=review?reviewPage(review,pending,failure):s.view==='search'?searchPage(s,pending):s.view==='map'?
+       (s.atlas?atlasPage(s):s.study?studyPage(s):guide(s)):s.view==='source'?original(s):notebook(s)
+     const side=()=>review?reviewSide():s.view==='search'?readingList(s):s.atlas?atlasSide(s):companion(s)
      root.innerHTML=style+`<div class="desk">
       <div ${opened?'inert':''}>${toolbar(s,!!components)}</div>
       <div class="columns">
        ${opened?'<div class="veil" data-do="dismiss"></div>':''}
        ${left?panel('left',shelf(s)):''}
-       <main ${opened?'inert':''}>${failure?`<div class="alert" role="alert">${escape(failure)} ${btn('retry','重新打开本章','link')}</div>`:''}${middle}</main>
-       ${right?panel('right',s.view==='search'?readingList(s):companion(s)):''}
+       <main ${opened?'inert':''}>${failure&&!review?`<div class="alert" role="alert">${escape(failure)} ${btn('retry','重新打开本章','link')}</div>`:''}${middle}</main>
+       ${right?panel('right',side()):''}
       </div></div>`
+     if(scroll)root.querySelector('main').scrollTop=scroll
+     wiring.disconnect()
+     if(s.atlas&&s.view==='map'&&!s.list&&!review){
+       const box=root.querySelector('.constellation')
+       if(box){connect(box,s.atlas);wiring.observe(box)}
+     }
      q('left')?.setAttribute('aria-expanded',String(left))
      q('right')?.setAttribute('aria-expanded',String(right))
+     if(right&&!smallRight)q('explain')?.remove()
      if(opened&&focus!=='draft')focus='close'
      if(focus)q(focus)?.focus({preventScroll:true})
      if(focus==='manual'&&s.find.manual)q('manual')?.nextElementSibling?.scrollIntoView({block:'nearest'})
@@ -506,7 +754,7 @@ const BookReader=(()=>{
        el?.scrollIntoView({block:'nearest'})
      }
      if(focus?.startsWith('answer-'))root.querySelector('.feedback')?.scrollIntoView({block:'nearest'})
-     if(focus?.startsWith('node-')&&(s.list||s.study))q(focus)?.scrollIntoView({block:'nearest'})
+     if((focus?.startsWith('node-')&&(s.list||s.study))||focus?.startsWith('point-'))q(focus)?.scrollIntoView({block:'nearest'})
    }
    function close(){
      const key=drawer
@@ -526,16 +774,60 @@ const BookReader=(()=>{
        else rightOff=!rightOff
        return draw(drawer?'close':key)
      }
+     if(key==='generate')return generate()
+     if(key==='preview'&&(pending||s.view!=='map'))return
      invalidate()
      const [cmd,index]=key.split('-'),id=Number(index)
      let focus=key
+     if(key==='preview')return preview()
+     if(key==='adjust'){
+       const input=review||s.study
+       review=null;drawer='';s.atlas=null;s.study=null;s.view='search'
+       if(input&&(s.find.result?.question!==input.question||
+           input.paragraphs.map(p=>p.ordinal).join()!==s.find.picked.slice().sort().join())){
+         s.find=newSearch(input.question)
+         return search(input.paragraphs.map(p=>p.ordinal))
+       }
+       return draw('query')
+     }
+     review=null
+     if(key==='cancel')return draw('preview')
+     if(s.atlas){
+       if(key==='doubt'&&s.view==='map'){
+         const n=currentNode(s)
+         if(n.refs.length)n.doubt=!n.doubt
+         return draw('doubt')
+       }
+       if(cmd==='point'||cmd==='jump'){
+         selectPoint(id)
+         s.view='map'
+         if(!smallRight||cmd==='point')drawer=''
+         return draw('point-'+id)
+       }
+       if(cmd==='cite'){
+         const ref=currentNode(s).refs[id]
+         drawer=''
+         if(ref)return locate(ref.ordinal,ref.anchor)
+       }
+       if(key==='explain'){
+         rightOff=false
+         if(smallRight)drawer='right'
+         return draw('right')
+       }
+       if(cmd==='inspect'){
+         const index=forParagraph(s,id)
+         selectPoint(index<0?s.atlas.active:index)
+         s.view='map'
+         return draw('point-'+s.atlas.active)
+       }
+     }
      if(cmd==='answer'&&(id===0||id===1)){
        s.answers[s.id]=id
        return draw(key)
      }
      drawer=''
      if(key==='search'){
-       s.study=null;s.view='search'
+       s.atlas=null;s.study=null;s.view='search'
        return draw('query')
      }
      if(s.view==='search'){
@@ -563,8 +855,9 @@ const BookReader=(()=>{
        focus='node-'+id
        if(cmd==='next'&&smallRight){drawer='right';focus='close'}
       }else if(key==='map'||key==='reset'){
-       if(key==='reset')s.study=null
-       s.view='map';focus='node-'+s.id
+       if(key==='reset'){s.study=null;s.atlas=null}
+       if(s.atlas)selectPoint(s.atlas.active)
+       s.view='map';focus=s.atlas?'point-'+s.atlas.active:'node-'+s.id
      }else if(key==='notes')s.view='notes'
      else if(key==='list'||key==='diagram')s.list=key==='list'
      else if(key==='write'){
@@ -595,6 +888,7 @@ const BookReader=(()=>{
        e.preventDefault();act('submit')
      }
      if(e.key==='Escape'&&drawer){e.preventDefault();close()}
+     else if(e.key==='Escape'&&review){e.preventDefault();act('cancel')}
    },{signal})
    root.addEventListener('input',e=>{
      if(!s)return
@@ -615,6 +909,7 @@ const BookReader=(()=>{
      const id=Number(e.target.value)
      if(!s||!['range','searchRange'].includes(e.target.dataset.do)||![0,1,2,3].includes(id))return
      invalidate()
+     review=null;s.atlas=null
      const finding=s.view==='search'
      s.study=null;s.find=newSearch(s.find.question)
      s.range=id;s.id=s.last=s.source=id||s.last;s.view=finding?'search':'map'
@@ -626,8 +921,11 @@ const BookReader=(()=>{
    const themeObserver=new MutationObserver(syncTheme)
    syncTheme()
    themeObserver.observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']})
+   const wiring=new ResizeObserver(()=>{
+     if(!signal.aborted&&s?.atlas)connect(root.querySelector('.constellation'),s.atlas)
+   })
    const observer=new ResizeObserver(layout)
-   signal.addEventListener('abort',()=>{observer.disconnect();themeObserver.disconnect()},{once:true})
+   signal.addEventListener('abort',()=>{observer.disconnect();themeObserver.disconnect();wiring.disconnect();review=null;if(s)s.atlas=null},{once:true})
    layout()
    observer.observe(host)
    if(practice)openChapter()
@@ -949,6 +1247,139 @@ const BookReader=(()=>{
    .mapTools .ask svg,.mapTop>span small,.promptTitle svg{display:none}
    .mapTop>span,.ask{font-size:13px}.switch button{padding:4px 6px}
  }
+ .generateRow,.underMap,.readingKey,.proofRow,.review .meta,.cardBody small,.cardBody>span,.tier,.underMap span{display:flex;align-items:center}
+ .generateRow{margin:-6px 0 22px;gap:12px;flex-wrap:wrap}
+ .generateRow small,.review .confirm small{font-size:calc(13px + var(--fd));color:var(--muted)}
+ .generateRow button{padding:12px 18px}
+ .review .questionBox{padding:23px 26px;margin-bottom:22px}
+ .review .where,.review .meta{color:#cbead9;gap:6px;font-size:calc(13px + var(--fd))}
+ .review h1{font-size:calc(clamp(21px,4.15cqw,29px) + var(--fd));margin:10px 0 12px;overflow-wrap:anywhere}
+ .proofRow{gap:14px;padding:12px 0;border-bottom:1px solid var(--rule);align-items:flex-start}
+ .proofRow small{background:var(--mist);border-radius:50%;width:29px;line-height:29px;flex:none;text-align:center;font-size:12px;color:var(--pine)}
+ .proofRow b{color:var(--pine);font-size:calc(13px + var(--fd))}
+ .proofRow p{font:calc(18px + var(--fd))/1.7 var(--serif);margin-top:2px}
+ .review .lineTitle{margin-bottom:0}
+ .targetModel,.review details{font-size:calc(14px + var(--fd));overflow-wrap:anywhere;color:var(--shade)}
+ .targetModel{margin:19px 0 12px;line-height:1.7}
+ .targetModel b,.review summary{color:var(--pine)}
+ .problem{color:var(--ocher);background:var(--warm);border-radius:8px;padding:10px 14px}
+ .review details{margin-bottom:20px}
+ .review summary{cursor:pointer;font-weight:550}
+ .review pre{background:var(--light);border-radius:8px;padding:12px;white-space:pre-wrap;font:inherit;line-height:1.75}
+ .review .confirm{padding-bottom:19px}.review .confirm small{flex:1;min-width:170px}
+ .reviewSide .turn{border-bottom:1px solid var(--rule);margin:0 0 26px}
+ .readingKey{gap:10px;align-items:baseline;margin-bottom:22px}
+ .readingKey b{color:var(--ink);font-size:calc(15px + var(--fd))}
+ .readingKey p{margin-top:3px;color:var(--shade)}.reviewSide .hint{padding:22px 0;border-top:1px solid var(--rule)}
+ .live{padding:20px clamp(17px,4cqw,40px) 22px;isolation:isolate}
+ .live .intro{padding-top:clamp(15px,2.5vh,28px)}
+ .live .intro h1{font-size:calc(clamp(22px,4.15cqw,32px) + var(--fd));overflow-wrap:anywhere}
+ .again{font-size:calc(13px + var(--fd));padding:7px 11px}
+ .constellation{position:relative;flex:1;display:flex;flex-direction:column;justify-content:space-evenly;
+    gap:clamp(42px,6.7vh,68px);margin:10px -10px 6px;isolation:isolate;padding:18px 23px}
+ .constellation:before{content:"";position:absolute;inset:0 -2%;z-index:-2;
+    background:radial-gradient(var(--dot) .95px,transparent 1.1px) 50%/16px 16px,radial-gradient(ellipse,var(--side),transparent 76%);
+    mask-image:radial-gradient(ellipse 72% 68%,#000 50%,transparent 98%)}
+ .tier{align-items:stretch;justify-content:center;gap:clamp(15px,4cqw,38px)}
+ .wires{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible}
+ .wires g{fill:var(--ground);stroke:var(--jade);stroke-width:1.6;opacity:.5}
+ .wires path{fill:none;stroke-linecap:round;stroke-linejoin:round}
+ .wires .lit{opacity:.95;stroke-width:1.9}
+ .wires .possible_explanation,.wires .raises{stroke:var(--ocher)}
+ .wires .possible_explanation path:not(.tip),.wires .raises path:not(.tip){stroke-dasharray:4 5}
+ .wires .contrast{stroke:var(--muted)}
+ .wires text{fill:var(--shade);font-size:calc(12px + var(--fd));font-weight:550;paint-order:stroke;stroke:var(--light);stroke-width:8;stroke-linejoin:round}
+ .noRef{display:flex;gap:8px;color:var(--muted);font-size:13px;line-height:1.7;padding:12px 24px 21px}
+ .observation{--ink:var(--pine)}.inference,.hypothesis{--ink:var(--ocher)}.question{--ink:var(--shade)}
+ .point{position:relative;justify-content:flex-start;gap:clamp(10px,2.1cqw,20px);
+   width:45%;max-width:310px;text-align:left;min-height:clamp(90px,12vh,112px);padding:13px clamp(12px,2.8cqw,25px);
+   border-radius:16px;border:1px solid color-mix(in srgb,var(--ink) 24%,var(--rule));
+   box-shadow:0 2px 3px #10322105,0 6px 22px -12px #13352926;
+   background:linear-gradient(120deg,var(--ground),var(--light));color:var(--text);transition:box-shadow .18s,border-color .18s}
+ .point:active{transform:none}
+ .point:hover{border-color:var(--ink);box-shadow:0 7px 21px -8px #07553544}
+ .tier .point:only-child{width:53%;max-width:335px;justify-content:center}
+ .point.inference,.point.hypothesis{background:linear-gradient(135deg,var(--paper),var(--warm));border-color:var(--goldline)}
+ .point.question{background:var(--paper);border-style:dashed}
+ .point[aria-pressed=true]{--paper:#164d3f;--ink:#f3d292;border-color:#1d6854;border-style:solid;
+   background:radial-gradient(ellipse at top left,#21694f,#104b3d 70%,#0b4136);color:#fffef3;
+   box-shadow:0 0 0 3px var(--mist),0 10px 22px -10px #05432e70}
+ .point[aria-pressed=true]:after{content:"";position:absolute;width:7px;height:7px;top:12px;right:12px;transform:rotate(45deg);
+   background:#f5d895;box-shadow:0 0 10px #f5d89566}
+ .engraving{width:30%;max-width:76px;flex:none;display:grid;color:var(--ink)}
+ .engraving svg{width:100%}
+ .cardBody{display:block;min-width:0;overflow-wrap:anywhere}
+ .cardBody small,.cardBody>span{color:var(--ink);gap:7px;font-size:calc(12px + var(--fd));font-weight:550}
+ .cardBody small{font-variant-numeric:tabular-nums;letter-spacing:.06em}
+ .cardBody i{width:1px;height:.85em;background:currentColor;opacity:.5}
+ .cardBody strong{display:block;font:700 calc(clamp(17px,3.1cqw,23px) + var(--fd))/1.4 var(--serif);margin:3px 0;letter-spacing:.02em;text-wrap:balance}
+ .cardBody>span{gap:2px}
+ .point.verbose .engraving{max-width:53px}
+ .point.verbose{gap:13px;padding-inline:16px}
+ .point.verbose strong{font-size:calc(clamp(16px,2.75cqw,19px) + var(--fd))}
+ .point[aria-pressed=true] .cardBody>span{color:#c5e4d6}
+ .atlasList{margin:25px 0 12px}
+ .atlasList>div{margin-bottom:16px}
+ .atlasList .point{width:100%;max-width:none}.atlasList .engraving{width:57px}
+ .atlasList .related{margin-left:10px;display:flex;padding:5px 0}
+ .underMap{margin:6px 0 10px;color:var(--muted);gap:14px;font-size:calc(13px + var(--fd))}
+ .underMap span{gap:6px;margin-right:auto}
+ .underMap .doubt{font-weight:500;color:var(--shade)}.underMap .doubt[aria-pressed=true],.caution{color:var(--ocher)}
+ .caution{font-size:calc(14px + var(--fd));margin-bottom:8px;background:var(--warm);padding:8px 16px;border-radius:12px}
+ .trace{border:1px solid var(--rule);background:linear-gradient(115deg,var(--side),var(--light));padding:13px 19px 15px;border-radius:13px}
+ .trace+.trace{margin-top:8px}
+ .trace p{font:600 calc(clamp(17px,2.9cqw,21px) + var(--fd))/1.65 var(--serif);margin-top:4px}
+ .trace mark{color:var(--pine);border-bottom:1px solid var(--jade);background:var(--mist);padding:2px 0}
+ .uncertain .source{color:var(--ocher)}.uncertain{background:linear-gradient(110deg,var(--warm),var(--paper))}
+ .analysis .turn{padding-bottom:18px}
+ .analysis .turn h2{font-size:calc(23px + var(--fd));line-height:1.45}
+ .analysis .turn .where{color:var(--ink);letter-spacing:.03em}
+ .analysis .link{margin-right:14px}
+ .readingKey i,.analysis .turn i{width:7px;height:7px;display:inline-block;background:var(--ink);transform:rotate(45deg);margin:0 3px}
+ .inquiry{padding:15px 18px 17px;background:var(--mist);border-radius:12px}
+ .inquiry h3{font:650 calc(17px + var(--fd))/1.65 var(--serif);margin-top:7px}
+ .chain{margin:22px 0 14px}
+ .related{display:flex;justify-content:flex-start;align-items:baseline;text-align:left;gap:9px;color:var(--shade);margin-top:7px;
+   font-size:calc(14px + var(--fd));line-height:1.65;padding:3px 0}
+ .related:hover{color:var(--pine);text-decoration:underline}.related svg{align-self:center}
+ .related small{flex:none;font-size:calc(12px + var(--fd));color:var(--muted)}
+ .missing{padding:16px 0 0;border-top:1px solid var(--rule);font-size:calc(14px + var(--fd));color:var(--shade)}
+ .missing b{font-weight:600;color:var(--ocher);font-size:calc(13px + var(--fd))}
+ .missing p{line-height:1.75;margin-top:6px}
+ .analysis,.atlasList,.live,.review{overflow-wrap:anywhere}
+ @container (max-width:615px){
+   .mapTop>span small,.guide .mapTools .link svg{display:none}
+   .guide .mapTop>span{font-size:14px;gap:4px}
+   .guide .mapTools{gap:9px}.guide .switch button{padding:5px 7px}
+   .point{padding:10px 12px;width:48%}.tier .point:only-child{width:60%}
+   .constellation{padding-inline:18px}
+ }
+ @container (max-width:475px){
+   .guide .mapTop{flex-wrap:wrap;gap:9px}.guide .mapTools{width:100%;justify-content:space-between}
+    .tier .point{width:48%;padding:10px}.tier .point:only-child{width:82%}.tier .point:not(:only-child) .engraving{display:none}
+   .underMap{gap:8px;flex-wrap:wrap}.underMap span{display:none}
+   .point{min-height:80px}.engraving{max-width:51px}
+ }
+ @media(max-height:750px){
+   .live{padding-block:12px 16px}.live .intro{padding-top:10px}.live .intro>div{margin-top:5px}
+   .constellation{gap:36px;padding-block:12px;margin-block:6px}
+   .point{min-height:78px;padding-block:9px}.engraving{max-width:55px}
+   .cardBody strong{font-size:calc(18px + var(--fd));margin:0}.underMap{margin:2px 0 7px}
+   .trace{padding:8px 14px 11px}.trace p{margin-top:1px}
+   .analysis .turn{padding-bottom:12px}.inquiry{padding:10px 14px}.chain{margin:12px 0}
+   .review .questionBox{padding:15px 19px;margin-block:12px}.review .proofRow{padding:7px 0}
+ }
+ @media(max-height:630px){
+   .live .intro h1{font-size:calc(21px + var(--fd))}.live .intro{padding-top:4px}
+   .constellation{gap:29px;margin:2px -6px;padding-block:8px}.point{min-height:66px;padding-block:8px}
+   .cardBody>span{display:none}.trace p{font-size:calc(16px + var(--fd))}
+ }
+ @media(prefers-reduced-motion:no-preference){
+   .point:focus-visible{outline-offset:4px}
+   .wires .lit path:not(.tip){animation:ink .48s ease-out}
+   @keyframes ink{from{stroke-dashoffset:12}to{stroke-dashoffset:0}}
+ }
+
  @media(prefers-reduced-motion:reduce){button{transition:none}}
  `
  return {mount}

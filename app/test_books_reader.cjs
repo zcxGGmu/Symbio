@@ -239,4 +239,154 @@ async function checkReader(){
   checkSample()
   console.log('OK: practice reader, source anchors, scope, selections, stale responses, notes, responsive panels and board return')
 }
-checkReader().catch(error=>{console.error(error);process.exitCode=1})
+async function checkMaps(){
+  env.scene='read'
+  host.clientWidth=1350
+  const normal=env.api
+  let mode='ok'
+  env.api=(op,body,practice)=>{
+    const result=normal(op,body,practice)
+    if(op==='bookGuidePreview'){
+      if(mode==='unconfigured')return {...result, runtime:{configured:false,error:'没有可用模型'},ticket:null}
+      if(mode==='online')return {...result,runtime:{configured:true,model:'测试型号',provider:'测试服务'}}
+    }
+    if(op==='bookGuideGenerate'){
+      if(mode==='timeout')throw Error('测试超时')
+      if(mode==='wrong')result.guide.nodes[0].refs[0].quote='伪造引文'
+      if(mode==='escape')result.guide.nodes[0].text='<img src=x>'
+    }
+    return result
+  }
+  const page=open()
+  const click=key=>page.fire('click',key)
+  const show=pattern=>assert.match(page.innerHTML,pattern)
+  const absent=pattern=>assert.doesNotMatch(page.innerHTML,pattern)
+  const count=()=>requests.filter(r=>r.op==='bookGuideGenerate').length
+  await tick()
+  click('map')
+  page.fire('change','range','0')
+  mode='unconfigured'
+  click('preview')
+  await tick()
+  show(/没有可用模型/)
+  absent(/data-do="generate"/)
+  click('generate')
+  assert.equal(count(),0)
+  mode='online'
+  click('preview')
+  await tick()
+  show(/测试型号/)
+  show(/测试服务/)
+  show(/查看完整请求正文与系统指令/)
+  show(/确认发送并生成/)
+  absent(/第一段想法|我的判断|example-\d+-once/)
+  click('cancel')
+  click('generate')
+  assert.equal(count(),0)
+  for(const [failure,pattern] of [['timeout',/测试超时/],['wrong',/位置或版本已变化/]]){
+    mode=failure
+    click('preview')
+    await tick()
+    click('generate')
+    await tick()
+    show(pattern)
+    show(/重新预览/)
+    absent(/data-do="generate"|伪造引文|data-do="point-0"/)
+  }
+  mode='ok'
+  click('preview')
+  await tick()
+  show(/演示生成地图/)
+  const before=count()
+  delayed={op:'bookGuideGenerate'}
+  click('generate')
+  click('generate')
+  assert.equal(count(),before+1)
+  show(/停止等待/)
+  assert.equal(Object.keys(requests.at(-1).body).sort().join(','),
+    'book,chapter,revision,scene,scope,snapshot,ticket,version')
+  delayed.finish()
+  delayed=null
+  await tick()
+  show(/4 个节点 · 3 条关系/)
+  show(/<mark>有一半还记在纸上<\/mark>/)
+  show(/货款可能未收回/)
+  click('point-1')
+  show(/来店次数增加/)
+  click('doubt')
+  show(/依据存疑/)
+  click('cite-0')
+  await tick()
+  show(/<mark>钱箱里却比上个月还空<\/mark>/)
+  click('map')
+  show(/data-do="point-1"[^>]*aria-pressed="true"/)
+  show(/依据存疑/)
+  click('doubt')
+  absent(/依据存疑/)
+  click('point-3')
+  show(/暂无直接引文/)
+  absent(/data-do="cite-0"/)
+  click('list')
+  show(/class="atlasList"/)
+  click('jump-0')
+  show(/data-do="point-0"[^>]*aria-pressed="true"/)
+  click('diagram')
+  click('adjust')
+  await tick()
+  show(/已选 <b>3<\/b>/)
+  page.fire('input','query','欠款具体有多少？')
+  click('submit')
+  await tick()
+  click('confirm')
+  await tick()
+  click('preview')
+  await tick()
+  show(/欠款具体有多少/)
+  absent(/钱箱里却|生意比上个月/)
+  assert.equal(requests.at(-1).body.scope.join(','),'p3')
+  click('generate')
+  await tick()
+  show(/能算出欠款吗/)
+  show(/2 个节点 · 1 条关系/)
+  click('preview')
+  await tick()
+  delayed={op:'bookGuideGenerate'}
+  click('generate')
+  click('cancel')
+  delayed.finish()
+  delayed=null
+  await tick()
+  show(/2 个节点 · 1 条关系/)
+  mode='escape'
+  click('preview')
+  await tick()
+  click('generate')
+  await tick()
+  show(/&lt;img src=x&gt;/)
+  absent(/<img/)
+  mode='ok'
+  click('preview')
+  await tick()
+  delayed={op:'bookGuideGenerate'}
+  click('generate')
+  page.fire('change','range','2')
+  delayed.finish()
+  await tick()
+  absent(/能算出欠款吗|记在纸上|data-do="point-/)
+  click('preview')
+  await tick()
+  click('generate')
+  env.practice=false
+  const formal=open()
+  delayed.finish()
+  delayed=null
+  await tick()
+  assert.doesNotMatch(formal.innerHTML,/钱箱|小店日记/)
+  env.practice=true
+  const again=open()
+  await tick()
+  assert.doesNotMatch(again.innerHTML,/data-do="point-|data-do="generate"/)
+  console.log('OK: map review, single send, checked citations, adaptive graph, retry, cancellation and zone changes')
+}
+
+checkReader().then(checkMaps).catch(error=>{console.error(error);process.exitCode=1})
