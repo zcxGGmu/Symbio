@@ -1433,25 +1433,57 @@ const BookReader=(()=>{
        ${i+1<b.contents.length?btn('section-'+(i+1),'下一节 '+icon('forward',15),'link'):'<span></span>'}</div>
    </div>`
  }
+ const searchPosition=a=>a.page?pageName(a.page):'第 '+chapterNo(a)+' 节 · '+label(Number(a.block.slice(1)))
+ const withinSearch=(a,end)=>!end||chapterNo(a)<chapterNo(end)||chapterNo(a)===chapterNo(end)&&
+   (Number(a.block.slice(1))<Number(end.block.slice(1))||a.block===end.block&&a.end<=end.end)
+ function indexPanel(f){
+   const s=f.index,busy=f.building,ready=s?.state==='ready',partial=s?.state==='partial'
+   const caption=busy?(f.paused?'正在暂停':'正在建立'):ready?'已就绪':partial?'待续建':s?.state==='repair'?'待修复':s?'未建立':''
+   return `<button class="idxHead" data-do="indexPanel" aria-expanded="${!!f.manage}">
+     ${icon('list',16)} 本机索引 <span role="status">${caption} ${s&&s.state!=='empty'?s.done+' / '+s.total:''}</span>
+     ${icon(f.manage?'up':'down',14)}</button>
+     ${f.manage&&s?`<div class="idxBody">
+       <progress value="${s.done}" max="${s.total}" aria-label="本版已建索引节数"></progress>
+       <small>${ready?'已按本版原件校验。清除索引后仍能逐字查找。':s.state==='repair'?'部分索引未通过校验。当前直接查原书，修复时从最后完好的位置继续。':
+         '在本区书库保存本版分节文字，归档时清除。可暂停续建，期间仍可查原书。'}</small>
+       <div class="libRow">${busy?btn('pauseIndex','暂停续建','soft','',f.paused?'disabled':''):
+         (ready?'':btn('buildIndex',partial?'继续建立':s.state==='repair'?'修复索引':'建立索引','soft'))+
+         (s.state==='empty'?'':btn('clearIndex','清除索引','link'))}</div>
+       ${f.error?`<p role="alert">${escape(f.error)}</p>`:''}
+     </div>`:''}`
+ }
  function bookFinder(w){
-   const r=w.results
+   const f=w.finder,r=f.results,until=f.until
+   const kind={alias:'别名',form:'词形',exact:'原词'}
+   const scope=until?searchPosition(until)+' · 第 '+until.end+' 字':'本版全文'
+   const place=h=>isPdf(w)?sheetLabel(sheetAt(w,h.ordinal),h.ordinal):escape(h.heading)+' · '+label(h.ordinal)
    return `<div class="inkPanel bookFinder">
      <div class="libRow"><h2>全书查找</h2>${btn('fullText',icon('close'),'pane','关闭查找')}</div>
-     <div class="lookup"><input type="search" maxlength="80" autocomplete="off" data-field="term" aria-label="本版全文查找"
-       placeholder="查找词句…" value="${escape(w.term||'')}">${btn('runFind',icon('search',16),'go','查找')}</div>
-     <div class="searchResults">
-     ${!r?`<p class="libNotice">${isPdf(w)?'在本机查找可核对的文字。可以回到原页，或将命中行加入共读。':'在本机查找这一版的所有章节。选中结果可核对原句，或带着对应段落继续共读。'}</p>`:
-       `<small>${r.total?'找到 '+r.total+' 处 · 显示 '+(r.offset+1)+'–'+(r.offset+r.hits.length):'未找到相同文字，试试更短的词句。'}</small>
+     <div class="lookup"><input type="search" maxlength="80" autocomplete="off" spellcheck="false" data-field="term" aria-label="本版全文查找"
+       placeholder="查找词句…" value="${escape(f.term)}">${btn('runFind',icon('search',17),'go','查找')}</div>
+     ${w.journals?`<div class="switch findModes" role="group" aria-label="匹配方式">
+       ${btn('exactFind','逐字匹配','','',pressed(!f.expand))}${btn('expandFind','词形与别名','','',pressed(f.expand))}</div>
+       ${f.expand?`<div class="findNames"><input data-field="aliases" autocomplete="off" spellcheck="false" maxlength="204" aria-label="本次查找的别名"
+          placeholder="别名选填，用逗号分隔" value="${escape(f.aliases)}">
+          <small>支持英文原形和最多 5 个别名，请核对所指。</small></div>`:''}
+       <div class="findScope">${btn('limitFind',icon(until?'check':'shield',16)+' 读到此处','', '',pressed(!!until)+(!until&&!f.spot?' disabled':''))}
+       <small>${escape(scope)}</small></div>
+       ${until?`<div class="findHint">只限制查找和摘句，原书仍可翻阅。${f.spot&&!sameSpan(until,f.spot)?btn('updateLimit','改到当前位置','link'):''}</div>`:''}
+       <div class="findIndex">${indexPanel(f)}</div>`:''}
+     <div class="searchResults" aria-live="polite">
+     ${!r?`<div class="findIntro">${icon('quote',22)}<p>从一句原文开始</p><small>查找只在本机进行。选好材料，核对后再交给 AI 共读。</small></div>`:
+       `<div class="findCount">${r.total?'找到 '+r.total+' 处 <span>'+(r.offset+1)+'–'+(r.offset+r.hits.length)+'</span>':
+         (until?'在阅读上限内未找到。':'本版未找到。')+'试试更短的词句。'}</div>
        ${r.hits.map((h,i)=>`<section class="foundPassage">
-         ${btn('hit-'+i,`<small>${isPdf(w)?sheetLabel(sheetAt(w,h.ordinal),h.ordinal):escape(h.heading)+'　·　第 '+h.ordinal+' 段'}</small>
-         <span>${escape(h.before)}<mark>${escape(r.term)}</mark>${escape(h.after)}</span>`,'readHit')}
-         <div class="libRow">${btn('hit-'+i,'回原句 '+icon('arrow',14),'link')}
-           ${btn('useHit-'+i,icon('star',15)+(isPdf(w)?' 共读此行':' 共读此段'),'link')}</div></section>`).join('')}
+         ${btn('hit-'+i,`<small><b>${kind[h.kind]||'原词'}</b>${place(h)}${icon('arrow',14)}</small>
+         <span>${escape(h.before)}<mark>${escape(h.word||r.term)}</mark>${escape(h.after)}</span>`,'readHit')}
+         <div class="libRow">${btn('hit-'+i,'回原句','link')}
+           ${!until?btn('useHit-'+i,isPdf(w)?'共读此行':'共读此段','link'):''}
+           ${h.excerpt?btn('quoteHit-'+i,icon('star',14)+' 共读摘句','soft'):''}</div></section>`).join('')}
        <div class="libRow">${r.offset?btn('findPage-'+(r.offset-20),'上一页','link'):''}
         ${r.total>r.offset+20?btn('findPage-'+(r.offset+20),'下一页','link'):''}</div>`}
      </div></div>`
  }
-
 
  const pageQuestions=['哪些观测支持或动摇了作者最初的判断？','对照不同页的证据，哪里有转折或冲突？','哪些条件尚未控制，需要怎样验证？']
  const promptsFor=w=>isPdf(w)?pageQuestions:crossQuestions
@@ -2704,7 +2736,7 @@ const BookReader=(()=>{
      if(local.journal)return drawJournal(style,focus)
      if(local.read?.clip?.edit&&host.clientWidth<=850)local.read.panel=true
      const main=root.querySelector('main'),side=root.querySelector('.right')
-     const keep=!focus||focus==='term'||focus==='font'||focus==='paint'||focus==='thoughtField'||focus==='question'||focus.startsWith('mark-')||focus==='panel'||focus==='doubt'||focus.startsWith('point-')
+     const keep=!focus||focus==='term'||focus==='indexPanel'||focus==='font'||focus==='paint'||focus==='thoughtField'||focus==='question'||focus.startsWith('mark-')||focus==='panel'||focus==='doubt'||focus.startsWith('point-')
      const enteringMap=local.read?.view==='map'&&!local.read.review&&!main?.querySelector('.live')
      const scroll=keep&&!enteringMap?main?.scrollTop:0
      const scrollSide=keep&&!enteringMap&&!focus?.startsWith('point-')?side?.scrollTop:0
@@ -2920,6 +2952,9 @@ const BookReader=(()=>{
        const book=readChapter(data,key)
        const w=makeSession(book)
        w.journals=!offlineFile
+       if(move?.results)check(book.item.rev===item.rev)
+       w.finder=prior?.book.version===book.version&&prior.book.item.rev===book.item.rev?
+         prior.finder:{term:'',aliases:'',expand:false,until:null,results:null}
        w.onTrail=!!(move?.trail||local.away)
        book.marks??=[]
        book.maps??=[]
@@ -3074,47 +3109,147 @@ const BookReader=(()=>{
        return 'position'
      })
    }
+   const searchKey=w=>({book:w.book.book,version:w.book.version,editionRev:w.book.item.rev})
+   function indexState(w,s){
+     const key=searchKey(w)
+     check(s?.book===key.book&&s.version===key.version&&s.editionRev===key.editionRev&&
+       s.total===w.book.item.sectionCount&&Number.isInteger(s.done)&&s.done>=0&&s.done<=s.total&&
+       ['empty','partial','repair','ready'].includes(s.state))
+     return s
+   }
+   function showIndex(w,key){
+     const f=w.finder
+     if(key==='indexPanel'&&(f.manage||f.building)){
+       f.manage=!f.manage;return draw('indexPanel')
+     }
+     if(f.building)return
+     if(key==='clearIndex'&&!window.confirm('清除本版的本机索引？原书和阅读记录都会保留。'))return
+     return send(key==='clearIndex'?'bookIndexClear':'bookIndexStatus',searchKey(w),data=>{
+       f.index=indexState(w,data)
+       f.manage=true;f.error=''
+       return 'indexPanel'
+     })
+   }
+   async function buildIndex(w){
+     const f=w.finder
+     if(f.building||!f.index||f.index.state==='ready')return
+     f.building=true;f.paused=false;f.error=''
+     // Building must not invalidate a simultaneous lookup or capture its input focus.
+     const active=()=>!signal.aborted&&local?.read===w&&w.showResults&&!local.genre&&!local.journal&&!local.trail
+     const paint=()=>{
+       const el=active()&&root.querySelector('.findIndex')
+       if(el){
+         const hadFocus=el.contains(root.activeElement)
+         el.innerHTML=indexPanel(f)
+         if(hadFocus)q(f.building&&f.manage&&!f.paused?'pauseIndex':'indexPanel')?.focus({preventScroll:true})
+       }
+     }
+     try{
+       while(active()&&!f.paused&&f.index.state!=='ready'){
+         paint()
+         const done=f.index.done
+         const data=await request('bookIndexBuild',{scene:'read',...searchKey(w)},practice)
+         if(signal.aborted)return
+         check(indexState(w,data).done>done||data.state==='ready')
+         f.index=data
+       }
+     }catch(error){
+       f.error=error.message||'建立中断，可以重新核对进度。'
+     }finally{
+       f.building=false;paint()
+     }
+   }
+   function toggleFinder(w){
+     const f=w.finder
+     w.showResults=!w.showResults
+     if(w.showResults){
+       const id=(w.peek||w.picked.includes(w.source))?w.source:w.readAt
+       const spot=w.clip?.anchors?.at(-1)||w.highlight||w.parts[id]||rowAt(w,id)?.anchor
+       f.spot=spot?.end?spot:null
+     }else f.paused=true
+     w.clip=null;w.showMarks=false;w.focus=false;w.toc=false
+     w.panel=w.showResults&&host.clientWidth<=850
+     return draw(w.showResults?'term':'fullText')
+   }
+   function refineSearch(w,key){
+     const f=w.finder
+     if(key==='limitFind'||key==='updateLimit'){
+       const end=key==='limitFind'&&f.until?null:f.spot
+       if(!end&&key==='updateLimit')return
+       f.until=end
+       if(end&&w.highlight&&!withinSearch(w.highlight,end))w.highlight=null
+     }else f.expand=key==='expandFind'
+     f.results=null
+     return draw('term')
+   }
    function searchBook(w,offset){
-     const term=w.term?.trim()
+     const f=w.finder,term=f.term.trim(),until=f.until
      if(!term){failure='请输入要查找的词句。';return draw('term')}
-     const {book,version,item}=w.book
-     return send('bookFullSearch',{book,version,term,offset,editionRev:item.rev},data=>{
-       check(data.book===book&&data.version===version&&data.term===term&&data.offset===offset&&Array.isArray(data.hits))
-       w.results=data
+     const mode=f.expand?'expand':'exact'
+     const input=f.aliases
+     const aliases=f.expand?input.split(/[,，、]/u).map(x=>x.trim()).filter(Boolean):[]
+     const payload={...searchKey(w),term,offset,mode,aliases,...(until?{until}:{})}
+     const index=f.index
+     f.results=null
+     return send('bookFullSearch',payload,data=>{
+       check(data.book===payload.book&&data.version===payload.version&&data.term===term&&data.offset===offset&&
+         Array.isArray(data.hits)&&data.hits.length<=20&&Number.isInteger(data.total)&&data.total>=data.hits.length&&
+         (until?sameSpan(data.until,until):!data.until)&&(data.mode===mode||!data.mode&&mode==='exact'))
+       if(data.index&&index===f.index&&!f.building)f.index=indexState(w,data.index)
+       for(const h of data.hits){
+         const a=h.anchor,word=h.word||term
+         check(a.book===data.book&&a.version===data.version&&a.block==='p'+h.ordinal&&withinSearch(a,until)&&
+           Array.from(word).length===a.end-a.start&&(f.expand||word===term))
+         if(h.excerpt){
+           const x=h.excerpt
+           check(x.start>=0&&x.start<=a.start&&x.end>=a.end&&x.end-x.start===Array.from(x.text).length&&
+             withinSearch({...a,end:x.end},until)&&Array.from(x.text).slice(a.start-x.start,a.end-x.start).join('')===word)
+         }
+       }
+       if(f.term.trim()!==term||input!==f.aliases||f.until!==until||f.expand!==(mode==='expand'))return
+       f.results=data
        return 'term'
      })
    }
-   function openHit(w,index,include){
-     const result=w.results,h=result.hits[index]
-     const move={...h,text:result.term,results:result,include,question:w.question}
+   function openHit(w,index,cmd){
+     const f=w.finder,result=f.results,h=result?.hits[index]
+     if(!h||!withinSearch(h.anchor,f.until)||cmd==='useHit'&&f.until)return
+     const include=cmd!=='hit',quote=cmd==='quoteHit'?h.excerpt:null
+     if(cmd==='quoteHit'&&!quote)return
+     if(include&&f.until&&materialRows(w).some(p=>!withinSearch(p.anchor,f.until))){
+       failure='已有选文超出阅读上限，请先在共读面板移除，再加入摘句。'
+       return draw()
+     }
+     const move={...h,text:h.word||result.term,results:result,include,quote,question:w.question}
      if(h.anchor.chapter!==w.book.chapter)return readLocal(w.book.item,h.anchor.chapter,move)
      if(include&&!replaceMap(w))return
-     check(matches(rowAt(w,h.ordinal),h.anchor,result.term))
+     check(matches(rowAt(w,h.ordinal),h.anchor,move.text))
      w.peek=true;w.highlight=h.anchor;w.source=h.ordinal
      afterHit(w,move)
      draw('position')
    }
    function afterHit(w,move){
-     w.term=move.results.term;w.results=move.results
      w.showResults=false;w.panel=false;w.toc=false;w.focus=false
-     if(move.include){
-       w.question=move.question||'这段文字如何解释'+w.term+'？'
-       if(isPdf(w)){
-         const row=rowAt(w,move.ordinal)
-         const a=move.anchor
-         const other=materialRows(w).filter(p=>p.ordinal!==move.ordinal)
-         const run=sheetAt(w,move.ordinal).runs.find(r=>r.start<=a.start&&r.start+r.x.length-1>=a.end)
-         const excerpt=run?{...a,start:run.start,end:run.start+run.x.length-1}:a
-         if(other.length>=6||rowLength(other)+excerpt.end-excerpt.start>4000){failure='已超出本轮选材范围。请先减少材料。';return}
-         setMaterials(w,[...other,sliceRow(row,excerpt)])
-       }else if(isEpub(w)){
-         const other=materialRows(w).filter(p=>p.anchor.chapter!==w.book.chapter||p.ordinal!==move.ordinal)
-         setMaterials(w,[...other,rowAt(w,move.ordinal)])
-       }else{w.parts={};w.picked=[move.ordinal]}
-       w.atlas=null;w.suggested='';w.panel=host.clientWidth<=850
+     if(!move.include)return
+     const row=rowAt(w,move.ordinal),a=move.anchor
+     let picked=row
+     if(move.quote){
+       const {start,end,text}=move.quote,span={...a,start,end}
+       check(matches(row,span,text)&&withinSearch(span,w.finder.until))
+       picked=sliceRow(row,span)
+     }else if(isPdf(w)){
+       const run=sheetAt(w,move.ordinal).runs.find(r=>r.start<=a.start&&r.start+r.x.length-1>=a.end)
+       picked=sliceRow(row,run?{...a,start:run.start,end:run.start+run.x.length-1}:a)
      }
+     const other=isEpub(w)||isPdf(w)||move.quote?materialRows(w).filter(p=>
+       p.anchor.chapter!==w.book.chapter||p.ordinal!==move.ordinal):[]
+     if(other.length>=6||rowLength([...other,picked])>4000||isPdf(w)&&picked.text.trim().length<2){
+       failure='本轮最多 6 处、4,000 字，PDF 每页至少两字。请重新选取。';return
+     }
+     setMaterials(w,[...other,picked])
+     w.question=move.question||'这处原文能说明什么？还需要哪些证据？'
+     w.atlas=null;w.suggested='';w.panel=host.clientWidth<=850
    }
-
 
    function findText(w){
      const question=w.question.trim()
@@ -3529,13 +3664,15 @@ const BookReader=(()=>{
      }
      if(cmd==='bookmark')return bookmark(w,id)
      if(key==='showMarks'){w.focus=false;w.showResults=false}
-     if(key==='fullText'){
-       w.showResults=!w.showResults;w.clip=null;w.showMarks=false;w.focus=false;w.toc=false
-       w.panel=w.showResults&&host.clientWidth<=850
-       return draw(w.showResults?'term':'fullText')
+     if(key==='fullText')return toggleFinder(w)
+     if(w.showResults){
+       if(['limitFind','updateLimit','exactFind','expandFind'].includes(key))return refineSearch(w,key)
+       if(key==='indexPanel'||key==='clearIndex')return showIndex(w,key)
+       if(key==='buildIndex')return buildIndex(w)
+       if(key==='pauseIndex'){w.finder.paused=true;return draw('indexPanel')}
+       if(key==='runFind'||cmd==='findPage')return searchBook(w,id||0)
+       if(['hit','useHit','quoteHit'].includes(cmd))return openHit(w,id,cmd)
      }
-     if(key==='runFind'||cmd==='findPage')return searchBook(w,id||0)
-     if(cmd==='hit'||cmd==='useHit')return openHit(w,id,cmd==='useHit')
      if(['showMarks','saved','ink','pencil','closeClip','paint','color','thought','dropThought','saveThought','eraseClip',
        'keepClip','confirmErase','lens','focusClip','askClip','includeClip'].includes(cmd))return inkAction(w,key,cmd,num)
      if(w.clip?.tools)w.clip.tools=false
@@ -5474,7 +5611,7 @@ const BookReader=(()=>{
          return
        }
        if(local.journal){if(e.key==='Escape'&&local.journal.mode!=='home'){e.preventDefault();act('jBack')}return}
-       if(e.key==='Enter'&&!e.isComposing&&e.target.dataset.field==='term'){e.preventDefault();act('runFind')}
+       if(e.key==='Enter'&&!e.isComposing&&['term','aliases'].includes(e.target.dataset.field)){e.preventDefault();act('runFind')}
        else if(e.key==='Escape'&&local.read?.showResults){e.preventDefault();act('fullText')}
        else if(e.key==='Escape'&&local.read?.font){e.preventDefault();act('font')}
        else if(e.key==='Escape'&&local.read?.focus){e.preventDefault();act('focusMode')}
@@ -5532,8 +5669,8 @@ const BookReader=(()=>{
          filters.term=e.target.value
          const list=root.querySelector('.shelfEntries')
          if(list)list.innerHTML=libraryCards(local)
-       }else if(local.read&&key==='term'){
-         local.read.term=e.target.value;local.read.results=null
+       }else if(local.read?.showResults&&['term','aliases'].includes(key)){
+         local.read.finder[key]=e.target.value;local.read.finder.results=null
          root.querySelector('.searchResults')?.replaceChildren()
        }else if(local.read&&key==='question'){
          resetHits(local.read)
@@ -6546,13 +6683,54 @@ const BookReader=(()=>{
  }
 
 
- .inkPanel.bookFinder{display:block;padding:24px}
- .lookup{display:flex;gap:8px;margin:18px 0 12px}
- .lookup input{min-width:0;flex:1;border-radius:9px;background:var(--side);color:var(--text);border:1px solid var(--rule);font:inherit;padding:8px 12px}
+ .inkPanel.bookFinder{display:block;width:100%;max-width:660px;margin:0 auto;padding:23px clamp(17px,1.65cqw,26px) 38px}
+ .bookFinder>.libRow h2{font-size:calc(23px + var(--fd));letter-spacing:.08em}
+ .bookFinder .libRow{gap:5px;flex-wrap:wrap}
+ .bookFinder .lookup,.findNames input{border:1px solid var(--rule);border-radius:11px;background:var(--paper)}
+ .bookFinder .lookup{display:flex;gap:8px;margin:17px 0 10px;padding:4px 4px 4px 13px;align-items:center}
+ .bookFinder .lookup:focus-within,.findNames input:focus{border-color:var(--jade);box-shadow:0 0 0 3px var(--mist)}
+ .bookFinder input:focus{outline:none}
+ .bookFinder input{min-width:0;font:inherit;color:var(--text);outline:none}
+ .bookFinder .lookup input{border:0;background:none;flex:1;padding:6px 0}
+ .bookFinder .lookup .go{padding:9px 12px;border-radius:8px}
+ .findModes button{flex:1;padding:6px;font-size:calc(13px + var(--fd))}
+ .findNames{margin:12px 0}
+ .findNames input{width:100%;padding:9px 10px;margin-bottom:6px}
+ .findNames small,.findHint,.idxBody small,.bookFinder .idxHead,.findScope small{font-size:calc(12px + var(--fd));line-height:1.7}
+ .findHint{color:var(--muted);margin-bottom:8px}
+ .findHint .link{font-size:inherit}
+ .findScope,.bookFinder .idxHead{display:flex;align-items:center;gap:6px 9px;flex-wrap:wrap}
+ .findScope{margin:14px 0 10px;justify-content:space-between}
+ .findScope button{font-size:calc(13px + var(--fd));color:var(--shade);padding:5px 8px;border:1px solid var(--rule)}
+ .findScope button[aria-pressed=true]{color:var(--pine);background:var(--mist);border-color:var(--jade)}
+ .bookFinder .idxHead{width:100%;justify-content:flex-start;color:var(--shade);padding:7px 0}
+ .idxHead span{margin-left:auto;font-variant-numeric:tabular-nums;color:var(--pine)}
+ .findIndex{border-block:1px solid var(--rule)}
+ .idxBody{display:grid;gap:9px;padding:8px 0 14px}
+ .idxBody progress{width:100%;height:5px;accent-color:var(--pine)}
+ .idxBody p{color:var(--ocher)}
+ .findIntro{max-width:225px;margin:clamp(25px,6vh,80px) auto;text-align:center;color:var(--muted)}
+ .findIntro svg{color:var(--goldline)}
+ .findIntro p{font:600 calc(18px + var(--fd))/1.6 var(--serif);margin:9px 0 6px;color:var(--shade)}
+ .findIntro small{line-height:1.9}
+ .findCount{display:flex;justify-content:space-between;color:var(--pine);margin:19px 0 0;font-weight:600}
+ .findCount span{color:var(--muted);font-size:13px;font-weight:400;font-variant-numeric:tabular-nums}
  .foundPassage{padding:18px 0;border-bottom:1px solid var(--rule)}
  .readHit{display:block;text-align:left;width:100%}
- .readHit span{display:block;font:calc(17px + var(--fd))/1.7 var(--serif);margin:6px 0}
+ .readHit small{display:flex;align-items:baseline;gap:8px;font-size:calc(12px + var(--fd));color:var(--muted)}
+ .readHit small b{color:var(--pine);font-weight:550;flex:none;border-right:1px solid var(--rule);padding-right:8px}
+ .readHit small svg{margin-left:auto;align-self:center}
+ .readHit:hover small,.idxHead:hover,.findScope button:hover{color:var(--pine)}
+ .readHit span{display:block;color:var(--text);font:calc(17px + var(--fd))/1.8 var(--serif);margin:8px 0 12px;white-space:pre-wrap}
  .readHit mark{background:var(--warm);color:var(--ocher);border-bottom:1px solid var(--goldline)}
+ .foundPassage .link,.bookFinder .soft{font-size:calc(13px + var(--fd));padding:6px 2px}
+ .bookFinder .soft{padding:6px 10px}
+ @container book-surface (max-width:850px){
+   .inkPanel.bookFinder{padding:20px clamp(16px,5cqw,38px) 36px}
+   .bookFinder .findModes button{padding:8px}
+   .bookFinder .foundPassage{padding:20px 0}
+ }
+
  .readingColumn{display:flex;flex-direction:column;flex:1;min-width:0;min-height:0}
  .readingColumn main{min-height:0}
  .localSpread.focused aside{display:none}
