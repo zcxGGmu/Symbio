@@ -100,6 +100,8 @@ const BookReader=(()=>{
  const label=id=>'第 '+id+' 段'
  const escape=value=>String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
  const paths={
+  mail:'M3 5h18v14H3zM3 6l9 7 9-7M3 19l6-7m6 0 6 7',
+  video:'M3 6h12v12H3zM15 10l6-4v12l-6-4',
   search:'M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0m-2 5 6 6',
   left:'M3 5h18v14H3zM9 5v14',right:'M3 5h18v14H3zM15 5v14',
   board:'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
@@ -383,7 +385,7 @@ const BookReader=(()=>{
     <div class="brand">${symbol()} AI 共读</div>
     <h1>今天想读懂什么？</h1>
     <p>从一个问题出发，沿阅读地图回到原句，<br>再用自己的话检验理解。</p>
-    <div class="welcomeActions">${btn('library',icon('book',17)+' 本地书库','soft')+trailButton()+journalButton()}<slot></slot></div></div>${art}</div>
+    <div class="welcomeActions">${btn('library',icon('book',17)+' 本地书库','soft')+trailButton()+journalButton()+dispatchButton()}<slot></slot></div></div>${art}</div>
     <div class="foot"><span>书库试用仅限合成材料。切换到练习区可体验离线共读。</span>
       ${btn('board',icon('board',17)+' 打开组件画布','soft')}</div></div>`
  }
@@ -1208,7 +1210,7 @@ const BookReader=(()=>{
      <h1>删除这个本地版本？</h1><h2>${escape(item.title)}</h2><p>${material(item)}　·　${escape(item.version.slice(0,6))}</p>
      <p>将删除此版本的书目和${paper(item.format)?'手录材料':'本地正文副本'}，共 ${item.format==='pdf'?item.paragraphCount+' 页':item.sectionCount+' 节、'+item.paragraphCount+' 段'}。${remaining?'同书另外 '+remaining+' 个版本会保留。':'这是本书最后一个版本。'}</p>
      <p>将同时移除 ${l.removal.impact?.highlights||0} 处划线、${l.removal.impact?.thoughts||0} 条想法、${l.removal.impact?.bookmarks||0} 个书签、${l.removal.impact?.maps||0} 条共读记录${l.removal.impact?.progress?'和续读位置':''}。${l.removal.impact?.outcomes?`同时删除 ${l.removal.impact.outcomes} 条研读及全部历史，含 ${l.removal.impact.plans} 个回想计划。已导出的文件仍会保留。`:''}${l.removal.impact?.routes?`另有 ${l.removal.impact.routes} 条引用此书的多书路线及其中的判断会一并删除。`:''}${l.removal.impact?.roundtables?`同时删除 ${l.removal.impact.roundtables} 场关联圆桌、全部发言及 ${l.removal.impact.tableRevisions} 版研读稿。`:''}${l.removal.impact?.comparisons?`同时删除 ${l.removal.impact.comparisons} 份双书精读及其 ${l.removal.impact.pairRevisions} 版个人观点。`:''}</p>
-     <p>此版本的段落链接将失效。不会删除电脑上的源文件、已有导出或备份，无法撤回已经发送的内容。</p>
+     <p>此版本的段落链接将失效。不会删除电脑上的源文件、已有导出或备份。已发协作及授权仍保留，需要时请先到协作箱撤回授权。</p>
      <div class="libTools">${btn('backShelf','保留版本','soft')+btn('delete','确认删除本地版本','go erase')}</div></div>`
  }
 
@@ -1629,6 +1631,7 @@ const BookReader=(()=>{
    return `<div class="jActions jPrimary">
       ${btn('jStart',icon('book',16)+' 合书回想','go')+btn('jEdit','改写判断','soft')}
       ${h.length>1?btn('jCompare',o.compare?'单版查看':'历史对照','soft','',pressed(o.compare)):''}
+      ${dispatchButton('xJournal','发起协作')}
       ${btn('jExport','导出 Markdown '+icon('arrow',15),'link')}</div>
      ${o.compare?`<p class="jDelta">${icon('note',14)}
        ${h[o.before].judgment===h[o.entry].judgment?'判断相同':'判断有变化'}　·　
@@ -2039,6 +2042,7 @@ const BookReader=(()=>{
  function duoWrite(d){
    const a=d.review?.data,last=d.history.at(-1)
    return `<div class="dBlock"><div class="where">${icon('note',16)} 个人手稿　/　第 ${d.rev+1} 版</div>
+     ${d.rev?`<div class="xDirect">${dispatchButton('xDuo','发起协作')}</div>`:''}
      ${last?`<details><summary>与上一版对照 · ${escape(last.stance)}</summary><p>${escape(last.view||last.pending)}</p></details>`:''}
      ${a?`<div class="dCall"><b>AI 提出的反例或替代解释</b><p>${escape(a.challenge)}</p><p>${escape(a.next)}</p></div>`:''}
      <div class="dButtons">${duoStances.map((s,j)=>btn('dStance-'+j,s,'','',pressed(s===d.stance))).join('')}</div>
@@ -2270,7 +2274,7 @@ const BookReader=(()=>{
  function tableDraft(t){
    return `<div class="tTop"><h2>${icon('note',17)} 我的研读稿</h2>
      ${t.rev?btn('tHistory',t.showHistory?'返回编辑':'修订 · '+t.rev,'link'):'<small>本机私有</small>'}</div>
-     <div class="tScroll tManuscript">${t.showHistory?t.history.slice().reverse().map((h,j)=>`<section class="tRevision">
+     <div class="tScroll tManuscript">${t.rev&&!t.preview?`<div class="xDirect">${dispatchButton('xTable','发起协作')}</div>`:''}${t.showHistory?t.history.slice().reverse().map((h,j)=>`<section class="tRevision">
       <small>第 ${t.rev-j} 版　·　${dateText(h.at)}　·　${h.number} 轮</small>
       ${Object.entries(tableFields).map(([k,name])=>`<b>${name}　<small>${h.decisions[k]}</small></b><p>${escape(h.draft[k]||'尚未填写')}</p>`).join('')}
       ${btn('tRestore-'+(t.rev-j-1),'取回这版文字','link','',t.paused?'disabled':'')}</section>`).join(''):
@@ -2294,6 +2298,167 @@ const BookReader=(()=>{
     <section class="tDraft">${tableDraft(t)}</section></div></div>`
  }
 
+ // R14 · Drafts stay in this mount. Only the reviewed copy enters the shared mailbox.
+ const dispatchButton=(key='dispatch',name='协作箱')=>btn(key,icon('mail',16)+name,'soft')
+ const dispatchArt=()=>svg('0 0 286 116',`<g stroke="#e9cf93" stroke-width=".9">
+    <ellipse cx="143" cy="63" rx="130" ry="31" opacity=".36" transform="rotate(-14 143 63)"/>
+    <path stroke-dasharray="2 4" d="M5 80Q84 101 173 45T277 15"/>
+    <g transform="translate(22 23) rotate(-8 74 52)" fill="#184c41">
+    ${repeat(13,i=>`<path opacity="${.42+i*.042}" d="M73 66Q48 ${54-i*3} 3 ${62-i*2}L21 ${39-i*2}Q54 ${32-i*2} 73 66Q101 ${34-i*3} 136 ${44-i*2}L149 ${62-i*2}Q102 ${51-i*2} 73 66Z"/>`)}
+    <path d="M73 66L60 73l-8 18-6-6-9 5 13-25" fill="#c7964e"/></g>
+    <g transform="translate(143 14) rotate(9 57 47)"><path d="M3 36L56 0l53 36v53H3Z" fill="#174035"/>
+    <path fill="#f7eac8" d="M17 50V12H95V53L55 72Z"/><path d="M25 21h24m-24 8h54m-54 7h61m-61 7h47" stroke="#9e8048"/>
+    <path fill="#28634e" d="M3 36l53 31 53-31v53H3Z"/><path d="M3 89l51-35h4l51 35" fill="#1c503f"/>
+    <circle cx="56" cy="58" r="11" fill="#c69851"/><path fill="#fff8da" d="M56 50q0 8 7 8-7 0-7 8 0-8-7-8 7 0 7-8Z"/></g>
+    <path d="M106 8q0 14 13 14-13 0-13 14 0-14-13-14 13 0 13-14Zm154 54q0 9 9 9-9 0-9 9 0-9-9-9 9 0 9-9Z" fill="#ffedbe"/>
+   </g>`)
+ const dispatchTarget=(x,id)=>x.targets.find(t=>t.id===id)
+ const dispatchMark=h=>h.effective==='已回执'?'replied':['待接收','已接收'].includes(h.effective)?'active':'closed'
+ const dispatchStatus=h=>`<small class="xState ${dispatchMark(h)}">${escape(h.effective)}</small>`
+ const dispatchEmpty=text=>`<div class="xEmpty">${icon('mail',30)}<h2>${text}</h2></div>`
+ function dispatchMatches(x,item){
+   const mail=x.mode==='mail'
+   if(x.filter&&x.filter!==(mail?dispatchMark(item):item.kind))return false
+   const fields=mail?[dispatchTarget(x,item.to)?.name,item.purpose,item.originRef.label,item.id]:
+     [item.label,item.question,...item.titles]
+   return fields.join(' ').toLowerCase().includes(x.term.trim().toLowerCase())
+ }
+ function dispatchList(x){
+   const mail=x.mode==='mail',rows=mail?x.letters:x.items
+   const list=rows.map((item,i)=>{
+     const title=mail?dispatchTarget(x,item.to)?.name:item.label
+     const body=mail?item.purpose:item.question
+     const sub=mail?item.originRef.label+' · 第 '+item.originRef.entry+' 版　'+item.at.slice(0,10):item.titles.join(' · ')
+     if(!dispatchMatches(x,item))return ''
+     return btn((mail?'xLetter-':'xOpen-')+i,`<span class="xLine"><b>${escape(title)}</b>
+       ${mail?dispatchStatus(item):'<small>第 '+item.count+' 版　'+dateText(item.updated)+'</small>'}</span>
+       <strong>${escape(body)}</strong><small>${escape(sub)}</small>${icon('chevron',16)}`,'xRow','',mail?pressed(x.active===i):'')
+   }).join('')
+   return list||dispatchEmpty(rows.length?'没有匹配的记录':mail?'还没有发出的协作函':'先保存一份研读成果')
+ }
+ function dispatchHub(x){
+   const mail=x.mode==='mail',h=x.letters[x.active]
+   const filters=mail?{active:'处理中',replied:'已回执',closed:'已结束'}:{outcome:'单书研读',pair:'双书观点',table:'圆桌研读稿'}
+   return `<div class="xGrid ${mail?'xMail':''}">
+    <section class="xIndex"><div class="xLine"><h2>${mail?'已发协作　'+x.letters.length:'选择研读成果'}</h2>${btn('xRefresh','刷新','link')}</div>
+     <div class="xSearch"><label>${icon('search',16)}<input data-field="x-term" type="search" aria-label="搜索研读协作" placeholder="${mail?'搜索用途或工作台':'搜索问题或书名'}" value="${escape(x.term)}"></label>
+     <select data-xselect="filter" aria-label="筛选记录"><option value="">全部</option>${Object.entries(filters).map(([v,name])=>`<option value="${v}" ${v===x.filter?'selected':''}>${name}</option>`).join('')}</select></div>
+     <div class="xRows">${dispatchList(x)}</div>
+    </section>
+    ${mail?`<div class="xSelected">${h?dispatchReceipt(x,h):dispatchEmpty(x.letters.length?'请调整筛选条件':'接收方验收后可在此查看回执')}</div>`:`<div class="xIntro"><div class="xLine"><span class="where">${icon('star',16)} AI 协作编辑</span></div>
+     <h2>这条判断，下一步去哪里验证？</h2>
+     <p>选择一份已保存的研读，只取一个问题或一段修订。AI 可以按接收方的用途拟稿，你来决定发出哪些内容。</p>
+     ${x.targets.slice(0,3).map((v,i)=>`<div class="xWay">${icon(['note','map','video'][i],21)}<div><b>${v.name}</b><small>${v.goal}</small></div></div>`).join('')}
+     ${x.letters.length?btn('xMail',icon('mail',16)+' 查看来源回执　'+x.letters.filter(h=>h.effective==='已回执').length,'soft'):
+        !x.items.length?btn('xBack','返回阅读 '+icon('forward',15),'soft'):''}</div>`}</div>`
+ }
+ function dispatchPassage(row,action,ref){
+   const quote=ref?highlight(row,{start:ref.anchor.start-row.anchor.start,end:ref.anchor.end-row.anchor.start}):escape(row.text)
+   return `<div class="xPassage"><b>《${escape(row.title)}》</b> <small>${escape(row.edition)}</small>
+      <small>${escape(row.material)}　·　${escape(row.location)}</small>
+      <blockquote>${quote}</blockquote>${btn(action,'回看上下文 '+icon('arrow',14),'link')}</div>`
+ }
+ function dispatchProof(x){
+   const {book,anchor,ordinal}=x.proof
+   return `<div class="xProof tSource"><div class="xLine"><h2>${escape(book.item.title)}</h2>${btn('xProofClose',icon('back',14)+' 返回协作','soft')}</div>
+      <small>${escape(book.heading)}　·　${trailRef({anchor,ordinal})}</small>
+      ${book.paragraphs.filter(p=>!book.sheets||p.ordinal===ordinal).map(p=>`<p>${p.ordinal===ordinal?highlight(p,anchor):escape(p.text)}</p>`).join('')}</div>`
+ }
+ function dispatchReceipt(x,h){
+   const r=h.originRef,trace=x.trace,closed=dispatchMark(h)==='closed'
+   const done=h.effective==='已回执'?4:h.accepted?3:h.taken?2:1
+   return `<section class="xPaper xReceipt"><div class="xLine"><small>书籍阅读　/　更新于 ${h.at.slice(0,10)}</small>${dispatchStatus(h)}</div>
+    <h2>${escape(dispatchTarget(x,h.to)?.name)}　<span>·　来源回执</span></h2>
+    ${closed?'':`<div class="xTimeline">${['已发出','接收','验收','回执'].map((v,i)=>`<span class="${i<done?'done':''}">${i<done?icon('check',14):i+1} ${v}</span>`).join('')}</div>`}
+    ${h.receipt?`<div class="xReply"><b>${icon('mail',16)} 收件方回执　·　验收版 v${h.receiptRev}</b>
+       <p>${escape(h.receipt)}</p><small>仅供本人阅读，不自动写入研读稿或长期记忆。</small></div>`:
+       `<p class="xHint">${closed?'授权已结束。历史副本仍可能保留。':h.taken?h.accepted?'已验收，等待接收方填写回执。':'对方已接收，验收后可回执。':'在目标工作台的协作箱接收，完成任务并验收后可填写回执。'}</p>`}
+    ${h.reason?`<p>说明　${escape(h.reason)}</p>`:''}
+    <div class="xCopy"><small>允许用途　·　授权至 ${h.until}</small><b>${escape(h.purpose)}</b><p>${escape(h.summary)}</p></div>
+    <div class="xLine"><b>${r.label} · 第 ${r.entry} 版</b>${btn('xTrace',trace?'收起来源':'回查来源 '+icon('arrow',14),'soft')}</div>
+    <small>协作编号　${h.id}　·　任务 v${h.rev}</small>
+    ${h.sourceState!=='来源在库'?`<div class="xHint">${h.sourceState}，请重新核对。已发摘要不会随原稿更新或删除。</div>`:''}
+    ${trace?`<div class="xTrace"><small>${dateText(trace.at)}　·　${trace.part.label}　·　发送时的研读</small><p>${escape(trace.part.text)}</p>
+       ${trace.row?dispatchPassage(trace.row,'xLocate'):''}</div>`:''}
+    ${['已撤回','已退回'].includes(h.status)?'':x.withdraw?`<div class="xTrace">
+     <p>撤回将冻结后续使用，无法清除已有历史、已发送的请求或手工副本。</p>
+     <textarea data-field="x-reason" maxlength="300" placeholder="撤回原因（可选）" aria-label="撤回原因">${escape(x.reason)}</textarea>
+     <div class="xLine">${btn('xWithdraw','取消','link')+btn('xWithdrawNow','确认撤回授权','soft danger')}</div></div>`:
+     btn('xWithdraw','撤回授权','link danger xWithdraw')}
+   </section>`
+ }
+ function dispatchRail(x){
+   const {item,source,part,index,entry}=x,row=source.rows[index],p=source.parts.find(p=>p.key===part)
+   const locked=x.mode!=='write'
+   return `<section class="xRail"><div class="xLine"><b>${icon('book',16)} ${item.label}</b>
+     <select data-xselect="entry" aria-label="研读版本">${repeat(item.count,i=>`<option value="${i+1}" ${entry===i+1?'selected':''}>第 ${i+1} 版</option>`)}</select></div>
+    <h2>${escape(item.question)}</h2>
+    <div class="xParts">${source.parts.map(v=>btn('xPart-'+v.key,v.label,'','',pressed(part===v.key))).join('')}</div>
+    <p class="xExtract">${escape(p.text)}</p>
+    <small>${dateText(source.at)} · ${p.adopted?'已采纳 AI 建议':'已保存'}　${icon('shield',14)} 原稿留在书库</small>
+    <div class="xRule"></div>
+    ${row?`<div class="xLine"><b>关联出处</b>
+      <select data-xselect="index" aria-label="选择出处">${source.rows.map((v,i)=>`<option value="${i}" ${i===index?'selected':''}>${i+1} · ${escape(v.title)}</option>`).join('')}</select></div>
+     ${dispatchPassage(row,'xLocate',x.ai?.ref)}
+     ${!locked&&row.canQuote?`<label class="xCheck"><input type="checkbox" data-xselect="include" ${x.include?'checked':''}>附这段材料给 AI 核对</label>`:
+       !row.canQuote?'<small>转述或超长选段仅在本机展示。</small>':''}`:'<small>未选择原文，仅作待核问题。</small>'}
+    </section>`
+ }
+ const dispatchFields={summary:['转述摘要',400,3],pending:['待核问题（可选）',140,2],purpose:['允许用途与回执要求',200,2]}
+ function dispatchField(x,key){
+   const [name,limit,rows]=dispatchFields[key],s=x.ai?.suggestion
+   return `<div class="xField"><label>${name}<textarea data-field="x-${key}" maxlength="${limit}" rows="${rows}" placeholder="${key==='pending'?'还有什么需要对方查证？':'请用自己的话写下可分享的内容'}">${escape(x[key])}</textarea></label>
+     ${s?`<div class="xSuggest"><span>${icon('star',14)} ${escape(s[key])}</span>
+       ${Object.hasOwn(x.undo,key)?btn('xUndo-'+key,'撤销采纳','link'):btn('xUse-'+key,'采纳','soft')}</div>`:''}</div>`
+ }
+ function dispatchWrite(x){
+   const row=x.source.rows[x.index],more=x.targets.slice(3),active=more.find(t=>t.id===x.to)
+   return `<section class="xPaper"><div class="xLine xRoute"><b>致</b>
+     ${x.targets.slice(0,3).map(v=>btn('xTo-'+v.id,v.name,'','',pressed(x.to===v.id))).join('')}
+     <select class="${active?'chosen':''}" data-xselect="to" aria-label="更多接收工作台"><option value="" disabled ${active?'':'selected'}>更多</option>
+      ${more.map(t=>`<option value="${t.id}" ${x.to===t.id?'selected':''}>${t.name}</option>`).join('')}</select></div>
+     <div class="xEditor"><div><b>${icon('star',17)} AI 协作编辑</b><small>${x.ai?x.ai.demo?'离线示例 · 分项采纳':'分项采纳或保留原稿':x.include?'所选研读与一段材料':'仅使用所选的一项研读'}</small></div>
+       ${btn('xAI',x.ai?'重新拟稿':'AI 拟协作函 '+icon('arrow',14),'soft')}
+       ${x.ai?`<p>${escape(x.ai.suggestion.note)}</p>`:''}</div>
+     ${Object.keys(dispatchFields).map(k=>dispatchField(x,k)).join('')}
+     <div class="xLine xOptions">${row?`<label class="xCheck"><input type="checkbox" data-xselect="named" ${x.named?'checked':''}>附书名与版次</label>`:''}
+      <label>授权至 <input type="date" min="${x.today}" data-field="x-until" value="${escape(x.until)}"></label></div>
+     <div class="xLine xSend"><small>摘要一律标注为研读转述</small>${btn('xCheck','核对协作函 '+icon('forward',16),'go')}</div>
+   </section>`
+ }
+ function dispatchReview(x){
+   const ai=x.mode==='ai',v=x.preview,rt=v.runtime
+   return `<section class="xPaper"><div class="xLine"><h2>${ai?'确认交给 AI 的材料':'确认发到协作箱'}</h2>${btn('xEdit','返回修改','link')}</div>
+    ${ai?`<div class="xCopy"><b>${escape(offline(rt)?'离线示例':rt.model||'未配置模型')}</b>
+     <small>${escape([rt.provider,rt.host].filter(Boolean).join(' · '))}</small>
+     <p>使用所选研读${x.include?'和一段材料':''}，面向${dispatchTarget(x,x.to).name}拟稿。模型服务可能保留这些内容。本次不会发到协作箱。</p>
+     <div class="xTrace"><small>${x.source.label}　·　第 ${x.entry} 版　·　${x.source.parts.find(p=>p.key===x.part).label}</small>
+     <p>${escape(x.source.parts.find(p=>p.key===x.part).text)}</p>
+     ${x.include?`<small>附选文　·　${escape(x.source.rows[x.index].material)}</small><p>${escape(x.source.rows[x.index].text)}</p>`:''}</div>
+     <details><summary>查看完整请求及系统指令</summary><pre>${escape(v.prompt)}</pre><pre>${escape(v.instructions||'')}</pre></details></div>
+     ${v.ticket?btn('xGenerate',offline(rt)?'演示拟稿':'确认交给 AI 拟稿','go'):'<p>'+escape(rt.error||'请核对模型配置。')+'</p>'}`:
+     `<div class="xCopy"><small>书籍阅读　→　${dispatchTarget(x,v.to).name}　·　授权至 ${v.until}</small>
+      <h3>${escape(v.purpose)}</h3><p>${escape(v.summary)}</p></div>
+      <p class="xHint">请先去掉身份、持仓等敏感信息。确认后在书籍阅读保存来源任务，向接收方交付以上内容。不会附加原书、笔记或会话。长期记忆需另行审批。</p>
+      <small>来源任务　${escape(v.title)}</small>
+      <div class="xLine xSend">${btn('xEdit','取消发送','link')+btn('xSend',icon('mail',16)+' 确认发到协作箱','go')}</div>`}
+   </section>`
+ }
+ function dispatchView(x,pending,failure){
+   const hub=['home','mail'].includes(x.mode),busy=pending==='bookDispatchGenerate'
+   return `<div class="desk lib studyDesk xDesk">
+    <header class="xHead">${btn('xBack',icon('back',16)+' 返回阅读','link')}
+     <div><small>书籍阅读　 /　 跨工作台</small><h1>研读协作箱</h1></div>${dispatchArt()}
+     <nav>${btn('xHome',icon('note',15)+(hub?' 发起协作':' 更换成果'),'','',pressed(x.mode!=='mail'))}
+       ${btn('xMail',icon('mail',16)+' 来源回执　'+x.letters.filter(h=>h.effective==='已回执').length,'','',pressed(x.mode==='mail'))}</nav></header>
+    ${failure?`<div role="alert" class="alert">${escape(failure)} ${btn('dismissError','知道了','link')}</div>`:''}
+    ${pending?`<div role="status" class="libProgress">${busy?'AI 正在整理转述和待核项… '+btn('cancel','停止等待','link'):'正在核对研读与授权…'}</div>`:''}
+    ${x.notice?`<div class="jNotice" role="status">${escape(x.notice)}</div>`:''}
+    <div class="libBody"><div class="xWrap">
+      ${x.proof?dispatchProof(x):hub?dispatchHub(x):`<div class="xGrid xCompose">${dispatchRail(x)}${x.mode==='write'?dispatchWrite(x):dispatchReview(x)}</div>`}
+    </div></div></div>`
+ }
+
  function localDesk(l,pending,failure){
    const w=l.read
    const body=w?localReader(l,pending,failure):l.backups?backups(l):l.removal?deletion(l):l.preview?inspectImport(l):l.form?intake(l):catalogue(l)
@@ -2305,7 +2470,7 @@ const BookReader=(()=>{
        ${!l.offline&&!w.review?btn(l.backToJournal?'jReturn':'journal',icon('note',16)+'<span>'+(l.backToJournal?'返回研读':'研读')+'</span>','pane jShort',l.backToJournal?'返回研读':'研读成果'):''}
        ${w.atlas&&!w.review?btn(w.view==='map'?'source':'map',w.view==='map'?'读材料':'返回地图','soft'):''}
        ${w.review?'':btn('panel',icon('star',16)+(w.panel?' 读材料':w.view==='map'?' 伴读解析':' AI 共读 · '+materialRows(w).length),'ask miniPanel')}`:
-       `<strong>${l.practice?'练习区':'正式区'}　/　书籍阅读</strong>${!sub&&!l.offline?trailButton()+journalButton()+btn('backups',icon('shield',16)+' 备份与恢复','soft'):'<small>'+(l.offline?'离线示例':'本机试用')+'</small>'}`}
+       `<strong>${l.practice?'练习区':'正式区'}　/　书籍阅读</strong>${!sub&&!l.offline?trailButton()+journalButton()+dispatchButton()+btn('backups',icon('shield',16)+' 备份与恢复','soft'):'<small>'+(l.offline?'离线示例':'本机试用')+'</small>'}`}
     </header>
     ${w?.font?typePanel(w):''}
     ${failure&&!w?.review?`<div class="alert" role="alert">${escape(failure)} ${btn('dismissError','知道了','link')}</div>`:''}
@@ -2335,14 +2500,15 @@ const BookReader=(()=>{
      if(signal.aborted)return 'ready'
      const w=local?.read
      commitScroll(w)
-     if(positionRequests.size||['bookRouteUpdate','bookOutcomeEdit','bookRecallPlan','bookOutcomeExport'].includes(pending)||/^(book(Backup|Restore|Import|Archive|Delete)|book\w+(Save|Remove))$/.test(pending))return 'saving'
-     return local?.trail?.table?.dirty||local?.trail?.table?.ask.trim()||local?.trail?.duo?.dirty||local?.trail?.dirty||local?.away?.dirty||local?.journal?.dirty||changedForm()||changedThought(w?.clip)||unsavedMap(w)||changedPractice()?'draft':'ready'
+     if(positionRequests.size||['bookLetterSend','bookLetterWithdraw','bookRouteUpdate','bookOutcomeEdit','bookRecallPlan','bookOutcomeExport'].includes(pending)||/^(book(Backup|Restore|Import|Archive|Delete)|book\w+(Save|Remove))$/.test(pending))return 'saving'
+     return local?.dispatch?.dirty||local?.trail?.table?.dirty||local?.trail?.table?.ask.trim()||local?.trail?.duo?.dirty||local?.trail?.dirty||local?.away?.dirty||local?.journal?.dirty||changedForm()||changedThought(w?.clip)||unsavedMap(w)||changedPractice()?'draft':'ready'
    }
    signal.addEventListener('abort',()=>local?.read?.resize?.disconnect(),{once:true})
    window.addEventListener?.('beforeunload',event=>{
      if(closeState()!=='ready'){event.preventDefault();event.returnValue=''}
    },{signal})
    function drawLocal(style,focus){
+     if(local.dispatch)return drawDispatch(style,focus)
      if(local.trail?.table)return drawTable(style,focus)
      if(local.trail?.duo)return drawDuo(style,focus)
      if(local.trail)return drawTrail(style,focus)
@@ -2413,7 +2579,7 @@ const BookReader=(()=>{
      w.panel=host.clientWidth<=850
    }
    function refreshPages(w,main){
-     if(!main||w.proof||local?.journal||local?.trail||local?.read!==w||signal.aborted||!main.isConnected)return
+     if(!main||w.proof||local?.dispatch||local?.journal||local?.trail||local?.read!==w||signal.aborted||!main.isConnected)return
      const viewport=main.getBoundingClientRect()
      if(!viewport.height)return
      const pages=[]
@@ -2540,6 +2706,7 @@ const BookReader=(()=>{
        const seen=local.positions
        local.positions=data.positions||{}
        for(const [key,p] of Object.entries(seen))if(local.items.some(i=>i.version===key)&&p.rev>(local.positions[key]?.rev||0))local.positions[key]=p
+       if(journals==='dispatch'){dispatchStart('dispatch');return}
        if(journals==='routes'){trailStart();return}
        if(journals){journalList();return}
        return offlineFile?'example':'add'
@@ -3003,7 +3170,7 @@ const BookReader=(()=>{
    }
    function capture(){
      const w=local?.read
-     if(!w||local.journal||local.trail||pending||w.review||w.view!=='source'||w.clip?.edit)return
+     if(!w||local.dispatch||local.journal||local.trail||pending||w.review||w.view!=='source'||w.clip?.edit)return
      const spans=captureLines(root,w)
      if(!spans.length)return
      commitScroll(w);invalidate()
@@ -3458,7 +3625,7 @@ const BookReader=(()=>{
        return send(creating?'bookOutcomeSave':recall?'bookRecallSave':'bookOutcomeEdit',body,data=>
          journalDetail(o,data,creating?'研读已保存':recall?'已保存合书原答与核对后的判断':'已另存新版，原判断仍可对照'))
      }
-     if(key==='jRemove'&&window.confirm('删除这条研读的全部历史与回想计划？原书、划线、共读地图和已有导出仍会保留。')){
+     if(key==='jRemove'&&window.confirm('删除这条研读的全部历史与回想计划？原书、划线、共读地图和已有导出仍会保留。已发协作不会自动撤回。')){
        return send('bookOutcomeRemove',o.ref,result=>{check(result.removed===o.ref.id);journalList()})
      }
      if(key==='jExport'){o.all=false;o.includeAI=false;return journalMarkdown(o)}
@@ -3591,7 +3758,7 @@ const BookReader=(()=>{
      if(cmd==='rResume'||cmd==='rForget'){
        const r=o.pairs[i],ref={id:r.id,rev:r.rev}
        if(cmd==='rForget'){
-         if(window.confirm('移除这份双书手稿和所有修订版本？原书和划线会保留。'))
+         if(window.confirm('移除这份双书手稿和所有修订版本？原书和划线会保留。已发协作不会自动撤回。'))
            return send('bookPairRemove',ref,()=>{o.pairs.splice(i,1);o.notice='已移除双书手稿'})
          return
        }
@@ -3612,7 +3779,7 @@ const BookReader=(()=>{
      if(cmd==='rResumeTable'||cmd==='rForgetTable'){
        const item=o.tables[i],ref={id:item.id,rev:item.rev}
        if(cmd==='rForgetTable'){
-         if(window.confirm('移除这场圆桌、全部发言和历次研读稿？原书和双书手稿会保留。'))
+         if(window.confirm('移除这场圆桌、全部发言和历次研读稿？原书和双书手稿会保留。已发协作不会自动撤回。'))
            return send('bookTableRemove',ref,()=>{o.tables.splice(i,1);o.notice='已移除圆桌'})
          return
        }
@@ -4181,11 +4348,204 @@ const BookReader=(()=>{
      if(focus==='tAsk')root.querySelector('[data-field="t-ask"]')?.focus({preventScroll:true})
    }
 
+   function dispatchStart(key){
+     const l=local,source=key==='xJournal'?l.journal.detail:key==='xDuo'?l.trail.duo:key==='xTable'?l.trail.table:null
+     const kind={xJournal:'outcome',xDuo:'pair',xTable:'table'}[key]
+     if(source&&source.dirty){failure='请先保存当前修订，再发起协作。';return draw()}
+     const position=root.querySelector('.libBody')?.scrollTop
+     if(l.trail?.duo&&!l.trail.table)l.trail.duo.papers.forEach(duoPosition)
+     return send('bookDispatches',{},data=>{
+       const x=l.dispatch={...data,mode:'home',filter:'',term:'',active:0,position}
+       if(!source)return
+       const item=x.items.find(v=>v.kind===kind&&v.id===source.id&&v.rev===source.rev)
+       if(!item){failure='记录已变化，请重新选择研读。';return}
+       dispatchOpen(x,item,kind==='outcome'?l.journal.entry+1:item.count)
+     })
+   }
+   function dispatchOpen(x,item,entry){
+     const ref={id:item.id,kind:item.kind,rev:item.rev,entry}
+     return send('bookDispatchOpen',ref,source=>{
+       Object.assign(x,{mode:'write',source,item,entry,ref,part:'question',index:source.rows.length?0:-1,
+         to:x.to||'review',named:false,include:false,preview:null,proof:null})
+       dispatchReset(x)
+       return 'xStart'
+     })
+   }
+   function dispatchReset(x){
+     const text=x.source.parts.find(v=>v.key===x.part).text
+     const long=Array.from(text).length>400
+     Object.assign(x,{dirty:false,undo:{},ai:null,summary:long?'':text,pending:'',purpose:dispatchTarget(x,x.to).goal,
+       notice:long?'所选段落超过 400 字，请自行提炼或请 AI 拟稿。':''})
+   }
+   const dispatchLeave=x=>!x.dirty||window.confirm('未发送的协作内容只在本页保留，确定放弃修改？')
+   function dispatchLoad(x,mode,selected,notice=''){
+     return send('bookDispatches',{},data=>{
+       const active=Math.max(0,data.letters.findIndex(h=>selected?h.id===selected:h.effective==='已回执'))
+       local.dispatch={...data,mode,active,term:'',filter:'',notice,position:x.position}
+       return 'xStart'
+     })
+   }
+   function dispatchFilter(x){
+     if(x.mode==='mail'){
+       x.active=x.letters.findIndex(h=>dispatchMatches(x,h))
+       x.trace=null
+       const selected=root.querySelector('.xSelected'),h=x.letters[x.active]
+       if(selected)selected.innerHTML=h?dispatchReceipt(x,h):dispatchEmpty('请调整筛选条件')
+     }
+     const list=root.querySelector('.xRows')
+     if(list){list.innerHTML=dispatchList(x);list.scrollTop=0}
+   }
+   function dispatchInput(x,key,value){
+     const k=key.slice(2)
+     if(k==='term'){
+       x.term=value
+       dispatchFilter(x)
+       return
+     }
+     if(k==='reason'&&x.withdraw){x.reason=value;x.dirty=!!value;return}
+     if(x.mode!=='write'||!Object.hasOwn(dispatchFields,k)&&k!=='until')return
+     x[k]=value;x.dirty=true
+     if(Object.hasOwn(x.undo,k)){
+       delete x.undo[k]
+       const b=q('xUndo-'+k)
+       if(b){b.dataset.do='xUse-'+k;b.textContent='采纳'}
+     }
+   }
+   function dispatchChange(x,k,value){
+     if(k==='filter'){x.filter=value;return dispatchFilter(x)}
+     if(x.mode!=='write')return
+     if(k==='named')x.named=value
+     if(k==='entry'||k==='part'){
+       if(!dispatchLeave(x))return draw()
+       if(k==='entry')return dispatchOpen(x,x.item,Number(value))
+       x.part=value;x.include=false;x.named=false
+       dispatchReset(x)
+     }
+     if(k==='to'||k==='index'||k==='include'){
+       if(k==='to'){
+         if(x.to===value)return
+         const initial=x.purpose===dispatchTarget(x,x.to).goal
+         x.to=value
+         if(initial)x.purpose=dispatchTarget(x,value).goal
+       }
+       if(k==='index'){x.index=Number(value);x.include=false;x.named=false}
+       if(k==='include')x.include=value
+       x.undo={};x.ai=null
+       x.notice=x.dirty?'已保留你的文字，请按新范围核对用途、摘要和待核项。':''
+     }
+     draw()
+   }
+   function dispatchAction(x,key){
+     const [cmd,a]=key.split('-'),h=x.letters[x.active]
+     const ptr=h&&{id:h.id,rev:h.rev}
+     const selection=()=>({...x.ref,part:x.part,index:x.index,to:x.to,stamp:x.source.stamp})
+     const letter=()=>({...selection(),summary:x.summary,pending:x.pending,purpose:x.purpose,until:x.until,named:x.named})
+     x.notice=''
+     if(key==='cancel'||key==='xEdit'){
+       x.preview=null;x.mode='write'
+       if(key==='cancel')x.notice='已停止等待，迟到的建议不会改动协作函。'
+       return draw('xEditor')
+     }
+     if(key==='xProofClose'){x.proof=null;return draw('xReturn')}
+     if(key==='xBack'){
+       if(x.proof)return dispatchAction(x,'xProofClose')
+       if(x.preview)return dispatchAction(x,'xEdit')
+       if(!dispatchLeave(x))return
+       delete local.dispatch
+       local.trail?.duo?.papers.forEach(w=>w.restore=true)
+       draw()
+       const body=root.querySelector('.libBody')
+       if(body&&x.position)body.scrollTop=x.position
+       return
+     }
+     if(['xMail','xHome','xRefresh'].includes(key)){
+       if(!dispatchLeave(x))return
+       return dispatchLoad(x,key==='xRefresh'?x.mode:key==='xMail'?'mail':'home',key==='xRefresh'?h?.id:undefined)
+     }
+     if(cmd==='xOpen')return dispatchOpen(x,x.items[Number(a)],x.items[Number(a)].count)
+     if(cmd==='xLetter'){
+       if(!dispatchLeave(x))return
+       Object.assign(x,{active:Number(a),trace:null,withdraw:false,reason:'',dirty:false})
+       return draw('xReceipt')
+     }
+     if(key==='xTrace'){
+       if(x.trace){x.trace=null;return draw()}
+       return send('bookLetterTrace',ptr,t=>{x.trace=t;return 'xTrace'})
+     }
+     if(key==='xLocate'){
+       const p=x.mode==='mail'?x.trace.row:x.source.rows[x.index],{book,version,chapter}=p.anchor
+       const k={book,version,chapter}
+       x.previous=root.querySelector('.xDesk .libBody')?.scrollTop
+       return send('bookOpen',k,data=>{
+         const b=readChapter(data,k)
+         check(matches(b.paragraphs[p.ordinal-1],p.anchor,p.text))
+         x.proof={book:b,anchor:p.anchor,ordinal:p.ordinal}
+         return 'xProof'
+       })
+     }
+     if(key==='xWithdraw'){
+       Object.assign(x,{withdraw:!x.withdraw,reason:'',dirty:false})
+       return draw(x.withdraw?'xWithdrawNow':null)
+     }
+     if(key==='xWithdrawNow'&&x.withdraw)return send('bookLetterWithdraw',{...ptr,reason:x.reason},()=>{
+       x.withdraw=false;x.dirty=false
+       dispatchLoad(x,'mail',h.id,'已撤回授权，历史副本可能保留。')
+     })
+     if(cmd==='xPart'&&x.part!==a)return dispatchChange(x,'part',a)
+     if(cmd==='xTo')return dispatchChange(x,'to',a)
+     if(cmd==='xUse'||cmd==='xUndo'){
+       if(cmd==='xUse'){x.undo[a]=x[a];x[a]=x.ai.suggestion[a]}
+       else{x[a]=x.undo[a];delete x.undo[a]}
+       x.dirty=true;return draw()
+     }
+     if(key==='xAI')return send('bookDispatchPreview',{...selection(),include:x.include},v=>{
+       x.preview=v;x.mode='ai';return 'xEditor'
+     })
+     if(key==='xGenerate'&&x.mode==='ai'&&x.preview.ticket){
+       const ticket=x.preview.ticket
+       delete x.preview.ticket
+       return send('bookDispatchGenerate',{...selection(),include:x.include,ticket},v=>{
+         Object.assign(x,{ai:v,preview:null,mode:'write',undo:{}})
+         return 'xEditor'
+       })
+     }
+     if(key==='xCheck')return send('bookLetterPreview',letter(),v=>{
+       x.preview=v;x.mode='check';return 'xEditor'
+     })
+     if(key==='xSend'&&x.mode==='check'&&x.preview.confirmation){
+       const confirmation=x.preview.confirmation
+       delete x.preview.confirmation
+       return send('bookLetterSend',{...letter(),confirmation},result=>{
+         x.dirty=false;x.preview=null;x.mode='mail';x.notice='协作已登记，编号 '+result.id
+         dispatchLoad(x,'mail',result.id,'协作已登记 · '+result.status+'　'+result.id)
+       })
+     }
+   }
+   function drawDispatch(style,focus){
+     const x=local.dispatch
+     const scroll=root.querySelector('.xDesk .libBody')?.scrollTop
+     const offset=root.querySelector('.xRows')?.scrollTop
+     wiring.disconnect()
+     root.innerHTML=style+dispatchView(x,pending,failure)
+     if(pending)root.querySelectorAll?.('button:not([data-do=cancel]),input,textarea,select').forEach(el=>el.disabled=true)
+     if(x.withdraw)root.querySelectorAll?.('.xSearch input,.xSearch select').forEach(el=>el.disabled=true)
+     if(x.preview)root.querySelectorAll?.('.xRail button,.xRail select').forEach(el=>el.disabled=true)
+     const body=root.querySelector('.xDesk .libBody'),list=root.querySelector('.xRows')
+     if(list&&offset&&focus!=='xStart')list.scrollTop=offset
+     if(!body)return
+     body.scrollTop=focus==='xReturn'?x.previous||0:focus==='xStart'?0:scroll||0
+     if(focus==='xProof')root.querySelector('.xProof mark')?.scrollIntoView({block:'center'})
+     const dest={xTrace:'.xTrace',xWithdrawNow:'.xTrace:last-child',xEditor:'.xPaper',xReceipt:'.xReceipt'}[focus]
+     if(dest)root.querySelector(dest)?.scrollIntoView({block:'start'})
+   }
+
    function localAction(key){
      if(pending&&key!=='cancel')return
      invalidate()
      const l=local
      if(key==='dismissError')return draw()
+     if(l.dispatch)return dispatchAction(l.dispatch,key)
+     if(!offlineFile&&['dispatch','xJournal','xTable','xDuo'].includes(key))return dispatchStart(key)
      if(l.trail?.table)return tableAction(l.trail,key)
      if(l.trail?.duo&&key==='dTable'){tableStart(l.trail);return draw()}
      if(l.trail?.duo)return duoAction(l.trail,key)
@@ -4316,6 +4676,9 @@ const BookReader=(()=>{
      }catch(error){
        if(signal.aborted||token!==serial)return
        pending=''
+       if(local?.dispatch?.preview){
+         local.dispatch.preview=null;local.dispatch.mode='write'
+       }
        if(local?.trail?.table)local.trail.table.preview=null
        if(local?.trail?.duo)local.trail.duo.preview=null
        if(local?.trail?.mode==='preview'){local.trail.mode='material';local.trail.preview=null}
@@ -4579,6 +4942,9 @@ const BookReader=(()=>{
    function act(key){
      if(signal.aborted)return
      if(local)return localAction(key)
+     if(key==='dispatch'&&!pending&&!offlineFile){
+       invalidate();review=null;drawer='';return localShelf(true,'dispatch')
+     }
      if(key==='routes'&&!pending&&!offlineFile){
        invalidate();review=null;drawer='';return localShelf(true,'routes')
      }
@@ -4751,6 +5117,10 @@ const BookReader=(()=>{
    },{signal})
    root.addEventListener('keydown',e=>{
      if(local){
+       if(local.dispatch){
+         if(e.key==='Escape'&&!pending){e.preventDefault();act('xBack')}
+         return
+       }
        if(local.trail){
          if(e.key==='Escape'&&!pending){e.preventDefault();act(local.trail.table?'tBack':local.trail.duo?(local.trail.duo.clip?'dClear':'dBack'):'rBack')}
          else if(e.key==='Enter'&&!e.isComposing&&e.target.dataset.field==='rQuestion'){e.preventDefault();act('rFind')}
@@ -4777,6 +5147,7 @@ const BookReader=(()=>{
        const key=e.target.dataset.field
        if(!key||pending)return
        ++serial
+       if(local.dispatch)return dispatchInput(local.dispatch,key,e.target.value)
        if(local.trail?.table)return tableInput(local.trail.table,key,e.target.value)
        if(local.trail?.duo){
          const d=local.trail.duo
@@ -4849,6 +5220,11 @@ const BookReader=(()=>{
    root.addEventListener('change',e=>{
      if(local){
        if(pending)return
+       if(local.dispatch){
+         const k=e.target.dataset.xselect
+         if(k)return dispatchChange(local.dispatch,k,e.target.type==='checkbox'?e.target.checked:e.target.value)
+         return
+       }
        if(local.trail?.table){
          if(e.target.dataset.tselect)return tableSelect(local.trail.table,e.target.dataset.tselect,e.target.value)
          return
@@ -4899,7 +5275,7 @@ const BookReader=(()=>{
    themeObserver.observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']})
    const wiring=new ResizeObserver(()=>{
      const atlas=local?local.read?.atlas:s?.atlas
-     if(!signal.aborted&&!local?.journal&&!local?.trail&&atlas)connect(root.querySelector('.constellation'),atlas)
+     if(!signal.aborted&&!local?.dispatch&&!local?.journal&&!local?.trail&&atlas)connect(root.querySelector('.constellation'),atlas)
    })
    const observer=new ResizeObserver(layout)
    signal.addEventListener('abort',()=>{observer.disconnect();themeObserver.disconnect();wiring.disconnect();review=null;local=null;if(s){s.atlas=null;if(s.lesson)s.lesson.prompt=null;for(const l of s.exercises.values())l.prompt=null}},{once:true})
@@ -6648,6 +7024,114 @@ const BookReader=(()=>{
    .tDesk{min-height:550px}.tOpening .tRow{margin-bottom:6px}
    .dBar .link{font-size:12px;gap:3px;white-space:nowrap}
  }
+ /* R14 · Correspondence desk */
+ .xHead,.xLine,.xHead nav,.xEditor,.xRoute,.xWay,.xSearch,.xCheck,.xSuggest,.xParts,.xTimeline,.xTimeline span,.xSearch label{display:flex;align-items:center;gap:10px}
+ .xHead{position:relative;isolation:isolate;flex:none;min-height:87px;padding:13px clamp(14px,3cqw,44px);gap:3cqw;color:#fff6da;
+   background:radial-gradient(ellipse at 52% 130%,#31705e,transparent 60%),linear-gradient(104deg,#102e2a,#11473c 66%,#11352d)}
+ .xHead .link{color:#c8dfd6}.xHead small{letter-spacing:.17em;font-size:11px;color:#d3e8d9}
+ .xHead h1{font-size:25px;letter-spacing:.08em;margin-top:1px}
+ .xHead>svg{position:absolute;left:40%;height:91%;max-width:23%;z-index:-1}
+ .xHead nav{margin-left:auto;border:1px solid #d6e8ce40;background:#102b2666;border-radius:12px;padding:4px;gap:2px}
+ .xHead nav button{color:#cee7d8;font-size:13px;padding:9px 15px;border-radius:8px;white-space:nowrap}
+ .xHead nav button[aria-pressed=true]{color:#193f32;background:#f9ebc7;box-shadow:0 2px 7px #0a2c2b36}
+ .xDesk{background:linear-gradient(116deg,var(--side),var(--light) 48%,var(--side))}
+ .xDesk .libBody{scroll-padding:18px;scrollbar-width:thin}
+ .xWrap{max-width:1210px;padding:clamp(16px,2.3cqw,33px) clamp(16px,3cqw,44px) 44px;margin:auto}
+ .xGrid{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);align-items:start;gap:clamp(22px,3.6cqw,50px)}
+ .xMail{grid-template-columns:minmax(0,.7fr) minmax(0,1fr)}
+ .xCompose{grid-template-columns:minmax(0,.69fr) minmax(0,1fr)}
+ .xLine{justify-content:space-between;flex-wrap:wrap}
+ .xDesk b{font-weight:600}
+ .xDesk h2{font-size:clamp(20px,2cqw,26px);font-weight:600}
+ .xDesk button.link{font-size:13px}
+ .xDesk button.soft{padding:7px 13px;font-size:13px}
+ .xDesk select,.xDesk input,.xDesk textarea{font:inherit;color:var(--text);border-radius:9px;min-width:0;border:1px solid var(--rule);background:var(--ground);padding:8px 11px}
+ .xDesk select{width:auto;font-size:13px;max-width:58%;text-overflow:ellipsis;color:var(--pine)}
+ .xDesk textarea{display:block;width:100%;height:auto;min-height:62px;line-height:1.55;resize:vertical;font-size:calc(15px + var(--fd));margin-top:6px;background:var(--light)}
+ .xDesk :is(input,textarea,select):focus-visible{outline:2px solid var(--jade);outline-offset:1px}
+ .xDesk p,.xPassage blockquote{white-space:pre-wrap;line-height:1.83}
+ .xSearch{margin:15px 0 8px}.xSearch label{flex:1;min-width:0;gap:7px;background:var(--ground);color:var(--muted);border:1px solid var(--rule);border-radius:10px;padding-left:12px}
+ .xSearch input{flex:1;background:none;border:none;padding-left:2px;font-size:14px}
+ .xIndex{min-width:0}
+ .xRows{overflow:auto;max-height:max(320px,calc(var(--available) - 245px));scrollbar-width:thin}
+ .xRow{display:block;text-align:left;position:relative;width:100%;padding:17px 32px 17px 13px;border-radius:0;border-bottom:1px solid var(--rule)}
+ .xSearch select{width:clamp(96px,11cqw,148px)}.xRow>svg{position:absolute;right:9px;top:45%;color:var(--muted)}
+ .xRow:hover,.xRow[aria-pressed=true]{border-radius:10px;background:var(--ground);box-shadow:inset 3px 0 var(--jade)}
+ .xRow b{color:var(--pine);font-size:13px}
+ .xRow strong,.xRow>small{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+ .xRow strong{margin:6px 0;font:600 calc(18px + var(--fd))/1.6 var(--serif)}
+ .xRow>small{-webkit-line-clamp:1}
+ .xEmpty{text-align:center;color:var(--muted);padding:60px 0}.xEmpty h2{font-size:18px;margin-top:14px}
+ .xIntro,.xPaper,.xProof{padding:clamp(18px,2.3cqw,32px);background:var(--paper);border:1px solid var(--rule);border-radius:17px;box-shadow:0 3px 4px #18392404,0 12px 30px #123a2610}
+ .xIntro{border-top:3px solid var(--goldline);margin-top:1px}
+ .xIntro h2{margin:10px 0}.xIntro p{color:var(--shade);margin-bottom:16px}.xIntro>.soft{margin-top:15px}
+ .xWay{gap:16px;border-top:1px solid var(--rule);padding:16px 0;color:var(--pine)}
+ .xWay small,.xEditor small,.xPassage small,.xCopy b{display:block;margin-top:4px}
+ .xWay small{color:var(--shade);line-height:1.7}
+ .xRail{padding:6px 0}.xRail h2{margin:14px 0 19px}
+ .xRail b,.xRail .xCheck{color:var(--pine)}
+ .xParts{flex-wrap:wrap;gap:4px}
+ .xParts button,.xRoute button{color:var(--shade);font-size:13px;white-space:nowrap;padding:6px 10px}
+ .xParts button[aria-pressed=true],.xRoute button[aria-pressed=true],.xRoute select.chosen{color:var(--ground);background:var(--pine)}
+ .xParts button:hover,.xRoute button:hover{box-shadow:inset 0 0 0 1px var(--pine)}
+ .xExtract,.xPassage blockquote{margin:11px 0 10px;padding:2px 0 2px 15px;border-left:2px solid var(--jade);max-height:23vh;overflow:auto;scrollbar-width:thin}
+ .xExtract{font:500 calc(17px + var(--fd))/1.9 var(--serif)}
+ .xRule{border-top:1px solid var(--rule);margin:20px 0}
+ .xPassage{margin-top:15px}.xPassage blockquote{border-color:var(--goldline);font:calc(16px + var(--fd))/1.85 var(--serif)}
+ .xPassage mark{color:var(--ocher);background:var(--warm)}
+ .xCheck{font-size:13px;gap:6px;cursor:pointer}.xCheck input{width:16px;height:16px;margin:0;accent-color:var(--pine)}
+ .xRail .xCheck{margin-top:14px}
+ .xPaper{border-top:3px solid var(--goldline);min-width:0;padding-block:19px}
+ .xRoute{justify-content:flex-start;gap:6px}.xRoute b{font:600 21px var(--serif);margin-right:6px}
+ .xRoute select{padding:6px;max-width:118px;background:var(--paper)}
+ .xEditor{flex-wrap:wrap;justify-content:space-between;background:linear-gradient(105deg,var(--mist),var(--side));border-radius:12px;margin:16px 0;padding:12px 15px;color:var(--pine)}
+ .xEditor small{color:var(--shade);font-size:12px}.xEditor .soft{background:var(--ground);color:var(--pine)}
+ .xEditor p{flex-basis:100%;font-size:13px}.xField{margin:12px 0}.xField label{font-weight:550;font-size:13px;color:var(--shade)}.xField textarea{font-weight:400}
+ @media(max-height:790px){
+   .xCompose .xPaper{padding-block:14px}.xField{margin:8px 0}.xField textarea{height:62px;margin-top:3px;padding:6px 10px}
+   .xEditor{margin:11px 0;padding:9px 13px}.xSend{margin-top:11px;padding-top:11px}.xOptions{margin:11px 0}
+ }
+ .xSuggest{align-items:start;font-size:13px;color:var(--pine);margin:7px 0;line-height:1.7;justify-content:space-between}
+ .xSuggest .soft,.xSuggest button{padding:4px 10px;flex:none}
+ .xOptions{font-size:13px;color:var(--shade);margin:15px 0}.xOptions input[type=date]{padding:5px 8px}
+ .xSend{border-top:1px dashed var(--rule);margin-top:14px;padding-top:15px}
+ .xDesk .go{font-size:14px;padding:10px 17px}
+ .xCopy,.xTrace{padding:18px 0;border-block:1px solid var(--rule);margin:18px 0}
+ .xCopy h3{font-size:17px;font-weight:600;margin:9px 0}
+ .xCopy p,.xTrace p{margin-top:11px;font:calc(16px + var(--fd))/1.9 var(--serif)}
+ .xCopy pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--side);font-size:13px;line-height:1.85;padding:13px;border-radius:10px}
+ .xCopy summary{cursor:pointer;color:var(--pine)}
+ .xHint{font-size:13px;background:var(--warm);color:var(--ocher);border-radius:9px;padding:10px 14px;margin:12px 0}
+ .xState{padding:3px 10px;border-radius:7px;background:var(--side)}
+ .xState.active{background:var(--warm);color:var(--ocher)}.xState.replied{background:var(--mist);color:var(--pine)}
+ .xReceipt h2{margin-top:12px}.xReceipt h2 span{font-size:16px;color:var(--muted)}
+ .xReceipt>.xLine+small{display:block;font-size:12px;margin:8px 0}
+ .xTimeline{margin:16px 0 19px;justify-content:space-between;background:linear-gradient(var(--rule),var(--rule)) center/100% 1px no-repeat}
+ .xTimeline span{background:var(--paper);gap:3px;font-size:12px;color:var(--muted);padding:0 5px}
+ .xTimeline .done{font-weight:600;color:var(--pine)}
+ .xReply{color:var(--pine);background:linear-gradient(115deg,var(--mist),var(--side));padding:16px 21px;border-radius:10px;border-left:3px solid var(--pine)}
+ .xReply p{font:500 calc(18px + var(--fd))/1.8 var(--serif);margin:10px 0}
+ .xReply small{color:var(--shade)}.xWithdraw{margin-top:10px}.xTrace textarea{margin:14px 0}
+ .xProof{max-width:850px;margin:auto;line-height:1.9}.xProof p{font:calc(18px + var(--fd))/2 var(--serif)}
+ .xDesk .danger{color:#ab553b}:host([data-theme=dark]) .xDesk .danger{color:#f7ae97}
+ .xDirect{display:flex;justify-content:flex-end;padding:7px 0}
+ @container book-surface (max-width:965px){
+   .xGrid{gap:20px}.xHead>svg{display:none}.xHead nav button{padding:8px 10px}
+   .xWrap{padding:15px}.xRoute button{padding:6px}.xRoute select{max-width:100px}.xRail select{max-width:52%}
+ }
+ @container book-surface (max-width:770px){
+   .xGrid{grid-template-columns:minmax(0,1fr)}.xHead{min-height:65px;gap:9px;flex-wrap:wrap;padding:9px 14px}
+   .xHead small{display:none}.xHead h1{font-size:19px}.xHead .link{font-size:12px}.xHead nav button{padding:6px 9px}
+   .xRows{max-height:43vh;min-height:120px}.xMail .xRows{max-height:30vh}
+   .xRow{padding-block:12px}.xRow strong{font-size:16px}.xParts button{padding:6px 9px}
+   .xPassage blockquote,.xExtract{max-height:120px}.xIntro,.xPaper{padding:16px}.xDesk .xOptions label{max-width:100%}
+   .xDesk .xTimeline{gap:2px}.xHead nav{gap:1px}.xDesk .xTimeline span{padding:0 2px}
+ }
+ @container book-surface (max-width:500px){
+   .xHead nav{margin:0;width:100%}.xHead nav button{flex:1}.xHead h1{margin-left:11px}
+   .xHead>svg{display:block;left:auto;right:10px;height:46px;top:-6px}.xWrap{padding:12px}
+ }
+
  @media(prefers-reduced-motion:reduce){button{transition:none}}
  `
  return {mount}
