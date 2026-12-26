@@ -1515,4 +1515,80 @@ async function checkLibrary(){
 }
 
 
-checkReader().then(checkMaps).then(checkLesson).then(checkRescue).then(checkLibrary).then(checkEpub).catch(error=>{console.error(error);process.exitCode=1})
+async function checkGenres(){
+  const {execFileSync}=require('node:child_process')
+  const scenes=JSON.parse(execFileSync('python3',['-B','-c',
+    'from test_books_genres import specimens; import json; print(json.dumps(specimens()))'],{cwd:__dirname}))
+  for(const [mode,data] of Object.entries(scenes)){
+    const controller=new AbortController(),calls=[]
+    let hold=false,release
+    vm.runInContext('BookReader',env).mount({host,practice:false,signal:controller.signal,request:(op,body,practice)=>{
+      assert.equal(practice,false)
+      assert.equal(body.scene,'read')
+      calls.push({op,body})
+      if(op==='bookLibrary')return data.shelf
+      if(op==='bookOpen')return data.book
+      if(op==='bookProgressSave')return {...data.book,progress:{anchor:body.anchor,rev:1}}
+      assert.equal(body.genre,mode)
+      assert.equal(body.anchors.length,data.book.paragraphs.length)
+      assert.equal(body.until,body.anchors.at(-1))
+      assert(!('question' in body))
+      if(op==='bookGenrePreview')return {...data.preview}
+      assert.equal(op,'bookGenreGenerate')
+      assert.equal(body.ticket,data.preview.ticket)
+      return hold?new Promise(resolve=>{release=()=>resolve(data.result)}):data.result
+    }})
+    const page=views.at(-1)
+    const click=async key=>{page.fire('click',key);await tick()}
+    const shown=text=>assert(page.innerHTML.includes(text),'Missing '+text)
+    const hidden=text=>assert(!page.innerHTML.includes(text),'Unexpected '+text)
+    await click('library')
+    await click('open-0')
+    for(const p of data.book.paragraphs)await click('mark-'+p.ordinal)
+    page.fire('input','question','未授权问题')
+    const initial=calls.length
+    await click('gStart')
+    const full='gLimit-'+(data.book.paragraphs.length-1)
+    shown('防剧透')
+    hidden('未授权问题')
+    hidden(data.book.paragraphs.at(-1).text)
+    await click('gMode-'+mode)
+    await click(full)
+    assert.equal(calls.length,initial)
+    await click('gPreview')
+    shown('查看请求正文与系统指令')
+    await click('gGenerate')
+    shown('离线示例')
+    if(mode==='people'){
+      shown('人物谱')
+      await click('gWho-1')
+      await click('gCite-1')
+      shown('<mark>沈白在渡口遇见陆伯</mark>')
+      page.fire('input','gTerm','陆伯')
+      await click('gFind')
+      shown('共 1 处')
+      await click('gLimit-0')
+      hidden('陆伯')
+      hidden('人物谱')
+      await click('gBack')
+      await click('gStart')
+      hidden('陆伯')
+      await click(full)
+      await click('gPreview')
+      hold=true
+      await click('gGenerate')
+      await click('cancel')
+      await click('gLimit-0')
+      release()
+      await tick()
+      hidden('陆伯')
+      hidden('人物谱')
+    }
+    await click('gBack')
+    shown('未授权问题')
+    controller.abort()
+  }
+  console.log('OK: genre selection, local lookup, source bounds, model confirmation and stale responses')
+}
+
+checkReader().then(checkGenres).then(checkMaps).then(checkLesson).then(checkRescue).then(checkLibrary).then(checkEpub).catch(error=>{console.error(error);process.exitCode=1})

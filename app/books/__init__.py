@@ -631,7 +631,17 @@ def _dispatch(d):
     return dispatch.action(d)
 
 
+def _genre(d):
+    try:
+        from . import genres
+    except ImportError:
+        raise ValueError('此版本未包含分类研读组件，请更新后再试。') from None
+    return genres.action(d)
+
+
 ACTIONS = {
+    'bookGenrePreview': _genre,
+    'bookGenreGenerate': _genre,
     'bookDispatches': _dispatch,
     'bookDispatchOpen': _dispatch,
     'bookDispatchPreview': _dispatch,

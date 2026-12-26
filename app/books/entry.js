@@ -929,6 +929,7 @@ const BookReader=(()=>{
        <textarea aria-label="问 AI" rows="3" maxlength="160" data-field="question" id="readerQuestion" placeholder="围绕划线写下问题…">${escape(w.question)}</textarea>
        ${btn('askClip',icon('star',16)+' 预览划线共读','go')}
        <div class="jWrite">${btn('includeClip','加入本轮材料 '+icon('forward',15),'link')}${w.journals?journalButton('jFromClip','写研读'):''}</div>
+       ${genreEntry(w)}
        ${w.journals&&w.book.item.format!=='retelling'&&!w.onTrail?btn('rClip',icon('book',16)+' 从这段开始多书共读','link'):''}
        <p class="libNotice">${icon('shield',15)} 仅选中文字和问题，想法留在本机</p>
      </div></div>`
@@ -1474,7 +1475,7 @@ const BookReader=(()=>{
      <h2>${pdf?'跨页阅读地图':'跨章阅读地图'}</h2>
      <p>${pdf?'从原页选句，让 AI 串联证据':'把不同章节的证据放在一起读'}</p>${orbital()}</div>
      <div class="questions">
-       <div class="libRow"><label for="readerQuestion">想读懂什么？</label>${btn('fullText','全书查找 '+icon('search',14),'link')}</div>
+       ${genreEntry(w)}<div class="libRow"><label for="readerQuestion">想读懂什么？</label>${btn('fullText','全书查找 '+icon('search',14),'link')}</div>
        <textarea id="readerQuestion" rows="2" maxlength="160" data-field="question" placeholder="输入问题，或选择一个共读角度…">${escape(w.question)}</textarea>
        <div class="angles">${theme.map((label,i)=>btn('theme-'+i,label,'','',pressed(w.question===promptsFor(w)[i]))).join('')}</div>
        <div class="libRow selectedLines"><b>共读选段</b><small>${pdf?count+' / 6 页':count+' 节　·　'+rows.length+' / 6 段'}</small></div>
@@ -1500,7 +1501,7 @@ const BookReader=(()=>{
    return `<div class="inkPanel"><div class="aiPlate"><div class="where">${icon('star',18)} AI 共读</div>
     <h2>${retelling?'把转述变成问题':'绘制阅读地图'}</h2>
     <p>${retelling?'只提出待核问题，暂不下结论。':'从选中的文字里，辨认事实与推断。'}</p>${seascape()}</div>
-    <div class="questions"><label for="readerQuestion">想读懂什么？</label>
+    <div class="questions">${genreEntry(w)}<label for="readerQuestion">想读懂什么？</label>
      <textarea id="readerQuestion" rows="3" maxlength="160" data-field="question" placeholder="写下问题，或让 AI 帮你梳理线索…">${escape(w.question)}</textarea>
      <div class="libRow">${btn('ideas','换个问题','link')+btn('findText',icon('search',15)+' 本节找线索','link')}</div>
      <div class="libRow selectedLines"><b>本轮材料</b><small>${rows.length} / 6 段 · ${chars} 字</small></div>
@@ -2459,6 +2460,95 @@ const BookReader=(()=>{
     </div></div></div>`
  }
 
+ // R15 · Render this desk exclusively from the bounded selection. No chapter
+ // titles, map labels, previous questions or annotations from the full reader.
+ const genres={
+   people:{kind:'小说',title:'人物关系',lead:'谁和谁，在此处相遇？',action:'绘制人物关系',
+     intro:'从人物的称呼与动作，读出彼此的联系。',hint:'选一处同时写到两个人和他们之间动作的句子。',tone:'#143f38',ink:'#8bd7b1'}
+ }
+ const genreEntry=w=>!w.journals||w.book.item.format==='retelling'?'':btn('gStart',
+   icon('star',18)+`<span><b>AI 研读室</b><small>${!w.clip&&!materialRows(w).length?'先点段号选文，再看人物关系':'人物关系 · 防剧透'}</small></span>`+icon('forward',16),'gEntry')
+ function genreArt(mode){
+   return svg('0 0 360 140',`<g stroke-width=".9"><circle cx="209" cy="66" r="51" stroke="#ffdf99" opacity=".4"/>
+     <circle cx="209" cy="66" r="44" stroke="#ffdf99" stroke-dasharray="1 5" opacity=".7"/>
+     <circle cx="209" cy="66" r="25" stroke="none" fill="#ffe3a8"/>
+     ${repeat(22,i=>`<path d="M0 ${102+i*2} Q60 ${52+i*5} 137 ${87+i*3} T288 ${70+i*3} T388 ${65+i*5}" stroke="var(--gInk)" opacity="${.3+i*.02}"/>`)}
+     <g stroke="#ffe3a8" opacity=".9">
+     <path d="M49 51 92 24 122 53 170 34M265 29 303 53 331 23" stroke-dasharray="2 3"/>
+     ${[[49,51],[92,24],[122,53],[170,34],[265,29],[303,53],[331,23]].map(([x,y],i)=>`<circle cx="${x}" cy="${y}" r="${i%2?3:1.5}" fill="#ffe3a8"/>`).join('')}</g></g>`)
+ }
+ const genreTag=(p,i)=>'S'+(i+1)+' · '+pageRef(p)
+ const genreCite=(g,ref)=>btn('gCite-'+g.refs.indexOf(ref),
+   icon('quote',14)+'<span>'+escape(ref.quote)+'</span><small>'+ref.source.toUpperCase()+'</small>','gCite','',pressed(g.focus===ref))
+ function genrePeople(g){
+   const names=[...new Set(g.items.flatMap(p=>[p.left,p.right]))],who=names[g.person||0]
+   const mentions=g.rows.flatMap((p,i)=>p.text.includes(who)?[i]:[])
+   const related=g.items.filter(p=>[p.left,p.right].includes(who))
+   return `<div class="gLine"><h2>人物谱</h2><small>${names.length} 人 · ${g.items.length} 处联系</small></div>
+     <div class="gPills">${names.map((name,i)=>btn('gWho-'+i,escape(name),'','',pressed(name===who))).join('')}</div>
+     <div class="gTree">
+      <div class="gRoot"><b>${escape(who)}</b>${btn('gMention-'+mentions.at(-1),'最近提及 · S'+(mentions.at(-1)+1)+icon('arrow',14),'link')}</div>
+      <div class="gBranches">${related.map(p=>{
+        const from=p.left===who,other=from?p.right:p.left
+        return `<div class="gBranch"><div>${icon(from?'forward':'back',16)}<span>${escape(p.link)}</span>
+          ${btn('gWho-'+names.indexOf(other),escape(other),'soft')}</div>${genreCite(g,p.ref)}</div>`
+      }).join('')}</div>
+     </div>
+     <small>只连选文中同句出现的名字。动作取自原句，方向由 AI 辨认，别名分开显示。</small>`
+ }
+ function genreNotebook(g){
+   const mode=genres[g.mode]
+   if(g.items?.length)return genrePeople(g)
+   return `<div class="gBlank"><div class="gGlyph">${icon(g.items?'idea':'map',32)}</div>
+    <h2>${g.items?'选文还需要更多线索':mode.lead}</h2><p>${mode.hint}</p>
+    <small>选好范围后预览 AI 请求，确认后才分析。<br>也可以只在选文中查找原文。</small></div>`
+ }
+ function genrePaper(g){
+   const term=g.term||''
+   return `<section class="gPaper"><div class="gLine"><h2>选文</h2><small>${g.rows.length} 处 · ${rowLength(g.rows)} 字</small></div>
+    <div class="gSearch"><input data-field="gTerm" type="search" aria-label="在选文中查找" maxlength="60" placeholder="仅在选文中查找" value="${escape(g.query||'')}">
+     ${btn('gFind',icon('search',16)+' 本机查找','soft')}${term?btn('gClear',icon('close',15),'link','清除查找'):''}</div>
+    ${term?`<small>包含「${escape(term)}」的选文共 ${g.rows.filter(p=>p.text.includes(term)).length} 处</small>`:''}
+    ${g.rows.map((p,i)=>{
+      if(term&&!p.text.includes(term))return ''
+      const a=g.focus?.source==='s'+(i+1)?g.focus.anchor:null
+      const body=a?highlight(p,{start:a.start-p.anchor.start,end:a.end-p.anchor.start}):term?
+        p.text.split(term).map(escape).join('<mark>'+escape(term)+'</mark>'):escape(p.text)
+      return `<section class="gText ${a?'gLit':''}"><small>S${i+1}　${pageRef(p)} · 第 ${p.anchor.start+1}–${p.anchor.end} 字</small><p>${body}</p></section>`
+    }).join('')}</section>`
+ }
+ function genreReview(g,pending){
+   const p=g.preview,r=p.runtime
+   return `<section class="gReview">
+     <div class="gLine"><h2>发送前核对</h2>${pending?'':btn('gEdit','调整范围','link')}</div>
+     <p>仅附本轮选文。书名、划线想法、查找词和历史留在本机。服务可能保留发送内容。</p>
+     <div class="gModel"><b>${escape(modelName(r))}</b>　${[r.backend,r.provider,r.host].filter(Boolean).map(escape).join(' · ')}</div>
+     <details><summary>查看请求正文与系统指令</summary><pre>${escape(p.prompt)}</pre><pre>${escape(p.instructions||'未取得系统指令')}</pre></details>
+     ${pending?'':p.ticket&&r.configured?btn('gGenerate',icon('star',17)+(offline(r)?' 演示生成':' 确认发送并生成'),'go'):
+       `<p role="alert">${escape(r.error||'模型未配置，可在本机查找原文。')}</p>`}
+    </section>`
+ }
+ function genreDesk(g,pending,failure){
+   const mode=genres[g.mode],end=g.rows.at(-1)
+   const choices=g.positions.map((label,i)=>btn('gLimit-'+i,label,'','',pressed(i===g.rows.length-1))).join('')
+   return `<div class="desk lib studyDesk gDesk" style="--gTone:${mode.tone};--gInk:${mode.ink}">
+    <header class="libBar">${btn('gBack',icon('back',16)+' 返回原书','link')}<strong>AI 研读室</strong>
+      <small>${icon('shield',15)} ${g.items?g.demo?'离线示例':'AI 生成 · 待核':'仅本次研读'}</small></header>
+    <div class="libBody"><div class="gPage">
+      <nav class="gTabs" aria-label="选择读法">${Object.entries(genres).map(([id,t],i)=>btn('gMode-'+id,
+       `<small>${two(i)}　${t.kind}</small><b>${t.title}</b>`,'','',pressed(g.mode===id))).join('')}</nav>
+      <section class="gHero">${genreArt(g.mode)}<div><h1>${mode.title}</h1><p>${mode.intro}</p></div>
+       ${pending?btn('cancel','停止等待','soft'):g.preview?btn('gEdit','返回选文','soft'):
+         btn('gPreview',icon('star',18)+' 预览 AI 请求','soft','',end?'':'disabled')}</section>
+      <div class="gLimit"><b>${icon('shield',16)} 防剧透 · 读到</b><div class="gPills">${choices}</div>
+       <small>${end?'截至第 '+end.anchor.end+' 字':'超出上次上限，请指定位置'} · 调整后清空分析</small></div>
+      ${failure?`<div class="alert" role="alert">${escape(failure)}</div>`:''}
+      ${pending?`<div class="libProgress" role="status">${pending==='bookGenreGenerate'?'AI 正在'+mode.action+'。停止等待无法撤回已发请求。':'核对选文与模型中…'}</div>`:''}
+      <div class="gSpread">${genrePaper(g)}<section class="gNotes">${g.preview?genreReview(g,pending):genreNotebook(g)}</section></div>
+      <p class="gFoot">上限仅在研读室内生效。返回原书将恢复完整阅读界面。模型可能带有先验知识，谨慎防剧透时请用本机查找。</p>
+    </div></div></div>`
+ }
+
  function localDesk(l,pending,failure){
    const w=l.read
    const body=w?localReader(l,pending,failure):l.backups?backups(l):l.removal?deletion(l):l.preview?inspectImport(l):l.form?intake(l):catalogue(l)
@@ -2508,6 +2598,7 @@ const BookReader=(()=>{
      if(closeState()!=='ready'){event.preventDefault();event.returnValue=''}
    },{signal})
    function drawLocal(style,focus){
+     if(local.genre)return drawGenre(style,focus)
      if(local.dispatch)return drawDispatch(style,focus)
      if(local.trail?.table)return drawTable(style,focus)
      if(local.trail?.duo)return drawDuo(style,focus)
@@ -3170,7 +3261,7 @@ const BookReader=(()=>{
    }
    function capture(){
      const w=local?.read
-     if(!w||local.dispatch||local.journal||local.trail||pending||w.review||w.view!=='source'||w.clip?.edit)return
+     if(!w||local.genre||local.dispatch||local.journal||local.trail||pending||w.review||w.view!=='source'||w.clip?.edit)return
      const spans=captureLines(root,w)
      if(!spans.length)return
      commitScroll(w);invalidate()
@@ -4539,11 +4630,108 @@ const BookReader=(()=>{
      if(dest)root.querySelector(dest)?.scrollIntoView({block:'start'})
    }
 
+   const genreLimits=new Map()
+   function genreRows(w){
+     if(w.clip)return w.clip.anchors.map(a=>sliceRow(rowAt(w,spanId(w,a)),a))
+     return materialRows(w)
+   }
+   function genreStart(w){
+     const entries=genreRows(w)
+     if(!entries.length||entries.length>6||rowLength(entries)>4000||entries.some(p=>Array.from(p.text.trim()).length<2)){
+       failure='请先点段号或划选原文，选 1 至 6 处，每处至少两字，合计不超过 4,000 字。'
+       return draw()
+     }
+     const last=genreLimits.get(w.book.version)
+     const count=last?entries.filter(({anchor:a,ordinal})=>chapterNo(a)<last.chapter||
+       chapterNo(a)===last.chapter&&(ordinal<last.ordinal||ordinal===last.ordinal&&a.end<=last.end)).length:1
+     const scroll=root.querySelector('main')?.scrollTop,side=root.querySelector('.right')?.scrollTop
+     w.resize?.disconnect()
+     genreReset({positions:entries.map(genreTag),scroll,side,mode:'people'},count)
+   }
+   function genreReset(g,count,mode=g.mode){
+     const w=local.read,rows=genreRows(w).slice(0,count),last=rows.at(-1)
+     if(last)genreLimits.set(w.book.version,{chapter:chapterNo(last.anchor),ordinal:last.ordinal,end:last.anchor.end})
+     // Drop every derived value, including search, evidence, domain state and ticket.
+     local.genre={rows,mode,positions:g.positions,scroll:g.scroll,side:g.side}
+     draw('gTop')
+   }
+   function genreRequest(g,generate){
+     if(!g.rows.length||generate&&!g.preview?.ticket)return
+     const anchors=g.rows.map(p=>p.anchor)
+     const body={...sourceRange(anchors),anchors,until:anchors.at(-1),editionRev:local.read.book.item.rev,genre:g.mode}
+     if(generate){body.ticket=g.preview.ticket;delete g.preview.ticket}
+     g.term=g.query='';g.focus=null
+     return send(generate?'bookGenreGenerate':'bookGenrePreview',body,data=>{
+       check(data.genre===g.mode&&data.paragraphs.length===g.rows.length&&g.rows.every((p,i)=>{
+         const row=data.paragraphs[i]
+         return p.ordinal===row.ordinal&&matches(p,row.anchor,row.text,true)
+       }))
+       if(!generate){
+         check(data.runtime&&typeof data.prompt==='string')
+         g.preview=data
+       }else{
+         check(Array.isArray(data.items)&&data.items.length<=6)
+         const refs=[]
+         function evidence(ref){
+           const row=g.rows.find((p,i)=>ref.source==='s'+(i+1))
+           check(row&&row.ordinal===ref.ordinal&&matches(row,ref.anchor,ref.quote))
+           refs.push(ref)
+           return ref.quote
+         }
+         for(const item of data.items){
+           const quote=evidence(item.ref)
+           check([item.left,item.link,item.right].every(word=>typeof word==='string'&&word&&quote.includes(word)))
+         }
+         Object.assign(g,{items:data.items,demo:data.demo,refs,preview:null,person:0,focus:refs[0]})
+       }
+       return 'gNotes'
+     })
+   }
+   function genreAction(g,key){
+     const [cmd,arg]=key.split('-'),i=Number(arg)
+     if(cmd==='cancel'||cmd==='gEdit'){g.preview=null;return draw()}
+     if(cmd==='gBack'){
+       delete local.genre
+       draw()
+       const main=root.querySelector('main'),side=root.querySelector('.right')
+       if(main)main.scrollTop=g.scroll||0
+       if(side)side.scrollTop=g.side||0
+       return
+     }
+     if(cmd==='gLimit'&&g.positions[i])return i+1===g.rows.length?undefined:genreReset(g,i+1)
+     if(cmd==='gMode'&&Object.hasOwn(genres,arg))return arg===g.mode?undefined:genreReset(g,g.rows.length,arg)
+     if(cmd==='gPreview'||cmd==='gGenerate')return genreRequest(g,cmd==='gGenerate')
+     if(cmd==='gFind'||cmd==='gClear'){
+       if(cmd==='gClear')g.query=''
+       g.term=g.query?.trim();g.focus=null
+       return draw()
+     }
+     if(cmd==='gWho'){g.person=i;return draw()}
+     if(cmd==='gCite'||cmd==='gMention'){
+       const p=g.rows[i]
+       g.focus=cmd==='gCite'?g.refs[i]:{source:'s'+(i+1),anchor:p.anchor}
+       g.term=g.query=''
+       return draw('gQuote')
+     }
+   }
+   function drawGenre(style,focus){
+     const scroll=root.querySelector('.gDesk .libBody')?.scrollTop
+     wiring.disconnect()
+     root.innerHTML=style+genreDesk(local.genre,pending,failure)
+     if(pending)root.querySelectorAll?.('button:not([data-do=cancel]),input,textarea').forEach(el=>el.disabled=true)
+     const body=root.querySelector('.gDesk .libBody')
+     if(!body)return
+     body.scrollTop=focus==='gTop'||failure?0:scroll||0
+     if(focus==='gNotes')root.querySelector('.gNotes')?.scrollIntoView({block:'nearest'})
+     if(focus==='gQuote')root.querySelector('.gLit mark')?.scrollIntoView({block:'center'})
+   }
+
    function localAction(key){
      if(pending&&key!=='cancel')return
      invalidate()
      const l=local
      if(key==='dismissError')return draw()
+     if(l.genre)return genreAction(l.genre,key)
      if(l.dispatch)return dispatchAction(l.dispatch,key)
      if(!offlineFile&&['dispatch','xJournal','xTable','xDuo'].includes(key))return dispatchStart(key)
      if(l.trail?.table)return tableAction(l.trail,key)
@@ -4556,6 +4744,7 @@ const BookReader=(()=>{
        return draw('thoughtField')
      }
      commitScroll(l.read)
+     if(key==='gStart'&&l.read?.journals&&l.read.book.item.format!=='retelling')return genreStart(l.read)
      if(l.away&&key==='backShelf'){
        if(!replaceMap(l.read))return
        l.read.resize?.disconnect()
@@ -4676,6 +4865,7 @@ const BookReader=(()=>{
      }catch(error){
        if(signal.aborted||token!==serial)return
        pending=''
+       if(local?.genre)local.genre.preview=null
        if(local?.dispatch?.preview){
          local.dispatch.preview=null;local.dispatch.mode='write'
        }
@@ -5117,6 +5307,11 @@ const BookReader=(()=>{
    },{signal})
    root.addEventListener('keydown',e=>{
      if(local){
+       if(local.genre){
+         if(e.key==='Escape'){e.preventDefault();act(pending?'cancel':local.genre.preview?'gEdit':'gBack')}
+         if(e.key==='Enter'&&!e.isComposing&&e.target.dataset.field==='gTerm')act('gFind')
+         return
+       }
        if(local.dispatch){
          if(e.key==='Escape'&&!pending){e.preventDefault();act('xBack')}
          return
@@ -5147,6 +5342,7 @@ const BookReader=(()=>{
        const key=e.target.dataset.field
        if(!key||pending)return
        ++serial
+       if(local.genre){if(key==='gTerm')local.genre.query=e.target.value;return}
        if(local.dispatch)return dispatchInput(local.dispatch,key,e.target.value)
        if(local.trail?.table)return tableInput(local.trail.table,key,e.target.value)
        if(local.trail?.duo){
@@ -5220,6 +5416,7 @@ const BookReader=(()=>{
    root.addEventListener('change',e=>{
      if(local){
        if(pending)return
+       if(local.genre)return
        if(local.dispatch){
          const k=e.target.dataset.xselect
          if(k)return dispatchChange(local.dispatch,k,e.target.type==='checkbox'?e.target.checked:e.target.value)
@@ -5275,7 +5472,7 @@ const BookReader=(()=>{
    themeObserver.observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']})
    const wiring=new ResizeObserver(()=>{
      const atlas=local?local.read?.atlas:s?.atlas
-     if(!signal.aborted&&!local?.dispatch&&!local?.journal&&!local?.trail&&atlas)connect(root.querySelector('.constellation'),atlas)
+     if(!signal.aborted&&!local?.genre&&!local?.dispatch&&!local?.journal&&!local?.trail&&atlas)connect(root.querySelector('.constellation'),atlas)
    })
    const observer=new ResizeObserver(layout)
    signal.addEventListener('abort',()=>{observer.disconnect();themeObserver.disconnect();wiring.disconnect();review=null;local=null;if(s){s.atlas=null;if(s.lesson)s.lesson.prompt=null;for(const l of s.exercises.values())l.prompt=null}},{once:true})
@@ -7132,6 +7329,74 @@ const BookReader=(()=>{
    .xHead>svg{display:block;left:auto;right:10px;height:46px;top:-6px}.xWrap{padding:12px}
  }
 
+ /* R15 · A small, closed reading room. */
+ .gEntry{width:100%;justify-content:flex-start;text-align:left;gap:12px;margin:0 0 16px;padding:11px 13px;
+   background:linear-gradient(115deg,var(--mist),var(--light));color:var(--pine);border:1px solid var(--rule);border-radius:12px}
+ .gEntry span{display:grid;flex:1}.gEntry small{font-size:calc(12px + var(--fd));color:var(--shade)}
+ .gEntry:hover{border-color:var(--jade)}
+ .gPage{width:min(94%,1250px);margin:18px auto 30px}
+ .gTabs,.gPills,.gLimit,.gLine,.gSearch,.gHero{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+ .gTabs{display:grid;grid-template-columns:repeat(auto-fit,minmax(164px,1fr));margin-bottom:14px}
+ .gTabs button{gap:14px;min-height:46px;border-radius:10px;border:1px solid var(--rule);background:var(--ground);color:var(--shade)}
+ .gTabs button[aria-pressed=true],.gTabs button:hover{color:var(--pine);background:var(--mist);border-color:var(--jade)}
+ .gTabs b{font:700 calc(17px + var(--fd)) var(--serif)}
+ .gTabs small{color:inherit}
+ .gHero{isolation:isolate;position:relative;overflow:hidden;justify-content:space-between;
+   border-radius:16px;padding:23px 3%;color:#fffcf2;background:var(--gTone)}
+ .gHero>svg{height:100%;position:absolute;right:20%;top:0;z-index:-1}
+ .gHero p{color:#e2f5ed;margin-top:6px}
+ .gHero .soft{background:#fff8e7;border:0;color:var(--gTone);padding:12px 20px}
+ .gLimit{margin:15px 0;color:var(--pine);font-size:calc(13px + var(--fd))}
+ .gLimit small{margin-left:auto}.gPills{gap:6px}
+ .gPills button{font-size:calc(13px + var(--fd));padding:5px 11px;border:1px solid var(--rule);background:var(--ground);color:var(--shade);border-radius:20px}
+ .gPills button:hover{border-color:var(--pine)}
+ .gPills button[aria-pressed=true]{background:var(--gTone);color:#fff8ec;border-color:var(--gTone)}
+ .gSpread{display:grid;grid-template-columns:minmax(0,4fr) minmax(0,5fr);gap:16px;align-items:start}
+ .gPaper,.gNotes{min-width:0;background:var(--paper);border-radius:16px;border:1px solid var(--rule);padding:clamp(16px,2.2cqw,32px);
+   box-shadow:0 5px 16px #0e291407,0 2px 3px #0e291404}
+ .gNotes{background:var(--ground)}
+ .gLine{justify-content:space-between;margin-bottom:16px}
+ .gSearch{flex-wrap:nowrap}
+ .gSearch input{border:1px solid var(--rule);border-radius:9px;padding:9px 12px;min-width:0;flex:1;background:var(--light);color:var(--text);font:inherit}
+ .gSearch .soft{padding:8px 10px}
+ .gText{margin-top:18px;border-top:1px solid var(--rule);padding-top:16px}
+ .gText p,.gCite span{font:calc(17px + var(--fd))/1.95 var(--serif);white-space:pre-wrap}
+ .gText p{margin-top:6px}.gLit small{color:var(--ocher)}
+ .gDesk mark{background:var(--warm);color:var(--text);border-bottom:2px solid var(--goldline)}
+ .gReview p,.gBlank p{color:var(--shade);line-height:1.9}
+ .gModel{margin:15px 0;padding:14px;background:var(--mist);border-radius:10px;color:var(--pine)}
+ .gReview summary{cursor:pointer;color:var(--pine)}.gReview pre{max-height:260px;overflow:auto;white-space:pre-wrap}
+ .gReview .go{margin-top:20px}
+ .gBlank{display:grid;gap:12px;text-align:center;justify-items:center;padding:30px 5%}
+ .gBlank small{line-height:1.9;margin-top:12px}
+ .gGlyph{display:grid;place-items:center;width:64px;height:64px;border-radius:50%;background:var(--mist);color:var(--pine);
+   outline:1px dashed var(--goldline);outline-offset:6px;margin-bottom:12px}
+ .gTree{display:grid;grid-template-columns:minmax(90px,1fr) minmax(0,2.6fr);align-items:center;margin:20px 0;gap:9px}
+ .gRoot{display:grid;justify-items:center;gap:10px;text-align:center}
+ .gRoot b{font:700 calc(21px + var(--fd)) var(--serif);color:var(--pine);background:var(--mist);border:1px solid var(--rule);
+   border-radius:50%;width:94px;min-height:94px;display:grid;align-items:center;padding:12px;outline:1px dashed var(--goldline);outline-offset:5px}
+ .gRoot .link{font-size:calc(12px + var(--fd))}
+ .gBranches{position:relative}.gBranches:before{content:'';position:absolute;right:100%;top:50%;width:14px;border-top:1px solid var(--goldline)}
+ .gBranch{position:relative;padding:12px 0 12px 22px}
+ .gBranch:before,.gBranch:after{position:absolute;left:0;content:'';border-left:1px solid var(--goldline);top:0;bottom:0}
+ .gBranch:first-child:before{top:50%}.gBranch:last-child:before{bottom:50%}
+ .gBranch:after{top:50%;width:16px;height:0;border-top:1px solid var(--goldline)}
+ .gBranch>div{display:flex;gap:8px;align-items:center;color:var(--ocher)}
+ .gBranch button.soft{padding:5px 12px}
+ .gCite{width:100%;text-align:left;justify-content:flex-start;align-items:baseline;gap:8px;padding:10px 13px;margin-top:10px;
+   background:var(--light);border:1px solid var(--rule);border-radius:10px;color:var(--shade)}
+ .gCite span{font-size:calc(15px + var(--fd));line-height:1.8;flex:1}
+ .gCite small,.gCite svg{color:var(--ocher);flex:none}
+ .gCite:hover,.gCite[aria-pressed=true]{background:var(--warm);border-color:var(--goldline)}
+ .gFoot{text-align:center;margin-top:20px;font-size:calc(12px + var(--fd));color:var(--muted)}
+ @container book-surface (max-width:880px){
+   .gHero>svg{opacity:.38;right:0}.gSpread{grid-template-columns:minmax(0,1fr)}.gTabs{grid-template-columns:repeat(2,minmax(0,1fr))}
+   .gPaper{max-height:42vh;overflow:auto}.gLimit small{margin-left:0}.gPage{margin-top:12px}
+ }
+ @container book-surface (max-width:540px){
+   .gHero{padding:16px}.gTabs button{flex-direction:column;gap:4px;padding:8px}.gTree{grid-template-columns:1fr}
+   .gBranches:before{display:none}.gBranch{padding-left:16px}.gBranch:after{width:10px}.gDesk .libBar{justify-content:space-between}
+ }
  @media(prefers-reduced-motion:reduce){button{transition:none}}
  `
  return {mount}

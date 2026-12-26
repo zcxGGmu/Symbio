@@ -1,0 +1,99 @@
+"""R15 — exercise the same scope, prompts and tickets as the reader."""
+import json
+
+from ai_mock import mock_text
+from test_books_archive import Fixture
+
+
+def ref(quote, source='s1'):
+    return dict(source=source, quote=quote)
+
+
+class Genres(Fixture):
+    def material(self, genre, text, fmt='txt'):
+        item = self.add(text, format=fmt, title='书名未授权')
+        key = dict(book=item['book'], version=item['version'], chapter='c1')
+        chapter = self.call('bookOpen', **key)
+        anchors = [p['anchor'] for p in chapter['paragraphs']]
+        return dict(key, revision=chapter['revision'], editionRev=item['rev'], genre=genre,
+                    anchors=anchors, scope=[a['block'] for a in anchors], until=anchors[-1])
+
+    def read(self, d, items):
+        with mock_text(json.dumps(dict(items=items))) as send:
+            preview = self.call('bookGenrePreview', **d)
+            send.assert_not_called()
+            result = self.call('bookGenreGenerate', **d, ticket=preview['ticket'])
+            send.assert_called_once()
+            self.assertEqual(result['paragraphs'], preview['paragraphs'])
+            self.assertTrue(result['demo'])
+            return result['items']
+
+    def test_people_only_visible_names_links_and_quote(self):
+        d = self.material('people', '🕯林秋递信给沈白。信中写着结局。\n未读的陆伯。')
+        a = dict(d['anchors'][0], start=1, end=8)
+        d.update(anchors=[a], scope=['p1'], until=a)
+        with mock_text(''):
+            prompt = self.call('bookGenrePreview', **d)['prompt']
+            for hidden in ('🕯', '结局', '陆伯', '书名未授权', d['version']):
+                self.assertNotIn(hidden, prompt)
+        pair = dict(left='林秋', link='递信给', right='沈白', ref=ref('林秋递信给沈白'))
+        edge, = self.read(d, [pair])
+        self.assertEqual(edge['ref']['anchor'], a)
+        self.assertEqual(self.read(d, []), [])
+        for bad in (dict(right='陆伯'), dict(link='暗杀'), dict(title='结局'),
+                    dict(ref=ref('林秋递信给沈白。')), dict(ref=ref('未读的陆伯', 's2'))):
+            with self.subTest(bad=bad), self.assertRaisesRegex(ValueError, '丢弃'):
+                self.read(d, [pair, dict(pair, **bad)])
+
+    def test_ceiling_and_ticket_bind_the_ordered_spans(self):
+        d = self.material('people', '林秋问沈白。\n陆伯去找林秋。')
+        small = dict(d, anchors=d['anchors'][:1], scope=['p1'], until=d['anchors'][0])
+        with mock_text('{"items":[]}') as send:
+            for bad in (dict(until=small['until']), dict(anchors=d['anchors'][::-1], until=small['until']),
+                        dict(editionRev=2), dict(question='额外要求'), dict(practice=True)):
+                with self.assertRaises(ValueError):
+                    self.call('bookGenrePreview', **dict(d, **bad))
+            ticket = self.call('bookGenrePreview', **d)['ticket']
+            with self.assertRaises(ValueError):
+                self.call('bookGenreGenerate', **small, ticket=ticket)
+            send.assert_not_called()
+
+    def test_recheck_archive_after_inference(self):
+        d = self.material('people', '林秋问沈白。')
+        def intervene(route, prompt):
+            self.call('bookArchive', book=d['book'], version=d['version'], rev=1, archived=True)
+            return '{"items":[]}'
+        with mock_text('') as send:
+            send.side_effect = intervene
+            ticket = self.call('bookGenrePreview', **d)['ticket']
+            with self.assertRaises(ValueError):
+                self.call('bookGenreGenerate', **d, ticket=ticket)
+            send.assert_called_once()
+
+    def test_retelling_cannot_be_quoted(self):
+        d = self.material('people', '我的转述', 'retelling')
+        with mock_text(''), self.assertRaises(ValueError):
+            self.call('bookGenrePreview', **d)
+
+
+def scene(genre, text, items):
+    """Disposable, authenticated display data for the renderer tests."""
+    t = Genres()
+    t.setUp()
+    try:
+        d = t.material(genre, text)
+        book = t.call('bookOpen', book=d['book'], version=d['version'], chapter='c1')
+        with mock_text(json.dumps(dict(items=items))):
+            preview = t.call('bookGenrePreview', **d)
+            result = t.call('bookGenreGenerate', **d, ticket=preview['ticket'])
+        return dict(shelf=t.call('bookLibrary'), book=book, preview=preview, result=result)
+    finally:
+        t.doCleanups()
+
+
+def specimens():
+    return {
+        'people': scene('people', '林秋向沈白借了把伞。\n沈白在渡口遇见陆伯。',
+                        [dict(left='林秋', link='向', right='沈白', ref=ref('林秋向沈白借了把伞')),
+                         dict(left='沈白', link='遇见', right='陆伯', ref=ref('沈白在渡口遇见陆伯', 's2'))]),
+    }
