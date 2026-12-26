@@ -1,4 +1,5 @@
 """Logical book snapshots for Symbio ZIPs. No extraction or SQL from a backup."""
+import base64
 from datetime import datetime
 import json
 import os
@@ -11,11 +12,12 @@ from . import SAMPLE, _blocks, _study_fields, _unique_fields
 from . import library as lib, records
 
 INDEX = '书籍/书库.json'
-SOURCE = re.compile(r'书籍/原件/([0-9a-f]{16})\.utf8')
+SOURCE = re.compile(r'书籍/原件/([0-9a-f]{16})\.(utf8|epub)')
 MAX_INDEX = 16 * 1024**2
 MAX_BYTES = 64 * 1024**2
 MAX_FILES = 4096
 FORMAT = 1
+EPUB_FORMAT = 2
 _TABLES = {
     'editions': tuple(s.strip() for s in lib._META.split(',')),
     'sources': ('version', 'original', 'digest'),
@@ -50,15 +52,19 @@ def _decode(raw):
         raise ValueError(_INVALID) from None
 
 
-def _source(version):
-    return f'书籍/原件/{desk.ident(version)}.utf8'
+def _source(version, fmt='txt'):
+    suffix = 'epub' if fmt == 'epub' else 'utf8'
+    return f'书籍/原件/{desk.ident(version)}.{suffix}'
 
 
 def limit(name):
     """Per-entry whitelist for the public restore reader, before decompression."""
     if name == INDEX:
         return MAX_INDEX
-    return lib.BYTE_LIMIT if SOURCE.fullmatch(name) else 0
+    match = SOURCE.fullmatch(name)
+    if not match:
+        return 0
+    return lib.epub.LIMIT if match[2] == 'epub' else lib.BYTE_LIMIT
 
 
 def _studies(root, practice):
@@ -143,13 +149,16 @@ def _snapshot(root, practice):
         if db is not None:
             tables = _check_db(db)
             size = 0
-            for row in db.execute('SELECT * FROM sources ORDER BY rowid'):
+            for row in db.execute('SELECT s.*, e.format FROM sources s LEFT JOIN editions e '
+                                  'ON s.version=e.version ORDER BY s.rowid'):
                 data = row['original']
                 _check(isinstance(data, bytes) and lib._digest(data) == row['digest'],
                        '原件校验失败，请保留原书库。')
                 size += len(data)
                 _check(size <= MAX_BYTES and len(members) < MAX_FILES-1, '书库超过单次备份上限。')
-                members[_source(row['version'])] = data
+                if row['format'] == 'epub':
+                    meta['schema'] = EPUB_FORMAT
+                members[_source(row['version'], row['format'])] = data
                 meta['sources'].append(dict(version=row['version'], digest=row['digest'], size=len(data)))
             metadata_size = len(_encode(meta))
             for table in tables - {'sources'}:
@@ -183,7 +192,7 @@ def snapshot(base, *, practice):
     return members
 
 
-def _chapters(meta, members):
+def _chapters(meta, members, paths):
     # Many short lines can expand a small ZIP into millions of Python objects.
     # Parse and verify every source, retaining only chapters used by saved anchors.
     needed = {(row['version'], row['chapter']) for key in ('marks', 'records')
@@ -195,9 +204,10 @@ def _chapters(meta, members):
         book, version = desk.ident(item['book']), desk.ident(item['version'])
         _check(version not in editions and _positive(item['rev']) and type(item['archived']) is int
                and item['archived'] == (item['rev']-1) % 2)
-        raw = members[_source(version)]
+        raw = members[paths[version]]
+        text = base64.b64encode(raw).decode('ascii') if item['format'] == 'epub' else raw.decode('utf-8')
         fields, _, sections = lib._prepare(dict({k:item[k] for k in lib._FIELDS - {'book','text'}},
-                                                synthetic=True, text=raw.decode('utf-8')))
+                                                synthetic=True, text=text))
         _check(_encode(fields) == _encode({k:item[k] for k in fields})
                and titles.setdefault(book, item['title']) == item['title']
                and item['fingerprint'] not in fingerprints, '书目与原件不符或版本重复。')
@@ -209,7 +219,7 @@ def _chapters(meta, members):
                 chapters[section['chapter']] = (lib._chapter(item, section), offset)
             offset += len(section['lines'])
         editions[version] = chapters
-    _check(set(members) == {INDEX, *(_source(k) for k in editions)})
+    _check(set(members) == {INDEX, *paths.values()})
     return editions
 
 
@@ -219,20 +229,22 @@ def _validate(members, practice):
            and sum(map(len, members.values())) <= MAX_BYTES)
     meta = _decode(members[INDEX])
     _check(isinstance(meta, dict) and set(meta) | {'records'} == {'schema','practice','studies', *_TABLES}
-           and type(meta['schema']) is int and meta['schema'] == FORMAT
+           and type(meta['schema']) is int and meta['schema'] in (FORMAT, EPUB_FORMAT)
            and all(isinstance(meta.get(k, []), list) for k in _TABLES), '书库备份版本不兼容或缺少记录。')
     _check(meta['practice'] is practice, '备份与当前资料区不匹配。')
     _check(len(meta['sources']) == len(meta['editions']) == len(members)-1)
+    paths = {item['version']:_source(item['version'], item['format']) for item in meta['editions']}
+    _check(meta['schema'] == (EPUB_FORMAT if any(k.endswith('.epub') for k in paths.values()) else FORMAT))
     seen = set()
     for row in meta['sources']:
         _check(isinstance(row, dict))
         version = desk.ident(row.get('version'))
-        raw = members.get(_source(version))
+        raw = members.get(paths[version])
         _check(raw and version not in seen and _positive(row.get('size'))
                and row == dict(version=version, size=len(raw), digest=lib._digest(raw)),
                '原件长度或摘要不匹配。')
         seen.add(version)
-    editions = _chapters(meta, members)
+    editions = _chapters(meta, members, paths)
     ids, spans, positions = set(), set(), set()
     for table in ('marks', 'positions'):
         for row in meta[table]:
@@ -311,6 +323,7 @@ def read_members(archive, entries, *, practice):
 
 def _rebuild(folder, members, meta):
     if meta['editions'] or meta.get('records'):
+        paths = {item['version']:_source(item['version'], item['format']) for item in meta['editions']}
         path = lib._file(folder)
         with lib._connect(path, True) as db:
             if meta.get('records'):
@@ -320,7 +333,7 @@ def _rebuild(folder, members, meta):
                 for item in meta.get(table, []):
                     row = dict(item)
                     if table == 'sources':
-                        row['original'] = members[_source(row['version'])]
+                        row['original'] = members[paths[row['version']]]
                     if table == 'records':
                         row['payload'] = json.dumps(row['payload'], ensure_ascii=False)
                     if table == 'marks':

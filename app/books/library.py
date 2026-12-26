@@ -1,5 +1,5 @@
 """R05 local editions. Import previews are stateless. An edition and its
-unaltered UTF-8 source are committed in one SQLite transaction, per zone.
+unaltered UTF-8 or EPUB source are committed in one SQLite transaction, per zone.
 No file paths, HTML rendering, model calls or shared task storage here.
 """
 from contextlib import closing, contextmanager
@@ -10,13 +10,14 @@ import sqlite3
 import time
 
 import desk
+from . import epub
 
 
 SCHEMA = 3
 PARSER = 1
 BYTE_LIMIT = 224 * 1024
 PAPER = ('excerpt', 'retelling')
-FORMATS = ('txt', 'md') + PAPER
+FORMATS = ('txt', 'md', 'epub') + PAPER
 _BASE = {'op', 'scene', 'practice'}
 _FIELDS = {'title', 'author', 'translator', 'edition', 'format', 'heading', 'page', 'text', 'book'}
 _HEADING = re.compile(r'^(?:第[〇零一二三四五六七八九十百千万两\d]+[章回节卷部篇]|chapter\s+\d+\b)', re.I)
@@ -291,13 +292,20 @@ def _prepare(d):
     fmt, text = d.get('format'), d.get('text')
     _check(fmt in FORMATS and isinstance(text, str) and not _CONTROL.search(text),
            '请提供 UTF-8 纯文本、Markdown 或纸书短摘。')
-    raw = text.encode()
-    _check(len(raw) <= BYTE_LIMIT and (fmt not in PAPER or len(text) <= 4000),
-           '文本上限为 224 KiB，纸书短摘限 4,000 字。')
     fields = dict(title=_text(d, 'title', 100, True), author=_text(d, 'author', 60),
                   translator=_text(d, 'translator', 60), edition=_text(d, 'edition', 60, True),
                   format=fmt, heading=_text(d, 'heading', 80), page=_text(d, 'page', 24))
     _check(fmt in PAPER or not (fields['heading'] or fields['page']))
+    if fmt == 'epub':
+        raw = epub.decode(text)
+        result = epub.parse(raw)
+        sections = result['sections']
+        fields.update(sectionCount=len(sections), paragraphCount=sum(len(c['lines']) for c in sections),
+                      characters=result['characters'], fingerprint=_digest(raw), parser=PARSER)
+        return fields, raw, sections
+    raw = text.encode()
+    _check(len(raw) <= BYTE_LIMIT and (fmt not in PAPER or len(text) <= 4000),
+           '文本上限为 224 KiB，纸书短摘限 4,000 字。')
     sections = _parse(text, fmt, fields['heading'])
     normalized = text.removeprefix('\ufeff').replace('\r\n', '\n').replace('\r', '\n')
     # Identical notes on different paper sources are distinct reader entries.
@@ -348,6 +356,8 @@ def _read(db, book, version):
     source = db.execute('SELECT original,digest FROM sources WHERE version=?', (version,)).fetchone()
     _check(source and item['parser'] == PARSER and _digest(source['original']) == source['digest'],
            '本地原件或解析版本已变化，请保留原库并重新核对。')
+    if item['format'] == 'epub':
+        return item, epub.parse(source['original'])['sections']
     return item, _parse(source['original'].decode(), item['format'], item['heading'])
 
 
@@ -366,6 +376,8 @@ def chapter(d):
     section = next((c for c in sections if c['chapter'] == d.get('chapter')), None)
     _check(section, '未找到这一章。')
     index = [dict(chapter=c['chapter'], heading=c['heading']) for c in sections]
+    if 'layout' in section and d.get('op') == 'bookOpen' and 'scope' not in d:
+        extra['layout'] = section['layout']
     return _chapter(item, section), dict(item=item, title=item['title'], edition=item['edition'],
                                          heading=section['heading'], contents=index, **extra)
 
@@ -374,7 +386,7 @@ def full_search(d):
     """Bound response size; return exact codepoint coordinates, not a chapter dump."""
     term = _text(d, 'term', 80, True)
     offset = d.get('offset', 0)
-    _check(type(offset) is int and 0 <= offset <= BYTE_LIMIT, '请核对查找位置。')
+    _check(type(offset) is int and 0 <= offset <= 4 * 1024**2, '请核对查找位置。')
     with _database(d) as db:
         item, sections = _read(db, d.get('book'), d.get('version'))
     _check(type(d.get('editionRev')) is int and item['rev'] == d.get('editionRev'))
