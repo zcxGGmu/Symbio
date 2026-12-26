@@ -44,6 +44,7 @@ class FocusTests(VaultCase):
         self.assertEqual(store.archive(desk.root()),frozen)
         self.assertEqual(result,self.call('Focus'))
         self.assertEqual([x['code'] for x in result['items']],[CODE,CODE,OTHER])
+        self.assertEqual(result['highlights'],[result['items'][i]['id'] for i in (0,2)])
         card = next(x for x in result['items'] if x['kind']=='event' and x['held'])
         self.assertTrue(card['alert'])
         self.assertEqual(card['tasks'][0]['rev'],1)

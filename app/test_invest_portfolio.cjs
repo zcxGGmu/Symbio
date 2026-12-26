@@ -20,7 +20,17 @@ global.api=async(op,data,zone)=>{
   if(op==='investLedgerLock')return {}
   if(op==='investLedgerIdeas')return {chains:{x:[1,2].map(version=>({id:'x',version,logic:'原判断'+version,
     source:{title:'旧版任务',evidence:[{text:'原文片段'+version}]},decision:'维持',code:'600123.SH',at:t.day}))}}
-  if(op==='investLedgerFocus')return {day:t.day,held:1,watched:1,errors:0,items:[
+  if(op==='investLedgerDailyPreview'){
+    assert.equal(data.snapshot,'daily')
+    assert.equal(data.logic,undefined)
+    return {ticket:'day',runtime:{model:'mock'},instructions:'仅核验',prompt:'匿名摘要类别'}
+  }
+  if(op==='investLedgerDailyGenerate'){
+    assert.equal(data.ticket,'day')
+    return {day:t.day,items:[{answer:{ref:'E1',topic:'经营现金流',question:'核验问题？',counter:'反证问题？'},
+      id:'doc',held:true,kind:'report',title:'合成财报',at:t.day,reasons:[],holdings:[],tasks:[],evidence:[]}]}
+  }
+  if(op==='investLedgerFocus')return {day:t.day,held:1,watched:1,errors:0,snapshot:'daily',batch:['doc'],items:[
     {id:'doc',held:true,kind:'event',code:'600123.SH',title:'合成公告',at:t.day,
       reasons:['全账户仓位 10%'],holdings:[],tasks:[],evidence:[{title:'原始披露',text:'测试原文'}]}]}
   if(op==='investLedgerAIPreview'){
@@ -36,7 +46,7 @@ global.api=async(op,data,zone)=>{
 const ctx={v:{work:{}},zone:true,active:()=>true,go(page){ctx.v.page=page;ctx.render()},
   btn:(a,t)=>'<button>'+t+'</button>',render(){markup=P.view(ctx)},
   pop:{open:false,close(){this.open=false},replaceChildren(){modal=null},addEventListener(){},removeEventListener(){}},
-  dialog(title,body){modal={body};ctx.pop.open=true},q:s=>s==='.bookForm'?modal:s==='#bkPassword'?password:s.includes('bkSend')?{}:null}
+  dialog(title,body){modal={body};ctx.pop.open=true},q:s=>s==='.bookForm'?modal:s==='#bkPassword'?password:s.includes('Send')?{}:null}
 const act=async (a,k='')=>{assert.ok(P.action(ctx,a,k));await new Promise(resolve=>setImmediate(resolve))}
 ;(async()=>{
   await act('bkEnter');await act('bkStart');await act('bkOpen')
@@ -58,6 +68,11 @@ const act=async (a,k='')=>{assert.ok(P.action(ctx,a,k));await new Promise(resolv
   await act('bkFocus')
   assert.match(markup,/测试原文/)
   assert.match(markup,/全账户仓位/)
+  await act('bkDailyPreview')
+  assert.match(modal.body,/匿名摘要类别/)
+  assert.equal(calls.at(-1),'investLedgerDailyPreview')
+  await act('bkDailySend')
+  assert.match(markup,/反证问题/)
   await act('bkIdeas')
   assert.match(markup,/原文片段2/)
   await act('bkVersion','1')
@@ -65,7 +80,7 @@ const act=async (a,k='')=>{assert.ok(P.action(ctx,a,k));await new Promise(resolv
   assert.match(markup,/原文片段1/)
   assert.doesNotMatch(markup,/原文片段2/)
   await act('bkCover')
-  assert.doesNotMatch(markup,/合成公告|全账户仓位|600123|private alias|原文片段|原判断/)
+  assert.doesNotMatch(markup,/合成公告|全账户仓位|600123|private alias|原文片段|原判断|反证问题/)
   await act('bkHide')
   await act('bkHide')
   assert.doesNotMatch(markup,/47,?832|private alias|600123|5,?167|权重超限|是否跨户集中|是否权重失真/)

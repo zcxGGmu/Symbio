@@ -75,7 +75,7 @@ const InvestPortfolio=(()=>{
  }
  function clearForm(c,b){
    b.dispose?.()
-   delete b.dispose;delete b.draft;delete b.ref;delete b.editIdea;delete b.paper;delete b.ticket;delete b.csv;delete b.edit;delete b.permit;delete b.mapping
+   delete b.dispose;delete b.edition;delete b.draft;delete b.ref;delete b.editIdea;delete b.paper;delete b.ticket;delete b.csv;delete b.edit;delete b.permit;delete b.mapping
  }
  function form(c,b,title,body){
    c.dialog(title,'<div class="bookForm">'+body+'<p class="up" role="alert"></p></div>')
@@ -88,7 +88,7 @@ const InvestPortfolio=(()=>{
    c.pop.addEventListener('close',close)
    b.dispose=()=>{if(c.q('.bookForm')&&c.pop.open)c.pop.close();clear()}
  }
- const focusNames={event:'公开披露',report:'财报摘要',signal:'异动提醒',gap:'资料缺口',task:'任务复查',idea:'判断复查'}
+ const focusNames={news:'本机资讯',event:'公开披露',report:'财报摘要',signal:'异动提醒',gap:'资料缺口',task:'任务复查',idea:'判断复查'}
  function sources(items){
    return items.map(x=>`<section><b>${html([x.id,x.title,x.source,x.date,x.time].filter(Boolean).join('　'))}</b>
      <p>${html(x.text||x.due)} ${html(x.formula)}</p>
@@ -104,28 +104,88 @@ const InvestPortfolio=(()=>{
      return `<p>${html(account.alias)}　${account.entries.filter(x=>ids.has(x.id)).map(x=>html('#'+x.order+' v'+x.version+' '+x.at+' '+kinds[x.kind])).join('<br>')}</p>`
    }).join('')
    return `<div class="bkSources"><p>${html(row.reasons.join(' · '))}</p>
+     ${(row.theses||[]).map(x=>`<div class="bkThesis"><small>本人判断 v${x.version} · 复查 ${html(x.due)}</small><b>　${html(x.logic)}</b>
+       <p class="accent">${html(x.comparison||[x.status,x.trigger].filter(Boolean).join(' · '))}</p>
+       <p>观察　${html(x.measure)}<br>失效　${html(x.failure)}<br>竞争解释　${html(x.alternative||'见原始判断')}</p>
+       ${c.btn('bkReadIdea','查看原始判断',x.id+'/'+x.version,'accent')}</div>`).join('')}
+     ${dailyDetail(c,row)}
      ${held?`<details><summary>持仓依据 · 当前有效流水</summary>${held}</details>`:''}
      ${row.tasks.map(x=>`<p>${html(x.title)} · 任务 v${Number(x.rev)} · ${html(x.due||'未定日期')}</p>`).join('')}
-     ${(row.theses||[]).map(x=>`<div class="bkThesis"><small>本人判断 v${x.version} · ${html(x.due)}</small><b>　${html(x.logic)}</b><p>观察　${html(x.measure)}<br>失效　${html(x.failure)}</p>${c.btn('bkReadIdea','查看原始判断',x.id,'accent')}</div>`).join('')}
      ${sources(row.evidence)}
      ${row.url?`<p><a rel="noopener noreferrer" target="_blank" href="${html(row.url)}">公开 PDF ↗</a> · 打开将访问披露网站</p>`:''}
      ${row.file?`<small>本机原件 · ${html(row.file.digest)}</small>${c.btn('bkPaper','查看原件',row.id,'accent')}`:row.url?'<p>只有披露索引，未核对正文。</p>':''}
      ${a?`<h3>已有 AI 核验 · 待核实</h3>${['hypothesis','counter','test'].map(key=>`<p>${html(a.result[key].text)}　${html(a.result[key].refs.join('、'))}</p>`).join('')}${sources(a.items)}`:''}
    </div>`
  }
+ const highlights=f=>f.items.filter(x=>!f.highlights||f.highlights.includes(x.id)).slice(0,3)
+ function dailyTools(c,f){
+   if(!f.counts)return ''
+   const n=f.counts
+   return `<div class="bkDaily"><div><b>今日优先核查</b>　持仓 ${n.holdings}　自选 ${n.watch}　到期 ${n.due}　缺口 ${n.gaps}
+     <small>${f.status} · 今日已占 ${f.used} / ${f.prefs.limit} 条 · 来源过滤 ${f.filtered} 条${f.blocked?' · '+f.blocked+' 次待核对或失败，请查看记录':''}</small></div>
+     <i></i>${c.btn('bkBudget','阅读设置')}${c.btn('bkArchive','研读记录')}
+     ${f.batch.length?c.btn('bkDailyPreview','✦ 预览 '+f.batch.length+' 条','','primary'):''}</div>`
+ }
+ function dailyDetail(c,row){
+   const a=row.answer,p=row.public
+   return `${row.status?`<p><span class="tag">${html(row.status)}</span>　${html(row.topics?.join(' · '))}</p>`:''}
+     ${a?`<div class="bkThesis"><small>AI 排序 ${a.rank} · ${a.ref} · ${html(a.topic)} · 核验问题</small>
+       <p>${html(a.question)}<br>反证　${html(a.counter)}</p>${c.btn('bkEdition','当时依据 ↗',row.edition,'accent')}</div>`:''}
+     ${p?`<div class="bkThesis"><small>复用公开简报 · ${html(p.brief)} · ${html(p.finding.refs.join('、'))}</small>
+       <p>${html(p.finding.fact)}<br>待核推断　${html(p.finding.why)}<br>${html(p.finding.question)}</p></div>`:''}
+     ${row.metrics?`<section><b>同币种、同期累计对照</b>
+       ${Object.entries(row.metrics).map(([name,m])=>`<p>${html(name)}　${m.previous==null?'缺可比同期':html(m.priorTerm+'　'+m.previous)} → ${html(m.term+'　'+m.current+' 亿 '+m.unit)}
+       <br><small>${html(m.hits.join(' · ')||'未观察到所列变化')} · 本期与上年同期原值直接比较</small></p>`).join('')}
+       <small>第三方摘要，需核对原表和财务附注。未自动改变本人判断。</small></section>`:''}
+     ${row.spans?.length?`<details><summary>原文节选 · ${row.spans.length} 段</summary>${sources(row.spans)}
+       ${row.spans.map(s=>c.btn('bkSpan','核对第 '+Number(s.page)+' 页',row.id+'/'+s.page,'accent')).join('')}</details>`:''}`
+ }
+ function dailyOptions(c,b){
+   const f=b.focus,p=f.prefs
+   const checks=(label,keys,values,prefix)=>`<p>${label}</p><div class="bkChecks">${keys.map((k,i)=>`<label><input type="checkbox" id="bk${prefix}${i}" ${values.includes(k)?'checked':''}>${focusNames[k]||html(k)}</label>`).join('')}</div>`
+   form(c,b,'每日个人简报 · 阅读设置',field('Limit','每日新增匿名研读条数 · 0 至 8',p.limit,'number','min="0" max="8"')+
+     checks('纳入简报的材料来源',['event','report','signal','news'],p.sources,'Scope')+
+     checks('优先主题 · 仅在本机排序',f.topics,p.topics,'Priority')+
+     '<p>按北京时间计数。到期复查和资料缺口始终保留。失败或中断也占用本次额度，避免重复发送。不会开启后台模型调用。</p>'+c.btn('bkSetBudget','保存并重算','','primary'))
+ }
+ function dailyPreview(c,b,r){
+   b.ticket=r.ticket
+   const rt=r.runtime
+   form(c,b,'个人简报 · 本轮授权',`<p>本轮发送匿名材料类别、公开主题与变化类别。模型可能推知研究方向。证券身份、持仓、交易、买入理由、阈值及笔记不会进入正文。</p>
+     <p>${html([rt.provider,rt.model,rt.host].filter(Boolean).join(' · ')||rt.error)}</p>
+     <details><summary>本机对应材料 · 不发送</summary>${b.focus.batch.map((id,i)=>`<p>E${i+1}　${html(b.focus.items.find(x=>x.id===id).title)}</p>`).join('')}</details>
+     <small>服务指令</small><pre>${html(r.instructions)}</pre><small>实际发送正文</small><pre>${html(r.prompt)}</pre>
+     ${r.ticket?c.btn('bkDailySend','确认仅本次发送','','primary'):'<p>未获得模型票据，本地扫描仍可使用。</p>'}`)
+ }
+ function dailyRecord(c,b,r){
+   b.edition=r
+   form(c,b,'个人研读记录 · '+html(r.at.slice(0,10)),`<p>${html(r.state)}　${html(r.model)}</p>
+     ${r.sources.map((x,i)=>{
+       const a=r.answers?.[x.key]
+       return `<details open><summary>E${i+1} · ${html(x.code)} · ${html(x.title)}</summary>
+         ${a?`<p>核实　${html(a.question)}<br>反证　${html(a.counter)}</p>`:''}
+         <pre>${html(JSON.stringify(r.packet['E'+(i+1)]))}</pre><p>${html(x.reasons.join(' · '))}</p>
+         ${x.theses.map(t=>`<p>本人判断 v${t.version} · ${html(t.logic)}<br>失效条件　${html(t.failure)}</p>`).join('')}
+         ${sources([...x.evidence,...x.spans||[]])}
+         ${x.file?c.btn('bkOldPDF','核对原件',i,'accent'):''}</details>`
+     }).join('')}`)
+ }
  function focusView(c,b){
    const f=b.focus
-   const items=f.items.filter(x=>!b.filter||(b.filter==='held'?x.held:b.filter==='watch'?!x.held:x.kind===b.filter))
+   const items=f.items.filter(x=>{
+     const group=['idea','task'].includes(x.kind)?'due':x.kind==='gap'?'gap':x.held?'held':'watch'
+     return !b.filter||b.filter===group
+   })
    const row=items.find(x=>x.id===b.card)||items[0]
-   return `<div class="bkFocus"><header>${c.btn('bkBack','← 组合')}<strong>与我有关</strong><small>${f.day} · 本机扫描</small><i></i>
+   return `<div class="bkFocus bkPersonalDaily"><header>${c.btn('bkBack','← 组合')}<strong>与我有关</strong><small>${f.day} · 本机扫描</small><i></i>
      ${c.btn('bkFocus','重新扫描','','accent')}${c.btn('bkCover','隐藏明细')}</header>
-     <div class="bkColumns"><section class="scroll"><div class="bkFilter">
-     ${[['','全部'],['held','持仓'],['watch','自选'],['task','任务'],['idea','到期'],['gap','缺口']].map(([k,v])=>c.btn('bkFilter',v,k,(b.filter||'')===k?'active':'')).join('')}</div>
-     ${items.map((x,i)=>c.btn('bkCard',`<small>${String(i+1).padStart(2,'0')}　${html(x.code)}　·　${focusNames[x.kind]}　${html(x.at.slice(5,10))}</small><b>${html(x.title)}</b>
-     <small>${html(x.reasons.join('　/　'))}</small>`,x.id,'bkStory '+(x===row?'active':''))).join('')||'<p>所选范围暂无可核验项目。</p>'}
+     ${dailyTools(c,f)}<div class="bkColumns"><section class="scroll"><div class="bkFilter">
+     ${[['','全部'],['held','持仓事件'],['watch','自选线索'],['due','待复查'],['gap','缺口']].map(([k,v])=>c.btn('bkFilter',v,k,(b.filter||'')===k?'active':'')).join('')}</div>
+     ${items.map((x,i)=>c.btn('bkCard',`<small>${String(i+1).padStart(2,'0')}　${html(x.code)}　·　${focusNames[x.kind]}　${html(x.at.slice(5,10))}</small><b>${html(x.headline||x.title)}</b>
+     <small>${html(x.reasons.join(' · '))}</small>`,x.id,'bkStory '+(x===row?'active':''))).join('')||'<p>所选范围暂无可核验项目。</p>'}
      </section><aside class="scroll"><small>持仓 ${f.held} 只 · 跟踪 ${f.watched} 只 · 近 30 日披露及 7 日提醒</small>
      ${f.errors?`<p class="up">${f.errors} 只标的材料校验失败，已跳过。</p>`:''}
-     ${row?`<h2>${html(row.name||row.code)} · ${html(row.title)}</h2>${['event','signal','report','task'].includes(row.kind)?c.btn('bkLogFocus','记录判断',row.id,'primary'):''}${focusProof(c,b,row)}`:'<p>不自动查询未跟踪的持仓。请先核对本机行情库和披露同步范围。</p>'}
+     ${row?`<h2>${html(row.name||row.code)} · ${html(row.headline||row.title)}</h2>${['event','signal','report','news','task'].includes(row.kind)?c.btn('bkLogFocus','记录判断',row.id,'primary'):''}${focusProof(c,b,row)}`:'<p>不自动查询未跟踪的持仓。请先核对本机行情库和披露同步范围。</p>'}
      </aside></div></div>`
  }
  async function paper(c,b,file,page){
@@ -144,6 +204,7 @@ const InvestPortfolio=(()=>{
      ${src.fields?src.fields.map(t=>`<p>${html(t)}</p>`).join('')+html(src.source):''}
      ${src.trade?`<p>${html(src.trade.code)} · ${html(src.trade.qty)} 股 × ${html(src.trade.price)} · 费用 ${html(src.trade.fee)}</p>`:''}
      ${f?`<p>简报当时的推断 · 待核实</p><p>${html(f.fact)}　${html(f.why)}　${html(f.refs.join('、'))}</p>`:''}
+     ${src.review?`<p>AI 待核　${html(src.review.question)}<br>反证　${html(src.review.counter)}</p>`:''}
      ${sources(src.evidence)}${view&&src.file?c.btn('bkOriginPDF','原件 ↗','file','accent'):''}
      ${src.evidence.map((e,i)=>view&&e.file&&e.digest?c.btn('bkOriginPDF','查看第 '+Number(e.page)+' 页',i,'accent'):'').join('')}
      </div>`
@@ -305,7 +366,7 @@ const InvestPortfolio=(()=>{
    <select id="bkAccount" aria-label="切换账户">${opts(b.accounts.map((x,i)=>[x.id,(b.hidden?'账户 '+(i+1):x.alias)+' · '+x.currency]),a.id)}</select>
    ${c.btn('bkNew','＋ 账户')}<i></i>${c.btn('bkHide',b.hidden?'显示明细':'隐藏金额','','accent')}
    ${b.hidden?'':c.btn('bkCsv','导入 CSV')+c.btn('bkManual','＋ 记一笔','','primary')}</div>
-   ${b.hidden?'<div class="bookStart"><h2>••••••</h2><p>金额、持仓和流水已隐藏</p></div>':`${dashboard(c,b,a)}
+   ${b.hidden?'<div class="bookStart"><h2>••••••</h2><p>金额、持仓和流水已隐藏</p></div>':`${b.highlights?.length?`<div class="bkHighlights"><b>今日先看</b>${b.highlights.map((x,i)=>c.btn('bkPriority',html((i+1)+'　'+x.code+' · '+(x.headline||x.title)),x.id)).join('')}</div>`:''}${dashboard(c,b,a)}
    <header><strong>当下对账</strong><i></i><small>最新余额 · 不随估值日切换</small></header>
    ${currencies(c,b,a)}${history(c,a)}`}</div>`
  }
@@ -371,6 +432,12 @@ const InvestPortfolio=(()=>{
      if(!b.busy&&day.value)personal(c,'bkRefresh')
      day.value=b.report.day
    }
+   if(b?.token&&!b.ideas&&(b.focus||!b.hidden)){
+     const timer=setInterval(()=>{
+       if(current(c,b)&&!b.busy&&!document.hidden&&!c.pop.open)personal(c,'bkPulse')
+     },60000)
+     return ()=>clearInterval(timer)
+   }
  }
  async function handle(c,b,a,k){
    const ask=async(name,args)=>{
@@ -385,8 +452,33 @@ const InvestPortfolio=(()=>{
    let r
    const account=selected(b),day=b.report?.day
    switch(a){
+   case 'bkBudget':return dailyOptions(c,b)
+   case 'bkSetBudget':{
+     const checked=(keys,prefix)=>keys.filter((x,i)=>c.q('#bk'+prefix+i).checked)
+     const prefs={limit:Number(value(c,'Limit')),sources:checked(['event','report','signal','news'],'Scope'),topics:checked(b.focus.topics,'Priority')}
+     const f=await ask('DailyPrefs',{prefs})
+     clearForm(c,b);b.focus=f;b.rev=f.rev;delete b.review;b.card='';b.filter='';c.render();return
+   }
+   case 'bkDailyPreview':return dailyPreview(c,b,await ask('DailyPreview',{snapshot:b.focus.snapshot}))
+   case 'bkDailySend':{
+     const button=c.q('[data-i="bkDailySend"]')
+     button.disabled=true;button.textContent='正在核验…'
+     try{
+       b.focus=await ask('DailyGenerate',{snapshot:b.focus.snapshot,ticket:b.ticket})
+       clearForm(c,b);b.card='';b.filter='';c.render()
+     }finally{button.textContent='请重新扫描后预览'}
+     return
+   }
+   case 'bkArchive':
+     return form(c,b,'个人研读记录',b.focus.history.map(r=>c.btn('bkEdition',html(r.at.slice(0,16).replace('T',' ')+' · '+r.count+' 条 · '+r.state),r.id,'bkStory')).join('')||'<p>尚未授权个人简报研读。</p>')
+   case 'bkEdition':return dailyRecord(c,b,await ask('DailyHistory',{id:k}))
+   case 'bkOldPDF':return paper(c,b,b.edition.sources[Number(k)].file,1)
+   case 'bkSpan':{
+     const [id,p]=k.split('/')
+     return paper(c,b,b.focus.items.find(x=>x.id===id).file,Number(p))
+   }
    case 'bkReadIdea':case 'bkIdeas':
-     b.ideas=await ask('Ideas');delete b.focus;b.idea=k;b.version=0;c.render();return
+     b.ideas=await ask('Ideas');delete b.focus;b.idea=k.split('/')[0];b.version=Number(k.split('/')[1])||0;c.render();return
    case 'bkIdea':b.idea=k;b.version=0;c.render();return
    case 'bkVersion':b.version=Number(k);c.render();return
    case 'bkPickTask':return taskPicker(c,b)
@@ -413,8 +505,15 @@ const InvestPortfolio=(()=>{
      const e=src.evidence[Number(k)]
      return paper(c,b,k==='file'?src.file:{id:e.file,digest:e.digest,pages:e.page},e?.page||1)
    }
-   case 'bkFocus':
-     b.focus=await ask('Focus');delete b.ideas;b.filter='';b.card='';c.render();return
+   case 'bkPulse':{
+     const fresh=await ask('Focus')
+     if(c.pop.open||fresh.snapshot===b.lastFocus)return
+     b.highlights=highlights(fresh);b.lastFocus=fresh.snapshot
+     if(b.focus)b.focus=fresh
+     c.render();return
+   }
+   case 'bkPriority':case 'bkFocus':
+     b.focus=await ask('Focus');delete b.ideas;b.filter='';b.card=k||'';c.render();return
    case 'bkFilter':b.filter=k;b.card='';c.render();return
    case 'bkCard':{
      const pos=c.q('.bkColumns section').scrollTop
@@ -423,6 +522,7 @@ const InvestPortfolio=(()=>{
    case 'bkPaper':return paper(c,b,b.focus.items.find(x=>x.id===k).file,1)
    case 'bkSheet':return paper(c,b,b.paper,Number(k))
    case 'bkBack':case 'bkCover':
+     if(b.focus)b.highlights=highlights(b.focus)
      delete b.focus;delete b.ideas;if(a==='bkCover')b.hidden=true;c.render();return
    case 'bkSwitch':b.account=k;delete b.review;c.render();return
    case 'bkToday':case 'bkRefresh':
@@ -482,7 +582,13 @@ const InvestPortfolio=(()=>{
    case 'bkCreate':
      r=await ask('Account',{alias:value(c,'Alias'),currency:value(c,'Unit')})
      b.account=r.accounts.at(-1).id;if(r.accounts.length===1)b.hidden=false;break
-   case 'bkHide':b.hidden=!b.hidden;c.render();return
+   case 'bkHide':
+     b.hidden=!b.hidden;delete b.highlights;c.render()
+     if(!b.hidden){
+       const f=await ask('Focus')
+       b.highlights=highlights(f);b.lastFocus=f.snapshot;c.render()
+     }
+     return
    case 'bkFX':
      return form(c,b,'汇率 · HKD → CNY',`<div class="bookFields">${field('Rate','1 港元折合人民币')}${timeField()}</div>
        <p>手工核对后录入。只使用折算时点之前 7 日内的最新记录。同一时点再次录入会替代旧值，保留历史。</p>
@@ -520,6 +626,7 @@ const InvestPortfolio=(()=>{
    }
    clearForm(c,b);delete b.review
    if(r.accounts){b.accounts=r.accounts;b.rev=r.rev;b.cash=r.cash;b.rates=r.rates}
+   delete b.highlights;delete b.lastFocus
    b.report=r.report;b.snapshot=r.snapshot;c.render()
    if(b.fromBrief){const ref=b.fromBrief;delete b.fromBrief;return startIdea(c,b,ask,ref)}
    if(b.mine){delete b.mine;b.focus=await ask('Focus');c.render()}

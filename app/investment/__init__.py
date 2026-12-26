@@ -64,6 +64,9 @@ def market(d):
 
 
 def focus(d):
+    if d['op']!='investLedgerFocus':
+        from . import personal_daily
+        return personal_daily.action(d)
     from . import relevance
     return relevance.action(d)
 
@@ -96,4 +99,6 @@ ACTIONS = {'investCapacity':capacity,'investSources':market,'investDirectory':ma
            'investLedgerMark':personal,'investLedgerRules':personal,'investLedgerValue':personal,
            'investLedgerAIPreview':personal,'investLedgerAIGenerate':personal,
            'investLedgerFocus':focus,'investLedgerIdeas':personal,'investLedgerIdeaDraft':personal,
-           'investLedgerIdeaSave':personal}
+           'investLedgerIdeaSave':personal,'investLedgerDailyPrefs':focus,
+           'investLedgerDailyPreview':focus,'investLedgerDailyGenerate':focus,
+           'investLedgerDailyHistory':focus}

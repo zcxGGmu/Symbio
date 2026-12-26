@@ -37,11 +37,14 @@ def disclosures(db,code,now):
     files = invest_filings.catalogue(db,code)
     since = (now-timedelta(days=30)).date().isoformat()
     for row in db.execute("""SELECT ident,payload FROM events WHERE code=? AND
-            (ident LIKE 'cn-%' OR ident LIKE 'hk-%' OR ident LIKE 'period-%' OR ident LIKE 'ex-%')
+            (ident LIKE 'cn-%' OR ident LIKE 'hk-%' OR ident LIKE 'period-%' OR ident LIKE 'ex-%'
+             OR ident LIKE 'manual-%')
             ORDER BY published DESC,ident LIMIT 300""",(code,)):
         versions = store.event_versions(code,row['ident'],json.loads(row['payload']))
         doc = as_of(versions,now)
         if not doc:
+            continue
+        if row['ident'].startswith('manual-') and doc['kind']!='订阅':
             continue
         meta = doc['evidence']
         changed = meta['revision']>1
@@ -50,7 +53,7 @@ def disclosures(db,code,now):
         listing = next(invest_filings.listings(dict(code=code,events=[doc])),None)
         file = next((f for f in files if listing and f['created']<=now.isoformat()
                      and all(f.get(k)==v for k,v in listing.items())),None)
-        kind = 'report' if doc['kind']=='财报' else 'event'
+        kind = {'财报':'report','订阅':'news'}.get(doc['kind'],'event')
         focus = bool(invest_brief.IMPACT.search(doc['title']) or listing and listing['report'])
         points = 70 if changed else 46 if focus else 35 if kind=='report' else 14
         external = listing['url'] if listing else ''
@@ -59,7 +62,7 @@ def disclosures(db,code,now):
             evidence.append(dict(versions[meta['revision']-2],code=code))
         yield item(code,kind,[meta['version'],file and file['digest']],doc['title'],meta['visible'],
                    points,evidence,changed=changed,file=file,url=external,
-                   basis='原披露出现修订' if changed else '业绩或重点事项' if focus else NAMES[kind])
+                   basis='原披露出现修订' if changed else '业绩或重点事项' if focus else NAMES.get(kind,'本机资讯'))
 
 
 def signals(db,code,now,disclosed):
@@ -173,9 +176,10 @@ def scan(db,book):
 
 
 def action(d):
+    from . import personal_daily
     with store.connect() as db:
         db.execute('BEGIN')
         book = ledger.read_book(d,vault.read(db))
-        result = scan(db,book)
+        result = personal_daily.build(db,book)
         vault.session(d['token'])
         return result

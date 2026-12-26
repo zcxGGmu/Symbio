@@ -77,10 +77,12 @@ def source(db,book,ref):
         return dict(kind=kind,id=ident,account=a['id'],code=row['code'],at=row['at'],
                     title='原始持仓流水 #'+str(row['order']),trade=row,evidence=[])
     if kind=='focus':
-        x = next((x for x in relevance.scan(db,book)['items'] if x['id']==ident),None)
-        check(x and x['kind'] in ('signal','report','event'),'原始依据已变化，请重新扫描。')
+        from . import personal_daily
+        x = next((x for x in personal_daily.build(db,book)['items'] if x['id']==ident),None)
+        check(x and x['kind'] in personal_daily.SOURCES,'原始依据已变化，请重新扫描。')
         return dict(kind=kind,id=ident,code=x['code'],title=x['title'],at=x['at'],
-                    evidence=x['evidence'],file=x.get('file'),url=x.get('url'))
+                    evidence=x['evidence']+x.get('spans',[]),file=x.get('file'),url=x.get('url'),
+                    finding=x.get('public',{}).get('finding'),review=x.get('answer'))
     if kind=='previous':
         chain = book.get('theses',{}).get(desk.ident(ident))
         check(chain and chain[-1]['version']==ref.get('version'),'判断版本已变化。')
