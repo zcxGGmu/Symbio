@@ -160,12 +160,17 @@ def decorate(db,card,now,ideas,prefs,reviews,extract,records):
     card['key'] = key_of(card)
 
 
+def usage(book,day):
+    return (sum(len(r['keys']) for r in book.get('dailyReads',{}).values() if r['day']==day)+
+            sum(r['day']==day for r in book.get('retroRuns',{}).values()))
+
+
 def build(db,book):
     result = relevance.scan(db,book,include_checks=True)
     prefs = book.get('dailyPrefs',DEFAULT)
     reads = book.get('dailyReads',{})
     day,now = result['day'],store.clock()
-    used = sum(len(r['keys']) for r in reads.values() if r['day']==day)
+    used = usage(book,day)
     records = {k:r for r in reads.values() for k in r['keys']}
     ideas = {i['id']:i for i in theses.latest(book)}
     reviews = public_reviews(db)
@@ -243,7 +248,14 @@ def build(db,book):
     return dict(result,items=cards,highlights=[c['id'] for c in top],counts=counts,used=used,
                 prefs=prefs,topics=theses.TOPICS,filtered=filtered,blocked=blocked,
                 status=status,history=history,batch=[c['id'] for c in batch],
-                snapshot=fingerprint([day,book['rev'],cards,prefs,history,result['checks']]))
+                snapshot=fingerprint([day,book['rev'],cards,prefs,history,result['checks'],used]))
+
+
+def dashboard(db,book):
+    from . import retrospective
+    result = build(db,book)
+    result['retro'] = retrospective.briefing(db,book,result['checks'])
+    return result
 
 
 PROMPT = """为匿名资料安排核验顺序。只依据给出的材料类别与主题，先核对会影响判断的数据口径，
@@ -381,7 +393,7 @@ def generate(d):
                 record.update(state='已核验引用',answers=answers,model=trace.get('model',''))
             book['dailyReads'][ident] = record
             save(db,d,book)
-            return build(db,book)
+            return dashboard(db,book)
     finally:
         LOCK.release()
 
@@ -401,4 +413,4 @@ def action(d):
         book['dailyPrefs'] = preferences(d.get('prefs'))
         book['rev'] = desk.uid()
         save(db,d,book)
-        return dict(build(db,book),rev=book['rev'])
+        return dict(dashboard(db,book),rev=book['rev'])

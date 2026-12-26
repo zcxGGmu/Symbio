@@ -51,13 +51,13 @@ def update(d,book):
         acquired=store.clock().isoformat(),provider='本人核对'))
 
 
-def mark(db,book,code,day,since):
+def mark(db,book,code,day,since,asof=None):
     # A statement price is valid only for its explicit date. An empty correction cancels it.
     manual = next((r for r in reversed(book.get('marks',[])) if r['code']==code and r['day']==day),None)
     if manual and manual['price']:
         return manual
     floor = max(since,(date.fromisoformat(day)-timedelta(days=7)).isoformat())
-    cutoff = datetime.fromisoformat(day+' 23:59:59').replace(tzinfo=store.CN)
+    cutoff = datetime.fromisoformat(asof or day+' 23:59:59').replace(tzinfo=store.CN)
     for row in db.execute("""SELECT * FROM prices WHERE code=? AND day BETWEEN ? AND ?
                              ORDER BY day DESC""",(code,floor,day)):
         choices = [dict(date=row['day'], close=row['close'], acquired=row['fetched'], provider=row['provider'])]
@@ -105,7 +105,7 @@ def value_account(db,book,account,day,cutoff,rate):
     for code,p in b.pop('positions').items():
         trades = by_code[code]
         last_change = max((e['at'][:10] for e in trades if e['kind'] in ('opening','buy','split')),default='')
-        quote = mark(db,book,code,day,last_change) if p['qty'] else None
+        quote = mark(db,book,code,day,last_change,cutoff) if p['qty'] else None
         value = money(p['qty']*Decimal(quote['price'])) if quote else None if p['qty'] else ZERO
         cost += p['cost']
         if value is None:

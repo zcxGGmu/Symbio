@@ -97,6 +97,11 @@ def multiples(d):
     return valuation.action(d)
 
 
+def periodic(d):
+    from . import retrospective as reports
+    return reports.action(d)
+
+
 def personal(d):
     from . import ledger
     return ledger.action(d)
@@ -132,6 +137,9 @@ ACTIONS = {'investCapacity':capacity,'investSources':market,'investDirectory':ma
            'investLedgerAIPreview':personal,'investLedgerAIGenerate':personal,
            'investLedgerFocus':focus,'investLedgerIdeas':personal,'investLedgerIdeaDraft':personal,
            'investLedgerReviewDecision':focus,
+           'investLedgerRetro':periodic,'investLedgerRetroSave':periodic,
+           'investLedgerRetroFeedback':periodic,'investLedgerRetroHistory':periodic,
+           'investLedgerRetroPreview':periodic,'investLedgerRetroGenerate':periodic,
            'investLedgerIdeaSave':personal,'investLedgerDailyPrefs':focus,
            'investLedgerDailyPreview':focus,'investLedgerDailyGenerate':focus,
            'investLedgerDailyHistory':focus}

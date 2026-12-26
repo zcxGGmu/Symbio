@@ -208,5 +208,100 @@ finally:t.doCleanups()
   assert.equal(calls.at(-1),'investLedgerLock')
   assert.deepEqual(ctx.v.work.event,{uid:news.evidence[0].uid,windowVersion:news.path.version})
   assert.doesNotMatch(JSON.stringify(ctx.v),/私人判断|试运行阶段|opaque|合成账本/)
-  console.log('OK: private ledger, review filters, original pages, encrypted decisions, masking and lock')
+  const periodic=JSON.parse(execFileSync('python3',['-B','-c',`
+from test_invest_retrospective import CalendarReports,quote,reply,mock_text,json
+t=CalendarReports()
+t.setUp()
+try:
+    t.thesis(logic='个人复盘 <img>',due='2026-05-17')
+    t.reports(sales=990)
+    quote(10,'2026-05-15')
+    quote(12)
+    t.decide(t.call('Focus'))
+    before=t.call('Retro')
+    with mock_text(reply()):
+        offer,args=t.offer()
+        after=t.update('Generate',**args)
+    saved=t.call('RetroHistory',id=after['saved'])
+    change=t.update('Feedback',tag='优先复查',target='late',confirm=True,note='下次线下核对',snapshot=args['snapshot'])
+    print(json.dumps(dict(account=t.position,before=before,after=after,offer=offer,saved=saved,change=change,monthly=t.call('Retro',unit='month'))))
+finally:t.doCleanups()
+`],{cwd:__dirname,encoding:'utf8'}))
+  const r=periodic.before.report,row=r.groups.find(g=>g.kind==='hold').rows[0]
+  let feedback=false
+  fields.bkRetroMemo={value:'下次线下核对'}
+  global.api=async(op,args,zone)=>{
+    assert.equal(zone,true)
+    assert.equal(args.scene,'invest')
+    if(op==='investLedgerOpen')return {...response,accounts:[periodic.account]}
+    if(op==='investLedgerRetro')return args.unit==='month'?periodic.monthly:periodic.before
+    if(op==='investLedgerRetroPreview'){
+      assert.equal(args.snapshot,r.snapshot)
+      return periodic.offer
+    }
+    if(op==='investLedgerRetroGenerate'){
+      assert.equal(args.ticket,periodic.offer.ticket)
+      assert.equal(args.snapshot,r.snapshot)
+      return periodic.after
+    }
+    if(op==='investLedgerRetroHistory'){
+      assert.equal(args.id,periodic.saved.id)
+      return periodic.saved
+    }
+    if(op==='investFilingImage'){
+      assert.equal(args.expectedDigest,r.facts[row.fact].refs[1].digest)
+      assert.equal(args.page,2)
+      return {image:'data:image/jpeg;base64,AA=='}
+    }
+    if(op==='investLedgerRetroFeedback'){
+      assert.equal(args.rev,periodic.after.rev)
+      assert.equal(args.tag,'优先复查')
+      assert.equal(args.note,'下次线下核对')
+      assert.equal(args.confirm,true)
+      assert.equal(args.target,'late')
+      feedback=true
+      return periodic.change
+    }
+    return realApi(op,args,zone)
+  }
+  await act('bkEnter');await act('bkStart');await act('bkOpen')
+  const publicBefore=JSON.stringify(ctx.v)
+  await act('bkRetro','week')
+  assert.match(markup,/个人复盘 &lt;img>/)
+  assert.doesNotMatch(markup,/<img>/)
+  assert.match(markup,/复查逾期/)
+  await act('bkRetroCase',row.id)
+  assert.match(markup,/营业收入 990 1000/)
+  assert.match(markup,/本人仍需核对回款结构/)
+  await act('bkRetroPage',row.fact+'/1')
+  assert.match(modal.body,/原件页/)
+  ctx.pop.close();ctx.pop.replaceChildren()
+  await act('bkRetroTab','持仓与盈亏')
+  assert.match(markup,/合成行情/)
+  assert.match(markup,/\+200\.00/)
+  await act('bkRetroTab','决策轨迹')
+  assert.match(markup,/原始持仓流水/)
+  await act('bkRetroPreview')
+  assert.doesNotMatch(modal.body,/个人复盘|600123|合成账本|营业收入 990|回款结构/)
+  assert.match(modal.body,/G1.E1/)
+  await act('bkRetroSend')
+  assert.match(markup,/复查日是否定得太早/)
+  await act('bkRetroRead',periodic.saved.id)
+  assert.match(markup,/只读留档/)
+  assert.doesNotMatch(markup,/暂停提醒|预览匿名研读|改进清单|优先复查/)
+  await act('bkRetroLive')
+  await act('bkRetroNote','late/优先复查')
+  assert.equal(feedback,false)
+  await act('bkRetroConfirm','late/优先复查')
+  assert.equal(feedback,true)
+  await act('bkRetroTab','改进清单')
+  assert.match(markup,/下次线下核对/)
+  await act('bkRetro','month')
+  assert.match(markup,/2026-05-01 — 2026-05-19/)
+  assert.deepEqual(P.memo(ctx),{})
+  await act('bkCover')
+  assert.doesNotMatch(markup,/个人复盘|回款结构|600123|核对原始|下次线下核对/)
+  assert.equal(JSON.stringify(ctx.v),publicBefore)
+  await act('bkLock')
+  console.log('OK: private ledger, decision evidence, periodic reports, AI previews, feedback, masking and lock')
 })().catch(e=>{console.error(e);process.exit(1)})

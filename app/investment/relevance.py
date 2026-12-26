@@ -196,6 +196,6 @@ def action(d):
     with store.connect() as db:
         db.execute('BEGIN')
         book = ledger.read_book(d,vault.read(db))
-        result = personal_daily.build(db,book)
+        result = personal_daily.dashboard(db,book)
         vault.session(d['token'])
         return result

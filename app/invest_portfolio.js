@@ -157,14 +157,16 @@ const InvestPortfolio=(()=>{
  function highlights(f){
    const first=f.checks?.[0]
    const daily=f.items.filter(x=>(!f.highlights||f.highlights.includes(x.id))&&x.code!==first?.code)
-   return (first?[{id:first.id,code:first.code,check:true,title:first.idea.topic+' · '+first.state+'待复核'},...daily]:daily).slice(0,3)
+   const alerts=first?[{id:first.id,code:first.code,check:true,title:first.idea.topic+' · '+first.state+'待复核'}]:[]
+   if(f.retro?.attention)alerts.push({retro:true,id:'month',code:'跨日再现',title:f.retro.attention})
+   return alerts.concat(daily).slice(0,3)
  }
  function dailyTools(c,f){
    if(!f.counts)return ''
    const n=f.counts
    return `<div class="bkDaily"><div><b>今日优先核查</b>　持仓 ${n.holdings}　自选 ${n.watch}　到期 ${n.due}　缺口 ${n.gaps}
      <small>${f.status} · 今日已占 ${f.used} / ${f.prefs.limit} 条 · 来源过滤 ${f.filtered} 条${f.blocked?' · '+f.blocked+' 次待核对或失败，请查看记录':''}</small></div>
-     <i></i>${c.btn('bkOpenChecks','逻辑复核　'+(f.checks?.length||0),'','active')}${c.btn('bkBudget','阅读设置')}${c.btn('bkArchive','研读记录')}
+     <i></i>${f.retro?c.btn('bkRetro','月报 · '+f.retro.repeated+' 组跨日再现','month','accent',f.retro.focus):''}${c.btn('bkOpenChecks','逻辑复核　'+(f.checks?.length||0),'','active')}${c.btn('bkBudget','阅读设置')}${c.btn('bkArchive','研读记录')}
      ${f.batch.length?c.btn('bkDailyPreview','✦ 预览 '+f.batch.length+' 条','','primary'):''}</div>`
  }
  function dailyDetail(c,row){
@@ -395,8 +397,198 @@ const InvestPortfolio=(()=>{
    b.ref=ref
    ideaForm(c,b,ref.kind==='previous'?ref.id:'')
  }
+ // A live period and an immutable edition share the same evidence renderer.
+ const retroData=b=>b.frozen||b.retro
+ const retroDate=t=>html(t.replace('T',' ').slice(0,16))
+ const retroLabel=p=>(p.unit==='week'?'周报':'月报')+'　'+p.start+' — '+p.end+(p.partial?' · 截至当日':'')
+ function retroGain(n){
+   return n==null?'<span class="dim">缺报价</span>':`<span class="${+n>0?'up':+n<0?'down':''}">${+n>0?'+':''}${cashText(n)}</span>`
+ }
+ function retroEntries(items){
+   return items.map(x=>`<p>${html([x.at,kinds[x.kind],x.code,x.qty&&x.qty+' 股',x.price&&'× '+x.price,x.amount,x.fee&&'费用 '+x.fee,x.tax&&'税 '+x.tax,x.old&&x.old+' → '+x.new].filter(Boolean).join('　'))}
+     <br><small>录入 ${html(x.recorded)}　·　流水 #${x.order} v${x.version}　${html(x.id)}</small></p>`).join('')
+ }
+ function retroPortfolio(c,r){
+   const price=x=>!x||!+x.qty?'空仓':x.mark?html([x.mark.day,x.mark.provider,x.mark.price,'收录于 '+x.mark.acquired].join(' · ')):'缺可用报价'
+   return `<div class="rrReport scroll"><h3>组合变化　<small>期末净值 − 期初净值 − 本期投入净额，分币种核算</small></h3>
+    ${r.accounts.map(x=>`<details><summary>${html(x.alias)}　${x.currency}　${cashText(x.before)} → ${cashText(x.after)}　投入净额 ${cashText(x.flows)}　盈亏 ${retroGain(x.gain)}　·　${x.trades.length} 笔</summary>
+     <p>税后分红 ${cashText(x.dividends)}　费用合计 ${cashText(x.fees)}　其中独立费用净额 ${cashText(x.expenses)}</p>${retroEntries(x.trades)}</details>`).join('')||'<p>本期截止时没有已录入的账户流水。</p>'}
+    <h3>个股贡献　<small>含已清仓标的，独立费用只计入账户。经营证据按本期可核验的原页归类。</small></h3>
+    ${Object.entries(r.positions).map(([code,pos])=>`<details open><summary>${html(code)}　${+pos.qty?cashText(pos.qty,0)+' 股':'已清仓'}　${pos.currency} ${retroGain(pos.gain)}　<span class="vrBadge ${checkTone(pos.state)}">${pos.state}</span> ${pos.late?' · 复查逾期':''}</summary>
+      ${r.groups.filter(g=>g.rows.some(x=>x.code===code&&x.current)).map(g=>c.btn('bkRetroCase',g.title,g.rows.find(x=>x.code===code&&x.current).id,'accent')).join('')}
+      ${pos.parts.map(x=>`<details><summary>${html(x.alias)}　${cashText(x.before?.qty||0,0)} → ${cashText(x.after.qty,0)} 股　贡献 ${retroGain(x.gain)}</summary>
+       <p>期初　${price(x.before)}<br>期末　${price(x.after)}<br>累计已实现与浮动盈亏合计　${cashText(x.before?x.before.contribution:0)} → ${cashText(x.after.contribution)}</p>
+       ${retroEntries(x.entries)}</details>`).join('')}</details>`).join('')}
+   </div>`
+ }
+ function retroProof(c,r,key){
+   const f=r.facts[key]
+   if(!f)return ''
+   return `<section class="rrProof"><small>披露或换版 ${retroDate(f.published)}　·　本机可核 ${retroDate(f.at)}</small>
+    <p><span class="vrBadge ${checkTone(f.state)}">${f.state}</span>　${html(f.reason)}</p>
+    ${f.counter?`<p class="accent">${html(f.counter)}</p>`:''}
+    ${f.refs.map((x,i)=>`<div class="rrQuote"><details><summary>${html(x.title)}　·　P${x.page}${x.line?' / L'+x.line:''}</summary>
+      <small>${html([x.source,x.date,x.term,x.unit,x.standard,...(x.headers||[])].filter(Boolean).join(' · '))}<br>PDF　${html(x.digest)}<br>披露　${html(x.version)}${x.statement?'<br>三表　'+html(x.statement):''}</small></details>
+      ${c.btn('bkRetroPage','原页 ↗',key+'/'+i,'accent')}<p>${html(x.text)}</p></div>`).join('')}</section>`
+ }
+ function retroChain(c,chain){
+   return chain.map(v=>`<details><summary>${retroDate(v.at)}　v${v.version} · ${html(v.decision)}　${html(v.topic)}　复查日 ${html(v.due)}</summary>
+     <p>判断　${html(v.logic)}<br>检验　${html(v.measure)} · ${html(condition(v))}<br>反例　${html(v.failure)}<br>其他解释　${html(v.alternative)}<br>决定理由　${html(v.reason)}</p>
+     <small>${html(v.digest)}</small>${origin(c,v.source,false)}
+     ${v.source.file?c.btn('bkRetroOrigin','原件 ↗',v.id+'/'+v.version+'/file','accent'):''}
+     ${v.source.evidence.map((e,i)=>e.file&&e.digest?c.btn('bkRetroOrigin','核对第 '+Number(e.page)+' 页',v.id+'/'+v.version+'/'+i,'accent'):'').join('')}</details>`).join('')
+ }
+ function retroTimeline(c,r){
+   return `<div class="rrReport scroll"><h3>本人决策轨迹　<small>仅列截至本期已记录的版本</small></h3>
+     ${Object.entries(r.chains).map(([id,chain])=>`<section><b>${html(chain[0].code)}　${html(chain[0].logic)}</b>
+     <div>${r.groups.flatMap(g=>g.rows.filter(x=>x.idea===id).map(x=>c.btn('bkRetroCase',x.day+' · '+g.title,x.id,'accent'))).join('')}</div>${retroChain(c,chain)}</section>`).join('')||'<p>还没有保存过买入逻辑。</p>'}
+     <h3>资料缺口 · ${r.gaps.length}</h3>${r.gaps.map(x=>`<section>${html(x.code)}　${html(r.chains[x.idea][x.version-1].topic)} v${x.version}　${html(x.title||'')}　${html(x.reason)}${retroProof(c,r,x.fact)}</section>`).join('')}
+     <small>本期指纹　${html(r.snapshot)}</small></div>`
+ }
+ function retroPlans(c,v){
+   return `<div class="rrReport scroll"><h3>我的改进清单　<small>只调整复盘排序与提醒，不改变买入逻辑或风险规则</small></h3>
+   ${v.plans.map(x=>`<section><b>${html(x.title)}　·　${html(x.preference)}</b><p>${html(x.note)}</p>
+   ${c.btn('bkRetroNote',x.preference==='暂停提醒'?'恢复提醒':'撤销偏好',x.kind+'/'+(x.preference==='暂停提醒'?'恢复提醒':'撤销偏好'),'accent')}</section>`).join('')||'<p>在复盘线索中选择「优先复查」，写下下一次要执行的检验。</p>'}
+   <h3>本人反馈　<small>近 50 条，保留撤销前的记录</small></h3>
+   ${v.feedback.map(x=>`<p>${retroDate(x.at)}　${html(x.label)}　${html(x.tag)}　${html(x.note)}<br><small>${html(retroLabel(x.period))}　·　${html(x.target)}</small></p>`).join('')}
+   <h3>匿名研读　<small>近 10 次，今日与个人简报合用 ${v.usage.used} / ${v.usage.limit} 条</small></h3>
+   ${v.runs.map(x=>`<p>${retroDate(x.at)}　${html(x.state)}</p>`).join('')}</div>`
+ }
+ function retroDetail(c,b,g,x){
+   const v=retroData(b),r=v.report,pos=r.positions[x.code],chain=r.chains[x.idea],idea=chain?.[x.version-1],next=chain?.[x.action-1]
+   const ai=v.answers.find(a=>a.kind===g.kind),index=v.answers.indexOf(ai)
+   const option=(key,tag)=>c.btn('bkRetroNote',tag,key+'/'+tag,'')
+   const tests=ai?[ai.testText]:g.tests
+   const plan=v.plans?.find(a=>a.kind===g.kind)?.note
+   const related=idea?r.groups.filter(other=>other!==g).map(other=>{
+     const link=other.rows.find(row=>row.idea===x.idea&&row.version===x.version)
+     return link?c.btn('bkRetroCase',other.title,link.id,'accent'):''
+   }).join(''):''
+   return `<div class="rrDetail scroll"><div class="rrTop"><strong>${g.title}</strong><i></i>
+     ${b.frozen?'':option(g.kind,g.preference==='优先复查'?'撤销偏好':'优先复查')+option(g.kind,g.preference==='暂停提醒'?'恢复提醒':'暂停提醒')}</div>
+    <section class="rrGuide"><b>${ai?'✦　AI 核验 '+(index+1)+'　'+html(ai.question):'另一种解释　·　'+g.counter}</b>
+      ${ai?`<p>反向检验　${html(ai.counter)}</p>`:''}
+      <p>下次检查　${html(tests.join('　/　'))}</p>
+      ${plan?`<p class="accent">我的计划　${html(plan)}</p>`:''}
+      ${ai?`<small>${html(v.model)} · 待本人核对</small> ${ai.refs.map(k=>c.btn('bkRetroCase',html(k),ai.ids[k],ai.ids[k]===x.id?'active':'accent')).join('')}`:''}</section>
+    <div class="rrCases">${g.rows.map(o=>c.btn('bkRetroCase',html(o.day+'　'+o.code+(o.current?'':' · 回看')+(o.feedback?' · '+o.feedback:!o.counted?' · 未计入':'')),o.id,o.id===x.id?'active':'')).join('')}</div>
+    <div class="rrTop"><strong>${html(x.code)}</strong> ${pos?`<small>本期期末 ${cashText(pos.qty,0)} 股</small><b>贡献　${pos.currency} ${retroGain(pos.gain)}</b> <span class="vrBadge ${checkTone(pos.state)}">${pos.state}</span>${pos.late?'<span class="accent">复查逾期</span>':''}${c.btn('bkRetroTab','核对流水 ↗','持仓与盈亏','dim')}`:'<small>本期无持仓或交易记录</small>'}</div>
+    ${idea?`<section class="rrIdea"><small>最初判断　·　${retroDate(chain[0].at)}　/　${html(idea.topic)}</small><p>${html(chain[0].logic)}</p>
+      ${x.version>1?`<p>当时 v${x.version}　${html(idea.logic)}</p>`:''}
+      <small>${html(condition(idea))}　·　复查日 ${html(idea.due)}</small>
+      ${['late','delay'].includes(x.kind)?`<p class="accent">${x.pending?'截至本期仍未见下一版判断':'下一版记录于 '+retroDate(next.at)}，请核对是否已在线下复查。</p>`:''}
+      ${related?`<div class="rrRelated"><small>同一版判断</small>　${related}</div>`:''}
+      </section>`:`<section>${html(x.account)}　${x.backfill?'跨日补录，未计入重复问题':'成交前未见该标的有效判断，需本人核实。'}${retroEntries([x.trade])}</section>`}
+    ${retroProof(c,r,x.fact)}
+    ${next?`<section><small>本人后续决定　·　${retroDate(next.at)}　v${next.version}</small><p>${html(next.decision)}　${html(next.reason)}</p></section>`:''}
+    ${chain?`<details><summary>查看当时的原始依据与全部 ${chain.length} 版决定</summary>${retroChain(c,chain)}</details>`:''}
+    ${b.frozen?'<small>留档时反馈　'+html(x.feedback||'无')+'</small>':`<div class="rrTop"><small>这个案例</small>${(x.feedback?[x.feedback,'撤销反馈']:['有用','重复','误报','证据不足']).map(t=>t===x.feedback?'<b>'+html(t)+'</b>':option(x.id,t)).join('')}</div>`}
+   </div>`
+ }
+ function retroIssues(c,b){
+   const v=retroData(b),r=v.report,rank=g=>v.answers.findIndex(a=>a.kind===g.kind)
+   const groups=[...r.groups].sort((a,z)=>(rank(a)<0?9:rank(a))-(rank(z)<0?9:rank(z)))
+   const group=groups.find(g=>g.rows.some(x=>x.id===b.rrCase))||groups[0]
+   const pick=g=>g.rows.find(x=>x.current&&x.counted)||g.rows[0]
+   return `<div class="rrSplit"><div class="rrRail scroll"><small>复盘线索　 /　${groups.length} 组</small>
+    ${groups.map(g=>c.btn('bkRetroCase',`<small>${rank(g)>=0?'✦ AI 0'+(rank(g)+1)+'　':''}${g.preference||(g.repeated?'跨日再现':g.active?'本期观察':'仅供核对')}${g.held?'　·　持仓':''}</small>
+     <b>${g.title}</b><small>${g.days} 个独立日期　 /　${g.rows.length} 条记录</small>`,pick(g).id,g===group?'active':'')).join('')}
+    <p>自 ${r.period.since} 回看。含本期新证据、本人复核与仍逾期案例。每组同日合并，同一原件只计一次。跨日出现仅供核查。</p></div>
+    ${group?retroDetail(c,b,group,group.rows.find(x=>x.id===b.rrCase)||pick(group)):`<div class="bookStart"><h2>本期暂无可核验的线索</h2><p>先记录买入逻辑并收录原文，或查看决策轨迹中的缺口。</p>${c.btn('bkRetroTab','查看决策轨迹','决策轨迹','accent')}</div>`}</div>`
+ }
+ function retroView(c,b){
+   const v=retroData(b),r=v.report,p=r.period,u=b.retro.usage,tab=b.rrTab||'复盘线索'
+   const metrics=Object.entries(r.totals).map(([unit,n])=>['期间盈亏 · '+unit,retroGain(n)])
+   metrics.push(['涉及标的',Object.keys(r.positions).length],['跨日再现',r.groups.filter(x=>x.repeated).length+' 组'],['原页证据',Object.keys(r.facts).length+' 项'],['资料缺口',r.gaps.length+' 项'])
+   const available=!b.frozen&&!v.answers.length&&r.groups.some(g=>g.active)&&u.used<u.limit
+   const tabs=['复盘线索','持仓与盈亏','决策轨迹',...(b.frozen?[]:['改进清单'])]
+   return `<div class="retroDesk"><header>${c.btn('bkBack','← 组合')}<strong>投资复盘</strong><em></em>
+      ${b.frozen?`<b class="accent">只读留档　${html(retroLabel(p))}</b><small>保存于 ${retroDate(v.at)}</small>${c.btn('bkRetroLive','回到当前版本','','active')}`:
+        `${c.btn('bkRetro','周报','week',p.unit==='week'?'active':'')}${c.btn('bkRetro','月报','month',p.unit==='month'?'active':'')}
+         ${p.previous>='1900-01-01'?c.btn('bkRetroDay','‹ 上期',p.previous):''}<input aria-label="选择复盘日期" type="date" id="bkPeriod" value="${p.end}" min="1900-01-01" max="${u.day}">
+         ${p.following?c.btn('bkRetroDay','下期 ›',p.following):''}${c.btn('bkRetroNow','本期',p.unit)}<i></i>
+         ${v.saved?c.btn('bkRetroRead','已留档 ↗',v.saved,'accent'):r.accounts.length||Object.keys(r.chains).length?c.btn('bkRetroSave','保存此版'):''}`}
+      ${c.btn('bkRetroHistory','历史报告　'+b.retro.history.length)}${c.btn('bkCover','隐藏明细')}</header>
+    <div class="rrNumbers"><div><small>${p.partial?'本期进行中':'完整自然周期'} · 北京时间</small><b>${p.start} — ${p.end}</b></div>${metrics.map(([label,x])=>`<div><small>${label}</small><strong>${x}</strong></div>`).join('')}</div>
+    <header>${tabs.map(t=>c.btn('bkRetroTab',t,t,t===tab?'active':'')).join('')}<i></i>
+      <small>${v.answers.length?'AI 已选 '+v.answers.length+' 组 · 引用已校验':b.frozen?'本机扫描':'本机扫描　·　今日研读 '+u.used+' / '+u.limit}</small>
+      ${available?c.btn('bkRetroPreview','✦　预览匿名研读','','primary'):''}</header>
+    ${tab==='持仓与盈亏'?retroPortfolio(c,r):tab==='决策轨迹'?retroTimeline(c,r):tab==='改进清单'?retroPlans(c,v):retroIssues(c,b)}</div>`
+ }
+ async function retroAction(c,b,a,k,ask){
+   const v=retroData(b),r=v?.report,p=r?.period
+   const scope=p&&{day:p.start,unit:p.unit,snapshot:r.snapshot}
+   const show=(data,reset=false)=>{
+     clearForm(c,b);delete b.ideas;delete b.focus;delete b.frozen;delete b.review;delete b.lastFocus;delete b.highlights
+     b.checkMode=false;b.retro=data;b.rev=data.rev
+     if(reset){delete b.rrCase;delete b.rrTab}
+     c.render()
+   }
+   if(a==='bkRetro'||a==='bkRetroNow'||a==='bkRetroDay'){
+     const args=a==='bkRetroDay'?{unit:p.unit,day:k}:a==='bkRetro'&&p?{unit:k,day:p.end}:{unit:k}
+     return show(await ask('Retro',args),true)
+   }
+   if(a==='bkRetroTab'){b.rrTab=k;c.render();return}
+   if(a==='bkRetroCase'){
+     b.rrCase=k;b.rrTab='复盘线索';c.render()
+     c.q('.rrRail .active')?.scrollIntoView({block:'nearest'})
+     c.q('.rrCases .active')?.scrollIntoView({block:'nearest'})
+     return
+   }
+   if(a==='bkRetroPage'){
+     const [id,i]=k.split('/'),ref=r.facts[id].refs[+i]
+     return paper(c,b,{id:ref.file,digest:ref.digest,pages:ref.pages},ref.page)
+   }
+   if(a==='bkRetroOrigin'){
+     const [id,n,i]=k.split('/'),src=r.chains[id][n-1].source,e=src.evidence[i]
+     return paper(c,b,i==='file'?src.file:{id:e.file,digest:e.digest,pages:e.page},e?.page||1)
+   }
+   if(a==='bkRetroHistory')return form(c,b,'周月复盘 · 只读留档',b.retro.history.map(x=>c.btn('bkRetroRead',html(retroLabel(x.period))+'　·　'+retroDate(x.at)+(x.ai?'　✦ AI':''),x.id,'bkStory')).join('')||'<p>没有已保存的版本。</p>')
+   if(a==='bkRetroRead'){
+     b.frozen=await ask('RetroHistory',{id:k});clearForm(c,b);delete b.rrCase;delete b.rrTab;c.render();return
+   }
+   if(a==='bkRetroLive'){delete b.frozen;delete b.rrCase;delete b.rrTab;c.render();return}
+   if(b.frozen)return
+   if(a==='bkPulse'){
+     const data=await ask('Retro',{unit:p.unit,day:p.start})
+     if(!c.pop.open&&(r.snapshot!==data.report.snapshot||data.usage.used!==v.usage.used||data.usage.day!==v.usage.day))show(data)
+     return
+   }
+   if(a==='bkRetroSave')return show(await ask('RetroSave',{...scope,confirm:true}))
+   if(a==='bkRetroNote'){
+     const [target,tag]=k.split('/')
+     const g=r.groups.find(g=>g.kind===target||g.rows.some(x=>x.id===target))||v.plans.find(x=>x.kind===target)
+     const suggestion=tag==='优先复查'?v.answers.find(a=>a.kind===target)?.testText||g.tests[0]:''
+     return form(c,b,'复盘反馈 · '+tag,`<p>${html(g.title)}</p>
+       <p>仅保存在本机加密账本。「重复」「误报」「证据不足」会从当前统计和后续研读中排除此案例。暂停仅影响此类复盘提示，随时可恢复。已留档版本不变。</p>
+       <label>改进计划或原因 · 可编辑、可留空<textarea id="bkRetroMemo" spellcheck="false" autocomplete="off" maxlength="400">${html(suggestion)}</textarea></label>
+       ${c.btn('bkRetroConfirm','确认'+html(tag),k,'primary')}`)
+   }
+   if(a==='bkRetroConfirm'){
+     const [target,tag]=k.split('/')
+     return show(await ask('RetroFeedback',{...scope,confirm:true,tag,target,note:value(c,'RetroMemo')}))
+   }
+   if(a==='bkRetroPreview'){
+     const x=await ask('RetroPreview',scope),rt=x.runtime
+     b.ticket=x.ticket
+     return form(c,b,'复盘研读 · 仅授权这一次',`<p>发送固定类别、竞争解释、可选步骤和临时编号。模型可推知行为模式和样本数量。持仓、证券、日期、金额、原文和个人记录留在本机。</p>
+       <p>每个临时编号代表一个独立日期的样本，可能附有经营变化类别。本次占用个人简报 1 条额度，失败也计入。引用通过后自动加密留档。模型问题需本人核对。</p>
+       <p>${html([rt.provider,rt.model,rt.host].filter(Boolean).join(' · ')||rt.error)}</p>
+       <small>服务指令</small><pre>${html(x.instructions)}</pre><small>实际发送正文</small><pre>${html(x.prompt)}</pre>
+       ${x.ticket?c.btn('bkRetroSend','确认仅本次发送','','primary'):'<p>未获得模型票据，可继续使用本机复盘。</p>'}`)
+   }
+   if(a==='bkRetroSend'){
+     const button=c.q('[data-i="bkRetroSend"]')
+     button.disabled=true;button.textContent='正在核验…'
+     try{
+       const data=await ask('RetroGenerate',{...scope,ticket:b.ticket})
+       show(data,true)
+       if(!data.answers.length)toast(data.outcome)
+     }finally{button.textContent='请重新预览'}
+   }
+ }
  function header(c,b){
-   return `<header class="bookHead"><strong>个人账户</strong><span class="tag">${c.zone?'练习区':'本机'} · ${b.token?'已解锁':'加密'}</span><i></i>${b.token&&!b.checkMode?c.btn('bkOpenChecks','逻辑复核','','active'):''}${b.token&&!b.ideas?c.btn('bkIdeas','买入逻辑','','accent'):''}${b.token&&!b.focus?c.btn('bkFocus','与我有关','','primary'):''}${b.token?c.btn('bkLock','锁定','','accent'):''}${c.v.empty?c.btn('page','返回行情库','盯盘'):c.btn('bkSim','模拟组合 →')}</header>`
+   return `<header class="bookHead"><strong>个人账户</strong><span class="tag">${c.zone?'练习区':'本机'} · ${b.token?'已解锁':'加密'}</span><i></i>${b.token&&!b.retro?c.btn('bkRetro','周月复盘','week','active'):''}${b.token&&!b.retro&&!b.checkMode?c.btn('bkOpenChecks','逻辑复核','','active'):''}${b.token&&!b.retro&&!b.ideas?c.btn('bkIdeas','买入逻辑','','accent'):''}${b.token&&!b.retro&&!b.focus?c.btn('bkFocus','与我有关','','primary'):''}${b.token?c.btn('bkLock','锁定','','accent'):''}${c.v.empty?c.btn('page','返回行情库','盯盘'):c.btn('bkSim','模拟组合 →')}</header>`
  }
  function view(c){
    const b=books.get(c.v)
@@ -404,6 +596,7 @@ const InvestPortfolio=(()=>{
    const a=selected(b)
    let body
    if(!b.token)body=`<div class="bookStart"><small>PRIVATE　 /　 PORTFOLIO</small><h2>${b.fromBrief?'解锁并保存简报依据':b.mine?'解锁并查看与我有关的事项':'个人投资账本'}</h2><p>按人民币、港币分别记账。持仓不会自动加入自选或发送给模型。<br>离开组合、隐藏页面或解锁满五分钟后自动锁定。</p>${c.btn('bkStart','打开本机账本','','primary')}</div>`
+   else if(b.retro)body=retroView(c,b)
    else if(b.ideas)body=ideaView(c,b)
    else if(b.focus)body=focusView(c,b)
    else if(!a)body=`<div class="bookStart"><small>01　 /　 ACCOUNT</small><h2>建立第一个子账户</h2><p>只需别名和结算币种。无需券商账号、交易密码或授权。</p>${c.btn('bkNew','新建账户','','primary')}</div>`
@@ -508,7 +701,7 @@ const InvestPortfolio=(()=>{
    <select id="bkAccount" aria-label="切换账户">${opts(b.accounts.map((x,i)=>[x.id,(b.hidden?'账户 '+(i+1):x.alias)+' · '+x.currency]),a.id)}</select>
    ${c.btn('bkNew','＋ 账户')}<i></i>${c.btn('bkHide',b.hidden?'显示明细':'隐藏金额','','accent')}
    ${b.hidden?'':c.btn('bkCsv','导入 CSV')+c.btn('bkManual','＋ 记一笔','','primary')}</div>
-   ${b.hidden?'<div class="bookStart"><h2>••••••</h2><p>金额、持仓和流水已隐藏</p></div>':`${b.highlights?.length?`<div class="bkHighlights"><b>今日先看</b>${b.highlights.map((x,i)=>c.btn(x.check?'bkOpenChecks':'bkPriority',html((i+1)+'　'+x.code+' · '+(x.headline||x.title)),x.id)).join('')}</div>`:''}${dashboard(c,b,a)}
+   ${b.hidden?'<div class="bookStart"><h2>••••••</h2><p>金额、持仓和流水已隐藏</p></div>':`${b.highlights?.length?`<div class="bkHighlights"><b>今日先看</b>${b.highlights.map((x,i)=>c.btn(x.retro?'bkRetro':x.check?'bkOpenChecks':'bkPriority',html((i+1)+'　'+x.code+' · '+(x.headline||x.title)),x.id)).join('')}</div>`:''}${dashboard(c,b,a)}
    <header><strong>当下对账</strong><i></i><small>最新余额 · 不随估值日切换</small></header>
    ${currencies(c,b,a)}${history(c,a)}`}</div>`
  }
@@ -574,7 +767,12 @@ const InvestPortfolio=(()=>{
      if(!b.busy&&day.value)personal(c,'bkRefresh')
      day.value=b.report.day
    }
-   if(b?.token&&!b.ideas&&(b.focus||!b.hidden)){
+   const period=c.q('#bkPeriod')
+   if(b?.retro&&period)period.onchange=()=>{
+     if(!b.busy&&period.value)personal(c,'bkRetroDay',period.value)
+     period.value=b.retro.report.period.end
+   }
+   if(b?.token&&!b.ideas&&!b.frozen&&(b.retro||b.focus||!b.hidden)){
      const timer=setInterval(()=>{
        if(current(c,b)&&!b.busy&&!document.hidden&&!c.pop.open)personal(c,'bkPulse')
      },60000)
@@ -592,6 +790,7 @@ const InvestPortfolio=(()=>{
      return r
    }
    let r
+   if(a.startsWith('bkRetro')||a==='bkPulse'&&b.retro)return retroAction(c,b,a,k,ask)
    const account=selected(b),day=b.report?.day
    switch(a){
    case 'bkBudget':return dailyOptions(c,b)
@@ -714,6 +913,7 @@ const InvestPortfolio=(()=>{
    case 'bkBack':case 'bkCover':
      b.checkMode=false
      if(b.focus)b.highlights=highlights(b.focus)
+     delete b.retro;delete b.frozen;delete b.rrCase;delete b.rrTab
      delete b.focus;delete b.ideas;if(a==='bkCover'){b.hidden=true;delete b.highlights}c.render();return
    case 'bkSwitch':b.account=k;delete b.review;c.render();return
    case 'bkToday':case 'bkRefresh':
