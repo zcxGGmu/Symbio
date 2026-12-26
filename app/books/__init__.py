@@ -607,7 +607,17 @@ def _route(d):
     return routes.action(d)
 
 
+def _pair(d):
+    try:
+        from . import comparison
+    except ImportError:
+        raise ValueError('此版本未包含双书精读组件，请更新后再试。') from None
+    return comparison.action(d)
+
+
 ACTIONS = {
+    'bookPairPreview': _pair,
+    'bookPairGenerate': _pair,
     'bookRoutes': _route,
     'bookRouteSave': _route,
     'bookRouteOpen': _route,
