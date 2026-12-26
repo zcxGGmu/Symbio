@@ -87,4 +87,4 @@ ACTIONS = {'investCapacity':capacity,'investSources':market,'investDirectory':ma
            'investAlertGenerate':alert,'investAlertAuto':alert,
            'investLedgerStatus':personal,'investLedgerOpen':personal,'investLedgerLock':personal,
            'investLedgerAccount':personal,'investLedgerPost':personal,'investLedgerColumns':personal,
-           'investLedgerPreview':personal,'investLedgerImport':personal}
+           'investLedgerPreview':personal,'investLedgerImport':personal,'investLedgerRate':personal}

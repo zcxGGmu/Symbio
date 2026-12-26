@@ -16,10 +16,14 @@ FIELDS = {
     'price': '单价 成交价 成交价格 成本价',
     'fee': '费用 手续费 总费用 佣金',
     'amount': '金额 发生金额',
+    'tax': '股息税 红利税',
+    'old': '原股数',
+    'new': '新股数',
     'reference': '成交编号 成交序号 流水号 合同流水号',
 }
 KINDS = {'期初现金':'initial', '期初持仓':'opening', '入金':'deposit', '出金':'withdraw',
-         '费用':'fee', '买入':'buy', '证券买入':'buy', '卖出':'sell', '证券卖出':'sell'}
+         '费用':'fee', '买入':'buy', '证券买入':'buy', '卖出':'sell', '证券卖出':'sell',
+         '分红':'dividend', '现金分红':'dividend', '拆并股':'split', '退费':'refund'}
 
 
 def parse(raw):
@@ -61,7 +65,7 @@ def convert(values, currency):
     if ' ' not in date:
         date += ' '+(time or '00:00:00')
     item['at'] = date+(':00' if date.count(':')==1 else '')
-    for field in ('qty','price','fee','amount'):
+    for field in ('qty','price','fee','amount','old','new','tax'):
         v = values.get(field,'')
         if v:
             item[field] = v.replace(',','') if re.fullmatch(r'\d{1,3}(,\d{3})+(\.\d+)?',v) else v

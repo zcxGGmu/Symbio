@@ -79,7 +79,9 @@ class LedgerTests(VaultCase):
                       entry('withdraw',amount='1'), entry('fee',amount='0.20'),
                       trade('sell','1','2','0',3), trade('sell','2','2','0',4))
         self.assertEqual(a['balance'],dict(initial='1.00',cash='9.80',net='4.00',fees='0.20',realized='4.80',
-                         positions={CODE:dict(qty='0.00',cost='0.00',realized='5.00',fees='0.00')}))
+                         dividends='0.00',tax='0.00',expenses='0.20',
+                         positions={CODE:dict(qty='0.00',cost='0.00',realized='5.00',fees='0.00',
+                                              dividends='0.00',tax='0.00')}))
 
     def test_validation_and_account_boundaries(self):
         row = self.post(entry('initial',amount='2'))['entries'][0]

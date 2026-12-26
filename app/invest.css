@@ -460,6 +460,9 @@ div.scanrow{color:var(--dim);font-size:.88em}
 .bookForm [type=file]{margin-bottom:12px}
 .bookFields,#bkStock:not([hidden]){display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);column-gap:10px}
 #bkStock,#bkCash{grid-column:1/-1}
+#bkSplit,#bkDividend,#bkSecurity{grid-column:1/-1}
+.bookFX{display:flex;align-items:center;flex-wrap:wrap;gap:6px 22px;padding:12px 2vw;border-block:1px solid var(--line)}
+.bookFX small{margin-right:5px}
 .bookLines{max-height:30vh;border-block:1px solid var(--edge);margin:16px 0;font-size:13px}
 .bookForm table{width:100%}
 .bookForm [role=alert]:empty{display:none}

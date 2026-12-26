@@ -1,5 +1,5 @@
 """Append-only personal accounts. Decimal arithmetic stays here, outside simulation and public feeds."""
-from datetime import datetime
+from datetime import datetime, timedelta
 from decimal import Decimal, ROUND_HALF_UP, localcontext
 import re
 import secrets
@@ -10,8 +10,8 @@ import invest_store as store
 from . import vault
 
 ZERO = Decimal('0.00')
-CASH = ('initial','deposit','withdraw','fee')
-STOCK = ('opening','buy','sell')
+CASH = ('initial','deposit','withdraw','fee','refund')
+STOCK = ('opening','buy','sell','dividend','split')
 
 
 def money(value):
@@ -49,6 +49,15 @@ def normalize(row, currency):
     item = dict(kind=kind, at=stamp(row.get('at')))
     if kind in CASH:
         item['amount'] = number(row.get('amount'), '金额')
+    elif kind=='dividend':
+        item.update(code=stock(row.get('code'),currency),
+                    amount=number(row.get('amount'),'税前分红'),
+                    tax=number(row.get('tax','0'),'股息税',zero=True))
+        check(Decimal(item['amount'])>=Decimal(item['tax']), '股息税不能超过税前分红。')
+    elif kind=='split':
+        item.update(code=stock(row.get('code'),currency),
+                    old=number(row.get('old'),'原股数',6), new=number(row.get('new'),'新股数',6))
+        check(item['old']!=item['new'], '拆并股前后股数必须不同。')
     else:
         item.update(code=stock(row.get('code'), currency),
                     qty=number(row.get('qty'), '股数', 6),
@@ -87,7 +96,8 @@ def append(account, raw):
 
 
 def replay(account, cutoff=None):
-    state = dict(cash=ZERO, net=ZERO, initial=ZERO, fees=ZERO, realized=ZERO, positions={})
+    state = dict(cash=ZERO, net=ZERO, initial=ZERO, fees=ZERO, realized=ZERO,
+                 dividends=ZERO, tax=ZERO, expenses=ZERO, positions={})
     with localcontext() as ctx:
         ctx.prec = 48
         for row in current(account['entries']):
@@ -104,15 +114,31 @@ def apply(state, row):
     k = row['kind']
     if k in CASH:
         amount = money(Decimal(row['amount']))
-        change = amount if k in ('initial','deposit') else -amount
+        change = amount if k in ('initial','deposit','refund') else -amount
         state['cash'] += change
-        if k=='fee':
-            state['fees'] += amount
-            state['realized'] -= amount
+        if k in ('fee','refund'):
+            state['expenses'] -= change
+            check(state['expenses']>=0, '退费超过已记独立费用，请更正原交易的费用。')
+            state['fees'] -= change
+            state['realized'] += change
         else:
             state['initial' if k=='initial' else 'net'] += change
     else:
-        pos = state['positions'].setdefault(row['code'], dict(qty=ZERO, cost=ZERO, realized=ZERO, fees=ZERO))
+        pos = state['positions'].setdefault(row['code'], dict(qty=ZERO, cost=ZERO, realized=ZERO,
+                                                             fees=ZERO, dividends=ZERO, tax=ZERO))
+        if k=='split':
+            check(pos['qty']==Decimal(row['old']), '原股数与当时持仓不一致，请核对生效时间。')
+            pos['qty'] = Decimal(row['new'])
+            return
+        if k=='dividend':
+            tax = Decimal(row['tax'])
+            net = Decimal(row['amount'])-tax
+            state['cash'] += net
+            for bucket in (state,pos):
+                bucket['dividends'] += net
+                bucket['tax'] += tax
+                bucket['realized'] += net
+            return
         qty, price, fee = (Decimal(row[f]) for f in ('qty','price','fee'))
         value = money(qty*price)
         check(k=='opening' or value>0, '成交金额低于一分，请核对股数与单价。')
@@ -147,9 +173,31 @@ def serial(value):
     return value
 
 
+def rate_at(book, cutoff):
+    """The latest effective version wins. Never use a later observation to fill a gap."""
+    at = datetime.fromisoformat(cutoff)
+    lower = (at-timedelta(days=7)).isoformat(' ')
+    return max((r for r in reversed(book.get('rates',[])) if lower<=r['at']<=cutoff),
+               key=lambda r:r['at'], default=None)
+
+
+def cash_summary(book, accounts, cutoff):
+    totals = {}
+    for a in accounts:
+        currency = a['currency']
+        totals[currency] = totals.get(currency,ZERO)+a['balance']['cash']
+    rate = rate_at(book, cutoff)
+    converted = totals.get('CNY',ZERO)
+    if totals.get('HKD'):
+        converted = converted+money(totals['HKD']*Decimal(rate['value'])) if rate else None
+    return dict(at=cutoff, totals=totals, rate=rate, converted=converted)
+
+
 def snapshot(book):
-    return serial(dict(rev=book['rev'], accounts=[
-        dict(a, balance=replay(a)) for a in book['accounts']]))
+    accounts = [dict(a, balance=replay(a)) for a in book['accounts']]
+    now = store.clock().strftime('%Y-%m-%d %H:%M:%S')
+    return serial(dict(rev=book['rev'], accounts=accounts, rates=book.get('rates',[]),
+                       cash=cash_summary(book,accounts,now)))
 
 
 def select(book, uid):
@@ -199,6 +247,11 @@ def action(d):
             check(all(a['alias']!=alias for a in book['accounts']), '别名已存在。')
             check(len(book['accounts'])<32, '最多支持 32 个子账户。')
             book['accounts'].append(dict(id=desk.uid(), alias=alias, currency=d['currency'], entries=[]))
+        elif op=='investLedgerRate':
+            rate = number(d.get('value'),'汇率',8)
+            check(Decimal(rate)<100, '请按每港元折合人民币填写汇率。')
+            book.setdefault('rates',[]).append(dict(at=stamp(d.get('at')), value=rate,
+                recorded=store.clock().strftime('%Y-%m-%d %H:%M:%S')))
         elif op in ('investLedgerColumns','investLedgerPreview','investLedgerImport'):
             from . import broker
             preview = broker.process(d, select(book,d.get('account')))

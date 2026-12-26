@@ -54,8 +54,8 @@ const InvestPortfolio=(()=>{
  }
  // All private state is scoped to the in-memory view. Never attach it to public work, prefs or tasks.
  const books=new WeakMap()
- const kinds={initial:'期初现金',opening:'期初持仓',deposit:'入金',withdraw:'出金',buy:'买入',sell:'卖出',fee:'费用',void:'冲销'}
- const columns={at:'日期或时间 *',time:'独立时间列',kind:'类型 *',code:'证券代码',qty:'股数',price:'单价',fee:'费用',amount:'金额',reference:'成交编号'}
+ const kinds={initial:'期初现金',opening:'期初持仓',deposit:'入金',withdraw:'出金',buy:'买入',sell:'卖出',fee:'费用',refund:'退费',dividend:'现金分红',split:'拆并股',void:'冲销'}
+ const columns={at:'日期或时间 *',time:'独立时间列',kind:'类型 *',code:'证券代码',qty:'股数',price:'单价',fee:'费用',amount:'金额 / 税前分红',tax:'股息税',old:'原股数',new:'新股数',reference:'成交编号'}
  const selected=b=>b.accounts?.find(x=>x.id===b.account)
  const field=(id,label,value='',type='text',extra='')=>`<label>${label}<input autocomplete="off" spellcheck="false" id="bk${id}" type="${type}" value="${html(value)}" ${extra}></label>`
  const opts=(pairs,chosen)=>pairs.map(([k,v])=>`<option value="${html(k)}" ${String(chosen)===String(k)?'selected':''}>${html(v)}</option>`).join('')
@@ -108,30 +108,46 @@ const InvestPortfolio=(()=>{
    ${c.btn('bkNew','＋ 账户')}<i></i>${c.btn('bkHide',b.hidden?'显示明细':'隐藏金额','','accent')}
    ${b.hidden?'':c.btn('bkCsv','导入 CSV')+c.btn('bkManual','＋ 记一笔','','primary')}</div>
    ${b.hidden?'<div class="bookStart"><h2>••••••</h2><p>金额、持仓和流水已隐藏</p></div>':`<div class="stats">${[['现金',balance.cash],['期初资产',balance.initial],['净入金',balance.net],['已实现',balance.realized],['累计费用',balance.fees]].map(([s,n])=>`<div><small>${s}</small><strong>${n}</strong></div>`).join('')}</div>
-   ${history(c,a)}`}</div>`
+   ${currencies(c,b,a)}${history(c,a)}`}</div>`
  }
+ function currencies(c,b,a){
+   if(!b.cash)return ''
+   const {totals,converted,rate}=b.cash
+   return `<div class="bookFX"><div><small>全账户现金</small> ${Object.entries(totals).map(([key,n])=>key+' '+n).join('　')}</div>
+   <div><small>折合人民币</small> ${converted??'缺汇率，暂不合计'}</div>
+   <div><small>每港元</small> ${rate?rate.value+' · '+rate.at:'暂无 7 日内汇率'}</div>${c.btn('bkFX','汇率记录','','accent')}
+   <div><small>本账户税后分红 / 股息税</small> ${a.balance.dividends} / ${a.balance.tax}</div></div>`
+ }
+ function timeField(at){
+   return field('at','北京时间',at?.replace(' ','T')||new Date(Date.now()+28800000).toISOString().slice(0,19),'datetime-local','step="1"')
+ }
+ const timeInput=c=>value(c,'at').replace('T',' ')+(value(c,'at').length===16?':00':'')
  function history(c,a){
    const past=new Set(a.entries.map(e=>e.replaces))
    return `<header><strong>流水与版本</strong><i></i><small>${a.currency} · 北京时间 · 按录入倒序</small></header>
    <div class="scroll"><table><thead><tr>${['交易时间','业务','标的','股数','单价 / 金额','费用','状态',''].map(s=>'<th>'+s+'</th>').join('')}</tr></thead><tbody>
    ${a.entries.slice().reverse().map(e=>`<tr class="${past.has(e.id)?'dim':''}"><td>${html(e.at)}</td><td>${kinds[e.kind]} <small>#${e.order} v${e.version}${e.line?' · CSV '+e.line+' 行':''}</small></td>
-   <td>${html(e.code||'—')}</td><td>${html(e.qty||'—')}</td><td>${html(e.price||e.amount||'—')}</td><td>${html(e.fee||'—')}</td>
+   <td>${html(e.code||'—')}</td><td>${html(e.old?e.old+' → '+e.new:e.qty||'—')}</td><td>${html(e.price||e.amount||'—')}</td><td>${html(e.tax?'税 '+e.tax:e.fee||'—')}</td>
    <td>${past.has(e.id)?'已替换':e.kind==='void'?'已冲销':'生效'}</td><td>${past.has(e.id)||e.kind==='void'?'':c.btn('bkManual','更正',e.id,'accent')+c.btn('bkVoid','冲销',e.id)}</td></tr>`).join('')}</tbody></table></div>
    ${a.entries.length?'':'<p class="empty">先录入期初现金或期初持仓，也可以从券商 CSV 开始。</p>'}`
  }
  function manual(c,b,k){
    const e=selected(b).entries.find(x=>x.id===k)||{}
    b.edit=k
-   const now=new Date(Date.now()+28800000).toISOString().slice(0,19)
    form(c,b,k?'更正 · 保留原版本':'新增流水 · '+selected(b).currency,`<div class="bookFields">
    <label>类型<select id="bkKind">${opts(Object.entries(kinds).filter(([k])=>k!=='void'),e.kind||'initial')}</select></label>
-   ${field('at','北京时间',e.at?.replace(' ','T')||now,'datetime-local','step="1"')}
-   <div id="bkCash">${field('amount','金额',e.amount)}</div>
-   <div id="bkStock">${field('code','证券代码',e.code,'text','placeholder="600519.SH 或 00700.HK"')}${field('qty','股数',e.qty)}${field('price','单价 / 期初单位成本',e.price)}${field('fee','费用',e.fee||'0')}</div></div>
+   ${timeField(e.at)}
+   <div id="bkSecurity">${field('code','证券代码',e.code,'text','placeholder="600519.SH 或 00700.HK"')}</div>
+   <div id="bkCash">${field('amount','金额 / 税前分红总额',e.amount)}</div>
+   <div id="bkDividend">${field('tax','股息税',e.tax||'0')}</div>
+   <div id="bkSplit">${field('old','拆并前总股数',e.old)}${field('new','拆并后总股数',e.new)}</div>
+   <div id="bkStock">${field('qty','股数',e.qty)}${field('price','单价 / 期初单位成本',e.price)}${field('fee','费用',e.fee||'0')}</div></div>
    <p>金额均填正数，方向由业务决定。保存后重放该账户全部交易。</p>${c.btn('bkSave',k?'确认更正':'确认入账','','primary')}`)
    const toggle=()=>{
-     const stock=['opening','buy','sell'].includes(value(c,'Kind'))
-     c.q('#bkStock').hidden=!stock;c.q('#bkCash').hidden=stock
+     const kind=value(c,'Kind'),stock=['opening','buy','sell'].includes(kind)
+     c.q('#bkStock').hidden=!stock;c.q('#bkCash').hidden=stock||kind==='split'
+     c.q('#bkSecurity').hidden=!stock&&kind!=='dividend'&&kind!=='split'
+     c.q('#bkDividend').hidden=kind!=='dividend';c.q('#bkSplit').hidden=kind!=='split'
    }
    c.q('#bkKind').onchange=toggle;toggle()
  }
@@ -145,7 +161,7 @@ const InvestPortfolio=(()=>{
    b.permit=r.permit
    form(c,b,'确认导入 · '+selected(b).currency,`<p>待新增 ${r.added}　重复 ${r.rows.filter(x=>x.status==='重复').length}　错误 ${r.rows.filter(x=>x.error).length}。${r.rows.some(x=>x.inferred)?'含无成交编号流水，请核对重复项。':''}</p>
    ${r.diff.length?'<table><thead><tr><th>对账项</th><th>当前</th><th>导入后</th></tr></thead><tbody>'+r.diff.map(line=>'<tr>'+line.map(x=>'<td>'+html(x)+'</td>').join('')+'</tr>').join('')+'</tbody></table>':''}
-   <div class="bookLines scroll">${r.rows.map(x=>`<p class="${x.error?'up':''}">第 ${x.line} 行 · ${x.status}　${x.item?html([x.item.at,kinds[x.item.kind],x.item.code,x.item.qty,x.item.price||x.item.amount,x.item.fee&&'费用 '+x.item.fee].filter(Boolean).join(' ')):''} ${html(x.error)}</p>`).join('')}</div>
+   <div class="bookLines scroll">${r.rows.map(x=>`<p class="${x.error?'up':''}">第 ${x.line} 行 · ${x.status}　${x.item?html([x.item.at,kinds[x.item.kind],x.item.code,x.item.qty,x.item.old&&x.item.old+' → '+x.item.new,x.item.tax&&'股息税 '+x.item.tax,x.item.price||x.item.amount,x.item.fee&&'费用 '+x.item.fee].filter(Boolean).join(' ')):''} ${html(x.error)}</p>`).join('')}</div>
    ${c.btn('bkMap','返回映射')} ${r.permit?c.btn('bkConfirm','确认入账','','primary'):'<small>未写入任何流水</small>'}`)
  }
  function bind(c){
@@ -187,12 +203,17 @@ const InvestPortfolio=(()=>{
      r=await ask('Account',{alias:value(c,'Alias'),currency:value(c,'Unit')})
      b.account=r.accounts.at(-1).id;b.hidden=false;break
    case 'bkHide':b.hidden=!b.hidden;c.render();return
+   case 'bkFX':
+     return form(c,b,'汇率 · HKD → CNY',`<div class="bookFields">${field('Rate','1 港元折合人民币')}${timeField()}</div>
+       <p>手工核对后录入。只使用折算时点之前 7 日内的最新记录。同一时点再次录入会替代旧值，保留历史。</p>
+       ${c.btn('bkRate','保存汇率','','primary')}<div class="bookLines scroll">${b.rates.slice().reverse().map(r=>`<p>${r.at}　${r.value} <small>录入 ${r.recorded}</small></p>`).join('')}</div>`)
+   case 'bkRate':r=await ask('Rate',{at:timeInput(c),value:value(c,'Rate')});break
    case 'bkManual':return manual(c,b,k)
    case 'bkVoid':return form(c,b,'确认冲销',`<p>原记录保留，重新计算之后所有余额和成本。</p>${c.btn('bkReverse','确认冲销',k,'primary')}`)
    case 'bkReverse':case 'bkSave':{
-     const row=a==='bkReverse'?{kind:'void',replaces:k}:{kind:value(c,'Kind'),...Object.fromEntries(['at','code','qty','price','fee','amount'].map(key=>[key,value(c,key).trim()]))}
+     const row=a==='bkReverse'?{kind:'void',replaces:k}:{kind:value(c,'Kind'),...Object.fromEntries(['at','code','qty','price','fee','amount','tax','old','new'].map(key=>[key,value(c,key).trim()]))}
      if(a==='bkSave'){
-       row.at=row.at.replace('T',' ')+(row.at.length===16?':00':'')
+       row.at=timeInput(c)
        row.code=row.code.toUpperCase()
        if(b.edit)row.replaces=b.edit
      }
@@ -217,7 +238,7 @@ const InvestPortfolio=(()=>{
      r=await ask('Import',{csv:b.csv,mapping:b.mapping.mapping,permit:b.permit});break
    default:return
    }
-   clearForm(c,b);b.accounts=r.accounts;b.rev=r.rev;c.render()
+   clearForm(c,b);b.accounts=r.accounts;b.rev=r.rev;b.cash=r.cash;b.rates=r.rates;c.render()
  }
  function personal(c,a,k){
    if(a==='bkEnter'){books.set(c.v,{ctx:c});c.go('组合');return}
