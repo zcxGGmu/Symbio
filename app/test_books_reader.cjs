@@ -527,6 +527,16 @@ async function checkLibrary(){
     assert.equal(body.scene,'read')
     assert.notEqual(body.book,'shop-diary')
     calls.push({op,body})
+    const counts={versions:2,archived:1,highlights:2,thoughts:1,notes:0,maps:3,bookmarks:0,progress:1,revisions:0}
+    const name='书库-1-'+('0'.repeat(64))+'.zip'
+    if(op==='bookBackups')return {items:[],count:0,directory:'临时书库'}
+    if(op==='bookBackup')return {items:[{name,modified:500,size:640}],directory:'临时书库',counts,created:name}
+    if(op==='bookRestorePreview')return {name,digest:'0'.repeat(64),counts,confirmations:{copy:'ok'}}
+    if(op==='bookRestore'){
+      assert.equal(body.confirmation,'ok')
+      assert.equal(body.target,'copy')
+      return {directory:'临时副本',target:'copy',counts}
+    }
     if(op==='bookRecordSave'){
       assert.equal(body.saveKey,'test')
       assert(!body.guide&&!body.question&&!body.thought)
@@ -551,6 +561,20 @@ async function checkLibrary(){
   await click('library')
   assert.equal(calls.at(-1).op,'bookLibrary')
   missing(/小店日记|研读记录|潮汐手记/)
+  shown(/备份与恢复/)
+  await click('backups')
+  shown(/还没有本区备份/)
+  await click('backupNow')
+  shown(/备份已校验/)
+  await click('verify-0')
+  shown(/恢复为独立副本/)
+  missing(/恢复到本区空书库/)
+  assert.equal(calls.at(-1).op,'bookRestorePreview')
+  await click('recover-copy')
+  shown(/已恢复并复核/)
+  shown(/临时副本/)
+  await click('backShelf')
+  const beforeIntake=calls.length
   await click('add')
   input('title','<script>标题</script>')
   input('text','</textarea><img src=x>')
@@ -560,7 +584,7 @@ async function checkLibrary(){
   missing(/<script>|<img/)
   await click('inspectImport')
   shown(/请先确认/)
-  assert.equal(calls.length,1)
+  assert.equal(calls.length,beforeIntake)
   await click('backShelf')
   await click('example')
   shown(/核对书目与分段/)

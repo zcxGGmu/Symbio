@@ -1014,10 +1014,77 @@ const BookReader=(()=>{
        <div class="switch">${btn('jackets',icon('board',16),'','封面视图',pressed(f.grid))+btn('rows',icon('list',16),'','列表视图',pressed(!f.grid))}</div>
      </div>`:''}
      <div class="shelfEntries">${libraryCards(l)}</div>
-     <p class="libNotice">${icon('shield',16)} ${l.offline?'离线预览只演示合成样本，刷新后重置。':'试用书库按资料区保存在本机，尚未接入备份。请只使用合成材料。'}</p>
+     <p class="libNotice">${icon('shield',16)} ${l.offline?'离线预览只演示合成样本，刷新后重置。':'试用书库仅限合成材料。请使用书库专用备份，全局备份暂未包含书库。'}</p>
    </div>`
  }
 
+ // Book-only backups never use the workspace backup action or a user-provided path.
+ const bytes=n=>n>=1048576?(n/1048576).toFixed(1)+' MiB':Math.max(1,Math.round(n/1024))+' KiB'
+ const stamp=n=>new Date(n).toLocaleString('zh-CN',{year:'numeric',month:'2-digit',day:'2-digit',
+   hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false})
+ function bookplate(){
+   return svg('0 0 248 150',`<g stroke-width="1.1" opacity=".9">
+     ${repeat(17,i=>`<path opacity=".32" d="M-10 ${125-i*3} Q70 ${65-i*5} 128 ${102-i*3} T268 ${69-i*2}"/>`)}
+     <path fill="#174f43" d="M34 98 128 66l80 27-95 38z"/>
+     <path fill="#c5d6b4" d="M34 98q-8 6 0 14l79 34 95-39V93l-95 38z"/>
+     <path stroke="#3c685b" d="M112 136 35 104m78 36 93-39m-93 35 93-39"/>
+     <path fill="#124339" d="M47 78 134 48l83 26-91 35z"/>
+     <path fill="#ebdbab" d="M47 78q-8 8 0 15l79 31 91-35V74l-91 35z"/>
+     <path stroke="#9d8550" d="M49 85l77 30 90-35m-90 39 90-35"/>
+     <path fill="#174f43" d="M54 64 129 38l71 23-80 28z"/>
+     <path fill="#fcf4d7" d="M54 64q-6 6 0 12l66 25 80-29V61l-80 28z"/>
+     <path fill="#bb6849" d="m153 83 16-6v28l-8-4-8 9z"/>
+     <path fill="#12483d" d="M124 7 94 18v21q1 22 30 34 29-12 30-34V18z"/>
+     <path stroke="#f8dd98" d="M124 13 100 22v17q1 18 24 28 23-10 24-28V22z"/>
+     <path stroke-width="2.5" d="m113 39 8 8 15-18"/></g>`)
+ }
+ function copyCounts(n){
+   const rows=[['书籍版本',n.versions],['已归档',n.archived],['划线',n.highlights],
+     ['读书笔记',n.thoughts+n.notes],['AI 共读',n.maps],['书签',n.bookmarks],['续读位置',n.progress],
+     ['研读修订',n.revisions]]
+   return `<div class="copyCounts">${rows.map(([label,value])=>
+     `<div><b>${value}</b><small>${label}</small></div>`).join('')}</div>`
+ }
+ function backups(l){
+   const b=l.backups,p=b.preview,r=b.restored
+   const list=b.items||[],page=b.offset||0
+   const result=r||p||b.created&&b
+   const place=r?r.directory:b.directory
+   const title=r?'已恢复并复核':p?'核对恢复范围':b.created?'备份已校验':'备份与恢复'
+   const note=r?(r.target==='copy'?'副本已保存到下方目录，当前书库保持原样。':'已恢复至本区，返回书库即可查看。'):
+     p?'已校验 ZIP、原件、笔记和引文位置。仅恢复你信任的备份。':
+     b.created?'已重新读取并核对备份。请将 ZIP 另存到安全的独立存储。':
+     '保存本区的原文、划线与笔记、共读记录、书签和进度。包括已归档版本。'
+   return `<div class="vault">
+    <section class="vaultHead">
+     <div class="where">${icon('shield',16)} ${l.practice?'练习区':'正式区'}　/　书库专用</div>
+     <h1>${title}</h1><p>${note}</p>
+     ${p||r?btn('backups',icon('back',15)+' 备份列表','soft'):btn('backupNow',icon('book',17)+' 立即备份','soft')}
+     ${bookplate()}
+    </section>
+    <section class="vaultBody">
+      ${result?`<div role="status"><div class="libRow"><h2>${p?'备份内容':r?'恢复内容':'这次备份'}</h2>
+        <small class="verified">${icon('check',14)} 校验通过</small></div>${copyCounts(result.counts)}</div>`:''}
+      ${p?`<div class="restorePlan"><h3>恢复到哪里？</h3>
+        <p>${p.confirmations.empty?'本区尚未创建书库。可以恢复到本区，也可以单独保存一份副本。':'本区已有书库。将在备份目录另建副本，不覆盖当前内容。'}</p>
+        <div class="restoreActions">${btn('recover-copy','恢复为独立副本','go')}
+        ${p.confirmations.empty?btn('recover-empty','恢复到本区空书库','soft'):''}
+        ${btn('backups','取消','link')}</div></div>`:''}
+      ${p||r?'':`<div class="libRow"><h2>本机备份</h2>${btn('backups','刷新列表','link')}</div>
+       ${list.map((v,i)=>`<div class="copyRow"><div>${icon('book',18)}<div><b>${stamp(v.modified)}</b>
+        <small>ZIP　·　${bytes(v.size)}　·　${escape(v.name.slice(-68,-60))}</small></div></div>
+        ${btn('verify-'+i,'校验与恢复 '+icon('forward',14),'link')}</div>`).join('')||
+        '<p class="emptyCopies">还没有本区备份。创建第一份后，可在这里校验和恢复。</p>'}
+       ${b.count>list.length?`<div class="libRow pages">${btn('copies-'+Math.max(0,page-8),'上一页','link','',page?'':'disabled')}
+        <small>${page+1}–${page+list.length} / ${b.count}</small>
+        ${btn('copies-'+(page+8),'下一页','link','',page+list.length<b.count?'':'disabled')}</div>`:''}`}
+      <div class="vaultInfo"><b>${r?'恢复目录':'备份目录'}</b><p>${escape(place)}</p>
+        ${p||b.created?`<details><summary>备份文件与 SHA-256</summary><p>${escape(p?.name||b.created)}</p>
+          <p>${escape(p?.digest||b.created.slice(-68,-4))}</p></details>`:''}
+        <p>ZIP 未加密，请妥善保管。仅包含已保存的书库内容，不含草稿、模型凭据或其他场景资料。全局备份暂未包含书库。</p>
+      </div>
+    </section></div>`
+ }
  function intake(l){
    const f=l.form,manual=paper(f.format)
    const field=(k,name,n,tip='选填')=>`<label>${name}<input data-field="${k}" maxlength="${n}" placeholder="${tip}" value="${escape(f[k])}" ${k==='title'&&f.book?'readonly':''}></label>`
@@ -1033,7 +1100,7 @@ const BookReader=(()=>{
          `<label class="link fileLabel">${icon('up',15)} 选择 UTF-8 文件<input data-file type="file" accept=".txt,.md,.markdown"></label>`}</div>
        <textarea data-field="text" rows="6" aria-label="录入正文" placeholder="${manual?'请使用合成文字演示…':'粘贴合成文本，或选择 TXT / Markdown 文件，最多 224 KiB…'}">${escape(f.text)}</textarea>
        <p class="libNotice">${f.format==='retelling'?'转述只用于提出待核问题，不会显示为引文。':manual?'仅核对手工录入的文字，无法验证纸书原页。':'按标题和换行分段，保留标记，不加载图片、网页或脚本。'}</p>
-       <label class="assent"><input type="checkbox" data-field="synthetic" ${f.synthetic?'checked':''}>仅使用合成材料试用，了解书库尚未接入备份</label>
+       <label class="assent"><input type="checkbox" data-field="synthetic" ${f.synthetic?'checked':''}>仅使用合成材料试用，了解全局备份尚未包含书库</label>
        <div class="libTools">${btn('backShelf','取消','link')+btn('inspectImport','预览分段 '+icon('forward',16),'go')}</div>
      </div></div>`
  }
@@ -1190,15 +1257,15 @@ const BookReader=(()=>{
  }
  function localDesk(l,pending,failure){
    const w=l.read
-   const body=w?localReader(l,pending,failure):l.removal?deletion(l):l.preview?inspectImport(l):l.form?intake(l):catalogue(l)
-   const sub=w||l.form||l.preview||l.removal
+   const body=w?localReader(l,pending,failure):l.backups?backups(l):l.removal?deletion(l):l.preview?inspectImport(l):l.form?intake(l):catalogue(l)
+   const sub=w||l.form||l.preview||l.removal||l.backups
    return `<div class="desk lib">
     <header class="libBar">${btn(sub?'backShelf':'exitLibrary',icon('back',16)+(sub?' 书库':' 返回共读'),'link')}
      ${w?`${btn('toc',icon('list',17)+' 目录','pane miniToc','',pressed(w.toc))}<strong>${escape(w.book.title)}</strong>
        ${pageTools(w)}
        ${w.atlas&&!w.review?btn(w.view==='map'?'source':'map',w.view==='map'?'读材料':'返回地图','soft'):''}
        ${w.review?'':btn('panel',icon('star',16)+(w.panel?' 读材料':w.view==='map'?' 伴读解析':' AI 共读 · '+w.picked.length),'ask miniPanel')}`:
-       `<strong>${l.practice?'练习区':'正式区'}　/　书籍阅读</strong><small>${l.offline?'离线示例':'本机试用'}</small>`}
+       `<strong>${l.practice?'练习区':'正式区'}　/　书籍阅读</strong>${!sub&&!l.offline?btn('backups',icon('shield',16)+' 备份与恢复','soft'):'<small>'+(l.offline?'离线示例':'本机试用')+'</small>'}`}
     </header>
     ${w?.font?typePanel(w):''}
     ${failure&&!w?.review?`<div class="alert" role="alert">${escape(failure)} ${btn('dismissError','知道了','link')}</div>`:''}
@@ -1794,6 +1861,37 @@ const BookReader=(()=>{
      }
      commitScroll(l.read)
      if(key==='backShelf')return localShelf(true)
+     if(!offlineFile&&!l.read){
+       const [action,arg]=key.split('-')
+       if(key==='backups'||action==='copies')return send('bookBackups',{offset:Number(arg||0)},data=>{
+         check(Array.isArray(data.items))
+         l.backups=data
+         return 'backupNow'
+       })
+       const b=l.backups
+       if(b&&key==='backupNow')return send('bookBackup',{},data=>{
+         check(data.created&&data.counts)
+         l.backups=data
+         return 'verify-0'
+       })
+       if(b&&action==='verify'){
+         const name=b.items[Number(arg)].name
+         return send('bookRestorePreview',{name},data=>{
+           check(data.name===name&&data.confirmations?.copy&&data.counts)
+           l.backups={directory:b.directory,preview:data}
+           return 'recover-copy'
+         })
+       }
+       if(b?.preview&&action==='recover'&&b.preview.confirmations[arg]){
+         const {name,confirmations}=b.preview
+         return send('bookRestore',{name,target:arg,confirmation:confirmations[arg]},data=>{
+           check(data.target===arg&&data.directory&&data.counts)
+           l.backups={restored:data}
+           if(arg==='empty'){session=null;s=null;l.positions={};l.archive=false;filters.term='';filters.state=''}
+           return 'backShelf'
+         })
+       }
+     }
      if(key==='exitLibrary'){local=null;return practice&&!s?openChapter():draw('library')}
      if(l.read)return readerAction(key,l.read)
      const [cmd,num]=key.split('-'),i=Number(num),item=l.items[i]
@@ -1846,6 +1944,10 @@ const BookReader=(()=>{
          const scope=refs(s).map(id=>rowAt(s,id).anchor.block)
          if(data.scope)check(data.scope.every(k=>scope.includes(k)))
          Object.assign(body,{revision:s.book.revision,scope:data.scope||scope})
+       }
+       if(op==='bookBackup'&&positionRequests.size){
+         await Promise.all([...positionRequests.values()])
+         if(signal.aborted||token!==serial)return
        }
        const result=await request(op,body,practice)
        if(signal.aborted||token!==serial)return
@@ -2992,6 +3094,44 @@ const BookReader=(()=>{
  }
  @container (max-width:370px){
     .crossRef{display:none}
+ }
+ /* R07 · book-only backups */
+ .vault{max-width:1010px;width:92%;margin:clamp(20px,5vh,60px) auto;display:grid;grid-template-columns:35% minmax(0,1fr);
+   border-radius:20px;border:1px solid var(--rule);box-shadow:0 14px 44px -24px #173f3421;overflow:hidden;background:var(--ground)}
+ .vaultHead{background:radial-gradient(ellipse at 30% 88%,#286f60,#154b41 52%,#0a322d);padding:clamp(26px,3.4cqw,46px) 10% 195px;
+   color:#fff7e6;position:relative;isolation:isolate;overflow:hidden}
+ .vaultHead>svg{position:absolute;width:100%;max-height:215px;left:0;bottom:20px;color:#e4d79e;z-index:-1}
+ .vault .where{color:#b9e5d6;letter-spacing:.07em}
+ .vault h1{font:600 calc(30px + var(--fd))/1.4 var(--serif);margin:18px 0 9px}
+ .vaultHead p{line-height:1.9;color:#dbefe9;margin:0 0 24px}
+ .vaultHead .soft{background:#f5f3db;color:#144337;padding:11px 21px}
+ .vaultBody{padding:clamp(20px,3.3cqw,42px);min-width:0}
+ .vaultBody h2{font:600 calc(21px + var(--fd))/1.5 var(--serif)}
+ .vaultBody h3{font-size:16px}
+ .vaultBody p{margin:6px 0 14px;font-size:calc(14px + var(--fd));color:var(--shade);line-height:1.75}
+ .vaultBody p:last-child{margin-bottom:0}
+ .vaultBody .emptyCopies{padding:32px 0;border-block:1px solid var(--rule);margin-top:16px}
+ .copyRow,.copyRow>div,.restoreActions,.verified{display:flex;gap:12px;align-items:center}
+ .copyRow{justify-content:space-between;flex-wrap:wrap;gap:5px;padding:15px 0;border-bottom:1px solid var(--rule)}
+ .copyRow>div>svg{box-sizing:content-box;padding:10px;background:var(--mist);color:var(--pine);border-radius:12px}
+ .copyRow b{display:block;font-weight:550;font-variant-numeric:tabular-nums}
+ .copyRow small{display:block;font-size:12px;margin-top:3px}
+ .vaultBody .verified{color:var(--pine);gap:5px}
+ .copyCounts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border-radius:12px;background:var(--side);padding:16px 10px;gap:16px 5px;margin:16px 0 24px}
+ .copyCounts>div{text-align:center}.copyCounts b{display:block;font:600 23px/1.3 var(--serif);color:var(--pine)}
+ .copyCounts small{font-size:12px}
+ .restoreActions{flex-wrap:wrap}.vaultInfo,.vaultBody .pages{margin-top:20px}
+ .vaultInfo,.vaultBody .vaultInfo p{font-size:calc(12px + var(--fd));color:var(--muted)}
+ .vaultInfo b{color:var(--shade)}.vaultInfo details{margin:8px 0}.vaultInfo summary{cursor:pointer}
+ .vaultInfo p{user-select:text;-webkit-user-select:text}
+ @container book-surface (max-width:760px){
+   .vault{grid-template-columns:1fr}.vaultHead{padding:23px 26px}
+   .vault h1{margin:8px 0;font-size:24px}.vaultHead p{max-width:70%;font-size:13px;margin-bottom:14px}
+   .vaultHead>svg{width:35%;bottom:6px;left:auto;right:-3%}
+ }
+ @container book-surface (max-width:450px){
+   .vaultHead>svg{display:none}.vaultHead p{max-width:none}.vaultBody{padding:18px}
+   .copyCounts small{font-size:11px}.copyRow{gap:8px}.copyRow>div>svg{display:none}
  }
  /* R05 · local editions */
  .welcomeActions,.libBar,.libRow,.libTools,.libNotice,.assent,.pickedLine,.libCounts{display:flex;align-items:center;gap:12px}
