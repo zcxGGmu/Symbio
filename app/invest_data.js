@@ -17,6 +17,7 @@ const InvestData=(()=>{
  function tick(c){
    const {v}=c
    InvestBrief.check(c)
+   if(v.live&&!v.empty&&!v.cut&&!document.hidden)c.alerts?.poll(c)
    if(!c.active()||!v.live||v.empty||v.cut||v.pending||v.reviewBusy||v.reading||v.progress||
       c.pop.open||document.querySelector('dialog[open]')||get(c,'auto')!=='yes')return
    const day=tradingDay(Date.now())
@@ -341,12 +342,13 @@ const InvestData=(()=>{
        state.until[k]=Date.now()+5000
        if(!manual)state.due[k]=Date.now()+quoteInterval[k]
        let result,error
-       try{result=await request('investQuotes',{codes:stocks.map(s=>s.code)},14000)}
+       try{result=await request('investQuotes',{codes:stocks.map(s=>s.code),monitor:true},14000)}
        catch(e){error=e.message}
        if(!current())return
        if(result)state.sessions[k]=result.session.label
        applyBatch(state,stocks,k,result,error,retry)
        c.paintQuotes(true)
+       if(result?.batch)c.alerts?.poll(c,result.batch)
      }))
    }catch(e){
      if(current()){
@@ -448,6 +450,7 @@ const InvestData=(()=>{
      if(first&&data.stocks.length)v.page='AI 投研'
      if(!c.active())return
      c.render()
+     if(v.live&&!v.empty)c.alerts?.poll(c)
      if(a==='directoryAdd'&&q('#directoryNote')&&c.pop.open){
        if(data.stocks.some(x=>x.code===k))editWatch(c,k)
        else q('#directoryNote').textContent=message

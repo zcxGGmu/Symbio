@@ -273,8 +273,8 @@ async function checkQuotes(){
     assert.equal(calls.length,0)
     await Promise.all([refresh(),refresh()])
     await refresh()
-    assert.deepEqual(calls,[['investQuotes',{scene:'invest',codes:[cn.code,sz.code]},true],
-      ['investQuotes',{scene:'invest',codes:[hk.code]},true]])
+    assert.deepEqual(calls,[['investQuotes',{scene:'invest',codes:[cn.code,sz.code],monitor:true},true],
+      ['investQuotes',{scene:'invest',codes:[hk.code],monitor:true},true]])
     const q=v.quotes
     assert.equal(q.prices.size,2)
     assert.deepEqual([...q.errors.keys()],[sz.code])
@@ -435,4 +435,47 @@ async function checkMinutePage(){
   close()
   console.log('OK: minute chart ignores late feed and paints only observed replay bars')
 }
-checkRefresh().then(checkQuotes).then(checkWatchPage).then(checkMinutePage).catch(err=>{console.error(err);process.exitCode=1})
+async function checkAlertDesk(){
+  const code='600519.SH',stock={code},created='2026-05-19T16:00:00+08:00'
+  const entry={},v={live:true,page:'盯盘',db:{},pool:[stock]},calls=[]
+  const message={id:'entry',code,name:'样本',created,ack:'',score:20,question:'该检查什么？',title:'价格波动'}
+  const inbox={settings:{[code]:{mute:''}},now:created,
+    items:[{...message,id:'ack',ack:created},{...message,id:'other',score:10},message]}
+  const event={id:'E1',code,source:'公开样本',title:'价格变化',threshold:5,value:7,kind:'price',
+    formula:'价格除以前收',text:'触发时价格',inputs:[{original:'行情原始行'}],phase:'报价',date:'2026-05-19',at:created,version:'abc'}
+  const block={text:'是否应排除除权因素？',refs:['E1']}
+  const doc={version:'1234',packet:{...message,items:[event],rule:'样本'},
+    review:{model:'fixture',created,items:[event],result:{focus:'E1',hypothesis:block,counter:block,test:block}}}
+  let pending,active=true,send=async()=>inbox
+  const alerts=require('node:vm').runInNewContext(require('node:fs').readFileSync(require.resolve('./invest_ai.js'),'utf8')+'\nInvestAlerts',{
+    Invest:{register(){}},InvestMarket:M,document:{},html:String,toast(){},api:async(op,data,zone)=>{
+      calls.push([op,data,zone]);return send(op)
+    }
+  })
+  const c={v,s:stock,pop:{},zone:true,active:()=>active,btn:(act,label)=>act+label,fmt:String,
+    q:key=>key==='.alertEntry'?entry:null}
+  await alerts.poll(c,'server-receipt')
+  assert.deepEqual(calls.map(x=>[x[0],x[1].batch,x[2]]),[['investAlerts','server-receipt',true]])
+  assert.equal(alerts.pending(v)[0].id,'entry')
+  assert.match(entry.innerHTML,/2/)
+  const output=alerts.detail(c,doc)
+  for(const text of ['公开样本','阈值 5','原始行','竞争解释','怎样证伪','alertRefE1','触发时价格'])assert.ok(output.includes(text))
+  v.cut='2026-05-10'
+  await alerts.poll(c)
+  assert.equal(calls.length,1)
+  v.cut=''
+  send=()=>new Promise(resolve=>pending=resolve)
+  const wait=alerts.poll(c)
+  await new Promise(resolve=>setImmediate(resolve))
+  active=false;pending({...inbox,items:[]});await wait
+  assert.equal(alerts.pending(v).length,2)
+  active=true
+  const grant={code,since:'2026-05-19T15:00:00+08:00',remaining:3}
+  send=async op=>op==='investAlertAuto'?{empty:true}:{...inbox,auto:grant}
+  await alerts.poll(c)
+  await new Promise(resolve=>setImmediate(resolve))
+  assert.equal(calls.filter(x=>x[0]==='investAlertAuto').length,1)
+  assert.equal(calls.find(x=>x[0]==='investAlertAuto')[1].id,'entry')
+  console.log('OK: scoped monitor, prioritized queue, evidence drilldown, stale-zone guard and authorized automatic review')
+}
+checkRefresh().then(checkQuotes).then(checkWatchPage).then(checkMinutePage).then(checkAlertDesk).catch(err=>{console.error(err);process.exitCode=1})

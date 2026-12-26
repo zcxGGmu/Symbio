@@ -130,6 +130,9 @@ def quote_batch(codes,source,now):
             continue
         try:
             q=parse_quote(code,source,body[:-2].split('~' if tx else ','),now)
+            # Preserve just this security's provider row for an eventual triggered alert.
+            desk.check(len(line)<=4096,'单条行情过长。')
+            q['original']=line
             if code not in result or q['at']>result[code]['at']:
                 result[code]=q
         except (IndexError,ValueError,OverflowError):

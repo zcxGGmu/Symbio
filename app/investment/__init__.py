@@ -52,7 +52,12 @@ def market(d):
         sources.reserve((d['practice'],'directory'),0.5)
         return sources.search(d)
     if d['op']=='investQuotes':
-        return sources.quotes(d)
+        result=sources.quotes(d)
+        if d.get('monitor') is True and result['items']:
+            from . import alerts
+            result['batch']=alerts.remember(d['practice'],result['items'])
+        result['items']=[{k:v for k,v in item.items() if k!='original'} for item in result['items']]
+        return result
     if d['op']=='investMinutes':
         return sources.intraday(d)
     return sources.capabilities(d)
@@ -63,5 +68,15 @@ def watch(d):
     return save_watch(d)
 
 
+def alert(d):
+    from . import alerts
+    return {'investAlerts':alerts.inbox,'investAlertRules':alerts.configure,
+            'investAlertDetail':alerts.signal_action,'investAlertPermit':alerts.permit,
+            'investAlertPreview':alerts.review,'investAlertGenerate':alerts.review,
+            'investAlertAuto':alerts.review}[d['op']](d)
+
+
 ACTIONS = {'investCapacity':capacity,'investSources':market,'investDirectory':market,'investQuotes':market,
-           'investWatch':watch,'investMinutes':market}
+           'investWatch':watch,'investMinutes':market,'investAlerts':alert,'investAlertRules':alert,
+           'investAlertDetail':alert,'investAlertPermit':alert,'investAlertPreview':alert,
+           'investAlertGenerate':alert,'investAlertAuto':alert}

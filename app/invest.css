@@ -297,6 +297,35 @@ dialog:has(.db){width:min(910px,95vw)}
 .aiwork header{height:52px;padding:0 18px;gap:10px}
 .radar,.assistant{background:linear-gradient(145deg,#ffffff04,transparent)}
 .radar{display:flex;flex-direction:column;border-right:1px solid var(--edge)}
+.alertEntry{font-size:.94em;background:var(--high)}
+.alertLead,.alertFocus button{flex:none;border:1px solid color-mix(in srgb,var(--a) 28%,transparent);background:color-mix(in srgb,var(--a) 6%,var(--panel));color:var(--a);text-align:left;white-space:normal;display:block}
+.alertLead{margin:6px 10px;padding:8px 10px;font-size:.94em}
+.alertFocus button{margin:0 4%;width:92%;padding:12px 15px;line-height:1.65;color:var(--fg)}
+.alertFocus span{display:block;color:var(--a);font-size:.92em}
+dialog:has(.signalDesk){width:min(1000px,96vw)}
+dialog:has(.signalDesk)>section{padding:0}
+.signalDesk{display:grid;grid-template-columns:minmax(235px,28%) minmax(0,1fr);height:min(76vh,770px)}
+.signalList,.signalProof{min-height:0;overflow:auto;overscroll-behavior:contain}
+.signalList{padding:14px 9px;border-right:1px solid var(--edge);background:var(--bg)}
+.signalRow{display:block;width:100%;padding:13px 12px;border-top:1px solid var(--line);text-align:left;white-space:normal;line-height:1.6}
+.signalRow b,.signalRow small{display:block}
+.signalRow b{font-size:1.12em;margin:4px 0}
+.signalProof{padding:20px clamp(15px,2.3vw,34px);overflow-wrap:anywhere}
+.signalProof h3{line-height:1.6;margin-bottom:16px}
+.signalProof details{border-top:1px solid var(--edge);padding:12px 0}
+.signalProof summary{cursor:pointer;line-height:1.75}
+.signalProof a,.signalProof summary:hover{color:var(--a)}
+.signalProof pre{white-space:pre-wrap;font:12px/1.6 ui-monospace,monospace}
+.signalProof details>small{display:block;margin:10px 0;user-select:text}
+.signalReview{border-left:2px solid var(--ref);background:var(--high);padding:14px 18px}
+.signalReview h4{margin:12px 0 0}
+.signalReview p{margin:5px 0;color:var(--fg)}
+.signalActions,.signalRules label{display:flex;align-items:center;gap:7px;margin:14px 0;flex-wrap:wrap}
+.signalRules label{justify-content:space-between}
+.signalRules input[type=number]{width:7em}
+.signalRules input[type=checkbox]{width:auto}
+@media(max-width:1050px){nav .alertEntry{padding:4px}nav .search{gap:0}nav .tabs button{padding-inline:4px}}
+@media(max-width:650px){.signalDesk{grid-template-columns:1fr;grid-template-rows:25% 1fr}.signalList{border-right:0;border-bottom:1px solid var(--edge)}}
 .radar .scroll{flex:1;padding:0 6px}.radar>button{height:45px;border-top:1px solid var(--line)}
 .queueHint{font-size:.86em;color:var(--dim);padding:11px 17px}
 .candidate{position:relative;display:flex;justify-content:start;gap:11px;width:100%;min-height:clamp(74px,8.5vh,102px);text-align:left;padding:10px 12px;border-bottom:1px solid var(--line)}

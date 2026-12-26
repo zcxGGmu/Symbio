@@ -217,6 +217,9 @@ def restore(base, raw):
         for row in db.execute("SELECT * FROM notes WHERE kind='price-revision'"):
             price_revision(row)
         watch_settings(db)
+        if db.execute("SELECT 1 FROM notes WHERE kind IN ('signal','tracker') LIMIT 1").fetchone():
+            from investment import alerts
+            alerts.validate_archive(db)
         for row in db.execute("SELECT code,payload FROM notes WHERE kind='filing'"):
             doc = json.loads(row['payload'])
             desk.check(doc.get('code')==row['code'] and re.fullmatch('[a-f0-9]{64}',doc.get('digest','')),
