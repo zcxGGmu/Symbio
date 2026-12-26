@@ -69,6 +69,67 @@ class Evidence(history.ReportFixture):
             self.assertEqual(restored['history'], result['history'])
             send.assert_not_called()
 
+    def test_revisit_only_confirmed_evidence_no_private_material_or_implicit_save(self):
+        saved = self.create()
+        added = self.supplement(saved, role='反例')
+        request = dict(self.ref(added), point=1)
+        before = self.snap()
+        with mock_text(json.dumps(answer())) as send:
+            preview = self.call('bookReportRevisitPreview', **request)
+            send.assert_not_called()
+            for word in ['私人想法', self.first[1]['note'], '绝不能发送', examples.TEXT[0], '石阶从有水痕变为干燥', added['id']]:
+                self.assertNotIn(word, preview['prompt'])
+            self.assertNotIn('反例', preview['prompt'].splitlines()[-1])
+            for item in answer()['readings']:
+                self.assertIn(item['quote'], preview['prompt'])
+            d = dict(request, ticket=preview['ticket'])
+            data = self.call('bookReportRevisitGenerate', **d)
+            self.assertEqual(data['analysis'], answer())
+            with self.assertRaises(ValueError):
+                self.call('bookReportRevisitGenerate', **d)
+            self.assertEqual(send.call_count, 1)
+        self.assertEqual(self.snap(), before)
+
+    def test_revisit_wrong_point_scope_and_changed_report(self):
+        added = self.supplement(self.create())
+        d = dict(self.ref(added), point=1)
+        with mock_text(json.dumps(answer())) as send:
+            for bad in (dict(point=0), dict(point=True), dict(until=self.spans[2]), dict(practice=True),
+                        dict(rev=1), dict(quote='伪造'), dict(editionRev=4), dict(question='新问题')):
+                with self.assertRaises(ValueError):
+                    self.call('bookReportRevisitPreview', **dict(d, **bad))
+            preview = self.call('bookReportRevisitPreview', **d)
+            with self.assertRaises(ValueError):
+                self.call('bookReportRevisitGenerate', **d, until=self.spans[-1], ticket=preview['ticket'])
+            send.assert_not_called()
+            def edit_while_waiting(*args):
+                self.call('bookReportRestore', **self.ref(added), fromRev=1)
+                return json.dumps(answer())
+            send.side_effect = edit_while_waiting
+            with self.assertRaises(ValueError):
+                self.call('bookReportRevisitGenerate', **d, ticket=self.call('bookReportRevisitPreview', **d)['ticket'])
+            self.assertEqual(send.call_count, 1)
+
+    def test_revisit_incomplete_or_misquoted_answer_fails_closed(self):
+        added = self.supplement(self.create())
+        d = dict(self.ref(added), point=1)
+        rows = answer()['readings']
+        for bad in (dict(readings=rows[1:]), dict(readings=rows[:-1]), dict(readings=rows[::-1]),
+                    dict(readings=[*rows[:2], dict(rows[2], quote='凭空编造')]),
+                    dict(impact='足以证明'), dict(reason='<script>')):
+            with mock_text(json.dumps(dict(answer(), **bad))):
+                preview = self.call('bookReportRevisitPreview', **d)
+                with self.assertRaisesRegex(ValueError,'丢弃'):
+                    self.call('bookReportRevisitGenerate', **d, ticket=preview['ticket'])
+
+
+def answer():
+    return dict(impact='加强', claim='石阶干湿的变化仍不足以判断退潮。',
+                reason='雨后石阶也可能干燥，补证进一步说明两次观察之间缺少水位记录，无法单独验证退潮。',
+                check='能否找到同一时段、同一地点的其他观测？', readings=[
+                    dict(id='旧1', quote='石阶已经干了', effect='只能确认石阶当时的状态。'),
+                    dict(id='旧2', quote='昨夜下过雨', effect='降雨提供了另一种解释。'),
+                    dict(id='新1', quote=examples.TEXT[3], effect='缺少连续水位观测，因果推断仍缺直接依据。')])
 
 def specimen():
     t = Evidence()
@@ -80,6 +141,10 @@ def specimen():
                     shelf=t.call('bookLibrary'), saved=saved, index=t.call('bookReports', **t.address),
                     found=t.call('bookFullSearch', **t.address, term='水位'))
         data['added'] = t.supplement(saved)
+        with mock_text(json.dumps(answer())):
+            d = dict(t.ref(data['added']), point=1)
+            data['preview'] = t.call('bookReportRevisitPreview', **d)
+            data['analysis'] = t.call('bookReportRevisitGenerate', **d, ticket=data['preview']['ticket'])
         data['restored'] = t.call('bookReportRestore', **t.ref(data['added']), fromRev=1)
         return data
     finally:
