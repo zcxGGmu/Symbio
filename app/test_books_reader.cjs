@@ -12,8 +12,8 @@ function element(){
      handlers[name]=callback
      options?.signal?.addEventListener('abort',()=>delete handlers[name])
    },
-   fire(name,key,value=''){
-     const target={dataset:{do:key,field:key},value,checked:value===true,closest:()=>target}
+   fire(name,key,value='',data={}){
+     const target={dataset:{do:key,field:key,...data},value,checked:value===true,closest:()=>target}
      handlers[name]?.({target})
    }
  }
@@ -565,7 +565,7 @@ with tempfile.TemporaryDirectory() as tmp, mock_text('') as send:
   const complete=new Promise(resolve=>server.once('exit',resolve))
   const lines=require('node:readline').createInterface({input:server.stdout})[Symbol.asyncIterator]()
   const controller=new AbortController(),calls=[]
-  let last=Promise.resolve()
+  let last=Promise.resolve(),openedPdf
   const reader=vm.runInContext('BookReader',env).mount({host,practice:false,signal:controller.signal,request:(op,body,practice)=>{
     const req={op,...body,practice}
     calls.push(req)
@@ -573,7 +573,9 @@ with tempfile.TemporaryDirectory() as tmp, mock_text('') as send:
     return last=last.then(async()=>{
       const {value,done}=await lines.next()
       assert(!done)
-      return JSON.parse(value)
+      const result=JSON.parse(value)
+      if(op==='bookOpen'&&result.sheets)openedPdf=result
+      return result
     })
   }})
   const page=views.at(-1)
@@ -675,6 +677,105 @@ with tempfile.TemporaryDirectory() as tmp, mock_text('') as send:
     assert(cover>=0&&cover<title&&title<html.indexOf('潮水退去。'))
     assert.equal((html.match(/id="line1"/g)||[]).length,1)
     console.log('OK: EPUB illustrations, notes, reading position, chapter selections, map, citations, persistence and local clues')
+    if(require('node:child_process').spawnSync('python3',['-B','-c','import pymupdf']).status){
+      console.log('SKIP: optional PDF reader unavailable')
+      return
+    }
+    await click('backShelf')
+    shown('试读 PDF')
+    await click('add')
+    await click('fmt-pdf')
+    shown('选择 PDF 文件')
+    await click('backShelf')
+    await click('pdfExample')
+    shown('核对 PDF 书目与页数')
+    shown('雾林集水笔记')
+    // Drive the mounted pointer handlers in a synthetic two-page viewport.
+    const mainHandlers={}
+    const faces=[1,2].map(i=>({
+      dataset:{face:String(i)},querySelector:()=>({}),
+      getBoundingClientRect:()=>({left:0,width:440,height:562,top:(i-1)*600,bottom:(i-1)*600+562})
+    }))
+    const main={isConnected:true,scrollTop:0,setPointerCapture(){},
+      getBoundingClientRect:()=>({top:0,bottom:1100,height:1100}),
+      querySelector(){return null},querySelectorAll:()=>faces,
+      addEventListener(name,fn){mainHandlers[name]=fn}}
+    const frames=[]
+    env.requestAnimationFrame=fn=>frames.push(fn)
+    env.cancelAnimationFrame=id=>{frames[id-1]=null}
+    page.querySelector=k=>k==='main'&&page.innerHTML.includes('class="pdfMain"')?main:null
+    await click('import')
+    shown('跨页阅读地图')
+    shown('页码 17')
+    const runFrames=async()=>{
+      while(frames.length)frames.shift()?.()
+      await last
+      await tick()
+    }
+    await runFrames()
+    assert(calls.some(x=>x.op==='bookPdfRender'))
+    const pointer=(i,x,y,type)=>({target:{closest:k=>k==='[data-face]'?faces[i-1]:null},type,button:0,pointerId:1,
+      clientX:x,clientY:y,preventDefault(){}})
+    mainHandlers.pointerdown(pointer(1,153,485,'pointerdown'))
+    main.onpointermove(pointer(2,315,670,'pointermove'))
+    main.onpointerup(pointer(2,315,670,'pointerup'))
+    shown('第 1–2 页')
+    shown('连续观测的第一夜，')
+    shown('树下收到了十八毫升水')
+    await click('paint')
+    shown('已划线')
+    const mark=calls.filter(x=>x.op==='bookMarkSave').at(-1)
+    assert.deepEqual(Array.from(mark.anchors,a=>a.page),[1,2])
+    assert.equal(mark.anchors[0].end,openedPdf.paragraphs[0].anchor.end)
+    assert.equal(mark.anchors[1].start,0)
+    await click('closeClip')
+    await click('zoomIn')
+    shown('115%')
+    assert.equal((page.innerHTML.match(/class="pdfInk amber"/g)||[]).length,2)
+    await click('transcript')
+    shown('提取文字')
+    shown('class="stroke amber')
+    await click('facsimile')
+    await click('bridge-1')
+    shown('第 1–2 页')
+    shown('data-bound="end"')
+    const secondLine=openedPdf.sheets[1].runs[1]
+    const expandedEnd=secondLine.start+secondLine.x.length-1
+    page.fire('change','',String(expandedEnd),{bound:'end'})
+    await click('includeClip')
+    await click('transcript')
+    await click('localPreview')
+    assert.deepEqual([...calls.at(-1).scope],['p1','p2'])
+    assert.equal(calls.at(-1).anchors[1].end,expandedEnd)
+    assert(!JSON.stringify(calls.at(-1)).includes('data:image'))
+    await click('generate')
+    shown('AI 跨页地图')
+    shown('class="pagePrint"')
+    await click('traceChapter-2')
+    await click('cite-0')
+    shown('class="pdfInk foundPdf"')
+    shown('回到续读处')
+    await click('map')
+    await click('keepMap')
+    shown('已存入摘记')
+    await click('source')
+    await click('pageNote-2')
+    page.fire('input','thought','看图比较')
+    assert.equal(reader.closeState(),'draft')
+    await click('saveThought')
+    shown('看图比较')
+    await click('showMarks')
+    shown('手记　·　第 2 页')
+    shown('划线　·　第 1–2 页')
+    const rid=page.innerHTML.match(/data-do="revisit-([0-9a-f]+)"/)[1]
+    await click('revisit-'+rid)
+    shown('AI 跨页地图')
+    await click('adjust')
+    await click('clearPicks')
+    await click('suggest')
+    shown('3 / 6 页')
+    assert(!JSON.stringify(calls.filter(x=>x.op.startsWith('bookGuide'))).includes('看图比较'))
+    console.log('OK: PDF original layout, pointer drag across two sheets, zoom, page notes, map citations and history')
   }finally{
     controller.abort()
     server.stdin.end()
