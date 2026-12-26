@@ -847,7 +847,7 @@ const BookReader=(()=>{
    }
    return spans
  }
- function captureLines(root,w){
+ function captureLines(root,w,side){
    const selection=root.getSelection?.()||window.getSelection()
    if(!selection?.rangeCount)return []
    // WebKit can report a collapsed host range for a nonempty shadow selection.
@@ -855,20 +855,20 @@ const BookReader=(()=>{
    if(composed?composed.collapsed:selection.isCollapsed)return []
    function point(node,offset){
      const p=(node.nodeType===3?node.parentElement:node)?.closest('[data-prose]')
-     if(!p||!root.contains(p))return
+     if(!p||!root.contains(p)||side!==undefined&&p.closest('[data-dside]')?.dataset.dside!==String(side))return
      const range=document.createRange()
      range.selectNodeContents(p)
      range.setEnd(node,offset)
      const prefix=range.toString(),id=Number(p.dataset.prose)
-     if(p.textContent!==rowAt(w,id).text||/[\uD800-\uDBFF]$/.test(prefix))return
+     if(p.textContent!==rowAt(w,id)?.text||/[\uD800-\uDBFF]$/.test(prefix))return
      return [id,Array.from(prefix).length]
    }
    const a=composed?point(composed.startContainer,composed.startOffset):point(selection.anchorNode,selection.anchorOffset)
    const b=composed?point(composed.endContainer,composed.endOffset):point(selection.focusNode,selection.focusOffset)
    return a&&b?linesForSelection(w,...a,...b):[]
  }
- function inkText(w,row,located){
-   const spans=[]
+ function inkText(w,row,located,clips){
+   const spans=(clips||[]).map(a=>({a,active:true}))
    for(const m of penMarks(w)){
      const a=m.anchors.find(a=>a.block===row.anchor.block)
      if(a)spans.push({a,mark:m})
@@ -886,7 +886,7 @@ const BookReader=(()=>{
      let text=escape(chars.slice(start,end).join(''))
      if(inside.some(v=>v.located))text=`<mark>${text}</mark>`
      if(mark||inside.some(v=>v.active))text=`<span class="stroke ${mark?.color||'newInk'} ${inside.some(v=>v.active)?'inUse':''}"
-       ${mark?'data-do="ink-'+mark.id+'" role="button" tabindex="0" aria-label="打开划线 '+escape(chars.slice(start,end).join(''))+'"':''}>${text}</span>`
+       ${mark&&!clips?'data-do="ink-'+mark.id+'" role="button" tabindex="0" aria-label="打开划线 '+escape(chars.slice(start,end).join(''))+'"':''}>${text}</span>`
      return text
    }).join('')
  }
@@ -1772,9 +1772,10 @@ const BookReader=(()=>{
      <div class="rChooser"><div class="libRow"><h2>选择书籍　<em>${n} / 3</em></h2>
      <label>${icon('search',15)}<input type="search" data-field="rTerm" aria-label="筛选在读书籍" value="${escape(o.term)}" placeholder="书名、作者或版本"></label></div>
      ${enough?'':`<div class="rLess">还需要 ${2-new Set(o.books.map(t=>t.book)).size} 本有原文的书。可在书库试读合成的 EPUB 和 PDF。 ${btn('rExit','前往书库 '+icon('forward',15),'link')}</div>`}
-     <div class="rVolumes">${trailShelf(o)}</div></div>
-     <small class="rPrivacy">${icon('shield',15)} 先在本机查找，确认选文后才发送。可浏览未命中的段落，手动加入原文。</small>
-     ${trailHistory(o)}`
+     <div class="rVolumes">${trailShelf(o)}</div>
+     ${n===2?`<div class="dInvite"><div><b>双书精读</b><small>并排读原文，辨析分歧，记录自己的判断。</small></div>${btn('rDuoFind',icon('book',16)+' 并排精读','go')}</div>`:''}</div>
+     <small class="rPrivacy">${icon('shield',15)} 先在本机查找，确认选文后才发送。选择两本可直接并排精读。</small>
+     ${duoHistory(o)}${trailHistory(o)}`
  }
  function trailHint(p){
    return [p.highlight?'我的划线':'',p.matches?.length?'匹配「'+p.matches.map(escape).join('、')+'」':'',p.manual?'手动选入':''].filter(Boolean).join(' · ')||'原文'
@@ -1798,6 +1799,7 @@ const BookReader=(()=>{
       ${btn('rBrowse-'+i,icon('list',15)+' 查看与替换选文','link')}
       </section>`).join('')}</div>
     <div class="rFoot"><div><b>${used.length} 本 · ${count} 处原文</b><small>仅发送已选文字和问题。缺少依据的书会跳过。</small></div>
+    ${o.chosen.length===2?btn('rDuo',icon('book',16)+' 双书精读','soft'):''}
     ${trailAction('rPreview',icon('star',16)+' 预览 AI 阅读路线请求','go',!count)}</div>`
  }
  function trailBrowse(o){
@@ -1859,7 +1861,7 @@ const BookReader=(()=>{
      ${btn('rRemix','重新选材','soft')}</div>`
    return `${p.pairs.length>1?`<div class="rPairSwitch">${p.pairs.map((pair,i)=>btn('rPair-'+i,short(pair.left)+' × '+short(pair.right),'','',pressed(i===o.pair))).join('')}</div>`:''}
     <div class="rRelation"><div>${icon('star',18)} <strong>${escape(link.relation)}</strong></div>
-       <p>${escape(link.reason)}</p></div>
+       <p>${escape(link.reason)}</p>${btn('rDuo',icon('book',16)+' 并排精读','soft')}</div>
     <div class="rTwins">${[link.left,link.right].map(k=>{
       const s=stepFor(o,k),t=trailItem(o,s)
       return `<section class="rSheet">
@@ -1901,6 +1903,190 @@ const BookReader=(()=>{
      <div class="libBody"><div class="jWrap rWrap">
        ${home?trailHome(o):o.mode==='preview'?trailPreview(o):o.mode==='browse'?trailBrowse(o):o.mode==='material'?trailMaterial(o):trailPlan(o)}
      </div></div></div>`
+ }
+
+ // R12. Each paper has its own edition, chapter, viewport and exact evidence intervals.
+ const duoCode=i=>'AB'[i]
+ const duoRef=(i,j)=>duoCode(i)+(j+1)
+ const duoStances=['综合两方','倾向左书','倾向右书','另有判断','未解问题']
+ function duoHistory(o){
+   if(!o.pairs?.length)return ''
+   return `<section class="rHistory"><div class="libRow"><h2>继续双书精读</h2><small>个人手稿 · ${o.pairs.length}</small></div>
+    ${o.pairs.map((r,i)=>{
+      const books=r.versions.map(v=>o.books.find(t=>t.version===v)),missing=books.some(t=>!t)
+      return `<div class="jRow">${trailAction('rResume-'+i,`<b>${escape(r.question)}</b>
+       <small>${missing?'有版本已归档，恢复在读后继续':books.map(t=>escape(t.title)).join('　×　')}　·　${dateText(r.updated)}</small>`,'jRowText',missing)}
+       ${missing?'':btn('rResume-'+i,escape(r.stance)+' · 第 '+r.rev+' 版 '+icon('forward',15),'link')}
+       ${btn('rForget-'+i,icon('close',16),'pane','移除双书手稿')}</div>`
+    }).join('')}</section>`
+ }
+ function duoLine(w,i,row,role,notes){
+   const id=row.ordinal,hits=w.rows.map((p,j)=>({...p,code:duoRef(i,j)})).filter(p=>p.anchor.chapter===w.book.chapter&&p.ordinal===id)
+   const clips=hits.map(p=>p.anchor)
+   const active=w.selection?.find(a=>a.block===row.anchor.block)||(w.focus?.block===row.anchor.block?w.focus:null)
+   const body=inkText({...w,parts:{},highlight:active},row,!!active,clips)
+   const full=hits.find(p=>trailSame(p,row))
+   const label=full?'撤下整段':'选取整段'
+   return `<div class="dLine ${hits.length?'dChosen':''} ${role==='heading'?'dHeading':role==='quote'?'dIndent':''}" data-dline="${id}">
+      ${btn('dPick-'+i+'-'+id,hits.map(p=>{
+        const proof=w.evidence?.find(e=>e.source===p.code)
+        return p.code+(proof?'<small>'+escape(proof.role)+'</small>':'')
+      }).join(' ')||two(id-1),'dNumber',duoCode(i)+' · '+label+' '+id,pressed(!!full))}
+      <p data-prose="${id}">${body}</p></div>${epubNotes(notes)}`
+ }
+ function duoBody(w,i){
+   const b=w.book
+   if(isPdf(w)){
+     const sheet=b.sheets[w.page-1],row=rowAt(w,w.page)
+     const layer=w.rows.map(p=>pdfBox(sheet,p.anchor.page===w.page?p.anchor:null,'chosenPdf')).join('')+pdfBox(sheet,w.focus,'foundPdf')
+     const image=w.image||!row.text
+     if(image){
+       const src=w.src||sheet.thumb
+       check(validPlate(src))
+       return `<div class="dScan"><img src="${src}" alt="第 ${w.page} 页">${layer}</div>
+        <small>${!row.text?'本页没有文字层，图片仅供本机查看。':'切换到文字层可划选证据。'}</small>`
+     }
+     return duoLine(w,i,row)
+   }
+   if(!b.layout)return b.paragraphs.map(p=>duoLine(w,i,p)).join('')
+   return b.layout.map(block=>{
+     if(block.role!=='image')return duoLine(w,i,rowAt(w,block.ordinal),block.role,block.notes)
+     check(validPlate(block.src))
+     return `<img src="${block.src}" alt="${escape(block.alt)}" width="${Number(block.width)}" height="${Number(block.height)}">`
+   }).join('')
+ }
+ function duoPaper(d,w,i){
+   const b=w.book,pdf=isPdf(w),code=duoCode(i),t=b.item
+   const index=pdf?w.page-1:b.contents.findIndex(c=>c.chapter===b.chapter)
+   const list=pdf?b.paragraphs.map(p=>pageName(p.ordinal)):b.contents.map(c=>c.heading)
+   const back=w.back&&btn('dReturn-'+i,icon('back',14)+' 原位置','link')
+   const claim=d.review?.data.sides[code].claim
+   return `<section class="dPaper d${code}" data-dside="${i}" aria-label="${code} · ${escape(t.title)}">
+    <div class="dTitle libItem">${jacket(t)}<div><small>${code}　/　${material(t)}</small><h2 title="${escape(t.title)}">${escape(t.title)}</h2></div>
+      <span>${w.rows.length} / 3</span></div>
+    <div class="dNav">
+     ${btn('dPrev-'+i,icon('back',14),'',code+' 上一'+(pdf?'页':'节'),index?'':'disabled')}
+     <select data-dselect="paper${i}" aria-label="${code} ${pdf?'页码':'章节'}">${list.map((name,j)=>`<option value="${j}" ${j===index?'selected':''}>${pdf?'':two(j)+'　'}${escape(name)}</option>`).join('')}</select>
+     ${btn('dNext-'+i,icon('forward',14),'',code+' 下一'+(pdf?'页':'节'),index+1<list.length?'':'disabled')}
+     ${pdf&&rowAt(w,w.page).text?btn('dImage-'+i,w.image?'文字层':'看原页','link'):''}${back||''}
+    </div>
+    ${claim?`<div class="dClaim"><b>${icon('star',13)} 选段主张</b> ${escape(claim)}</div>`:''}
+    <div class="dScroll" tabindex="0" aria-label="${code} 书原文">${duoBody({...w,evidence:d.review?.data.evidence,selection:d.clip?.i===i?d.clip.anchors:null},i)}</div>
+   </section>`
+ }
+ function duoRows(d,pre){
+   return d.papers.map((w,i)=>`<div class="dGroup d${duoCode(i)}">
+     <b>${duoCode(i)}　${escape(w.book.item.title)}</b>
+     ${w.rows.map((p,j)=>{
+       const code=duoRef(i,j)
+       if(pre&&!pre.sources.includes(code))return `<small>${code} 重复选文，已跳过</small>`
+       return `<div class="dPiece">${pre?`<small>${code} · ${trailRef(p)}</small><p>${escape(p.text)}</p>`:
+         btn('dCite-'+i+'-'+j,`<small>${code} · ${trailRef(p)} ${icon('arrow',13)}</small><span>${escape(p.text)}</span>`,'dCite')+
+         btn('dDrop-'+i+'-'+j,icon('close',14),'','撤下 '+code)}</div>`
+     }).join('')||'<small>请点原文段号或划选文字</small>'}</div>`).join('')
+ }
+ function duoPreview(d){
+   const p=d.preview,rt=p.runtime
+   return `<div class="dBlock"><div class="where">${icon('shield',15)} 发送前核对</div>
+    <h2>${offline(rt)?'离线示例':escape(rt.model||'未配置')}</h2>
+    <p>${escape([rt.provider,rt.host].filter(Boolean).join(' · '))}</p>
+    <p>将发送本页问题、下列选段${p.hypothesis?'和这一版判断':''}。服务可能保留发送的文字。</p>
+    ${p.hypothesis?`<div class="dCall"><b>待检验的判断</b><p>${escape(p.hypothesis)}</p></div>`:''}
+    ${duoRows(d,p)}
+    <details><summary>实际请求和系统指令</summary><pre>${escape(p.prompt)}</pre><pre>${escape(p.instructions||'')}</pre></details>
+    ${p.ticket?btn('dGenerate',icon('star',16)+(offline(rt)?' 演示辨析':' 确认发送并辨析'),'go'):'<p>'+escape(rt.error||'请返回重新预览。')+'</p>'}
+    ${btn('dCancel','返回修改','link')}</div>`
+ }
+ function duoHead(name,caption){
+   return `<div class="dHead"><small>${icon('star',15)}　${caption}</small><h2>${escape(name)}</h2>
+     ${svg('0 0 148 104',`<circle cx="100" cy="34" r="14" fill="#ffe1a5" stroke="none"/>
+       <g stroke="#fbd999" opacity=".5">${repeat(4,i=>`<circle cx="100" cy="34" r="${19+i*6}" stroke-dasharray="1 4"/>`)}</g>
+       <g stroke="#92d1b7">${repeat(13,i=>`<path d="M0 ${94+i*3}Q32 ${40+i*2} 79 ${68+i*3}T160 ${30+i*5}"/>`)}</g>
+       <g stroke="#ffe1a5">${repeat(13,i=>`<path d="M22 ${107+i*2}Q98 ${26+i*4} 154 ${68+i*4}"/>`)}</g>`)}
+   </div>`
+ }
+ function duoAI(d){
+   const r=d.review,both=d.papers.every(w=>w.rows.length)
+   if(!r)return `${duoHead('两书有分歧吗？','AI 对照精读')}
+    <div class="dBlock"><p>把两段原文放在同一命题下，看对象、条件和时间是否一致，找出支持与反驳的原句。</p>
+    ${trailAction('dPreview',icon('star',16)+' 预览 AI 辨析','go dInRail',!both)}
+    <small>${both?'仅发送问题与选文，重复选文只计一次。':'还缺一方证据，可以先记下未解问题。'}</small>
+    ${duoRows(d)}
+    ${btn('dTab-write',both?'先写下自己的判断':'记录未解问题','link')}</div>`
+   const a=r.data
+   return `${duoHead(a.relation,r.demo?'AI 辨析 · 离线示例':'AI 辨析 · 仅据选文')}
+    <div class="dBlock"><small>共同命题</small><h3>${escape(a.thesis)}</h3><p>${escape(a.reason)}</p>
+     ${r.hypothesis?`<div class="dCall"><b>本轮检验的判断</b><p>${escape(r.hypothesis)}</p></div>`:''}
+     <div class="dAxes">${[['subject','对象'],['condition','条件'],['time','时间']].map(([key,name])=>
+       `<div class="${a.axes[key]==='不同'?'diff':''}"><b>${name} · ${a.axes[key]}</b>
+          ${['A','B'].map(k=>`<span><i class="d${k}">${k}</i> ${escape(a.sides[k][key])}</span>`).join('')}</div>`).join('')}</div>
+     <h3>证据与命题 <small>点引文核对</small></h3>
+     ${a.evidence.map(e=>{
+       const i=e.source[0]==='A'?0:1,j=Number(e.source[1])-1
+       return `<div class="dProof d${duoCode(i)}">
+        ${btn('dQuote-'+i+'-'+j,`<small>${e.source}　${escape(e.role)} · ${pageRef(d.papers[i].rows[j])} ${icon('arrow',13)}</small>
+         <span>「${escape(e.quote)}」</span>`,'dCite')}
+        <p>${escape(e.why)}</p></div>`
+     }).join('')}
+     <div class="dCall"><b>换一种解释</b><p>${escape(a.challenge)}</p><p>${escape(a.next)}</p></div>
+     ${btn('dTab-write',icon('note',16)+' 写下我的判断','go')}
+     <small>已核对引句位置。观点与证据的关系请回书判断。</small>
+     <details><summary>调整选文 · ${a.evidence.length} 处独立依据</summary>${duoRows(d)}</details>
+     <div class="dButtons">${btn('dPreview','重新预览辨析','soft')}${btn('dDetach','移除本轮辨析','link')}</div></div>`
+ }
+ function duoWrite(d){
+   const a=d.review?.data,last=d.history.at(-1)
+   return `<div class="dBlock"><div class="where">${icon('note',16)} 个人手稿　/　第 ${d.rev+1} 版</div>
+     ${last?`<details><summary>与上一版对照 · ${escape(last.stance)}</summary><p>${escape(last.view||last.pending)}</p></details>`:''}
+     ${a?`<div class="dCall"><b>AI 提出的反例或替代解释</b><p>${escape(a.challenge)}</p><p>${escape(a.next)}</p></div>`:''}
+     <div class="dButtons">${duoStances.map((s,j)=>btn('dStance-'+j,s,'','',pressed(s===d.stance))).join('')}</div>
+     ${trailNote('d-view','我的判断',d.view,'在什么前提下，我更认同哪一种解释？')}
+     ${btn('dCheck',icon('star',15)+' 预览用 AI 检验这段判断','link')}
+     ${trailNote('d-reason',d.rev?'为什么修订':'依据与理由',d.reason,'哪句原文改变了我的想法？')}
+     ${trailNote('d-pending','还需查证',d.pending,'缺少什么证据？下次读什么？')}
+     <small>${icon('shield',14)} 只保存在本机。仅在选择检验判断并确认后，才把判断和选文发给 AI。</small>
+     ${btn('dSave',d.stance==='未解问题'?'保存未解问题':d.rev?'保存为新版本':'保存我的观点','go')}</div>`
+ }
+ function duoLog(d){
+   return `<div class="dBlock"><div class="where">${icon('list',16)} 修订记录 · ${d.rev} 版</div>
+     ${d.history.slice().reverse().map((v,j)=>{
+       const n=d.rev-j,prior=d.history[n-2]
+       return `<section class="dVersion"><small>第 ${n} 版　·　${dateText(v.at)}　·　${v.unique} 处依据</small>
+       <h3>${prior&&prior.stance!==v.stance?escape(prior.stance)+' → ':''}${escape(v.stance)}</h3>
+       ${v.view?`<p>${escape(v.view)}</p>`:''}
+       ${v.reason?`<p><b>${prior?'修订':'理由'}</b>　${escape(v.reason)}</p>`:''}
+       ${v.pending?`<p><b>待查</b>　${escape(v.pending)}</p>`:''}
+       ${v.review?`<small>AI ${v.review.demo?'离线示例':'辨析'}　·　${escape(v.review.data.relation)}</small>`:''}
+       ${btn('dVersion-'+n,'取回此版继续修订 '+icon('forward',14),'link')}</section>`
+     }).join('')||'<p>保存第一版后，就能对照每一次判断、证据和修订理由。</p>'}
+     <small>取回会同时恢复双栏与选文。保存时追加一版，旧版原样保留。</small></div>`
+ }
+ function duoView(d,pending,failure){
+   const waiting=pending==='bookPairGenerate',tab=d.preview?'preview':d.tab
+   const both=d.papers.every(w=>w.rows.length)
+   const menu=[['ai','AI 辨析','star'],['write','我的观点','note'],['log','修订'+(d.rev?' · '+d.rev:''),'list']]
+   return `<div class="desk lib studyDesk dDesk ${d.rail?'dShown':''} dSide${d.side}">
+    <header class="dBar">${btn('dBack',icon('back',16)+' 双书精读','link')}
+     <h1 title="${escape(d.question)}">${escape(d.question)}</h1>
+     ${btn('dTab-write',icon('note',15)+(d.dirty?' 未保存':' 我的观点'),'soft')}</header>
+    ${failure?`<div role="alert" class="alert">${escape(failure)} ${btn('dismissError','知道了','link')}</div>`:''}
+    ${pending?`<div role="status" class="libProgress">${waiting?'正在逐条核对两书引文… '+btn('cancel','停止等待','link'):'正在处理…'}</div>`:''}
+    ${d.notice?`<div class="jNotice" role="status">${escape(d.notice)}</div>`:''}
+    <nav class="dCompact">${btn('dRead','双书原文','','',pressed(!d.rail))}
+     ${d.papers.map((w,i)=>btn('dSide-'+i,duoCode(i)+' 书','dSwitch','',pressed(!d.rail&&d.side===i))).join('')}
+     ${menu.map(([k,t])=>btn('dTab-'+k,t,'','',pressed(d.rail&&d.tab===k))).join('')}</nav>
+    <div class="dGrid">
+     <div class="dSpread">${d.papers.map((w,i)=>duoPaper(d,w,i)).join('')}</div>
+     <aside class="dRail"><nav>${menu.map(([k,t,ic])=>btn('dTab-'+k,icon(ic,15)+t,'','',pressed(d.tab===k))).join('')}</nav>
+      <div class="dContent" tabindex="0">${tab==='preview'?duoPreview(d):tab==='ai'?duoAI(d):tab==='write'?duoWrite(d):duoLog(d)}</div>
+     </aside>
+    </div>
+    <div class="dFoot">${d.clip?`<small>${duoCode(d.clip.i)} 书　·　选中 ${d.clip.anchors.reduce((sum,a)=>sum+a.end-a.start,0)} 字</small>
+      <div class="dTools">${btn('dInclude',icon('quote',15)+' 作为证据','go')}${btn('dInk',icon('note',15)+' 划线','soft','',d.clip.saved?'disabled':'')}${btn('dClear',icon('close',16),'pane','取消选区')}</div>`:
+      `<small>${icon('quote',15)} 点段号选整段，划选文字可精确取证　·　每书最多三处</small>
+       ${d.preview?btn('dCancel','返回修改','link'):tab==='write'?btn('dSave',d.stance==='未解问题'?'保存未解问题':'保存第 '+(d.rev+1)+' 版','go'):
+       d.review?btn('dAlign',icon('book',16)+' 对齐两处引句','soft'):both?btn('dPreview',icon('star',16)+' 预览 AI 辨析','go'):btn('dTab-write','记录未解问题','soft')}`}</div>
+    </div>`
  }
 
  function localDesk(l,pending,failure){
@@ -1945,13 +2131,14 @@ const BookReader=(()=>{
      const w=local?.read
      commitScroll(w)
      if(positionRequests.size||['bookRouteUpdate','bookOutcomeEdit','bookRecallPlan','bookOutcomeExport'].includes(pending)||/^(book(Backup|Restore|Import|Archive|Delete)|book\w+(Save|Remove))$/.test(pending))return 'saving'
-     return local?.trail?.dirty||local?.away?.dirty||local?.journal?.dirty||changedForm()||changedThought(w?.clip)||unsavedMap(w)||changedPractice()?'draft':'ready'
+     return local?.trail?.duo?.dirty||local?.trail?.dirty||local?.away?.dirty||local?.journal?.dirty||changedForm()||changedThought(w?.clip)||unsavedMap(w)||changedPractice()?'draft':'ready'
    }
    signal.addEventListener('abort',()=>local?.read?.resize?.disconnect(),{once:true})
    window.addEventListener?.('beforeunload',event=>{
      if(closeState()!=='ready'){event.preventDefault();event.returnValue=''}
    },{signal})
    function drawLocal(style,focus){
+     if(local.trail?.duo)return drawDuo(style,focus)
      if(local.trail)return drawTrail(style,focus)
      if(local.journal)return drawJournal(style,focus)
      if(local.read?.clip?.edit&&host.clientWidth<=850)local.read.panel=true
@@ -2618,10 +2805,15 @@ const BookReader=(()=>{
      draw()
    }
    root.addEventListener('pointerup',e=>{
+     const side=e.target.closest('[data-dside]')?.dataset.dside
+     if(local?.trail?.duo&&side!==undefined)return duoCapture(local.trail.duo,Number(side))
      if(e.target.closest('[data-prose]')&&local?.read)capture()
    },{signal})
    root.addEventListener('keyup',e=>{
-     if(e.key==='Shift'&&local?.read)capture()
+     if(e.key==='Shift'&&local?.trail?.duo){
+       const side=e.target.closest('[data-dside]')?.dataset.dside
+       if(side!==undefined)duoCapture(local.trail.duo,Number(side))
+     }else if(e.key==='Shift'&&local?.read)capture()
    },{signal})
 
 
@@ -3107,7 +3299,7 @@ const BookReader=(()=>{
      }
      return send('bookRoutes',{},data=>{
        local.trail={mode:'home',books,saved:data.items,chosen,fromBook:!!w,term:'',question:seed?w.question:'',dirty:!!seed}
-       return 'rQuestion'
+       send('bookPairs',{},pairs=>{local.trail.pairs=pairs.items;return 'rQuestion'})
      })
    }
    function trailInput(o,key,value){
@@ -3126,7 +3318,7 @@ const BookReader=(()=>{
      const msg=root.querySelector('.rDesk .jNotice')
      if(msg)msg.hidden=true
    }
-   function trailSearch(o,i=0,offset=0,browse=false){
+   function trailSearch(o,i=0,offset=0,browse=false,dual=false){
      const c=o.chosen[i]
      return send('bookRouteClues',{...journalKey(c.item),question:o.question,offset},data=>{
        c.page=data;c.matched=data.matched
@@ -3140,8 +3332,9 @@ const BookReader=(()=>{
        }
        // A manually retained passage may have matched the previous question only.
        for(const p of c.rows)if(p.manual)p.matches=data.rows.find(r=>trailSame(p,r))?.matches||[]
-       if(i+1<o.chosen.length){trailSearch(o,i+1);return}
+       if(i+1<o.chosen.length){trailSearch(o,i+1,0,false,dual);return}
        o.mode='material'
+       if(dual){trailChange(o,'rDuo');return}
        return 'rPreview'
      })
    }
@@ -3186,10 +3379,31 @@ const BookReader=(()=>{
        }
        o.dirty=true;return draw()
      }
-     if(key==='rFind'){
+     if(cmd==='rResume'||cmd==='rForget'){
+       const r=o.pairs[i],ref={id:r.id,rev:r.rev}
+       if(cmd==='rForget'){
+         if(window.confirm('移除这份双书手稿和所有修订版本？原书和划线会保留。'))
+           return send('bookPairRemove',ref,()=>{o.pairs.splice(i,1);o.notice='已移除双书手稿'})
+         return
+       }
+       o.scroll=root.querySelector('.rDesk .libBody')?.scrollTop
+       return send('bookPairOpen',ref,data=>{
+         duoStart(o,data.versions.map(v=>o.books.find(t=>t.version===v)),[],data)
+       })
+     }
+     if(key==='rDuo'){
+       o.scroll=root.querySelector('.rDesk .libBody')?.scrollTop
+       const pair=p?.pairs[o.pair]
+       if(pair){
+         const stops=[pair.left,pair.right].map(k=>stepFor(o,k))
+         return duoStart(o,stops.map(s=>trailItem(o,s)),stops.map(s=>[s]))
+       }
+       return duoStart(o,o.chosen.map(c=>c.item),o.chosen.map(c=>c.rows.slice()))
+     }
+     if(key==='rFind'||key==='rDuoFind'){
        if(!o.question.trim())return fail('写下一个想从几本书里读懂的问题。')
        if(o.chosen.length<2)return fail('请先选两到三本书。')
-       return trailSearch(o)
+       return trailSearch(o,0,0,false,key==='rDuoFind')
      }
      if(cmd==='rDrop'){
        o.chosen.splice(i,1);o.dirty=true
@@ -3290,11 +3504,243 @@ const BookReader=(()=>{
      }
    }
 
+   // Pair navigation never posts bookProgressSave. Scroll and restore the two papers separately.
+   const duoScroll=i=>root.querySelector(`[data-dside="${i}"] .dScroll`)
+   // Use the start of the paragraph as the reference. A changed column width or
+   // an expanded AI claim should not move the reader to a different paragraph.
+   function duoOffsets(el,w){
+     const top=el.getBoundingClientRect().top-el.scrollTop
+     const lines=isPdf(w)?[0]:Array.from(el.querySelectorAll('[data-dline]'),
+       (line,i)=>i?line.getBoundingClientRect().top-top:0)
+     return [...lines,el.scrollHeight]
+   }
+   function duoPosition(w,i){
+     const el=duoScroll(i)
+     if(el?.clientHeight&&!w.restore){
+       const offsets=duoOffsets(el,w),y=Math.max(0,el.scrollTop)
+       let j=0
+       while(j+2<offsets.length&&offsets[j+1]<=y)j++
+       const fraction=Math.round(10000*Math.min(1,(y-offsets[j])/Math.max(1,offsets[j+1]-offsets[j])))
+       w.position={chapter:w.book.chapter,ordinal:isPdf(w)?w.page:j+1,fraction,image:w.image}
+     }
+     return {...w.position}
+   }
+   function duoLoad(item,pos,done){
+     const key={book:item.book,version:item.version,chapter:pos.chapter}
+     return send('bookOpen',key,data=>{
+       const book=readChapter(data,key)
+       check(item.rev===book.item.rev&&rowAt({book},pos.ordinal))
+       const w={book,position:pos,page:pos.ordinal,image:pos.image,restore:true}
+       if(isPdf(w)&&(w.image||!rowAt(w,w.page).text)){
+         send('bookPdfRender',{...journalKey(item),pages:[w.page]},r=>{
+           check(validPlate(r.images[w.page]))
+           w.src=r.images[w.page]
+           done(w)
+         })
+       }else done(w)
+     })
+   }
+   function duoStart(o,items,rows,detail,n=detail?.rev){
+     const v=detail?.history[n-1]
+     const d={id:detail?.id||'',rev:detail?.rev||0,history:detail?.history||[],question:detail?.question||o.question.trim(),
+       tab:'ai',side:0,rail:false,papers:[],dirty:!!v&&n!==detail.rev,review:v?.review,reviewKey:v?.review?'version-'+n:'',
+       stance:v?.stance||(rows.every(g=>g.length)?'综合两方':'未解问题'),view:v?.view||'',reason:v?.reason||'',pending:v?.pending||''}
+     function open(i){
+       const list=v?v.rows.filter(p=>p.source[0]===duoCode(i)):rows[i]
+       const first=list[0],position=v?.positions[i]||{chapter:first?.anchor.chapter||'c1',ordinal:first?.ordinal||1,fraction:0,image:false}
+       return duoLoad(items[i],position,w=>{
+         d.papers.push({...w,rows:list,target:!v&&first?.ordinal})
+         if(i===0){open(1);return}
+         if(o.duo){
+           d.notice='已取回第 '+n+' 版。修改后保存将追加第 '+(d.rev+1)+' 版。'
+           d.tab='write';d.rail=true
+         }
+         o.duo=d
+       })
+     }
+     return open(0)
+   }
+   function duoTurn(d,i,pos,focus=null){
+     const w=d.papers[i]
+     const back=focus?(w.back||duoPosition(w,i)):null
+     d.clip=null
+     function change(next){
+       d.papers[i]={...next,position:pos,page:pos.ordinal,image:pos.image,restore:true,back,focus,
+         rows:w.rows,target:focus?pos.ordinal:null}
+       d.side=i;d.rail=false
+     }
+     if(pos.chapter!==w.book.chapter||isPdf(w))return duoLoad(w.book.item,pos,change)
+     change(w);draw()
+   }
+   function duoAlign(d){
+     // Prefer opposing passages if available. Install the new pair only once both are ready.
+     const {evidence}=d.review.data,refs=d.review.refs
+     const support=evidence.find(e=>e.role==='支持'&&evidence.some(x=>x.source[0]!==e.source[0]&&x.role==='反驳'))
+     const pair=[],backs=d.papers.map((w,i)=>w.back||duoPosition(w,i))
+     function open(i){
+       const w=d.papers[i],side=evidence.filter(e=>e.source[0]===duoCode(i))
+       const key=support&&(side.includes(support)?support:side.find(e=>e.role==='反驳'))
+       const source=(key||side[0]).source
+       const focus=refs[source],ordinal=w.rows[Number(source[1])-1].ordinal
+       return duoLoad(w.book.item,{chapter:focus.chapter,ordinal,fraction:0,image:w.image},paper=>{
+         pair.push({...paper,focus,rows:w.rows,target:ordinal,back:backs[i]})
+         if(i===0){open(1);return}
+         d.papers=pair;d.rail=false
+       })
+     }
+     return open(0)
+   }
+   function duoChapter(d,i,index){
+     const w=d.papers[i],pdf=isPdf(w)
+     const chapter=pdf?w.book.chapter:w.book.contents[index]?.chapter
+     if(!chapter||pdf&&!rowAt(w,index+1))return
+     return duoTurn(d,i,{chapter,ordinal:pdf?index+1:1,fraction:0,image:w.image})
+   }
+   function duoScope(d){
+     return {id:d.id,rev:d.rev,question:d.question,sides:d.papers.map(w=>({...journalKey(w.book.item),anchors:w.rows.map(p=>p.anchor)}))}
+   }
+   function duoFail(message){failure=message;draw()}
+   function duoCapture(d,i){
+     if(pending||d.preview)return
+     const anchors=captureLines(root,d.papers[i],i)
+     if(!anchors.length)return
+     d.side=i;d.clip={i,anchors};d.notice='';failure=''
+     draw()
+   }
+   function duoSelect(d,i,rows){
+     const w=d.papers[i]
+     if(rows.length>3)return duoFail('每本最多三处证据，请先撤下其他选文。')
+     if(rows.some(p=>Array.from(p.text.trim()).length<2||p.anchor.end-p.anchor.start>640))
+       return duoFail('每处选文需为 2 至 640 字，请划选其中一句。')
+     if(rows.some(({anchor:a},j)=>rows.slice(0,j).some(({anchor:b})=>a.chapter===b.chapter&&a.block===b.block&&a.start<b.end&&a.end>b.start)))
+       return duoFail('选文与已有证据重叠。请先撤下原选文。')
+     if(d.review&&!window.confirm('变更选文会移除本轮 AI 辨析，保留个人观点和之前保存的版本。继续吗？'))return
+     w.rows=rows;d.dirty=true;d.clip=null;d.tab='ai';d.preview=null
+     d.review=null;d.reviewKey='';d.rail=false
+     d.papers.forEach(p=>p.focus=null)
+     if(!d.papers.every(p=>p.rows.length))d.stance='未解问题'
+     draw('dTop')
+   }
+   function duoSave(o,d){
+     const {stance,view,reason,pending:question,reviewKey}=d
+     if(stance==='未解问题'&&!question.trim())return duoFail('请记下还需查证的问题。')
+     if(stance!=='未解问题'&&!view.trim())return duoFail('请写下自己的判断。')
+     return send('bookPairSave',{...duoScope(d),positions:d.papers.map(duoPosition),stance,view,reason,pending:question,reviewKey},detail=>{
+       const {id,rev,history,versions,question}=detail,v=history.at(-1)
+       Object.assign(d,{id,rev,history,question,dirty:false,reviewKey:v.review?'version-'+rev:'',
+         notice:'第 '+rev+' 版已保存到本机 · 两侧阅读位置已保留',tab:'log'})
+       o.pairs=[{id,rev,versions,question,updated:v.at,stance},...o.pairs.filter(r=>r.id!==id)]
+       if(o.mode==='material')o.dirty=false
+       return 'dTop'
+     })
+   }
+   function duoAction(o,key){
+     const d=o.duo,[cmd,a,b]=key.split('-'),i=Number(a),j=Number(b),w=d.papers[i]
+     d.notice=''
+     if(key==='dCancel'||key==='cancel'||key==='dBack'&&d.preview){
+       d.preview=null;return draw('dTop')
+     }
+     const leave=()=>!d.dirty||window.confirm('本次修订还没有保存。确定放弃未保存的内容？')
+     if(key==='dBack'){
+       if(!leave())return
+       delete o.duo
+       return draw('rRestore')
+     }
+     if(cmd==='dTab'||key==='dRead'||cmd==='dSide'){
+       d.preview=null;d.clip=null;d.rail=cmd==='dTab'
+       if(cmd==='dSide')d.side=i
+       if(d.rail)d.tab=a
+       return draw('dTop')
+     }
+     if(cmd==='dVersion'){
+       if(leave())return duoStart(o,d.papers.map(p=>p.book.item),[],d,i)
+       return
+     }
+     if(cmd==='dPrev'||cmd==='dNext'){
+       const at=isPdf(w)?w.page-1:w.book.contents.findIndex(c=>c.chapter===w.book.chapter)
+       return duoChapter(d,i,at+(cmd==='dPrev'?-1:1))
+     }
+     if(key==='dAlign'&&d.review)return duoAlign(d)
+     if(cmd==='dImage')return duoTurn(d,i,{...duoPosition(w,i),image:!w.image,fraction:0},w.focus)
+     if(cmd==='dReturn')return duoTurn(d,i,w.back)
+     if(cmd==='dQuote'||cmd==='dCite'){
+       const p=w.rows[j],anchor=cmd==='dQuote'?d.review.refs[duoRef(i,j)]:p.anchor
+       return duoTurn(d,i,{chapter:anchor.chapter,ordinal:p.ordinal,image:w.image,fraction:0},anchor)
+     }
+     if(cmd==='dDrop')return duoSelect(d,i,w.rows.filter((_,k)=>j!==k))
+     if(cmd==='dPick'){
+       const p=rowAt(w,j),index=w.rows.findIndex(r=>trailSame(p,r))
+       return duoSelect(d,i,index<0?[...w.rows,p]:w.rows.filter((_,k)=>index!==k))
+     }
+     if(key==='dClear'){d.clip=null;return draw()}
+     if(key==='dInclude'||key==='dInk'){
+       const {i,anchors}=d.clip,p=d.papers[i]
+       if(key==='dInclude')return duoSelect(d,i,[...p.rows,...anchors.map(a=>sliceRow(rowAt(p,spanId(p,a)),a))])
+       if(anchors.length>6)return duoFail('一次划线最多跨六段，请缩小选区。')
+       if(penMarks(p).some(m=>m.anchors.length===anchors.length&&m.anchors.every((a,j)=>sameSpan(a,anchors[j]))))
+         return duoFail('这里已有划线。')
+       return send('bookMarkSave',{...editRef(p),kind:'highlight',anchors,color:'jade',thought:''},data=>{
+         checkLocal(p,data)
+         p.book.marks.unshift(data.mark)
+         const original=local.read?.book
+         if(original?.version===p.book.version)original.marks.unshift(data.mark)
+         d.clip.saved=true;d.notice='已在原书划线，仍可选作本次证据。'
+       })
+     }
+     if(cmd==='dStance'){d.stance=duoStances[i];d.dirty=true;return draw()}
+     if(key==='dSave'){d.rail=true;return duoSave(o,d)}
+     if(key==='dDetach'){
+       d.review=null;d.reviewKey='';d.dirty=true
+       d.papers.forEach(p=>p.focus=null)
+       return draw('dTop')
+     }
+     if(key==='dCheck'||key==='dPreview'){
+       const hypothesis=key==='dCheck'?d.view.trim():''
+       if(key==='dCheck'&&!hypothesis)return duoFail('先写下要检验的判断。')
+       d.rail=true;d.clip=null
+       return send('bookPairPreview',{...duoScope(d),hypothesis},data=>{
+         d.preview={...data,hypothesis}
+         return 'dTop'
+       })
+     }
+     if(key==='dGenerate'&&d.preview?.ticket){
+       const {hypothesis,ticket}=d.preview
+       delete d.preview.ticket
+       return send('bookPairGenerate',{...duoScope(d),hypothesis,ticket},data=>{
+         Object.assign(d,{review:data.review,reviewKey:data.reviewKey,dirty:true,preview:null,tab:'ai'})
+         for(const p of d.papers)p.focus=null
+         return 'dTop'
+       })
+     }
+   }
+   function drawDuo(style,focus){
+     const d=local.trail.duo
+     d.papers.forEach((w,i)=>{if(!w.restore)duoPosition(w,i)})
+     const top=focus!=='dTop'&&root.querySelector('.dContent')?.scrollTop
+     const open=Array.from(root.querySelectorAll?.('.dContent details')||[],el=>el.open)
+     wiring.disconnect()
+     root.innerHTML=style+duoView(d,pending,failure)
+     if(pending)root.querySelectorAll?.('button:not([data-do=cancel]),textarea,select').forEach(el=>el.disabled=true)
+     if(focus!=='dTop')root.querySelectorAll?.('.dContent details').forEach((el,i)=>el.open=!!open[i])
+     if(top)root.querySelector('.dContent').scrollTop=top
+     d.papers.forEach((w,i)=>{
+       const el=duoScroll(i)
+       if(!el?.clientHeight)return
+       const offsets=duoOffsets(el,w),j=isPdf(w)?0:w.position.ordinal-1
+       el.scrollTop=offsets[j]+w.position.fraction*(offsets[j+1]-offsets[j])/10000
+       const line=el.querySelector(`[data-dline="${w.target}"]`)
+       const target=w.target&&(line?.querySelector('mark')||line||el.querySelector('.foundPdf'))
+       if(target)el.scrollTop+=target.getBoundingClientRect().top-el.getBoundingClientRect().top-el.clientHeight*.25
+       w.target=null;w.restore=false
+     })
+   }
+
    function localAction(key){
      if(pending&&key!=='cancel')return
      invalidate()
      const l=local
      if(key==='dismissError')return draw()
+     if(l.trail?.duo)return duoAction(l.trail,key)
      if(l.trail)return trailChange(l.trail,key)
      if(l.journal)return journalAction(l.journal,key)
      if(l.read?.clip?.edit&&!['saveThought','dropThought','dismissError'].includes(key)){
@@ -3422,6 +3868,7 @@ const BookReader=(()=>{
      }catch(error){
        if(signal.aborted||token!==serial)return
        pending=''
+       if(local?.trail?.duo)local.trail.duo.preview=null
        if(local?.trail?.mode==='preview'){local.trail.mode='material';local.trail.preview=null}
        if(local?.read?.review)delete local.read.review.ticket
        if(review)delete review.ticket
@@ -3856,7 +4303,7 @@ const BookReader=(()=>{
    root.addEventListener('keydown',e=>{
      if(local){
        if(local.trail){
-         if(e.key==='Escape'&&!pending){e.preventDefault();act('rBack')}
+         if(e.key==='Escape'&&!pending){e.preventDefault();act(local.trail.duo?(local.trail.duo.clip?'dClear':'dBack'):'rBack')}
          else if(e.key==='Enter'&&!e.isComposing&&e.target.dataset.field==='rQuestion'){e.preventDefault();act('rFind')}
          return
        }
@@ -3881,6 +4328,17 @@ const BookReader=(()=>{
        const key=e.target.dataset.field
        if(!key||pending)return
        ++serial
+       if(local.trail?.duo){
+         const d=local.trail.duo
+         if(['d-view','d-reason','d-pending'].includes(key)){
+           d[key.slice(2)]=e.target.value;d.dirty=true;d.notice=''
+           const badge=root.querySelector('.dBar .soft')
+           if(badge)badge.innerHTML=icon('note',15)+' 未保存'
+           const msg=root.querySelector('.dDesk .jNotice')
+           if(msg)msg.hidden=true
+         }
+         return
+       }
        if(local.trail)return trailInput(local.trail,key,e.target.value)
        if(local.journal){
          const o=local.journal
@@ -3941,6 +4399,11 @@ const BookReader=(()=>{
    root.addEventListener('change',e=>{
      if(local){
        if(pending)return
+       if(local.trail?.duo){
+         const k=e.target.dataset.dselect
+         if(k==='paper0'||k==='paper1')duoChapter(local.trail.duo,Number(k.at(-1)),Number(e.target.value))
+         return
+       }
        if(local.journal){
          const field=e.target.dataset.jselect
          if(field)return journalChange(local.journal,field,field==='includeAI'?e.target.checked:e.target.value)
@@ -5470,6 +5933,125 @@ const BookReader=(()=>{
    .libBar:has([data-do=routes]){flex-wrap:wrap;gap:5px}
    .libBar:has([data-do=routes]) .soft{padding:6px;font-size:12px}
    .welcomeActions .soft{padding:10px 12px;font-size:14px}
+ }
+ /* R12 · two independently scrollable leaves and a shared notebook */
+ .dInvite,.dBar,.dFoot,.dNav,.dTools,.dButtons,.dDesk nav,.dPiece{display:flex;align-items:center;gap:10px}
+ .dInvite{margin-top:16px;padding:15px 18px;background:var(--mist);border-radius:12px;justify-content:space-between}
+ .dInvite small{display:block;color:var(--shade)}
+ .rRelation button{flex:none;margin-left:auto}
+ .dBar{background:var(--ground);padding:12px clamp(12px,2cqw,36px);gap:20px;border-bottom:1px solid var(--rule)}
+ .dBar h1{flex:1;min-width:0;font-size:clamp(17px,1.7cqw,24px);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;text-align:center}
+ .dBar .soft,.dFoot button{font-size:13px;padding:8px 14px}
+ .dGrid{display:grid;grid-template-columns:minmax(0,1fr) clamp(306px,28%,440px);flex:1;min-height:0;padding:clamp(10px,1.45cqw,24px);padding-bottom:0;gap:clamp(12px,1.45cqw,24px)}
+ .dSpread,.dRail{min-height:0;border:1px solid var(--rule);overflow:hidden;border-radius:14px;background:var(--ground);box-shadow:0 8px 30px #1936250b,0 2px 3px #19362506}
+ .dSpread{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));background:var(--paper)}
+ .dPaper,.dRail{display:flex;flex-direction:column;min-height:0;min-width:0}
+ .dA{--dTone:var(--pine);--dWash:var(--mist);--dEdge:#559f83}
+ .dB{--dTone:var(--ocher);--dWash:var(--warm);--dEdge:var(--goldline)}
+ .dPaper{position:relative;border-top:3px solid var(--dEdge);background:linear-gradient(to right,transparent 94%,#593d1107 99%,#5238130f)}
+ .dPaper.dB{border-left:1px solid var(--rule);background:linear-gradient(to left,transparent 94%,#593d1107 99%,#5238130f)}
+ .dTitle.libItem{gap:12px;padding:clamp(10px,1.3cqw,22px) clamp(12px,1.6cqw,25px) 0;flex-wrap:nowrap;border:none}
+ .dTitle .binding{width:41px}
+ .dTitle>div+div{min-width:0;flex:1}
+ .dTitle h2,.dTitle small,.dGroup>b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block}
+ .dTitle h2{font-size:clamp(18px,1.5cqw,24px);margin-top:3px}
+ .dTitle small,.dTitle>span{color:var(--dTone);font-size:12px;font-weight:500}
+ .dTitle>span{white-space:nowrap;align-self:start;background:var(--dWash);border-radius:6px;padding:4px 7px}
+ .dNav{padding:8px clamp(8px,1.3cqw,21px);border-bottom:1px solid var(--rule);font-size:13px;gap:4px}
+ .dNav select{min-width:0;flex:1;padding:5px;background:transparent;color:var(--shade);text-overflow:ellipsis}
+ .dNav button{height:28px;min-width:26px;color:var(--dTone)}
+ .dNav button:enabled:hover,.dNumber:enabled:hover,.dChosen .dNumber{background:var(--dWash);color:var(--dTone)}
+ .dClaim{color:var(--shade);background:linear-gradient(105deg,var(--dWash),transparent);padding:12px clamp(14px,1.6cqw,28px);line-height:1.7;max-height:20%;overflow:auto}
+ .dClaim b{color:var(--dTone);font-size:12px;margin-right:4px}
+ .dScroll,.dContent{min-height:0;flex:1;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:var(--rule) transparent;user-select:text;-webkit-user-select:text}
+ .dScroll{padding:clamp(14px,1.6cqw,30px) clamp(14px,2.1cqw,42px) 40px clamp(6px,1cqw,18px)}
+ .dLine{display:grid;grid-template-columns:clamp(28px,2.7cqw,44px) 1fr;gap:7px;align-items:start;margin:0 0 1.1em}
+ .dLine p{white-space:pre-wrap;font:calc(clamp(16px,1.32cqw,22px) + var(--fd))/2 var(--serif);letter-spacing:.03em}
+ .dHeading p{font-weight:700;font-size:calc(21px + var(--fd))}
+ .dIndent p{padding-left:12px;border-left:2px solid var(--dEdge);color:var(--shade)}
+ .dLine .stroke{cursor:text}.dLine .stroke.inUse{background:var(--dWash);border-bottom:1px solid var(--dEdge)}
+ .dLine mark{background:#ffdc80;color:#432d0d;border-radius:3px}
+ .dNumber{color:var(--muted);font:600 12px/1.5 var(--serif);margin-top:4px;padding:4px 0;user-select:none;-webkit-user-select:none}
+ .dScan{position:relative}
+ .dScroll img{display:block;max-width:100%;height:auto;margin:0 auto 18px}
+ .dScan img{width:100%}
+ .dTools{justify-content:center}
+ .dTools button{white-space:nowrap}
+ .dNumber{display:block}
+ .dNumber small{font:500 11px/1.6 sans-serif;color:inherit;display:block}
+ .dDesk{min-height:clamp(520px,77dvh,740px)}
+ .dDesk .dInRail{display:none}
+ .dDesk nav{gap:0;justify-content:space-evenly;border-bottom:1px solid var(--rule);background:var(--ground)}
+ .dDesk nav button,.dButtons button:not(.link){font-size:13px;padding:14px 3px;gap:4px;color:var(--shade);white-space:nowrap}
+ .dDesk nav button{border-radius:0;border-bottom:2px solid transparent}
+ .dDesk nav button[aria-pressed=true],.dDesk nav button:hover{color:var(--pine);border-color:var(--pine);font-weight:600}
+ .dDesk .dCompact,.dSwitch{display:none}
+ .dHead{position:relative;isolation:isolate;overflow:hidden;padding:20px 18px 18px;background:linear-gradient(115deg,#123e35,#206454);color:#fff9e6}
+ .dHead small{color:#c6e6d8;font-size:12px;letter-spacing:.06em}
+ .dHead h2{font-size:24px;margin-top:6px}
+ .dHead svg[viewBox="0 0 148 104"]{position:absolute;right:0;bottom:0;width:min(43%,160px);z-index:-1}
+ .dBlock{padding:clamp(14px,1.45cqw,26px);font-size:calc(14px + var(--fd));line-height:1.7}
+ .dBlock>.go,.dBlock>.link{width:100%;margin-top:14px}
+ .dBlock>.go+small,.dBlock>small,.dVersion small,.dGroup small{display:block;font-size:12px}
+ .dBlock>.go+small{margin-top:8px}
+ .dBlock h3{font:700 calc(18px + var(--fd))/1.55 var(--serif);margin:4px 0 8px}
+ .dBlock h3 small{font:12px sans-serif;margin-left:6px}
+ .dBlock p,.dPiece span{white-space:pre-wrap;color:var(--shade)}
+ .dBlock p+p{margin-top:7px}
+ .dGroup,.dVersion,.dBlock details{border-top:1px solid var(--rule);padding:16px 0 0;margin:16px 0}
+ .dGroup>b,.dGroup small,.dProof small,.dAxes i{color:var(--dTone)}
+ .dPiece{gap:0;align-items:flex-start;margin-top:10px}
+ .dPiece:has(>p){display:block}
+ .dCite{display:block;flex:1;text-align:left;width:100%;padding:9px 12px;background:var(--dWash);border-left:2px solid var(--dEdge);border-radius:2px 8px 8px 2px}
+ .dCite:hover{box-shadow:0 0 0 1px var(--dEdge)}
+ .dCite span{display:block;font:calc(16px + var(--fd))/1.75 var(--serif);margin-top:4px}
+ .dPiece .dCite span{display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}
+ .dPiece button+button{flex:none;color:var(--muted);padding:8px 0 8px 8px}
+ .dAxes{border-block:1px solid var(--rule);margin:16px 0 22px}
+ .dAxes>div{display:grid;grid-template-columns:1fr 1fr;gap:4px 12px;padding:9px 0;font-size:13px}
+ .dAxes>div+div{border-top:1px dashed var(--rule)}
+ .dAxes b{grid-column:1/-1;font-weight:500;color:var(--muted);font-size:12px}
+ .dAxes .diff b{color:var(--ocher);font-weight:600}
+ .dAxes i{font:700 13px var(--serif)}
+ .dProof{margin:14px 0}
+ .dProof p{margin-top:7px;font-size:13px}
+ .dCall{background:var(--side);border-radius:9px;padding:13px;margin:14px 0;color:var(--pine)}
+ .dBlock summary{color:var(--pine);cursor:pointer}
+ .dBlock pre{font-size:12px;white-space:pre-wrap}
+ .dBlock .jField textarea{width:100%;border:1px solid var(--rule);border-radius:9px;resize:vertical;padding:10px 12px;display:block}
+ .dBlock .jField textarea:focus{outline:2px solid var(--jade)}
+ .dBlock .jField+small,.dVersion .link,.dButtons{margin-top:12px}
+ .dButtons{flex-wrap:wrap;gap:6px}
+ .dButtons button:not(.link){border:1px solid var(--rule);padding:6px 10px}
+ .dButtons button[aria-pressed=true]{background:var(--mist);color:var(--pine);border-color:var(--jade)}
+ .dFoot{padding:9px clamp(12px,1.6cqw,28px);justify-content:space-between}
+ @container (max-width:960px){
+   .dGrid{grid-template-columns:1fr;padding:10px 12px 0}
+   .dDesk .dCompact,.dDesk .dInRail{display:flex}
+   .dDesk nav button{padding:8px 3px}
+   .dDesk .dRail nav,.dDesk:not(.dShown) .dRail,.dShown .dSpread{display:none}
+   .dContent{padding:0 max(0px,calc(50% - 340px))}
+   .dHead{border-radius:0 0 10px 10px}
+   .dFoot small{font-size:12px}
+   .dFoot button{flex:none}
+ }
+ @container (max-width:610px){
+   .dBar{padding:9px;gap:10px}.dBar h1{font-size:16px}
+   .dBar .soft,.dFoot small,.dCompact button:first-child,.dSide0 .dPaper.dB,.dSide1 .dPaper.dA{display:none}
+   .dSwitch{display:inline-flex}
+   .dSpread{grid-template-columns:1fr}
+   .dGrid{padding:6px 6px 0}
+   .dTitle .binding{width:32px}
+   .dFoot{justify-content:center;padding:6px}
+   .dFoot button{width:100%}
+   .dInvite{padding:10px;gap:6px}.dInvite small{font-size:12px}
+ }
+ @media (max-height:800px){
+   .dBar{padding-block:6px}.dTitle.libItem{padding-top:7px}.dTitle .binding{width:32px}
+   .dClaim,.dNav,.dFoot{padding-block:5px}.dGrid{padding-top:8px}
+   .dHead{padding-block:12px}.dDesk nav button{padding-block:9px}
+   .dHead svg[viewBox="0 0 148 104"]{width:112px}
+   .dDesk .jNotice{padding-block:5px}
  }
  @media(prefers-reduced-motion:reduce){button{transition:none}}
  `
