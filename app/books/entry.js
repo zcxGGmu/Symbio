@@ -2712,6 +2712,37 @@ const BookReader=(()=>{
          <p>${r.limited?'仅展示截止位置以内的材料。可在全书查找调整上限。':'返回原书选择文字，生成报告后，核对或存疑至少一项即可保存。'}</p></div>`:''}
      </div></div></div>`
  }
+ function reportAgain(r){
+   const i=r.index,count=rpExtra(r.history?.at(-1),i).length
+   if(!count)return ''
+   const proof=rpProof(r,i),later=r.again,p=later?.preview,a=later?.result
+   const intro=`<div class="gLine"><b>${icon('star',17)} 前后证据再分析</b>
+     <small>原引文 ${proof.length-count}　·　补证 ${count}</small></div>`
+   if(p){
+     const m=p.runtime
+     return `<section class="rqAgain gReview">${intro}
+       <h3>发送前核对</h3>
+       <p>仅发送原问题、这项判断与解释、核对问题及以下原句。批注、存疑状态、补证分类与查找词留在本机。服务可能保留发送内容。</p>
+       <div class="gModel"><b>${escape(modelName(m))}</b>　${[m.backend,m.provider,m.host].filter(Boolean).map(escape).join(' · ')}</div>
+       ${p.sources.map((s,j)=>`<section class="rqLine"><small>${escape(s.id)} · ${escape(s.kind)}　${searchPosition(proof[j].anchor)}</small>
+         <p>${escape(s.quote)}</p></section>`).join('')}
+       <details><summary>查看请求正文与系统指令</summary><pre>${escape(p.prompt)}</pre><pre>${escape(p.instructions||'未取得系统指令')}</pre></details>
+       <div class="gLine">${p.ticket&&m.configured?btn('rpCompare',offline(m)?'演示再分析':'确认发送并再分析','go'):escape(m.error||'请先配置模型。')}
+         ${btn('rpDiscard','取消预览','link')}</div>
+     </section>`
+   }
+   if(!a)return `<section class="rqAgain">${intro}<p>对照新旧原句，看看哪些判断仍然成立，哪些需要修正。</p>
+     ${btn('rpAgain','预览 AI 再分析 '+icon('forward',15),'link')}</section>`
+   return `<section class="rqAgain">${intro}
+     <small>${escape(modelName(later.runtime))}　·　${escape(a.impact)}　·　仅本页</small>
+     <h3>${escape(a.claim)}</h3><p>${escape(a.reason)}</p>
+     ${a.readings.map((v,j)=>btn('rpCite-'+i+'-'+j,`<small>${escape(v.id)} · ${searchPosition(proof[j].anchor)} · 回查原句</small>
+       <span>${escape(v.quote)}</span><div>${escape(v.effect)}</div>`,'rqLine '+(proof[j].role?'rqNew':''))).join('')}
+     <p>还要查证　${escape(a.check)}</p>
+     <small>保存修订或离开本项后清空。可把结论、理由与追问加入批注草稿。</small>
+     <div class="gLine">${btn('rpCopy','加入批注草稿','go')+btn('rpDiscard','收起结果','link')}</div>
+   </section>`
+ }
  function reportSearch(r){
    const f=r.find
    if(!f)return btn('rpFind',icon('search',16)+' 在原书中查证','soft rqLaunch')
@@ -2797,6 +2828,7 @@ const BookReader=(()=>{
        ${btn('rpDoubt','存疑','','',pressed(status==='存疑'))}</div>
        ${points.length>1?btn('rpPoint-'+((i+1)%points.length),i+1<points.length?'下一项 '+icon('forward',14):'回到首项','link'):''}</div>
      <small>${ready?'已查看本项引句。是否支持判断，仍由你决定。':'逐条回查本项引句后可标为已核对，也可直接存疑。'}</small>
+     ${reportAgain(r)}
      ${r.id?reportSearch(r):''}
      ${reviewEditor(r)}
      <div class="rpRest"><small>${delivered} ${r.rows.length} 处 · ${rowLength(r.rows)} 字</small><b>实际引用 ${r.rows.length-uncited.length} / ${r.rows.length} 处选文</b>
@@ -2809,7 +2841,7 @@ const BookReader=(()=>{
  function reportDesk(r,pending,failure){
    if(r.items)return reportList(r,pending,failure)
    const state=r.id?'已存报告 · 第 '+r.rev+' 版':r.result?(offline(r.runtime)?'离线示例':'AI 生成')+' · 引句已定位':r.preview?'待确认':'仅本机选文'
-   const status=rpWriting(pending)?'正在写入本机书库…':pending==='bookReportGenerate'?'正在生成报告，停止等待无法撤回已发请求。':'正在核对版本与原文…'
+   const status=rpWriting(pending)?'正在写入本机书库…':pending==='bookReportRevisitGenerate'?'正在比较新旧证据，停止等待无法撤回已发请求。':pending==='bookReportGenerate'?'正在生成报告，停止等待无法撤回已发请求。':'正在核对版本与原文…'
    return `<div class="desk lib studyDesk gDesk rpDesk" style="--gTone:#164e43">
      <header class="libBar">${btn('rpBack',icon('back',16)+' 返回原书','link')}<strong>AI 阅读报告</strong>
        <small>${icon('shield',16)} ${state}</small></header>
@@ -5430,7 +5462,7 @@ const BookReader=(()=>{
      }
      if(cmd==='rpHistory'){
        if(rpDirty(r)){failure='请先保存修订或放弃修改，再查看历史。';return draw()}
-       delete r.find
+       delete r.find;delete r.again
        r.inHistory=true;r.compare=Math.max(0,r.rev-2);r.focus=null
        return draw('rpNotes')
      }
@@ -5533,6 +5565,33 @@ const BookReader=(()=>{
        return 'rpNotes'
      })
    }
+   function rpAgain(r,cmd){
+     const i=r.index,extra=rpExtra(r.history?.at(-1),i)
+     if(!r.id||r.inHistory||!extra.length)return
+     if(cmd==='rpDiscard'){delete r.again;return draw('rpAgain')}
+     if(cmd==='rpCopy'){
+       const a=r.again?.result
+       if(!a)return
+       const title=offline(r.again.runtime)?'离线示例':'AI 再分析'
+       const note=[r.notes[i],'【'+title+' · 第 '+r.rev+' 版 · '+a.impact+'】'+a.claim,a.reason,a.check].filter(Boolean).join('\n')
+       if(note.length>1200){failure='追加后超过 1,200 字，请先精简批注。';return draw()}
+       r.notes[i]=note;r.notice='已加入批注草稿 · 尚未保存'
+       delete r.again
+       return draw('rpSaved')
+     }
+     const generate=cmd==='rpCompare',ticket=r.again?.preview?.ticket
+     if(generate&&!ticket)return
+     const payload={...rpRef(r),point:i,...(generate?{ticket}:{})}
+     delete r.again
+     return send('bookReportRevisit'+(generate?'Generate':'Preview'),payload,data=>{
+       const refs=rpProof(r,i),n=refs.length-extra.length,rows=generate?data.analysis.readings:data.sources
+       check(local.report===r&&i===r.index&&data.runtime&&['book','version','editionRev','id','rev','point'].every(k=>data[k]===payload[k])&&
+         rows.length===refs.length&&refs.every((ref,j)=>ref.quote===rows[j].quote&&rows[j].id===(j<n?'旧'+(j+1):'新'+(j-n+1))))
+       if(!generate)check(typeof data.prompt==='string'&&data.prompt.length>0)
+       r.again=generate?{runtime:data.runtime,result:data.analysis}:{preview:data}
+       return 'rpAgain'
+     })
+   }
    function rpAdd(r,cmd,i,j){
      if(!r.id||!r.find||r.inHistory||!rpRoles[j])return
      if(rpDirty(r)){failure='请先保存判断或放弃本次修改，再补充证据。';return draw()}
@@ -5614,15 +5673,16 @@ const BookReader=(()=>{
      if(cmd==='rpPreview'&&!r.result&&!r.preview&&r.coverage)return rpRequest(r,'Preview')
      if(cmd==='rpGenerate'&&r.preview)return rpRequest(r,'Generate')
      if(!r.result)return
+     if(['rpAgain','rpCompare','rpDiscard','rpCopy'].includes(cmd))return rpAgain(r,cmd)
      if(cmd==='rpAdd'||cmd==='rpPicked')return rpAdd(r,cmd,i,Number(n))
      if(r.id&&!r.inHistory&&['rpFind','rpFold','rpLookup','rpSeed','rpHit','rpPrev','rpNext'].includes(cmd))return rpFind(r,cmd,i)
      if(cmd==='rpCite'&&r.index===i)return rpCite(r,i,Number(n))
      if(cmd==='rpOther'&&r.result.uncited.includes('s'+arg)){
        return rpRequest(r,'Inspect',{...r.rows[i-1],source:'s'+arg})
      }
-     if(cmd==='rpReturn')return draw('rpNotes')
+     if(cmd==='rpReturn')return draw(r.again?'rpAgain':'rpNotes')
      if(cmd==='rpPoint'&&r.result.points[i]){
-       r.index=i;r.focus=null;r.inHistory=false;delete r.find
+       r.index=i;r.focus=null;r.inHistory=false;delete r.find;delete r.again
        return draw('rpNotes')
      }
      if(!r.inHistory&&(cmd==='rpDoubt'||cmd==='rpChecked'&&rpChecked(r,r.index))){
@@ -5643,6 +5703,7 @@ const BookReader=(()=>{
      body.scrollTop=focus==='rpTop'||failure||pending?0:top||0
      if(local.report.items)return
      root.querySelector('.gPaper').scrollTop=paper||0
+     if(focus==='rpAgain')root.querySelector('.rqAgain')?.scrollIntoView({block:'start'})
      if(focus==='rpExtra'){
        const r=local.report
        q('rpCite-'+r.index+'-'+(rpProof(r,r.index).length-1))?.scrollIntoView({block:'center'})
@@ -6420,7 +6481,7 @@ const BookReader=(()=>{
      if(local){
        if(local.report){
          if(e.key==='Enter'&&!e.isComposing&&e.target.dataset.field==='rpWord')act('rpLookup')
-         if(e.key==='Escape'){e.preventDefault();act(pending?'cancel':local.report.find?'rpFold':local.report.inHistory?'rpCurrent':local.report.preview?'rpEdit':'rpBack')}
+         if(e.key==='Escape'){e.preventDefault();act(pending?'cancel':local.report.again?'rpDiscard':local.report.find?'rpFold':local.report.inHistory?'rpCurrent':local.report.preview?'rpEdit':'rpBack')}
          return
        }
        if(local.listen){
@@ -8715,6 +8776,19 @@ const BookReader=(()=>{
 
  .readWays .rhLink{flex-basis:100%;padding:5px 10px;justify-content:space-between;border:0;background:none;font-size:13px}
  .rhList{max-width:920px}
+ .rqAgain{padding:clamp(14px,2cqw,24px);border-radius:15px;background:linear-gradient(135deg,var(--mist),var(--light) 68%);border:1px solid var(--rule);margin:18px 0;scroll-margin:16px}
+ .rqAgain b,.rqAgain h3{color:var(--pine)}
+ .rqAgain h3{font:600 calc(19px + var(--fd))/1.6 var(--serif);margin:8px 0}
+ .rqAgain .gLine{margin-bottom:0}
+ .rqAgain .gLine:last-child{margin-top:14px}
+ .rqAgain p,.rqLine div{line-height:1.8;color:var(--shade);margin:10px 0;font-size:calc(14px + var(--fd))}
+ .rqAgain details{margin-top:16px}
+ .rqLine{display:block;text-align:left;width:100%;background:var(--paper);color:var(--text);border:1px solid var(--rule);border-radius:10px;padding:13px 16px;margin:10px 0;overflow-wrap:anywhere}
+ .rqLine span,.rqLine p{display:block;margin:5px 0;white-space:pre-wrap;color:var(--text);font:calc(16px + var(--fd))/1.8 var(--serif)}
+ .rqLine div{margin-bottom:0}
+ .rqLine small{color:var(--pine)}
+ button.rqLine:hover{border-color:var(--jade)}
+ .rqLine.rqNew{border-left:3px solid var(--goldline)}
  .rqAdded{border-top:1px solid var(--rule);padding-top:16px;margin-top:14px}
  .rqAdded h3{color:var(--pine);font:600 calc(17px + var(--fd)) var(--serif);margin-bottom:4px}
  .rqChoice button:hover{background:var(--mist);color:var(--pine)}

@@ -1909,7 +1909,7 @@ async function checkEvidence(){
   const data=JSON.parse(require('node:child_process').execFileSync('python3',['-B','-c',
     'from test_books_evidence import specimen;import json;print(json.dumps(specimen()))'],{cwd:__dirname}))
   const calls=[],controller=new AbortController()
-  let current=data.saved
+  let current=data.saved,release,invalid=false,hold=false
   const mounted=vm.runInContext('BookReader',env).mount({host,practice:false,signal:controller.signal,request:(op,body,practice)=>{
     assert.equal(practice,false);assert.equal(body.scene,'read')
     calls.push({op,body})
@@ -1921,6 +1921,15 @@ async function checkEvidence(){
     assert.equal(body.id,current.id)
     assert.equal(body.rev,current.rev)
     if(op==='bookReportOpen')return current
+    if(op.startsWith('bookReportRevisit')){
+      assert.equal(body.point,1)
+      assert(!('reviews' in body||'quote' in body||'term' in body||'question' in body||'saveKey' in body))
+      if(op==='bookReportRevisitPreview')return data.preview
+      assert.equal(body.ticket,data.preview.ticket)
+      if(invalid)return {...data.analysis,rev:8}
+      if(hold)return new Promise(resolve=>{release=()=>resolve(data.analysis)})
+      return data.analysis
+    }
     if(op==='bookReportEvidence'){
       assert.equal(body.role,'限制');assert.equal(body.point,1)
       assert.equal(body.quote,data.found.hits[0].excerpt.text)
@@ -1952,6 +1961,19 @@ async function checkEvidence(){
   await click('rpCite-1-0');await click('rpCite-1-1')
   await click('rpChecked');shown('已核对 1 / 2')
   await click('rpCite-1-2');shown('<mark>两次观察之间没有水位记录。</mark>')
+  await click('rpAgain');shown('发送前核对');shown('补充原句')
+  assert(!calls.some(c=>c.op==='bookReportRevisitGenerate'))
+  await click('rpDiscard');await click('rpCompare')
+  assert(!calls.some(c=>c.op==='bookReportRevisitGenerate'))
+  invalid=true;await click('rpAgain');await click('rpCompare')
+  hidden(data.analysis.analysis.reason)
+  invalid=false;hold=true;await click('rpAgain');await click('rpCompare')
+  await click('cancel');release();await tick();hidden(data.analysis.analysis.reason)
+  hold=false;await click('rpAgain');await click('rpCompare')
+  shown(data.analysis.analysis.reason);shown('新1 · 第 2 节')
+  await click('rpCopy');shown('已加入批注草稿');shown(data.analysis.analysis.claim)
+  assert.equal(mounted.closeState(),'draft')
+  await click('rpUndo');hidden(data.analysis.analysis.claim)
   await click('rpChecked');shown('已核对 2 / 2')
   assert.equal(mounted.closeState(),'draft')
   await click('rpUndo');await click('rpHistory');shown('已修改');shown('补证 · 限制');hidden('无需恢复')
