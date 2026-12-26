@@ -18,7 +18,7 @@ def ensure(db):
         db.execute("""CREATE TABLE records(
             id TEXT PRIMARY KEY, version TEXT REFERENCES editions(version) ON DELETE CASCADE,
             chapter TEXT NOT NULL, updated INTEGER NOT NULL, payload TEXT NOT NULL)""")
-        db.execute(f'PRAGMA user_version={lib.SCHEMA}')
+        db.execute('PRAGMA user_version=3')
 
 
 def remember(result, practice):

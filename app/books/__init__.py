@@ -591,7 +591,24 @@ def _backup(d):
     return backup.action(d)
 
 
+def _outcome(d):
+    try:
+        from . import outcomes
+    except ImportError:
+        raise ValueError('此版本未包含研读成果组件，请更新后再试。') from None
+    return outcomes.action(d)
+
+
 ACTIONS = {
+    'bookOutcomes': _outcome,
+    'bookOutcomeSave': _outcome,
+    'bookOutcomeEdit': _outcome,
+    'bookOutcomeOpen': _outcome,
+    'bookOutcomeRemove': _outcome,
+    'bookRecallPlan': _outcome,
+    'bookRecallOpen': _outcome,
+    'bookRecallReveal': _outcome,
+    'bookRecallSave': _outcome,
     'bookBackups': _backup,
     'bookBackup': _backup,
     'bookRestorePreview': _backup,

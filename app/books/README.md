@@ -375,7 +375,9 @@ R02 用 `book`、`version`、`chapter` 和按原文块顺序计算的 `revision`
 | `bookRecordOpen`、`bookRecordRemove` | 同上及记录 `id` | 以原文重新核验后打开或移除。`bookOpen` 显式传 `history=true` 且未限定 `scope` 时附本版地图目录和练习摘记 |
 | `bookBackups`、`bookBackup` | 前者传 `offset`，后者不附业务参数 | 只列本区专属 ZIP，每页 8 条。创建后读回校验，返回目录、文件名及记录数 |
 | `bookRestorePreview`、`bookRestore` | 前者传本区列表中的 `name`，后者再带 `target` 和对应 `confirmation` | 核对整包摘要、清单和内容。`copy` 恢复到单独目录，`empty` 仅在本区没有书籍目录时可用。恢复前重验。禁止接受文件路径 |
-| `bookRecallSave` | 问题 ID、日期和回答 | 待 R10 实现 |
+| `bookOutcomes`、`bookOutcomeSave` | 本区目录，或书籍与版本、`editionRev/question/anchors/mapId/judgment/pending/due` | 读者主动选择的材料，地图关联需与服务端保存的选段完全一致。无计划或无地图时分别传空字符串 |
+| `bookOutcomeOpen`、`bookOutcomeEdit`、`bookOutcomeRemove` | `book/version/editionRev/id/rev`，改写另传判断、待核和日期 | 重读原件，改写追加历史。移除只影响这条研读 |
+| `bookRecallOpen`、`bookRecallReveal`、`bookRecallSave`、`bookRecallPlan` | 同一条研读和修订。揭晓需非空回答，保存再附判断、待核和日期，计划只附日期 | 答前仅问题与标识。揭晓不落库，保存追加原答和核对后判断。改期、取消只影响计划和修订号 |
 
 预览与生成共用同一内部 `op='bookGuide'`，`context` 至少包含 `scene='read'`、布尔 `practice`，补上动作、范围摘要、材料与模板版本。原文只进入用户看过的正文。公开路由从引擎取得，不信任前端提供的模型信息。未启用的工具、图像、原生 DSH Web 和多轮对话都不假定可由单轮接口驱动。
 
@@ -387,6 +389,7 @@ R02 用 `book`、`version`、`chapter` 和按原文块顺序计算的 `revision`
 
 | 时点 | 需要协调的最小变更 | 复现或交付依据 |
 | --- | --- | --- |
+| R10 打包待主控 | 增加 `books/outcomes.py`。首次写入研读才建立 SQLite v4，含研读的快照使用格式 4，保留 1–3 读取与无研读时的旧格式输出 | `(cd app && python3 -B -m unittest test_books_outcomes)`。与主控核对公共备份恢复、删除影响及入口资源 |
 | R09 打包待主控 | 增加 `books/pdf.py` 和固定样书 `books/mist.pdf`，评估 PyMuPDF 依赖许可、安装包隔离运行时加载原生库和签名。源码验证使用已有 PyMuPDF 1.26.5，缺失时仅 PDF 操作不可用。公共备份使用书库 `limit` 和格式 3 校验 | `(cd app && python3 -B -m unittest test_books_pdf)`。未配备依赖时该套件跳过，需在已配备环境验证。禁止借用其他模块资料或文件服务 |
 | R08 打包待主控 | 保持现有 `books/entry.js` 在 `app.js` 前加载，静态资源白名单不变。[构建清单](../packaging/build.py) 在已有 `books/__init__.py` 之外增加 `books/library.py`、`books/records.py`、`books/archive.py`、`books/backup.py`、`books/epub.py` 与固定样书 `books/shore.epub` | 运行 `node app/test_workbench_routes.cjs`。打包副本打开书库，添加合成材料，保存地图并做一次备份恢复。文档图不打包 |
 | R07 离开待主控 | 在 [app.js](../app.js) 切场景与切区前、`SymbioDesktop.closeState()` 中读取同步的 `BookDesk.closeState()`。`saving` 时等待写入后重试，`draft` 时要求确认，`ready` 或未挂载时沿用公共检查。已有书籍侧返回画布确认，避免重复提示 | 输入一半的想法，依次切场景、切资料区、[关闭窗口](../Symbio.m)。取消后文字和焦点还在。另测恢复中关闭窗口、进度写入中切区 |
@@ -488,6 +491,7 @@ find app -maxdepth 1 -name 'test_books*.cjs' -print
 | R09 跨页地图服务 | 起点 `7eeb1d9`。`test_map_preserves_page_and_exact_quote_after_restore` 验证预览范围、漏页拒绝、确认发送、存疑后备份与离线重开。64 项阅读与 19 项公共 Python 检查、3 组 Node 通过 | 仅使用离线模型替身。下一步接入原页界面与样书 |
 | R09 图文样书 | 起点 `c467330`。新增 [《雾林集水笔记》](mist.pdf)，`bookPdfExample` 只读固定样本。三页标签 17–19，含跨页句、集水量图表和双栏结论。测试跨栏段落下方的双栏次序和连续页首尾 | 打包需加入 `books/mist.pdf`。下一步接入原页阅读、跨页划线和共读 |
 | R09 原页共读与地图 | 起点 `ac5dd17`。浏览器临时库实测「跨页划线」、调整结束行、鼠标从第一页句中拖至第二页、预览 9 字与 10 字选文、两页及三页地图、查证回跳和窄窗。65 项阅读与 19 项公共 Python 检查、3 组 Node 通过。`checkEpub` 后半段覆盖 PDF，含缩放、手记、文字层返回原页及历史 | 本机真实 PDF 解析与书库，模型使用离线替身。引文校验只保证文字与位置，观点仍需读者判断。依赖、较大文件、全局备份及安装包见 7.3。下一阶段 R10 |
+| R10 研读版本与回想 | 起点 `96c4e0e`。`outcomes.py` 用独立表保存问题、原句锚点、每次判断和回想，支持跨章选文、到期日与取消。答前接口只返回问题、编号和修订。`test_books_outcomes` 等 29 项通过，含旧库、越区、过期修订、删除、篡改和 ZIP 恢复 | 临时合成库。下一项接入可选的 AI 核对和 Markdown 导出 |
 
 每次交接在此处追加一行，记录任务编号、完成范围、验证命令与结果、模拟与真实验证区别、遗留问题、主控依赖和下一项。提交号以本节 Git 命令核对，在交接消息中提供工作树、分支、基线、最终 SHA 和同步状态。每次只暂存本项文件并检查 `git diff --cached --check`。本批次本地基线与其他会话历史不随功能提交推送，最终集成由主控协调。
 

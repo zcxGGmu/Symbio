@@ -13,7 +13,7 @@ import desk
 from . import epub, pdf
 
 
-SCHEMA = 3
+SCHEMA = 4
 PARSER = 1
 BYTE_LIMIT = 224 * 1024
 PAPER = ('excerpt', 'retelling')
@@ -87,7 +87,7 @@ def _connect(path, write=False):
             if schema == 1 and write:
                 _upgrade(db)
             else:
-                _check(schema in (1, 2, SCHEMA), '书库格式不兼容，请保留原库并检查版本。')
+                _check(schema in (1, 2, 3, SCHEMA), '书库格式不兼容，请保留原库并检查版本。')
             yield db
     except (sqlite3.Error, OSError):
         raise ValueError('本地书库暂时不可用，请检查存储空间和书库文件。') from None
@@ -109,6 +109,10 @@ def _upgrade(db):
 
 
 def _records_ready(db):
+    return db is not None and db.execute('PRAGMA user_version').fetchone()[0] >= 3
+
+
+def _outcomes_ready(db):
     return db is not None and db.execute('PRAGMA user_version').fetchone()[0] == SCHEMA
 
 
@@ -238,8 +242,12 @@ def shelf(d):
     with _database(d) as db:
         rows = [] if db is None else db.execute(f'SELECT {_META} FROM editions ORDER BY rowid DESC')
         positions = db.execute('SELECT * FROM positions') if _ready(db) else ()
-        return dict(items=[_meta(row) for row in rows],
-                    positions={r['version']: _position(r) for r in positions})
+        result = dict(items=[_meta(row) for row in rows],
+                      positions={r['version']: _position(r) for r in positions})
+        if _outcomes_ready(db):
+            result['dueCount'] = db.execute("""SELECT COUNT(*) FROM outcomes JOIN editions USING(version)
+                WHERE archived=0 AND due!='' AND due<=date('now','localtime')""").fetchone()[0]
+        return result
 
 
 def _text(d, name, size, required=False):
@@ -547,6 +555,11 @@ def manage(d):
             count = db.execute('SELECT COUNT(*) FROM records WHERE version=?', (version,)).fetchone()[0]
             if count:
                 impact['maps'] = count
+        if _outcomes_ready(db):
+            journals = list(db.execute('SELECT rev,due FROM outcomes WHERE version=?', (version,)))
+            if journals:
+                impact.update(outcomes=len(journals), plans=sum(bool(j['due']) for j in journals),
+                              journalChanges=sum(j['rev'] for j in journals))
         confirmation = _stamp(['delete', d['practice'], item, remaining, impact])
         if op == 'bookDeletePreview':
             return dict(item=item, remaining=remaining, impact=impact, confirmation=confirmation)
