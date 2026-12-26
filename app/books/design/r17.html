@@ -1,0 +1,518 @@
+<!doctype html>
+<html lang="zh-Hans">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' file:; base-uri 'none'; form-action 'none'">
+<title>潮汐手记 · 阅读实验室 R17</title>
+<style>
+:root {
+  color-scheme: light;
+  --base:#f2f1eb; --paper:#fffef9; --soft:#f4f5ef; --ink:#163b34; --muted:#556962; --green:#186354;
+  --line:#d8dfd6; --shade:#e1eee5; --gold:#8c5421; --cream:#faeed5; --action:#15594a; --on:#fffdf4;
+  --shadow:0 14px 45px #284b3810,0 2px 5px #324f4010;
+  --serif:"Songti SC",STSong,"Noto Serif CJK SC","Source Han Serif SC",serif;
+}
+:root[data-theme="dark"] {
+  color-scheme:dark;
+  --base:#111e1c; --paper:#1c2c29; --soft:#233632; --ink:#f0f3e7; --muted:#b0c3bb; --green:#9adbc4;
+  --line:#374c46; --shade:#284a41; --gold:#edc483; --cream:#433826; --action:#a2dcc3; --on:#183c32;
+  --shadow:0 16px 40px #060f0e33;
+}
+* { box-sizing:border-box }
+[hidden] { display:none!important }
+body { margin:0; background:var(--base); color:var(--ink); font:15px/1.7 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif }
+main { width:min(1120px,93%); margin:auto; padding:0 0 26px }
+header, footer, .row, .tools, nav { display:flex; align-items:center; gap:10px; flex-wrap:wrap }
+header, footer, .row { justify-content:space-between }
+header { padding:14px 0; font-size:13px }
+header b { font:600 18px Georgia; letter-spacing:.3px }
+header span { border-left:1px solid var(--line); padding-left:14px; margin-left:4px }
+p, h1,h2,h3,figure { margin:0 }
+small, footer, .hint { font-size:13px; color:var(--muted) }
+h1,h2,h3,.book { font-family:var(--serif) }
+h1 { font-size:clamp(30px,4vw,42px); letter-spacing:.1em; line-height:1.46 }
+h2 { font-size:23px; letter-spacing:.03em; line-height:1.45 }
+h3 { font-size:19px }
+.hero { isolation:isolate; position:relative; overflow:hidden; padding:24px 32px; border-radius:18px;
+  color:#fffdf2; background:linear-gradient(105deg,#123e37,#265e52 65%,#396759) }
+.hero svg { position:absolute; height:100%; width:auto; right:0; top:0; z-index:-1 }
+.hero p { font-size:14px; color:#e1ece3; margin-top:4px }
+.kicker { font:600 11px/1.6 ui-monospace,Menlo,monospace; color:#f1cb8c; letter-spacing:.18em }
+button { color:inherit; background:none; border:1px solid var(--line); border-radius:9px; font:inherit;
+  font-size:14px; font-weight:500; padding:8px 14px; cursor:pointer; line-height:1.55; transition:background .16s,border-color .16s }
+button:hover:enabled { border-color:var(--green); background:var(--shade) }
+button:disabled { cursor:default; opacity:.56 }
+button:focus-visible, input:focus-visible { outline:3px solid var(--gold); outline-offset:3px }
+button.main, button.main:hover:enabled { background:var(--action); color:var(--on); border-color:var(--action) }
+button.main:hover:enabled { filter:brightness(1.09) }
+nav { margin:18px 0 14px; display:grid; grid-template-columns:repeat(4,1fr); gap:8px }
+nav button { padding:12px 5px; font-size:16px; border-color:transparent; color:var(--muted) }
+nav i { font:italic 16px Georgia; margin-right:10px; color:var(--gold) }
+nav [aria-pressed=true] { background:var(--paper); border-color:var(--line); color:var(--green); box-shadow:0 3px 7px #2348290a; font-weight:650 }
+section { background:var(--paper); border:1px solid var(--line); box-shadow:var(--shadow); border-radius:18px;
+  display:grid; grid-template-columns:1fr 1.04fr; overflow:hidden }
+article,aside { display:flex; flex-direction:column; gap:18px; padding:clamp(20px,2.9vw,34px); min-width:0 }
+article { background:linear-gradient(125deg,var(--soft),var(--paper)); border-right:1px solid var(--line) }
+article h2 { font-size:21px }
+article .hint:last-child, aside>.hint:last-child { margin-top:auto }
+.pill { font:500 12px/1.5 -apple-system,sans-serif; color:var(--green); background:var(--shade); border-radius:20px; padding:4px 10px }
+.warn { color:var(--gold); background:var(--cream) }
+.switch { display:inline-flex; background:var(--soft); border:1px solid var(--line); padding:3px; border-radius:10px; align-self:start; flex-wrap:wrap }
+.switch button, #theme { font-size:13px; padding:5px 12px }
+.switch button { border-radius:7px; border-color:transparent; color:var(--muted) }
+.switch [aria-pressed=true] { background:var(--paper); box-shadow:0 1px 5px #0001; color:var(--green); font-weight:bold; border-color:var(--line) }
+.callout { padding:13px 16px; border-radius:10px; line-height:1.8; background:var(--soft); font-size:14px; color:var(--muted) }
+.callout b { color:var(--ink) }
+.callout.warn { color:var(--gold); background:var(--cream) }
+figure { margin:auto 0; padding:12px 16px; background:var(--shade); border:1px solid var(--line); border-radius:10px }
+figure img { display:block; width:100%; border-radius:3px; box-shadow:0 2px 9px #1d3c3820 }
+[data-theme=dark] figure img { opacity:.84 }
+.list, .fields { display:grid; gap:8px }
+.fields label { display:flex; align-items:center; gap:14px; font:12px ui-monospace,monospace; color:var(--muted) }
+input[type=text] { width:100%; border:1px solid var(--line); border-radius:8px; padding:10px 12px;
+  font:16px/1.5 var(--serif); color:var(--ink); background:var(--paper); min-width:0 }
+input[type=text][aria-invalid=true] { border-color:var(--gold); background:var(--cream) }
+input[type=checkbox] { accent-color:var(--green); width:16px; height:16px }
+label { cursor:pointer; font-size:14px }
+.book { font-size:clamp(19px,2vw,22px); line-height:1.9; letter-spacing:.03em; padding:14px 0 }
+.book p { margin:8px 0 24px }
+mark { background:var(--cream); color:var(--gold); border-bottom:1px solid var(--gold); padding:0 1px }
+.list button, .line { display:flex; align-items:center; justify-content:space-between; gap:12px; text-align:left }
+.list [aria-pressed=true], .line.current { background:var(--shade); border-color:var(--green); color:var(--green) }
+.line { padding:11px; border-radius:9px; border:1px solid transparent; font-size:17px; margin:4px 0 }
+.line small { white-space:nowrap; font:12px -apple-system,sans-serif }
+.line.excluded { border:1px dashed var(--line); color:var(--muted); font:14px -apple-system,sans-serif }
+.bars { display:grid; gap:12px; grid-template-columns:repeat(3,1fr) }
+.bars b { font:24px Georgia; display:block; margin:4px 0 }
+.bars i { display:block; height:5px; background:var(--line); border-radius:6px; overflow:hidden }
+.bars em { display:block; height:100%; background:var(--green) }
+footer { padding:18px 2px 0 }
+@media (max-width:880px) {
+  .hero svg { right:-80px; opacity:.68 }
+  section { grid-template-columns:1fr }
+  article { border-right:0; border-bottom:1px solid var(--line) }
+  figure { max-width:440px; width:100%; margin:auto }
+  .book { padding:0; font-size:19px }
+}
+@media (max-width:590px) {
+  .hero { padding:18px }
+  .hero svg { right:-155px; opacity:.38 }
+  .hero p { font-size:13px; max-width:19em; text-wrap:balance }
+  nav { grid-template-columns:1fr 1fr; margin:12px 0; gap:4px }
+  nav button { font-size:14px; padding:8px 4px }
+  article,aside { padding:18px; gap:14px }
+  header { gap:5px; padding:10px 0 }
+  header span { display:none }
+  .tools { gap:7px }
+  .line { padding:8px; font-size:16px }
+  .switch button { padding:5px 9px }
+  .bars b { font-size:20px }
+  h2 { font-size:20px }
+  .pill { font-size:12px }
+}
+@media (prefers-reduced-motion:reduce) { button { transition:none } }
+</style>
+<main>
+<header>
+  <div class="tools">
+    <svg viewBox="0 0 32 30" width="27" height="27" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round">
+      <path d="M2 6q8-1 14 5 6-6 14-5v17q-8-1-14 4-6-5-14-4zM16 11v16M6 11l6 2m-6 3 6 2m14-7-6 2m6 3-6 2"/>
+    </svg>
+    <b>Symbio</b><span>书籍阅读工作台</span>
+  </div>
+  <div class="tools"><small>本地合成样本</small><button id="theme">深色模式</button></div>
+</header>
+<div class="hero">
+  <svg viewBox="0 0 670 164" aria-hidden="true" fill="none">
+    <defs>
+      <linearGradient id="mist"><stop stop-color="#9dc8ae" stop-opacity="0"/><stop offset="1" stop-color="#9dc8ae" stop-opacity=".58"/></linearGradient>
+      <linearGradient id="light" x2="0" y2="1"><stop stop-color="#ffe7ac"/><stop offset="1" stop-color="#f4c37a"/></linearGradient>
+    </defs>
+    <circle cx="450" cy="65" r="33" fill="url(#light)"/>
+    <g stroke="#e9d39b" stroke-width=".7" opacity=".48">
+      <circle cx="450" cy="65" r="40"/><circle cx="450" cy="65" r="47" opacity=".55"/>
+      <path d="M295 54h103m-40 4h74m46-17h94m-53-4h72M189 88h277"/>
+    </g>
+    <path fill="url(#mist)" d="M0 91l119-14 58 4 82-33 38 5 62 29 58-8 12 7 19-1 54-25 25-6 32 5 86-51 25 5v105H0z"/>
+    <path fill="url(#mist)" d="M110 108l84-24 57-2 28-8 26 3 60 18 44 4 79-13 63-18 57-7 62-21v76H110z"/>
+    <path fill="#1c4a42" d="M670 56l-44 7-28 15-34 6-19 9-38 4-25 9h188zm0 75-86 7-20 8-79 7-32 11h217z"/>
+    <g stroke="#ebd29b" stroke-width="1" opacity=".78">
+      <path d="M304 106h263m-141 4h59m-75 5h84m-69 6h49m-76 4h64m-6 4h24m-66 4h49m-25 5h17m-44 7h53m-19 6h19"/>
+      <path d="M221 115h138m-88 8h39m38 16h29m-164 10h99m192-21h89m-61-15h96m-97 4h19m-62 18h37" opacity=".6"/>
+    </g>
+    <g fill="#133d36">
+      <path d="M307 127q44 4 88-2l-14 9h-62zM346 124V76q-6 27-28 46z"/>
+      <path fill="#e0c890" d="M350 82v41l22-3q-15-18-22-38"/>
+      <path d="M621 95l7-46 6 46m-22-7 13-21-8 4 11-22 10 22-6-3 14 20zm37-12 8-49 7 49m-25-4 15-23-9 5 12-27 11 27-6-4 11 22z"/>
+    </g>
+    <path stroke="#f7e0ab" stroke-width="1.5" d="M292 31q8-2 13 5 3-9 12-11m-48 14q6-1 11 4 3-6 9-7m43-18q5-1 9 3 2-6 9-7"/>
+  </svg>
+  <div class="kicker">R17　/　潮汐手记</div>
+  <h1>阅读实验室</h1>
+  <p>从扫描原页到整书判断，逐处核对原文。</p>
+</div>
+<nav aria-label="评估项目">
+  <button data-panel="ocr" aria-pressed="true"><i>01</i>扫描件 OCR</button>
+  <button data-panel="notes" aria-pressed="false"><i>02</i>外部笔记</button>
+  <button data-panel="listen" aria-pressed="false"><i>03</i>选段听读</button>
+  <button data-panel="report" aria-pressed="false"><i>04</i>整书报告</button>
+</nav>
+<section id="ocr" aria-label="扫描件 OCR">
+  <article>
+    <div class="row"><h2>扫描原页</h2><div class="switch">
+      <button data-page="0">01 清晰</button><button data-page="1">02 低清</button>
+    </div></div>
+    <figure><img id="scan" alt="合成扫描原图，含清晨水位记录、时间和北码头编号"></figure>
+    <p class="hint" id="scanInfo"></p>
+  </article>
+  <aside>
+    <div class="row"><h2>逐行校对</h2><span class="pill warn">机器候选 · 不可引用</span></div>
+    <div class="switch"><button data-lang="zh">简中优先</button><button data-lang="en">英文优先</button></div>
+    <div class="fields" id="fields">
+      <label>01<input type="text" maxlength="50" spellcheck="false" autocomplete="off" placeholder="这一行未识别"></label>
+      <label>02<input type="text" maxlength="50" spellcheck="false" autocomplete="off"></label>
+      <label>03<input type="text" maxlength="50" spellcheck="false" autocomplete="off"></label>
+    </div>
+    <p id="correction" class="callout" role="status"></p>
+    <div class="tools"><button id="check" class="main">核对差异</button><button id="revert">还原机器稿</button><button id="clear">清空</button></div>
+    <p class="hint">显示本机识别实测稿。可直接改字，切换原页或语言会重置校对。原图保持不变，校订稿不进入检索或 AI。</p>
+  </aside>
+</section>
+<section id="notes" aria-label="外部笔记" hidden>
+  <article>
+    <div class="row"><h2>笔记清单</h2><span class="pill">6 条中有 2 条可定位</span></div>
+    <div class="list" id="quotes"></div>
+    <p class="hint">来源为合成 JSON，按版本指纹和原句逐字比对。遇到重复、歧义或缺失时先跳过。</p>
+  </article>
+  <aside>
+    <div class="row"><h2>核对原书</h2><span class="pill">潮线 · 测试版</span></div>
+    <div class="book" id="context"></div>
+    <div id="thoughtPanel">
+      <div class="callout">私人想法　<b>私人判断还要核实</b></div>
+      <label class="tools"><input type="checkbox" id="thought">本次一并保留想法，仅自己可见</label>
+    </div>
+    <p class="callout" id="review" role="status"></p>
+    <div class="tools"><button id="keep" class="main">试存划线</button><button id="undo">撤销试存</button></div>
+    <p class="hint">只在本页模拟逐条保存。没有读写本地书库，私人想法不进入 AI 选文。</p>
+  </aside>
+</section>
+<section id="listen" aria-label="选段听读" hidden>
+  <article>
+    <div class="row"><h2>只读已选的三句</h2><span class="pill">EPUB · 测试版</span></div>
+    <div class="book list" id="sentences">
+      <small>第一章　/　第 1 段</small>
+      <button class="line" data-cue="0"><span>清晨六时，水位上升。</span><small>01</small></button>
+      <button class="line" data-cue="1"><span>清晨六时，水位上升。</span><small>02</small></button>
+      <small>第二章　/　第 1 段</small>
+      <button class="line" data-cue="2"><span>石阶仍湿。</span><small>03</small></button>
+    </div>
+    <p class="hint">点句子可停止并定位。即使原句完全相同，也能用章节和起止位置区分。未选后文与手记不在队列里。</p>
+  </article>
+  <aside>
+    <div class="row"><h2>跟随原句</h2><span class="pill" id="place"></span></div>
+    <div class="book" id="phrase"></div>
+    <div class="switch"><button data-rate="1">原速</button><button data-rate="1.25">1.25 倍</button></div>
+    <div class="tools">
+      <button id="prev">上一句</button><button class="main" id="read">朗读选段</button>
+      <button id="stop">停止</button><button id="next">下一句</button>
+    </div>
+    <p class="callout" id="voice" role="status"></p>
+    <p class="hint">仅在点击朗读后使用浏览器标明为本地的中文声音。从当前句读至选段末尾。切页、调速或离开时停止，不保存音频和进度。</p>
+  </aside>
+</section>
+<section id="report" aria-label="整书报告" hidden>
+  <article>
+    <div class="row"><h2>选入的原文</h2><div class="switch">
+      <button data-full="0">每章首段</button><button data-full="1">全部正文</button>
+    </div></div>
+    <div class="book" id="evidence">
+      <small>第一章　/　清晨</small>
+      <div class="line"><span>清晨，北岸的<mark>石阶留下水痕</mark>。</span><small>01</small></div>
+      <div class="line"></div>
+      <small>第二章　/　午后</small>
+      <div class="line"><span>午后，<mark>石阶已经干了</mark>。</span><small>01</small></div>
+      <div class="line"></div>
+    </div>
+    <p class="hint">《潮线》合成 EPUB · 测试版。金色为引用的原句。未选段落保持隐藏，只有你切换范围才会展开。</p>
+  </article>
+  <aside>
+    <div class="row"><h2>石阶变干能否证明退潮？</h2><span class="pill" id="coverage"></span></div>
+    <div class="bars">
+      <div><small>涉及章节</small><b>2 / 2</b><i><em style="width:100%"></em></i></div>
+      <div><small>完整段落</small><b id="paras"></b><i><em id="parBar"></em></i></div>
+      <div><small>选取字符</small><b id="letters"></b><i><em id="charBar"></em></i></div>
+    </div>
+    <div class="callout"><b>待核推断　“已经退潮。”</b><br>引用 2 段 · 故意设置的错误示例
+      <div class="tools" style="margin-top:10px"><button data-ref="0">① 清晨的水痕</button><button data-ref="2">② 午后的石阶</button></div>
+    </div>
+    <p class="callout warn" id="limits" role="status"></p>
+    <div class="tools"><button class="main" id="expand">核对另外两段</button><button id="doubt" aria-pressed="false">标为存疑</button></div>
+    <p class="hint">静态推断仅供查证练习。未连接模型，未发送原文。正式整书报告仍待评估。</p>
+  </aside>
+</section>
+<footer><span>评估样张　·　仅供试读，刷新清空</span><span>R17　/　不接入正式书库</span></footer>
+</main>
+<script>
+'use strict'
+const $ = id => document.getElementById(id)
+const all = selector => Array.from(document.querySelectorAll(selector))
+const show = (id, text) => { $(id).textContent = text }
+function element(tag, text, cls) {
+  const node = document.createElement(tag)
+  node.textContent = text
+  if (cls) node.className = cls
+  return node
+}
+function press(key, val) {
+  for (const button of all('[data-'+key+']'))
+    button.setAttribute('aria-pressed', String(button.dataset[key] === String(val)))
+}
+function bind(key, action) {
+  for (const button of all('[data-'+key+']'))
+    button.onclick = () => action(button.dataset[key])
+}
+function theme(dark) {
+  document.documentElement.dataset.theme = dark ? 'dark' : 'light'
+  show('theme', dark ? '浅色模式' : '深色模式')
+}
+theme(matchMedia('(prefers-color-scheme: dark)').matches)
+$('theme').onclick = () => theme(document.documentElement.dataset.theme !== 'dark')
+
+// Recorded on the generated image-only pages. A missing first line is kept empty.
+const expected = ['清晨六时，水位上升。', '06:10   1.08 m', 'North Pier  17']
+const inputs = all('#fields input')
+let page = 0, language = 'zh'
+function loadScan() {
+  press('page', page)
+  press('lang', language)
+  $('scan').src = 'r17-page-'+(page+1)+'.png'
+  show('scanInfo', '合成 PDF　/　第 '+(page+1)+' 页　·　'+(page ? '0.85 倍' : '3 倍')+'栅格化　·　无文字层')
+  const zh = language === 'zh'
+  inputs[0].value = zh ? expected[0] : page ? 'E , 11LH.' : ''
+  inputs[1].value = zh ? '06:10 1.08m' : '06:10 1.08 m'
+  inputs[2].value = 'North Pier 17'
+  checkLines()
+}
+function checkLines() {
+  const missed = []
+  inputs.forEach((input,i) => {
+    const mismatch = input.value !== expected[i]
+    input.setAttribute('aria-invalid', String(mismatch))
+    if (mismatch) missed.push(i+1)
+  })
+  const tip = missed.includes(1) ? '请核对中文首行。' : '注意时间后有 3 个空格，单位前 1 个，编号前 2 个。'
+  show('correction', missed.length ? '第 '+missed.join('、')+' 行有差异。'+tip :
+    '三行均与合成底稿逐字相同。仍保留为独立校订稿。')
+}
+bind('page', n => { page = Number(n); loadScan() })
+bind('lang', lang => { language = lang; loadScan() })
+$('check').onclick = checkLines
+function resetCheck() {
+  inputs.forEach(input => input.removeAttribute('aria-invalid'))
+  show('correction', '已修改，点「核对差异」与合成底稿逐字对比。')
+}
+inputs.forEach(input => { input.oninput = resetCheck })
+$('revert').onclick = loadScan
+$('clear').onclick = () => {
+  inputs.forEach(input => { input.value = '' })
+  resetCheck()
+  show('correction', '本页校订稿已清空，可还原机器稿。')
+}
+loadScan()
+
+// External JSON is represented only by six fixed examples. Keep code-point offsets.
+const passages = ['🌊渡口留下两道水痕。','旧船靠岸。','旧船靠岸。','哈哈哈。','石阶仍湿。']
+const positions = ['甲 · 第 2 段','甲 · 第 3 段','乙 · 第 2 段','乙 · 第 3 段','乙 · 第 4 段']
+const quotes = ['两道水痕','旧船靠岸','未写的话','两道水痕','哈哈','石阶仍湿']
+function matches(phrase) {
+  const hits = []
+  const size = Array.from(phrase).length
+  passages.forEach((text,i) => {
+    const chars = Array.from(text)
+    for (let start = 0; start <= chars.length - size; start++)
+      if (chars.slice(start, start+size).join('') === phrase) hits.push({i,start,size})
+  })
+  return hits
+}
+const saved = new Map()
+let current = 0
+function status(index) {
+  if (saved.has(index)) return '已试存'
+  if (quotes.indexOf(quotes[index]) !== index) return '重复'
+  const n = matches(quotes[index]).length
+  return n === 0 ? '缺失' : n === 1 ? '唯一匹配' : '有歧义'
+}
+quotes.forEach((quote,i) => {
+  const button = element('button','')
+  button.append(element('span','0'+(i+1)+'　'+quote),element('span',''))
+  button.onclick = () => review(i)
+  $('quotes').append(button)
+})
+function review(index) {
+  current = index
+  const state = status(index)
+  const kept = saved.has(index)
+  const unique = state === '唯一匹配'
+  all('#quotes button').forEach((button,i) => {
+    button.setAttribute('aria-pressed',String(i===index))
+    button.lastChild.textContent = status(i)
+    button.lastChild.className = status(i) === '唯一匹配' || saved.has(i) ? 'pill' : 'pill warn'
+  })
+  const context = $('context')
+  context.replaceChildren()
+  for (const {i,start,size} of matches(quotes[index])) {
+    const chars = Array.from(passages[i])
+    const p = element('p','')
+    p.append(chars.slice(0,start).join(''),element('mark',quotes[index]),chars.slice(start+size).join(''))
+    context.append(element('small',positions[i]+'　/　第 '+(start+1)+'–'+(start+size)+' 字'),p)
+  }
+  if (!context.childNodes.length) context.append(element('p','原书中找不到这句话。'))
+  $('keep').disabled = !unique
+  $('undo').disabled = !kept
+  $('thoughtPanel').hidden = index !== 0
+  $('thought').checked = saved.get(index) === true
+  $('thought').disabled = kept
+  const messages = {
+    唯一匹配:'只有这一处吻合。请核对版次和上下文。',
+    重复:'与第 1 条重复，已跳过。',
+    有歧义:'同一句有两处可能的位置，暂不写入。',
+    缺失:'没有逐字命中，保留待查。',
+    已试存:saved.get(index) ? '已试存划线和私人想法。' : '已试存划线，未附想法。'
+  }
+  show('review',messages[state])
+}
+$('keep').onclick = () => {
+  if (status(current) !== '唯一匹配') return
+  saved.set(current,current===0 && $('thought').checked)
+  review(current)
+}
+$('undo').onclick = () => { saved.delete(current); review(current) }
+review(0)
+
+// Only three hard-coded synthetic sentences are eligible for browser-local speech.
+const speech = window.speechSynthesis
+const phrases = all('[data-cue] span').map(node => node.textContent)
+const offsets = [3,13,0]
+let cursor = 0, rate = 1, generation = 0, speaking = false
+function localVoice() {
+  if (!speech || !window.SpeechSynthesisUtterance) return null
+  return speech.getVoices().find(v => v.localService === true && /^zh([-_]|$)/i.test(v.lang))
+}
+function place() {
+  press('cue',cursor)
+  press('rate',rate)
+  const start = offsets[cursor]
+  show('place','第 '+(cursor===2 ? 2 : 1)+' 章　·　第 '+(start+1)+'–'+(start+Array.from(phrases[cursor]).length)+' 字')
+  show('phrase',phrases[cursor])
+  $('prev').disabled = cursor === 0
+  $('next').disabled = cursor === phrases.length-1
+  $('read').disabled = speaking || !localVoice()
+  $('stop').disabled = !speaking
+}
+function idle() {
+  if (speaking) return
+  place()
+  show('voice',localVoice() ? '本机声音可用。点「朗读选段」将发出声音。' :
+    '未找到浏览器标明为本地的中文声音。可用上一句、下一句静默跟读。')
+}
+function stopVoice() {
+  generation++
+  const active = speaking
+  speaking = false
+  if (active) speech.cancel()
+  idle()
+}
+function move(i) {
+  stopVoice()
+  cursor = i
+  place()
+}
+function speak(token) {
+  if (generation !== token) return
+  if ($('listen').hidden || document.hidden) return stopVoice()
+  const voice = localVoice()
+  if (!voice) return stopVoice()
+  function fail() {
+    if (generation !== token) return
+    stopVoice()
+    show('voice','本机朗读中断。请手动定位或重新尝试。')
+  }
+  try {
+    const line = new SpeechSynthesisUtterance(phrases[cursor])
+    line.voice = voice
+    line.lang = voice.lang
+    line.rate = rate
+    line.onerror = fail
+    line.onend = () => {
+      if (generation !== token) return
+      if (cursor === phrases.length-1) {
+        speaking = false
+        stopVoice()
+        show('voice','选段已读完。已停在最后一句。')
+      } else {
+        cursor++
+        speak(++generation)
+      }
+    }
+    speaking = true
+    place()
+    show('voice','正在朗读第 '+(cursor+1)+' 句，共 3 句。')
+    speech.speak(line)
+  } catch { fail() }
+}
+bind('cue', n => move(Number(n)))
+bind('rate', n => { stopVoice(); rate = Number(n); place() })
+$('prev').onclick = () => move(Math.max(0,cursor-1))
+$('next').onclick = () => move(Math.min(phrases.length-1,cursor+1))
+$('read').onclick = () => { if (!speaking) speak(++generation) }
+$('stop').onclick = stopVoice
+if (speech) speech.addEventListener('voiceschanged', idle)
+window.addEventListener('pagehide',stopVoice)
+document.addEventListener('visibilitychange', () => { if (document.hidden) stopVoice() })
+idle()
+
+// Deliberately weak inference from the same four paragraphs as the Python exercise.
+const gaps = ['昨夜下过雨，潮尺暂时停用。','两次观察之间没有水位记录。']
+const rows = all('#evidence .line')
+const selectedLength = [0,2].reduce((count,i) =>
+  count + Array.from(rows[i].firstElementChild.textContent).length, 0)
+const bodyLength = selectedLength + Array.from(gaps.join('')).length
+function doubt(value) {
+  $('doubt').setAttribute('aria-pressed',String(value))
+  show('doubt',value ? '已存疑 · 撤销' : '标为存疑')
+}
+function locate(index) {
+  rows.forEach((row,i) => row.classList.toggle('current',i===index))
+  press('ref',index)
+  if (index >= 0) rows[index].scrollIntoView({block:'nearest'})
+}
+function coverage(full) {
+  press('full',Number(full))
+  doubt(false)
+  locate(-1)
+  for (const [i,quote] of gaps.entries()) {
+    const row = rows[i*2+1]
+    row.classList.toggle('excluded',!full)
+    row.replaceChildren(element('span',full ? quote : '未选入本轮'),element('small','02'))
+  }
+  show('coverage',full ? '正文全选' : '选文报告')
+  show('paras',full ? '4 / 4' : '2 / 4')
+  show('letters',(full ? bodyLength : selectedLength)+' / '+bodyLength)
+  $('parBar').style.width = full ? '100%' : '50%'
+  $('charBar').style.width = full ? '100%' : (selectedLength/bodyLength*100)+'%'
+  $('expand').hidden = full
+  show('limits',full ? '昨夜有雨，且缺少水位记录。石阶干燥还有其他解释，两句真引文不能证明退潮。' :
+    '两章都有引文，仍有两段未选。仅凭石阶干湿无法判断潮位。')
+}
+bind('full',val => coverage(val==='1'))
+bind('ref',n => locate(Number(n)))
+$('expand').onclick = () => { coverage(true); rows[1].scrollIntoView({block:'nearest'}) }
+$('doubt').onclick = () => doubt($('doubt').getAttribute('aria-pressed') !== 'true')
+coverage(false)
+bind('panel',id => {
+  stopVoice()
+  press('panel',id)
+  for (const section of all('section')) section.hidden = section.id !== id
+})
+</script>
+</html>
