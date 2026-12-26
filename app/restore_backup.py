@@ -6,21 +6,40 @@ if __name__=='__main__' and sys.flags.isolated:
     sys.path.insert(0,str(Path(__file__).resolve().parent))
 import invest_filings,invest_store,boards,native_host,engine,daily,production,knowledge,knowledge_repository,knowledge_assets
 from scenes import SCENES
+from books import archive as book_archive
 
 CHAT_SCENES='|'.join(map(re.escape,SCENES))
 CODEX_CHAT=re.compile(r'会话/('+CHAT_SCENES+r')/codex-([a-f0-9]{16})\.json')
 ENTRY=re.compile(r'(?:review/[a-f0-9]{16}\.json|(?:任务|经验|评价)/[a-f0-9]{16}/[0-9]{6}\.json|会话/(?:'+CHAT_SCENES+r')/[a-f0-9]{16}\.json|导出/[a-z]+/[a-f0-9]{16}-v[1-9][0-9]*\.md)')
 
-def restore(file,output):
+def _inventory(pairs):
+    entries=dict(pairs)
+    if len(entries)!=len(pairs):
+        raise ValueError('备份清单有重复项。')
+    return entries
+
+def restore(file,output,*,practice=None):
+    # Legacy archives may omit the zone. Never infer it from the ZIP or its name.
+    if practice is not None and type(practice) is not bool:
+        raise ValueError('请核对恢复资料区。')
     folder=output/('已恢复-'+datetime.now().strftime('%Y%m%d-%H%M%S-')+uuid.uuid4().hex[:6])
     with zipfile.ZipFile(file) as archive:
         names=archive.namelist()
         if len(set(names))!=len(names) or '清单.json' not in names:
             raise ValueError('备份目录或清单不正确。')
-        entries=json.loads(archive.read('清单.json'))
+        # Bound the manifest before decompression, including escaped paths and SHA-256.
+        if archive.getinfo('清单.json').file_size>sum(128+12*len(n) for n in names):
+            raise ValueError('备份清单过大。')
+        entries=json.loads(archive.read('清单.json'),object_pairs_hook=_inventory)
         if not isinstance(entries,dict) or set(entries)!=set(names)-{'清单.json'}:
             raise ValueError('备份文件列表与清单不匹配。')
         for name in entries:
+            if name.startswith('书籍/'):
+                if practice is None:
+                    raise ValueError('备份含书库，请指定正式库 --formal 或练习区 --practice。')
+                if not 0<archive.getinfo(name).file_size<=book_archive.limit(name):
+                    raise ValueError('书库备份文件名或大小不正确。')
+                continue
             if name==invest_store.ARCHIVE and archive.getinfo(name).file_size<=invest_store.LIMIT:continue
             if invest_filings.FILE.fullmatch(name) and archive.getinfo(name).file_size<=52428800:continue
             rel=Path(name)
@@ -32,9 +51,11 @@ def restore(file,output):
             if re.fullmatch(r'review/knowledge/[a-f0-9]{16}\.json',name):limit=knowledge.MARKDOWN_LIMIT
             if str(rel)!=name or not (ENTRY.fullmatch(name) or CODEX_CHAT.fullmatch(name) or production.DOC.fullmatch(name) or native or layout or daily.archive_path(rel) or knowledge.ARCHIVE.fullmatch(name) or knowledge.PAPER.fullmatch(name) or repo or art) or archive.getinfo(name).file_size>limit:
                 raise ValueError('发现不是共生 · Symbio 记录的文件，已停止恢复。')
+        members=book_archive.read_members(archive,entries,practice=practice)
         folder.mkdir(mode=0o700,exist_ok=False,parents=True)
         try:
             for name,digest in entries.items():
+                if name in members:continue
                 data=archive.read(name)
                 if hashlib.sha256(data).hexdigest()!=digest:
                     raise ValueError('文件内容与清单不匹配。')
@@ -90,16 +111,26 @@ def restore(file,output):
                 p=folder/name
                 p.parent.mkdir(parents=True,exist_ok=True)
                 with p.open('xb') as out:out.write(data)
+            book_archive.restore(folder,members,practice=practice)
         except Exception:
             # Only discard this run's newly created, incomplete staging area.
             shutil.rmtree(folder)
             raise
     return folder
 
-if __name__=='__main__':
-    os.umask(0o077)
-    if len(sys.argv)!=2:raise SystemExit('请在命令后附加一个共生 · Symbio 资料备份路径。')
+def main(argv):
+    import argparse
+    parser=argparse.ArgumentParser(description=__doc__,allow_abbrev=False)
+    zone=parser.add_mutually_exclusive_group()
+    zone.add_argument('--formal',dest='practice',action='store_const',const=False,help='按正式库核对备份')
+    zone.add_argument('--practice',dest='practice',action='store_const',const=True,help='按练习区核对备份')
+    parser.add_argument('file',type=Path,help='本地资料备份 ZIP 路径')
+    args=parser.parse_args(argv)
     try:
-        print('已核对并另存到',restore(Path(sys.argv[1]),engine.STORAGE/'本地备份'))
+        print('已核对并另存到',restore(args.file,engine.STORAGE/'本地备份',practice=args.practice))
     except (OSError,KeyError,TypeError,ValueError,zipfile.BadZipFile) as e:
         raise SystemExit('未完成恢复。请核对压缩包，原资料未修改。'+str(e))
+
+if __name__=='__main__':
+    os.umask(0o077)
+    main(sys.argv[1:])

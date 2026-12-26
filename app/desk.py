@@ -3,7 +3,7 @@ from pathlib import Path
 from datetime import date,datetime,timedelta
 import json,threading,uuid,re,os
 import engine
-import zipfile,hashlib
+import zipfile,hashlib,tempfile
 from functools import lru_cache
 from learning import Journal,KINDS,LESSONS,refs,norm,pointer,label,same
 from verify import audit
@@ -478,13 +478,23 @@ def backup_list():
     return dict(count=len(rows),recent=rows[:5],size=sum(row['size'] for row in rows),directory=str(out))
 
 def backup():
-    base=root()
     out=backup_folder()
-    out.mkdir(exist_ok=True,parents=True)
+    check(not out.is_symlink(),'请核对备份目录。')
+    out.mkdir(mode=0o700,exist_ok=True,parents=True)
     name=backup_prefix()+datetime.now().strftime('-%Y%m%d-%H%M%S-')+uid()[:6]+'.zip'
     dest=out/name
+    # Keep private originals and annotations out of unfinished or failed exports.
+    with tempfile.TemporaryDirectory(dir=out) as stage:
+        tmp=Path(stage)/'backup.part'
+        count=_write_backup(root(),tmp)
+        tmp.chmod(0o600)
+        check(not dest.exists() and not dest.is_symlink(),'备份名称冲突，请重试。')
+        os.replace(tmp,dest)
+    return dict(path=str(dest),count=count)
+
+def _write_backup(base,tmp):
+    from books import archive as book_archive
     entries={}
-    tmp=dest.with_suffix('.part')
     with zipfile.ZipFile(tmp,'x',zipfile.ZIP_DEFLATED) as z:
         for group in ('任务','经验','评价','导出','会话','布局','原生会话','review','创作'):
             for f in sorted((base/group).rglob('*')):
@@ -518,11 +528,13 @@ def backup():
             for rel,content in invest_filings.attachments(base,data):
                 entries[rel]=hashlib.sha256(content).hexdigest()
                 z.writestr(rel,content)
+        for rel,content in book_archive.snapshot(base,practice=getattr(ZONE,'practice',False)).items():
+            entries[rel]=hashlib.sha256(content).hexdigest()
+            z.writestr(rel,content)
         z.writestr('清单.json',json.dumps(entries,ensure_ascii=False,indent=2))
     with zipfile.ZipFile(tmp) as z:
         check(z.testzip() is None and all(hashlib.sha256(z.read(n)).hexdigest()==h for n,h in entries.items()),'备份校验失败。')
-    os.replace(tmp,dest)
-    return dict(path=str(dest),count=len(entries))
+    return len(entries)
 
 
 def export_card(t):
@@ -617,6 +629,7 @@ def action(d):
             return engine.model_selection.action(d)
         if op=='probe':return engine.probe(d if 'revision' in d or 'model' in d else None)
         if op=='backup':
+            check(type(d.get('practice',False)) is bool,'请核对备份资料区。')
             import native_host
             native_host.flush_all(ZONE.practice)
         with LOCK:
