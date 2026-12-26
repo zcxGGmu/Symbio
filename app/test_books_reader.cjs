@@ -1559,6 +1559,16 @@ async function checkGenres(){
     shown('查看请求正文与系统指令')
     await click('gGenerate')
     shown('离线示例')
+    if(mode==='history'){
+      shown('另一处记作')
+      await click('gYears')
+      shown('未参与排序')
+      assert(page.innerHTML.indexOf('<strong>1951年')<page.innerHTML.indexOf('<strong>1952年'))
+      await click('gDispute')
+      hidden('未参与排序')
+      await click('gCite-0')
+      shown('<mark>1952年石桥通车</mark>')
+    }
     if(mode==='people'){
       shown('人物谱')
       await click('gWho-1')

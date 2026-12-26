@@ -2463,11 +2463,13 @@ const BookReader=(()=>{
  // R15 · Render this desk exclusively from the bounded selection. No chapter
  // titles, map labels, previous questions or annotations from the full reader.
  const genres={
+   history:{kind:'历史',title:'历史时间线',lead:'叙述顺序，等于发生顺序吗？',action:'梳理历史时间线',
+     intro:'按年辨事，分清史料、叙述与作者的解释。',hint:'选取有时间线索的段落，或对同一事件的不同记载。',tone:'#263d5a',ink:'#a3c8ee'},
    people:{kind:'小说',title:'人物关系',lead:'谁和谁，在此处相遇？',action:'绘制人物关系',
      intro:'从人物的称呼与动作，读出彼此的联系。',hint:'选一处同时写到两个人和他们之间动作的句子。',tone:'#143f38',ink:'#8bd7b1'}
  }
  const genreEntry=w=>!w.journals||w.book.item.format==='retelling'?'':btn('gStart',
-   icon('star',18)+`<span><b>AI 研读室</b><small>${!w.clip&&!materialRows(w).length?'先点段号选文，再看人物关系':'人物关系 · 防剧透'}</small></span>`+icon('forward',16),'gEntry')
+   icon('star',18)+`<span><b>AI 研读室</b><small>${!w.clip&&!materialRows(w).length?'先点段号选文，再看人物关系':'人物关系 · 历史时间线'}</small></span>`+icon('forward',16),'gEntry')
  function genreArt(mode){
    return svg('0 0 360 140',`<g stroke-width=".9"><circle cx="209" cy="66" r="51" stroke="#ffdf99" opacity=".4"/>
      <circle cx="209" cy="66" r="44" stroke="#ffdf99" stroke-dasharray="1 5" opacity=".7"/>
@@ -2496,8 +2498,26 @@ const BookReader=(()=>{
      </div>
      <small>只连选文中同句出现的名字。动作取自原句，方向由 AI 辨认，别名分开显示。</small>`
  }
+ function genreHistory(g){
+   const events=g.items.slice()
+   const conflicts=events.filter(p=>p.against)
+   const list=g.disputed?conflicts:events
+   list.sort((a,b)=>(g.byYear?(a.year??Infinity)-(b.year??Infinity):0)||
+     g.refs.indexOf(a.ref)-g.refs.indexOf(b.ref))
+   return `<div class="gLine"><h2>事件年表</h2><small>${events.length} 处记述 · ${conflicts.length} 处异说</small></div>
+    <div class="gPills">${btn('gStory','原书顺序','','',pressed(!g.byYear))}${btn('gYears','按年份排','','',pressed(!!g.byYear))}
+      ${conflicts.length?btn('gDispute','只看异说','','',pressed(!!g.disputed)):''}</div>
+    <p class="gHelp">${g.byYear?'仅排明确年份。同年保留原序，约数、相对时间和日期不明的记述另列。':'先后不代表因果。史料类型和异说由 AI 标记，请核对原句。'}</p>
+    ${list.map((p,i)=>`${g.byYear&&p.year==null&&(!i||list[i-1].year!=null)?'<h3 class="gLoose">未参与排序</h3>':''}
+     <section class="gEvent"><div class="gLine"><strong>${escape(p.when||'未注明时间')}</strong><small>${escape(p.voice)} · S${p.ref.source.slice(1)}</small></div>
+       <h3>${escape(p.event)}</h3>${genreCite(g,p.ref)}
+       ${p.against?`<div class="gVariant"><b>另一处记作　${escape(g.items[p.against-1].when)}</b>${genreCite(g,g.items[p.against-1].ref)}
+         <small>两处说的是同一件事吗？请先辨明记载对象和纪年。</small></div>`:''}
+     </section>`).join('')}`
+ }
  function genreNotebook(g){
    const mode=genres[g.mode]
+   if(g.items?.length&&g.mode==='history')return genreHistory(g)
    if(g.items?.length)return genrePeople(g)
    return `<div class="gBlank"><div class="gGlyph">${icon(g.items?'idea':'map',32)}</div>
     <h2>${g.items?'选文还需要更多线索':mode.lead}</h2><p>${mode.hint}</p>
@@ -2535,7 +2555,7 @@ const BookReader=(()=>{
     <header class="libBar">${btn('gBack',icon('back',16)+' 返回原书','link')}<strong>AI 研读室</strong>
       <small>${icon('shield',15)} ${g.items?g.demo?'离线示例':'AI 生成 · 待核':'仅本次研读'}</small></header>
     <div class="libBody"><div class="gPage">
-      <nav class="gTabs" aria-label="选择读法">${Object.entries(genres).map(([id,t],i)=>btn('gMode-'+id,
+      <nav class="gTabs" aria-label="选择读法">${Object.entries(genres).reverse().map(([id,t],i)=>btn('gMode-'+id,
        `<small>${two(i)}　${t.kind}</small><b>${t.title}</b>`,'','',pressed(g.mode===id))).join('')}</nav>
       <section class="gHero">${genreArt(g.mode)}<div><h1>${mode.title}</h1><p>${mode.intro}</p></div>
        ${pending?btn('cancel','停止等待','soft'):g.preview?btn('gEdit','返回选文','soft'):
@@ -4679,6 +4699,11 @@ const BookReader=(()=>{
            return ref.quote
          }
          for(const item of data.items){
+           if(g.mode==='history'){
+             const quote=evidence(item.ref)
+             check(quote.includes(item.event)&&quote.includes(item.when)&&item.against>=0&&item.against<=data.items.indexOf(item))
+             continue
+           }
            const quote=evidence(item.ref)
            check([item.left,item.link,item.right].every(word=>typeof word==='string'&&word&&quote.includes(word)))
          }
@@ -4704,6 +4729,11 @@ const BookReader=(()=>{
      if(cmd==='gFind'||cmd==='gClear'){
        if(cmd==='gClear')g.query=''
        g.term=g.query?.trim();g.focus=null
+       return draw()
+     }
+     if(['gStory','gYears','gDispute'].includes(cmd)){
+       if(cmd==='gDispute')g.disputed=!g.disputed
+       else g.byYear=cmd==='gYears'
        return draw()
      }
      if(cmd==='gWho'){g.person=i;return draw()}
@@ -7397,6 +7427,15 @@ const BookReader=(()=>{
    .gHero{padding:16px}.gTabs button{flex-direction:column;gap:4px;padding:8px}.gTree{grid-template-columns:1fr}
    .gBranches:before{display:none}.gBranch{padding-left:16px}.gBranch:after{width:10px}.gDesk .libBar{justify-content:space-between}
  }
+ .gHelp{margin:14px 0 18px;font-size:calc(13px + var(--fd));color:var(--muted);line-height:1.8}
+ .gEvent{margin-left:6px;position:relative;padding:0 0 22px 22px;border-left:1px solid var(--goldline)}
+ .gEvent:last-child{padding-bottom:0}.gEvent .gLine{margin-bottom:5px}
+ .gEvent:before{position:absolute;content:'';top:8px;left:-5px;background:var(--ocher);outline:1px solid var(--goldline);
+   outline-offset:3px;width:9px;height:9px;border-radius:50%}
+ .gEvent strong{color:var(--ocher);font:700 calc(18px + var(--fd)) var(--serif);letter-spacing:.03em}
+ .gVariant{padding:12px 16px;margin-top:10px;background:var(--warm);border-radius:10px;color:var(--ocher)}
+ .gVariant .gCite{margin-bottom:8px;background:var(--paper)}.gVariant small{color:var(--shade)}
+ .gLoose{border-top:1px dashed var(--rule);font-weight:500;font-size:calc(14px + var(--fd));padding:14px 0;color:var(--muted)}
  @media(prefers-reduced-motion:reduce){button{transition:none}}
  `
  return {mount}

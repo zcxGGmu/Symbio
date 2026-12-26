@@ -9,6 +9,10 @@ def ref(quote, source='s1'):
     return dict(source=source, quote=quote)
 
 
+def event(n, when, text, voice='记事', against=0):
+    return dict(when=when, event=text, voice=voice, against=against, ref=ref(when + text, f's{n}'))
+
+
 class Genres(Fixture):
     def material(self, genre, text, fmt='txt'):
         item = self.add(text, format=fmt, title='书名未授权')
@@ -70,6 +74,25 @@ class Genres(Fixture):
                 self.call('bookGenreGenerate', **d, ticket=ticket)
             send.assert_called_once()
 
+    def test_timeline_keeps_uncertainty_and_alternative_accounts(self):
+        d = self.material('history', '1952年石桥通车。\n碑载，1951年石桥通车。\n次年桥南建亭。\n年代不详。')
+        items = [event(1, '1952年', '石桥通车'), event(2, '1951年', '石桥通车', '史料引述', 1),
+                 event(3, '次年', '桥南建亭'), event(4, '', '年代不详', '存疑')]
+        result = self.read(d, items)
+        self.assertEqual([p['year'] for p in result], [1952, 1951, None, None])
+        self.assertEqual(result[1]['against'], 1)
+        self.assertEqual(self.read(d, []), [])
+        for bad in (dict(when='1950年'), dict(against=2), dict(event='拆桥'), dict(ref=ref('石桥通车', 's5'))):
+            with self.subTest(bad=bad), self.assertRaisesRegex(ValueError, '丢弃'):
+                self.read(d, [items[0], dict(items[1], **bad)])
+
+    def test_era_is_not_silently_converted(self):
+        d = self.material('history', '约1800年建造。\n公元前221年设郡。')
+        with self.assertRaisesRegex(ValueError, '丢弃'):
+            self.read(d, [event(1, '1800年', '建造')])
+        rows = self.read(d, [event(1, '约1800年', '建造'), event(2, '公元前221年', '设郡')])
+        self.assertEqual([p['year'] for p in rows], [None, -221])
+
     def test_retelling_cannot_be_quoted(self):
         d = self.material('people', '我的转述', 'retelling')
         with mock_text(''), self.assertRaises(ValueError):
@@ -93,6 +116,9 @@ def scene(genre, text, items):
 
 def specimens():
     return {
+        'history': scene('history', '1952年石桥通车。\n碑载，1951年石桥通车。\n次年桥南建亭。',
+                         [event(1, '1952年', '石桥通车'), event(2, '1951年', '石桥通车', '史料引述', 1),
+                          event(3, '次年', '桥南建亭')]),
         'people': scene('people', '林秋向沈白借了把伞。\n沈白在渡口遇见陆伯。',
                         [dict(left='林秋', link='向', right='沈白', ref=ref('林秋向沈白借了把伞')),
                          dict(left='沈白', link='遇见', right='陆伯', ref=ref('沈白在渡口遇见陆伯', 's2'))]),
