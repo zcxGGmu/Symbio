@@ -7,6 +7,7 @@ const InvestBrief=(()=>{
  function issues(c){
    const {btn,v}=c,{doc}=state(c),{day,history}=v.db.daily
    return `<aside class="issues"><header><strong>每日简报</strong><i></i><small>UTC+8</small></header>
+    ${btn('bkMine','与我有关 · 解锁查看','','accent')}
     ${btn('briefToday',`<b>${day.slice(5)}　今日扫描</b><small>${v.pool.length} 只标的　/　准备材料</small>`,'','edition '+(!doc?'chosen':''))}
     <header>简报存档<i></i><small>最近 60 期</small></header>
     <div class="scroll">${history.map(x=>btn('briefOpen',`<b>${html(stamp(x.created))}</b><small>${x.count} 个问题　·　${x.files} 份原件</small>`,x.id,'edition '+(x.id===doc?.id?'chosen':''))).join('')||'<p>生成后按时间保存在本机。可回看当时的引用、日线和原件。</p>'}</div>

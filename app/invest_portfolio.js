@@ -75,7 +75,7 @@ const InvestPortfolio=(()=>{
  }
  function clearForm(c,b){
    b.dispose?.()
-   delete b.dispose;delete b.ticket;delete b.csv;delete b.edit;delete b.permit;delete b.mapping
+   delete b.dispose;delete b.paper;delete b.ticket;delete b.csv;delete b.edit;delete b.permit;delete b.mapping
  }
  function form(c,b,title,body){
    c.dialog(title,'<div class="bookForm">'+body+'<p class="up" role="alert"></p></div>')
@@ -88,15 +88,63 @@ const InvestPortfolio=(()=>{
    c.pop.addEventListener('close',close)
    b.dispose=()=>{if(c.q('.bookForm')&&c.pop.open)c.pop.close();clear()}
  }
+ const focusNames={event:'公开披露',report:'财报摘要',signal:'异动提醒',gap:'资料缺口',task:'任务复查'}
+ function sources(items){
+   return items.map(x=>`<section><b>${html([x.id,x.title,x.source,x.date,x.time].filter(Boolean).join('　'))}</b>
+     <p>${html(x.text||x.due)} ${html(x.formula)}</p>
+     ${x.page?`<small>PDF 第 ${Number(x.page)} 页 · 字符 ${Number(x.offset)} · ${x.ocr?'OCR · ':''}${html(x.digest)}</small>`:''}
+     ${x.evidence?`<small>披露 v${Number(x.evidence.revision)} · 可见于 ${html(x.evidence.visible)}<br>${html(x.evidence.version)}</small>`:''}
+     ${x.inputs||x.bars?`<details><summary>计算原始输入</summary><pre>${html(JSON.stringify(x.inputs||x.bars,null,2))}</pre></details>`:''}</section>`).join('')
+ }
+ function focusProof(c,b,row){
+   const a=row.analysis
+   const held=row.holdings.map(r=>{
+     const account=b.accounts.find(x=>x.id===r.account)
+     const ids=new Set(r.refs)
+     return `<p>${html(account.alias)}　${account.entries.filter(x=>ids.has(x.id)).map(x=>html('#'+x.order+' v'+x.version+' '+x.at+' '+kinds[x.kind])).join('<br>')}</p>`
+   }).join('')
+   return `<div class="bkSources"><p>${html(row.reasons.join(' · '))}</p>
+     ${held?`<details><summary>持仓依据 · 当前有效流水</summary>${held}</details>`:''}
+     ${row.tasks.map(x=>`<p>${html(x.title)} · 任务 v${Number(x.rev)} · ${html(x.due||'未定日期')}</p>`).join('')}
+     ${sources(row.evidence)}
+     ${row.url?`<p><a rel="noopener noreferrer" target="_blank" href="${html(row.url)}">公开 PDF ↗</a> · 打开将访问披露网站</p>`:''}
+     ${row.file?`<small>本机原件 · ${html(row.file.digest)}</small>${c.btn('bkPaper','查看原件',row.id,'accent')}`:row.url?'<p>只有披露索引，未核对正文。</p>':''}
+     ${a?`<h3>已有 AI 核验 · 待核实</h3>${['hypothesis','counter','test'].map(key=>`<p>${html(a.result[key].text)}　${html(a.result[key].refs.join('、'))}</p>`).join('')}${sources(a.items)}`:''}
+   </div>`
+ }
+ function focusView(c,b){
+   const f=b.focus
+   const items=f.items.filter(x=>!b.filter||(b.filter==='held'?x.held:b.filter==='watch'?!x.held:x.kind===b.filter))
+   const row=items.find(x=>x.id===b.card)||items[0]
+   return `<div class="bkFocus"><header>${c.btn('bkBack','← 组合')}<strong>与我有关</strong><small>${f.day} · 本机扫描</small><i></i>
+     ${c.btn('bkFocus','重新扫描','','accent')}${c.btn('bkCover','隐藏明细')}</header>
+     <div class="bkColumns"><section class="scroll"><div class="bkFilter">
+     ${[['','全部'],['held','持仓'],['watch','自选'],['task','到期'],['gap','缺口']].map(([k,v])=>c.btn('bkFilter',v,k,(b.filter||'')===k?'active':'')).join('')}</div>
+     ${items.map((x,i)=>c.btn('bkCard',`<small>${String(i+1).padStart(2,'0')}　${html(x.code)}　·　${focusNames[x.kind]}　${html(x.at.slice(5,10))}</small><b>${html(x.title)}</b>
+     <small>${html(x.reasons.join('　/　'))}</small>`,x.id,'bkStory '+(x===row?'active':''))).join('')||'<p>所选范围暂无可核验项目。</p>'}
+     </section><aside class="scroll"><small>持仓 ${f.held} 只 · 跟踪 ${f.watched} 只 · 近 30 日披露及 7 日提醒</small>
+     ${f.errors?`<p class="up">${f.errors} 只标的材料校验失败，已跳过。</p>`:''}
+     ${row?`<h2>${html(row.name||row.code)} · ${html(row.title)}</h2>${focusProof(c,b,row)}`:'<p>不自动查询未跟踪的持仓。请先核对本机行情库和披露同步范围。</p>'}
+     </aside></div></div>`
+ }
+ async function paper(c,b,file,page){
+   const modal=c.q('.bookForm')
+   const r=await api('investFilingImage',{scene:'invest',id:file.id,expectedDigest:file.digest,page},c.zone)
+   if(!current(c,b)||modal!==c.q('.bookForm')||modal&&!c.pop.open)return
+   form(c,b,'本机原件 · '+page+' / '+file.pages,`<img alt="原件页" src="${html(r.image)}">
+    ${page>1?c.btn('bkSheet','上一页',page-1):''}${page<file.pages?c.btn('bkSheet','下一页',page+1):''}`)
+   b.paper=file
+ }
  function header(c,b){
-   return `<header class="bookHead"><strong>个人账户</strong><span class="tag">${c.zone?'练习区':'本机'} · ${b.token?'已解锁':'加密'}</span><i></i>${b.token?c.btn('bkLock','锁定','','accent'):''}${c.v.empty?c.btn('page','返回行情库','盯盘'):c.btn('bkSim','模拟组合 →')}</header>`
+   return `<header class="bookHead"><strong>个人账户</strong><span class="tag">${c.zone?'练习区':'本机'} · ${b.token?'已解锁':'加密'}</span><i></i>${b.token&&!b.focus?c.btn('bkFocus','与我有关','','primary'):''}${b.token?c.btn('bkLock','锁定','','accent'):''}${c.v.empty?c.btn('page','返回行情库','盯盘'):c.btn('bkSim','模拟组合 →')}</header>`
  }
  function view(c){
    const b=books.get(c.v)
    if(!b)return simulation(c)
    const a=selected(b)
    let body
-   if(!b.token)body=`<div class="bookStart"><small>PRIVATE　 /　 PORTFOLIO</small><h2>个人投资账本</h2><p>按人民币、港币分别记账。持仓不会自动加入自选或发送给模型。<br>离开组合、隐藏页面或解锁满五分钟后自动锁定。</p>${c.btn('bkStart','打开本机账本','','primary')}</div>`
+   if(!b.token)body=`<div class="bookStart"><small>PRIVATE　 /　 PORTFOLIO</small><h2>${b.mine?'解锁并查看与我有关的事项':'个人投资账本'}</h2><p>按人民币、港币分别记账。持仓不会自动加入自选或发送给模型。<br>离开组合、隐藏页面或解锁满五分钟后自动锁定。</p>${c.btn('bkStart','打开本机账本','','primary')}</div>`
+   else if(b.focus)body=focusView(c,b)
    else if(!a)body=`<div class="bookStart"><small>01　 /　 ACCOUNT</small><h2>建立第一个子账户</h2><p>只需别名和结算币种。无需券商账号、交易密码或授权。</p>${c.btn('bkNew','新建账户','','primary')}</div>`
    else body=workspace(c,b,a)
    return `<main class="personal">${header(c,b)}${body}</main>`
@@ -279,6 +327,17 @@ const InvestPortfolio=(()=>{
    let r
    const account=selected(b),day=b.report?.day
    switch(a){
+   case 'bkFocus':
+     b.focus=await ask('Focus');b.filter='';b.card='';c.render();return
+   case 'bkFilter':b.filter=k;b.card='';c.render();return
+   case 'bkCard':{
+     const pos=c.q('.bkColumns section').scrollTop
+     b.card=k;c.render();c.q('.bkColumns section').scrollTop=pos;return
+   }
+   case 'bkPaper':return paper(c,b,b.focus.items.find(x=>x.id===k).file,1)
+   case 'bkSheet':return paper(c,b,b.paper,Number(k))
+   case 'bkBack':case 'bkCover':
+     delete b.focus;if(a==='bkCover')b.hidden=true;c.render();return
    case 'bkSwitch':b.account=k;delete b.review;c.render();return
    case 'bkToday':case 'bkRefresh':
      r=await ask('Value',{day:a==='bkToday'?undefined:value(c,'Day')});break
@@ -376,13 +435,14 @@ const InvestPortfolio=(()=>{
    clearForm(c,b);delete b.review
    if(r.accounts){b.accounts=r.accounts;b.rev=r.rev;b.cash=r.cash;b.rates=r.rates}
    b.report=r.report;b.snapshot=r.snapshot;c.render()
+   if(b.mine){delete b.mine;b.focus=await ask('Focus');c.render()}
  }
  function personal(c,a,k){
-   if(a==='bkEnter'){books.set(c.v,{ctx:c});c.go('组合');return}
+   if(a==='bkEnter'||a==='bkMine'){books.set(c.v,{ctx:c,mine:a==='bkMine'});c.go('组合');return}
    const b=books.get(c.v)
    if(!b)return
    if(a==='bkSim'){leave(c.v);c.render();return}
-   if(a==='bkLock'||(b.busy&&a==='bkHide')){reset(c);return}
+   if(a==='bkLock'||(b.busy&&['bkHide','bkCover'].includes(a))){reset(c);return}
    if(b.busy)return
    b.busy=true
    handle(c,b,a,k).catch(e=>{

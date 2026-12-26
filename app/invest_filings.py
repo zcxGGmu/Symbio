@@ -154,6 +154,8 @@ def action(d):
     if d['op']=='investFilingCollect':
         return collect(d.get('code'), d.get('uid'), d.get('refresh') is True)
     doc = read(d.get('id'))
+    if 'expectedDigest' in d:
+        desk.check(d['expectedDigest']==doc['digest'],'原件已换版，请重新核对引用。')
     raw = original(desk.root(), doc['digest'])
     page = d.get('page', 1)
     desk.check(type(page) is int and 1<=page<=doc['pages'], '请选择有效的 PDF 页码。')

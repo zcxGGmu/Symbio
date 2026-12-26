@@ -61,6 +61,8 @@ class Filings(unittest.TestCase):
     def test_versions_and_backup(self):
         doc = desk.action(dict(op='investFilingCollect',code=CODE,uid=UID))
         self.assertTrue(doc['report'])
+        with self.assertRaisesRegex(ValueError,'换版'):
+            desk.action(dict(op='investFilingImage',id=doc['id'],expectedDigest='0'*64))
         self.assertEqual(doc, f.collect(CODE, UID))
         self.download.assert_called_once_with('https://pdf.dfcfw.com/pdf/H2_AN123_1.pdf')
         self.assertEqual(doc, f.collect(CODE, UID, True))

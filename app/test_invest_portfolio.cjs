@@ -18,6 +18,9 @@ global.api=async(op,data,zone)=>{
   if(op==='investLedgerStatus')return {exists:true}
   if(op==='investLedgerOpen')return late||response
   if(op==='investLedgerLock')return {}
+  if(op==='investLedgerFocus')return {day:t.day,held:1,watched:1,errors:0,items:[
+    {id:'doc',held:true,kind:'event',code:'600123.SH',title:'合成公告',at:t.day,
+      reasons:['全账户仓位 10%'],holdings:[],tasks:[],evidence:[{title:'原始披露',text:'测试原文'}]}]}
   if(op==='investLedgerAIPreview'){
     assert.equal(data.snapshot,'hash')
     return {ticket:'once',runtime:{model:'mock'},instructions:'服务指令测试',prompt:'匿名复核内容'}
@@ -50,6 +53,12 @@ const act=async a=>{assert.ok(P.action(ctx,a,''));await new Promise(resolve=>set
   await act('bkSend')
   assert.match(markup,/是否跨户集中/)
   assert.match(markup,/是否权重失真/)
+  await act('bkFocus')
+  assert.match(markup,/测试原文/)
+  assert.match(markup,/全账户仓位/)
+  await act('bkCover')
+  assert.doesNotMatch(markup,/合成公告|全账户仓位|600123|private alias/)
+  await act('bkHide')
   await act('bkHide')
   assert.doesNotMatch(markup,/47,?832|private alias|600123|5,?167|权重超限|是否跨户集中|是否权重失真/)
   assert.deepEqual(P.memo(ctx),{})

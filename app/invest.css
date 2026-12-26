@@ -467,6 +467,21 @@ div.scanrow{color:var(--dim);font-size:.88em}
 .bkQueue .bkOther{display:flex;flex-wrap:wrap;align-items:center;gap:4px;padding:10px 14px;border-bottom:1px solid var(--line)}
 .bkOther button{max-width:100%;overflow:hidden;text-overflow:ellipsis}
 .bookForm [role=alert]:empty{display:none}
+.bkFocus{min-height:0;display:grid;grid-template-rows:auto minmax(0,1fr)}
+.bkFocus>header{padding:10px 2vw;gap:12px;background:var(--high);flex-wrap:wrap}
+.bkColumns{display:grid;min-height:0;grid-template-columns:minmax(320px,40%) minmax(0,1fr)}
+.bkColumns>section{background:var(--bg);border-right:1px solid var(--edge)}
+.bkColumns>aside{padding:24px 3vw;overflow-wrap:anywhere}
+.bkColumns h2{font-weight:520;margin:16px 0}
+.bkColumns p,.bkSources{line-height:1.7;margin:12px 0;overflow-wrap:anywhere}
+.bkSources section{border-top:1px solid var(--edge);padding:15px 0}
+.bkSources a,.bkSources summary{color:var(--a);cursor:pointer}
+.bkFilter{display:flex;gap:5px;flex-wrap:wrap;padding:12px;position:sticky;top:0;background:var(--panel)}
+.bkStory{width:100%;display:grid;justify-content:stretch;text-align:left;border-radius:0;white-space:normal;line-height:1.55;padding:16px 20px;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+.bkStory.active{box-shadow:inset 3px 0 var(--a)}
+.bkColumns pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:32vh;overflow:auto}
+.bookForm img{display:block;width:100%}
+dialog:has(.bookForm img){width:min(900px,92vw)}
 .bookBar{position:sticky;top:0;z-index:3;background:var(--panel);flex-wrap:wrap}
 .bkTools,.bkMix,.bkFoot,.bkScan,.bkTotal,.bkAttribution{display:flex;align-items:center;gap:12px;padding:12px clamp(16px,2vw,32px)}
 .bkTools input{background:var(--high);border:1px solid var(--edge);border-radius:4px;padding:5px 9px}
