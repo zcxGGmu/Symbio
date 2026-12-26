@@ -1,5 +1,8 @@
-"""R18 single-turn reading reports. Only in-memory, checked against the active edition."""
+"""Single-turn evidence reports and explicitly saved reader revisions."""
 import json
+import secrets
+import threading
+import time
 
 import desk
 import engine
@@ -34,7 +37,14 @@ def _material(d):
     chapters = lib.selected_chapters(item, sections, anchors)
     first = chapters.get(anchors[0]['chapter'])
     _check(first and first.chapter == d['chapter'] and first.revision == d['revision'])
-    args = dict(d, question='核对选文')
+    return _counts(item, sections, _resolve(anchors, chapters))
+
+
+def _resolve(anchors, chapters):
+    scope = _cross_scope(anchors) or [a['block'] for a in anchors]
+    first = chapters.get(anchors[0]['chapter'])
+    _check(first and first.kind != 'retelling')
+    args = dict(anchors=anchors, question='核对选文')
     if len({a['chapter'] for a in anchors}) > 1:
         picked = _cross_selected(first, chapters, args)
     else:
@@ -42,6 +52,13 @@ def _material(d):
     rows = picked['paragraphs']
     _check([p['anchor'] for p in rows] == anchors and all(len(p['text'].strip()) >= 2 for p in rows),
            '请按正文顺序选取，每处至少两个字。')
+    return picked
+
+
+def _counts(item, sections, picked):
+    rows = picked['paragraphs']
+    anchors = [p['anchor'] for p in rows]
+    chapters = lib.selected_chapters(item, sections, anchors)
     sizes = [len(line) for s in sections for line in s['lines']]
     complete = sum(a['start'] == 0 and a['end'] == len(chapters[a['chapter']].blocks[p['ordinal']-1][1])
                    for p, a in zip(rows, anchors))
@@ -98,6 +115,8 @@ def _report(raw, rows):
 
 
 def action(d):
+    if d['op'] in _OPERATIONS:
+        return history(d)
     inspect = d['op'] == 'bookReportInspect'
     generate = d['op'] == 'bookReportGenerate'
     _check(set(d) == lib._BASE | _FIELDS | (set() if inspect else {'question'}) | ({'ticket'} if generate else set()))
@@ -114,4 +133,221 @@ def action(d):
            for k in ('backend', 'provider', 'host', 'model', 'reasoningEffort'))
            and _material(d) == material and _request(d, material) == (prompt, context, question),
            '选文或模型已变化，本次报告已丢弃。')
-    return dict(material, question=question, runtime=trace, report=_report(raw, material['paragraphs']))
+    report = _report(raw, material['paragraphs'])
+    with _lock:
+        token = _remember(d, dict(anchors=d['anchors'], question=question, report=report,
+                                  demo=trace.get('provider') == 'mock'))
+    return dict(material, question=question, runtime=trace, report=report, saveKey=token)
+
+# R19. Keep the model's checked output immutable. Edits copy only the reader's judgements.
+_ADDRESS = {'book', 'version', 'editionRev'}
+_REF = _ADDRESS | {'id', 'rev'}
+_OPERATIONS = {
+    'bookReports': _ADDRESS,
+    'bookReportOpen': _REF,
+    'bookReportCite': _REF | {'saveKey', 'point', 'ref'},
+    'bookReportSave': _REF | {'saveKey', 'reviews'},
+    'bookReportRestore': _REF | {'fromRev'},
+    'bookReportRemove': _REF,
+}
+_STALE = '报告或原书已变化，请保留输入并重新打开。'
+_INVALID = '报告的原文、引句或修订记录有误，请核对原件与备份。'
+_EXPIRED = '本轮核对已过期，请重新打开已存报告或重新生成。'
+_sessions = {}
+_lock = threading.Lock()
+
+
+def ensure(db):
+    if not lib._reports_ready(db):
+        from . import roundtable
+        roundtable.ensure(db)
+        db.execute("""CREATE TABLE reports(
+            id TEXT PRIMARY KEY, version TEXT NOT NULL REFERENCES editions(version) ON DELETE CASCADE,
+            rev INTEGER NOT NULL, updated INTEGER NOT NULL, payload TEXT NOT NULL)""")
+        db.execute('PRAGMA user_version=8')
+
+
+def _binding(d, key, rev):
+    return (desk.root(), d['practice'], d['book'], d['version'], d['editionRev'], key, rev)
+
+
+def _remember(d, payload, key='', rev=0):
+    # No personal notes, raw prompts, credentials, provider config or whole chapters in the cache.
+    now = time.monotonic()
+    for token in list(_sessions):
+        if _sessions[token]['expires'] <= now:
+            del _sessions[token]
+    if len(_sessions) >= 64:
+        del _sessions[next(iter(_sessions))]
+    token = secrets.token_urlsafe(24)
+    original = {k: v for k, v in payload.items() if k != 'history'}
+    _sessions[token] = dict(expires=now+3600, owner=_binding(d, key, rev),
+                            original=json.dumps(original, ensure_ascii=False), seen=set())
+    return token
+
+
+def _reviews(values, points):
+    _check(isinstance(values, list) and len(values) == len(points), _INVALID)
+    for item in values:
+        _check(isinstance(item, dict) and set(item) == {'state', 'note'}
+               and item['state'] in ('待核', '已核对', '存疑')
+               and isinstance(item['note'], str) and len(item['note']) <= 1200
+               and not lib._CONTROL.search(item['note']), '请核对每项判断，个人批注限 1,200 字。')
+    _check(any(x['state'] != '待核' for x in values), '请至少核对一项或标记一处存疑。')
+
+
+def validate(row, chapters):
+    """Recreate every citation from the original instead of trusting persisted offsets."""
+    data = row['payload']
+    _check(isinstance(data, dict) and set(data) == {'question', 'anchors', 'report', 'demo', 'history'}
+           and type(data['demo']) is bool and _question(data) == data['question'], _INVALID)
+    anchors = data['anchors']
+    _cross_scope(anchors)
+    first = chapters.get(anchors[0]['chapter'])
+    _check(first and first.version == row['version'] and first.kind != 'retelling', _INVALID)
+    picked = _resolve(anchors, chapters)
+    report = data['report']
+    _check(isinstance(report, dict) and isinstance(report.get('points'), list) and len(report['points']) <= 5, _INVALID)
+    points = []
+    for point in report['points']:
+        stripped = dict(point)
+        for role in ('support', 'limits'):
+            stripped[role] = [dict(source=r['source'], quote=r['quote']) for r in point[role]]
+        points.append(stripped)
+    raw = json.dumps(dict(points=points, gaps=report['gaps']), ensure_ascii=False, separators=(',', ':'))
+    checked = _report(raw, picked['paragraphs'])
+    _check(lib._stamp(checked) == lib._stamp(report), _INVALID)
+    history = data['history']
+    _check(type(row['rev']) is int and isinstance(history, list) and len(history) == row['rev'] > 0
+           and type(row['updated']) is int and 0 < row['updated'] < 253402128000000000, _INVALID)
+    last = 0
+    previous = None
+    for i, entry in enumerate(history):
+        _check(isinstance(entry, dict) and set(entry) == {'at', 'fromRev', 'reviews'}
+               and type(entry['at']) is int and last < entry['at'] <= row['updated']
+               and type(entry['fromRev']) is int and 0 <= entry['fromRev'] <= i, _INVALID)
+        _reviews(entry['reviews'], points)
+        source = entry['fromRev']
+        _check(entry['reviews'] != previous and
+               (not source or entry['reviews'] == history[source-1]['reviews']), _INVALID)
+        last, previous = entry['at'], entry['reviews']
+    _check(last == row['updated'], _INVALID)
+    return picked
+
+
+def _summary(row):
+    data = row['payload']
+    states = [v['state'] for v in data['history'][-1]['reviews']]
+    return dict(id=row['id'], version=row['version'], rev=row['rev'], updated=row['updated'],
+                question=data['question'], demo=data['demo'], total=len(states),
+                checked=states.count('已核对'), doubts=states.count('存疑'))
+
+
+def _unpack(row):
+    return dict(row, payload=json.loads(row['payload'], object_pairs_hook=_unique_fields))
+
+
+def _load(db, d):
+    row = lib._reports_ready(db) and db.execute(
+        'SELECT * FROM reports WHERE id=? AND version=? AND rev=?',
+        (desk.ident(d['id']), d['version'], d['rev'])).fetchone()
+    _check(row, _STALE)
+    return _unpack(row)
+
+
+def _append(row, values, source=0):
+    h = row['payload']['history']
+    _check(not h or h[-1]['reviews'] != values, '当前判断与批注没有变化。')
+    row['updated'] = max(time.time_ns()//1000, row['updated']+1)
+    row['rev'] += 1
+    h.append(dict(at=row['updated'], fromRev=source, reviews=values))
+
+
+def _book(d, db):
+    item = lib._edition(db, d['book'], d['version'])
+    _check(not item['archived'] and type(d['editionRev']) is int and d['editionRev'] == item['rev'], _STALE)
+    return item
+
+
+def _operate(d):
+    op = d['op']
+    saving = op == 'bookReportSave'
+    writing = saving or op in ('bookReportRemove', 'bookReportRestore')
+    with lib._database(d, writing) as db:
+        item = _book(d, db)
+        if op == 'bookReports':
+            items = []
+            if lib._reports_ready(db):
+                for row in db.execute('SELECT * FROM reports WHERE version=? ORDER BY updated DESC', (d['version'],)):
+                    items.append(_summary(_unpack(row)))
+            return dict(items=items, version=d['version'], editionRev=item['rev'])
+        key, rev = d['id'], d['rev']
+        _check(type(rev) is int and 0 <= rev < 2**63 and isinstance(key, str), _STALE)
+        if 'saveKey' in d:
+            token = d['saveKey']
+            session = isinstance(token, str) and _sessions.get(token)
+            _check(session and session['owner'] == _binding(d, key, rev)
+                   and session['expires'] > time.monotonic(), _EXPIRED)
+            original = json.loads(session['original'])
+        creating = key == '' and rev == 0 and 'saveKey' in d
+        if creating:
+            row = dict(id=desk.uid(), version=d['version'], rev=0, updated=0, payload=dict(original, history=[]))
+        else:
+            row = _load(db, d)
+            if 'saveKey' in d:
+                _check(all(row['payload'][k] == v for k,v in original.items()), _STALE)
+        data = row['payload']
+        item, sections = lib._read(db, d['book'], d['version'])
+        chapters = lib.selected_chapters(item, sections, data['anchors'])
+        picked = _resolve(data['anchors'], chapters) if creating else validate(row, chapters)
+        if op == 'bookReportRemove':
+            db.execute('DELETE FROM reports WHERE id=?', (key,))
+            for handle, cached in list(_sessions.items()):
+                if cached['owner'][:4] == _binding(d, key, rev)[:4] and cached['owner'][5] == key:
+                    del _sessions[handle]
+            return dict(removed=key)
+        points = data['report']['points']
+        if op == 'bookReportCite':
+            i, j = d['point'], d['ref']
+            _check(type(i) is int and 0 <= i < len(points) and type(j) is int)
+            refs = points[i]['support'] + points[i]['limits']
+            _check(0 <= j < len(refs))
+            session['seen'].add((i, j))
+            return dict(ref=refs[j], editionRev=item['rev'])
+        if saving:
+            values = d['reviews']
+            _reviews(values, points)
+            prior = data['history'][-1]['reviews'] if not creating else []
+            for i, p in enumerate(points):
+                if values[i]['state'] == '已核对' and (not prior or prior[i]['state'] != '已核对'):
+                    _check(all((i, j) in session['seen'] for j in range(len(p['support'] + p['limits']))),
+                           '请先逐条回查该判断的支持与限制原句。')
+            _append(row, values)
+        if op == 'bookReportRestore':
+            source = d['fromRev']
+            _check(type(source) is int and 0 < source < rev, '请选择当前版之前的修订。')
+            _append(row, data['history'][source-1]['reviews'], source)
+        if writing:
+            validate(row, chapters)
+            ensure(db)
+            payload = json.dumps(data, ensure_ascii=False, separators=(',', ':'))
+            if creating:
+                db.execute('INSERT INTO reports VALUES(?,?,?,?,?)',
+                           (row['id'], row['version'], row['rev'], row['updated'], payload))
+            else:
+                db.execute('UPDATE reports SET rev=?,updated=?,payload=? WHERE id=?',
+                           (row['rev'], row['updated'], payload, row['id']))
+        detail = dict(_summary(row), **_counts(item, sections, picked), history=data['history'], report=data['report'])
+    # Consume a new-draft handle only after its transaction actually commits.
+    if saving:
+        del _sessions[token]
+    return dict(detail, saveKey=_remember(d, data, row['id'], row['rev']))
+
+
+def history(d):
+    _check(set(d) == lib._BASE | _OPERATIONS[d['op']], '请核对报告请求。')
+    try:
+        with _lock:
+            return _operate(d)
+    except (KeyError, IndexError, AttributeError, TypeError, RecursionError, UnicodeError, OverflowError):
+        raise ValueError(_INVALID) from None

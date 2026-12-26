@@ -13,7 +13,7 @@ import desk
 from . import epub, pdf
 
 
-SCHEMA = 7
+SCHEMA = 8
 PARSER = 1
 BYTE_LIMIT = 224 * 1024
 PAPER = ('excerpt', 'retelling')
@@ -87,7 +87,7 @@ def _connect(path, write=False):
             if schema == 1 and write:
                 _upgrade(db)
             else:
-                _check(schema in (1, 2, 3, 4, 5, 6, SCHEMA), '书库格式不兼容，请保留原库并检查版本。')
+                _check(schema in (1, 2, 3, 4, 5, 6, 7, SCHEMA), '书库格式不兼容，请保留原库并检查版本。')
             yield db
     except (sqlite3.Error, OSError):
         raise ValueError('本地书库暂时不可用，请检查存储空间和书库文件。') from None
@@ -118,6 +118,10 @@ def _outcomes_ready(db):
 
 def _routes_ready(db):
     return db is not None and db.execute('PRAGMA user_version').fetchone()[0] >= 5
+
+
+def _reports_ready(db):
+    return db is not None and db.execute('PRAGMA user_version').fetchone()[0] >= 8
 
 
 def _tables_ready(db):
@@ -570,6 +574,10 @@ def manage(d):
             tables = db.execute('SELECT COUNT(*),SUM(rev) FROM roundtables WHERE ? IN (first,second,third)',(version,)).fetchone()
             if tables[0]:
                 impact.update(roundtables=tables[0],tableRevisions=tables[1])
+        if _reports_ready(db):
+            n, revisions = db.execute('SELECT COUNT(*),SUM(rev) FROM reports WHERE version=?', (version,)).fetchone()
+            if n:
+                impact.update(reports=n, reportRevisions=revisions)
         confirmation = _stamp(['delete', d['practice'], item, remaining, impact])
         if op == 'bookDeletePreview':
             return dict(item=item, remaining=remaining, impact=impact, confirmation=confirmation)
