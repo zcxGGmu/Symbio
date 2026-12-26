@@ -308,7 +308,9 @@ R03 要求模型返回下列结构。本例选取 p2 和 p3，依次编号为 `s
 
 **导入流程**　选文件 → 检查类型和体积 → 暂存并识别重复 → 预览元数据及正文质量 → 确认版本 → 原子登记 → 建立索引。文件名只作展示，服务端不接受任意路径。导入中断清理临时对象，单本失败不影响已有书。大书按章或按页取内容，避免把整本装入 DOM 或模型上下文。
 
-**备份往返**　模块建议提供版本化清单、事务一致的数据快照、按相对路径列出的原件及其摘要。按资料区单独归档，不含缓存、会话票据、模型凭据和临时文件。恢复到空临时目录，核对版本、大小、路径、摘要、重复项和引用完整性后再交给公共恢复流程。旧备份没有书库时保持可恢复。损坏或未知新格式不得覆盖现有库。备份接入前仅用合成资料。
+**R07 书库快照**　[archive.py](archive.py) 的 `snapshot(base, practice=布尔值)` 只接受本区数据根。返回相对路径到字节串的映射。`书籍/书库.json` 是格式 1 的规范 JSON，登记资料区、版本、原件长度和 SHA-256、划线与想法、书签、进度及练习研读全部修订。每版原件放在 `书籍/原件/<16位版本ID>.utf8`。源库 v1、v2 都按逻辑记录导出，含已归档版本，不拷贝 SQLite 文件。单次最多 4096 项、解压后共 64 MiB，书库 JSON 上限 16 MiB。超限中止，不截断。摘要用于检查损坏，不能认证来源。仅恢复可信备份。
+
+**备份往返**　公共 ZIP 按原有做法对所有成员登记 SHA-256。按资料区单独归档，不含缓存、会话票据、模型凭据和临时文件。恢复到空临时目录，核对版本、大小、路径、摘要、重复项和引用完整性后再交给公共恢复流程。旧备份没有书库时保持可恢复。损坏或未知新格式不得覆盖现有库。备份接入前仅用合成资料。
 
 ## 七、工程接入
 
@@ -355,7 +357,7 @@ R02 用 `book`、`version`、`chapter` 和按原文块顺序计算的 `revision`
 | R04 前 | [app.js](../app.js)、[原生窗口](../Symbio.m) 核对局部草稿的离开与关闭保护。全局侧栏显隐仅使用主控认可的方式 | 输入一半的想法，依次切场景、切资料区、关闭窗口。取消离开后文字和焦点还在 |
 | R05 源码已接入 | [构建清单](../packaging/build.py) 的 Python 载荷加入 `books/library.py`，由 `books/__init__.py` 延迟导入，无新静态资源 | 在打包副本从练习书打开本地书库，调用 `bookLibrary`。清单未更新时显示缺少书库的提示，原练习仍可用 |
 | 大文件通道 | 普通 `/api` 在基线只接收最多 512,000 字节。与主控约定本机原生文件选择或受限上传，返回分区、临时句柄、大小和指纹，模块消费一次 | 合成一个超过限制的 EPUB，验证可导入、取消、错区及句柄过期。不得借用 `/knowledge-region` 或 `/maker-file` |
-| R07 前 | [desk.py](../desk.py) 与 [restore_backup.py](../restore_backup.py) 接入书库清单、原件白名单和恢复检查 | 提交归档示例、格式版本、冲突处理和模块往返测试。主控复测旧备份、损坏包与空库恢复 |
+| R07 待主控 | [desk.py](../desk.py) 归档 `books.archive.snapshot(base, practice=当前区)` 的成员并计入公共清单。[restore_backup.py](../restore_backup.py) 完成公共清单核对后对书籍使用 `limit(name)` 白名单，`read_members(archive, entries, practice=预期区)` 读入，跳过逐文件解压，在新建目录内一次 `restore(folder, members, practice=预期区)`。无书库返回空映射。预期区从用户所选恢复范围取得。打包加入 `books/archive.py` | `(cd app && python3 -B -m unittest test_books_archive)`。主控复测旧备份、损坏包与空库恢复，禁止将书库原件交给通用解压器 |
 | R14 前 | 协作箱、记忆批准与来源回执沿用现有流程。提供最小的来源 ID、版本、材料类型、摘要和待核项 | 确认发送、取消、来源删除各走一次。未经确认不创建任务，不写记忆 |
 
 后端选择、凭据、模型设置和公共 AI 能力变更交给主控与 B 协调。阅读侧只提交可复现的调用、预期和失败结果。遇到共享需求时记录所需路径、操作名、输入输出、迁移说明与复现命令，在自己的模块继续不受影响的部分。
@@ -387,7 +389,7 @@ git log --oneline baseline/parallel-43a1a3b..HEAD -- app/books 'app/test_books*'
 在仓库根目录运行现有阅读基线检查。
 
 ```sh
-(cd app && python3 -B -m unittest test_books_reading test_books_library test_books_study test_books_guide test_books_sources test_board test_workbench_routes test_ai_contract)
+(cd app && python3 -B -m unittest test_books_archive test_books_reading test_books_library test_books_study test_books_guide test_books_sources test_board test_workbench_routes test_ai_contract)
 node app/test_workbench_routes.cjs
 node app/test_scene_order.cjs
 node app/test_books_reader.cjs
@@ -435,6 +437,7 @@ find app -maxdepth 1 -name 'test_books*.cjs' -print
 | R06 阅读控制 | 起点 `52386f4`。3 组 Node 测试通过，Edge 临时服务用长段实际滚动到第 5 段，调整字号与版心、切换专注、添加书签、临时跳转、返回并重开，位置不变 | 以段落为单位记录位置，百分比表示当前段落在书中的位置。字体、字号、行距和版心只在本次阅读工作台挂载期间保留。下一步接入书架与全文查找 |
 | R06 全书查找 | 起点 `afcfef9`。第 8.2 节 52 项 Python、3 组 Node 通过。Edge 临时服务查询另一章节两处同词，选择「共读此段」，返回原续读位置，未写入查证位置 | 当前全书查找针对单个版本。共读选材仍限定在同一节，不会把查到的其他章节传给模型 |
 | R06 书库与整体验收 | 起点 `646b7ad`。第 8.2 节 52 项 Python 与 3 组 Node 通过。Edge 临时书库验证 4 种材料封面、筛选、列表返回、长书名与长段落，另验离线划线直达。WebKit 实测 Shadow DOM 选区、保存想法、深浅色和窄窗 | 未启动完整 AppKit、未调用真实模型，未使用私人书籍。未新增运行清单项，仍需主控接入 R05 的 `books/library.py`。下一项 R07 先做书库模块备份和恢复往返 |
+| R07 快照与恢复 | 起点 `3f8aea3`。隔离双区、原件字节、v1 读取、WAL 快照、历史修订、归档、损坏、链接、冲突与中断通过 `test_books_archive` | 模块仅向空目标发布复核后的书籍目录。公共 ZIP 待主控接入。下一步处理读者主动保留的 AI 地图与练习摘记 |
 
 每次交接在此处追加一行，记录任务编号、完成范围、验证命令与结果、模拟与真实验证区别、遗留问题、主控依赖和下一项。提交号以本节 Git 命令核对，在交接消息中提供工作树、分支、基线、最终 SHA 和同步状态。每次只暂存本项文件并检查 `git diff --cached --check`。本批次本地基线与其他会话历史不随功能提交推送，最终集成由主控协调。
 

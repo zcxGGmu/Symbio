@@ -36,6 +36,10 @@ def _path(d):
     base = desk.root()
     _check(d.get('scene') == 'read' and type(practice) is bool
            and base == (desk.DATA / '练习区' if practice else desk.DATA))
+    return _file(base)
+
+
+def _file(base):
     path = base / '书籍' / 'library.sqlite3'
     for item in (base, path.parent, path, *(path.with_name(path.name+s)
                                           for s in ('-journal', '-shm', '-wal'))):
@@ -45,14 +49,20 @@ def _path(d):
 
 @contextmanager
 def _database(d, write=False):
-    path = _path(d)
+    with _connect(_path(d), write) as db:
+        yield db
+
+
+@contextmanager
+def _connect(path, write=False):
     if not write and not path.exists():
         yield None
         return
     try:
         if write:
             path.parent.mkdir(parents=True, exist_ok=True)
-        with closing(sqlite3.connect(path)) as db, db:
+        location = path if write else path.absolute().as_uri() + '?mode=ro'
+        with closing(sqlite3.connect(location, uri=not write)) as db, db:
             db.row_factory = sqlite3.Row
             db.execute('PRAGMA foreign_keys=ON')
             db.execute('PRAGMA secure_delete=ON')
@@ -149,11 +159,7 @@ def _save_mark(db, source, d, rev, now):
     _check(kind in ('highlight', 'bookmark'))
     picked = _spans(source, d.get('anchors'), kind == 'bookmark')
     anchors = json.dumps([p['anchor'] for p in picked], sort_keys=True)
-    thought = d.get('thought', '')
-    color = d.get('color', 'amber')
-    _check(isinstance(thought, str) and len(thought) <= 1200 and not _CONTROL.search(thought)
-           and color in ('amber', 'jade', 'rose') and (kind == 'highlight' or not thought),
-           '请核对划线颜色和想法，最多 1,200 字。')
+    thought, color = _annotation(d, kind)
     values = (source.version, source.chapter, kind, anchors)
     prior = db.execute('SELECT id,rev FROM marks WHERE version=? AND chapter=? AND kind=? AND anchors=?',
                        values).fetchone()
@@ -162,14 +168,23 @@ def _save_mark(db, source, d, rev, now):
         _check(not prior and 'id' not in d, conflict)
         key = desk.uid()
         db.execute('INSERT INTO marks VALUES(?,?,?,?,?,?,?,?,?)',
-                   (key, *values, color, thought.strip(), 1, now))
+                   (key, *values, color, thought, 1, now))
     else:
         key = desk.ident(d.get('id'))
         _check(prior and (prior['id'], prior['rev']) == (key, rev), conflict)
         db.execute('UPDATE marks SET color=?,thought=?,rev=rev+1,updated=? WHERE id=?',
-                   (color, thought.strip(), now, key))
+                   (color, thought, now, key))
     mark = _mark(db.execute('SELECT * FROM marks WHERE id=?', (key,)).fetchone())
     return dict(mark=dict(mark, snippet=picked[0]['text'][:100]))
+
+
+def _annotation(d, kind):
+    thought = d.get('thought', '')
+    color = d.get('color', 'amber')
+    _check(isinstance(thought, str) and len(thought) <= 1200 and not _CONTROL.search(thought)
+           and color in ('amber', 'jade', 'rose') and (kind == 'highlight' or not thought),
+           '请核对划线颜色和想法，最多 1,200 字。')
+    return thought.strip(), color
 
 
 def reading(d):

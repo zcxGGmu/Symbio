@@ -1,0 +1,323 @@
+"""Logical book snapshots for Symbio ZIPs. No extraction or SQL from a backup."""
+from datetime import datetime
+import json
+import os
+from pathlib import Path
+import re
+import tempfile
+
+import desk
+from . import SAMPLE, _blocks, _study_fields, _unique_fields
+from . import library as lib
+
+INDEX = '书籍/书库.json'
+SOURCE = re.compile(r'书籍/原件/([0-9a-f]{16})\.utf8')
+MAX_INDEX = 16 * 1024**2
+MAX_BYTES = 64 * 1024**2
+MAX_FILES = 4096
+FORMAT = 1
+_TABLES = {
+    'editions': tuple(s.strip() for s in lib._META.split(',')),
+    'sources': ('version', 'original', 'digest'),
+    'marks': ('id', 'version', 'chapter', 'kind', 'anchors', 'color', 'thought', 'rev', 'updated'),
+    'positions': ('version', 'anchor', 'ordinal', 'position', 'rev', 'updated'),
+}
+_INVALID = '书库备份内容不完整或格式不正确，未恢复。'
+
+
+def _check(ok, message=_INVALID):
+    if not ok:
+        raise ValueError(message)
+
+
+def _positive(value):
+    return type(value) is int and 0 < value < 2**63
+
+
+def _encode(value):
+    try:
+        return json.dumps(value, ensure_ascii=False, sort_keys=True, allow_nan=False,
+                          separators=(',', ':')).encode('utf-8')
+    except (ValueError, TypeError, RecursionError):
+        raise ValueError(_INVALID) from None
+
+
+def _decode(raw):
+    try:
+        return json.loads(raw.decode('utf-8'), object_pairs_hook=_unique_fields)
+    except (ValueError, RecursionError):
+        raise ValueError(_INVALID) from None
+
+
+def _source(version):
+    return f'书籍/原件/{desk.ident(version)}.utf8'
+
+
+def limit(name):
+    """Per-entry whitelist for the public restore reader, before decompression."""
+    if name == INDEX:
+        return MAX_INDEX
+    return lib.BYTE_LIMIT if SOURCE.fullmatch(name) else 0
+
+
+def _studies(root, practice):
+    path = root / '书籍' / '练习研读'
+    result = []
+    size = 0
+    _check(not path.is_symlink())
+    if not path.exists():
+        return result
+    _check(practice and path.is_dir(), '请核对练习研读记录所属的资料区。')
+    for revision in path.iterdir():
+        if revision.name.startswith('.'):
+            continue
+        _check(revision.name == SAMPLE.revision and not revision.is_symlink() and revision.is_dir(),
+               '练习书正文版本不匹配，未跳过历史记录。')
+        for folder in sorted(revision.iterdir()):
+            if folder.name.startswith('.'):
+                continue
+            key = desk.ident(folder.name)
+            _check(not folder.is_symlink() and folder.is_dir())
+            for file in sorted(folder.iterdir()):
+                if file.name.startswith('.') or file.name.endswith('.tmp'):
+                    continue
+                _check(re.fullmatch(r'[0-9]{6}\.json', file.name) and not file.is_symlink()
+                       and file.is_file() and file.stat().st_size <= 32768)
+                size += file.stat().st_size
+                _check(size <= MAX_INDEX, '研读记录超过单次备份上限。')
+                item = _decode(file.read_bytes())
+                _check(isinstance(item, dict) and item.get('id') == key
+                       and item.get('rev') == int(file.stem))
+                result.append(item)
+    return result
+
+
+def _validate_studies(items, practice):
+    _check(isinstance(items, list) and (practice or not items))
+    latest = {}
+    for item in items:
+        _check(isinstance(item, dict))
+        key = desk.ident(item.get('id'))
+        previous = latest.get(key)
+        rev = previous['rev'] + 1 if previous else 1
+        _check(rev <= 999999 and len(_encode(item)) <= 32768)
+        at = item.get('at')
+        _check(isinstance(at, str) and len(at) <= 40 and datetime.fromisoformat(at).tzinfo is not None)
+        rows = list(SAMPLE.rows(_blocks(SAMPLE, item)))
+        fields = _study_fields(item, rows)
+        expected = dict(fields, id=key, rev=rev, schema=1, at=at, scope=[r['anchor']['block'] for r in rows])
+        _check(_encode(item) == _encode(expected) and
+               (not previous or all(previous[k] == item[k] for k in ('scope','initial','question'))),
+               '练习研读版本不连续或原问题已改变。')
+        latest[key] = item
+    return len(latest)
+
+
+def _check_db(db):
+    _check(db.execute('PRAGMA quick_check').fetchone()[0] == 'ok'
+           and not db.execute('PRAGMA foreign_key_check').fetchone(), '书库文件或关联记录损坏。')
+    schema = db.execute('PRAGMA user_version').fetchone()[0]
+    expected = set(_TABLES) if schema == 2 else {'editions', 'sources'}
+    names = {r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    _check(names == expected and all(tuple(r[1] for r in db.execute(f'PRAGMA table_info({t})'))
+                                     == _TABLES[t] for t in expected), '书库表结构不兼容。')
+    return expected
+
+
+def _snapshot(root, practice):
+    path = lib._file(root)
+    members = {}
+    meta = dict(schema=FORMAT, practice=practice, studies=_studies(root, practice),
+                editions=[], sources=[], marks=[], positions=[])
+    with lib._connect(path) as db:
+        if db is not None:
+            tables = _check_db(db)
+            size = 0
+            for row in db.execute('SELECT * FROM sources ORDER BY rowid'):
+                data = row['original']
+                _check(isinstance(data, bytes) and lib._digest(data) == row['digest'],
+                       '原件校验失败，请保留原书库。')
+                size += len(data)
+                _check(size <= MAX_BYTES and len(members) < MAX_FILES-1, '书库超过单次备份上限。')
+                members[_source(row['version'])] = data
+                meta['sources'].append(dict(version=row['version'], digest=row['digest'], size=len(data)))
+            metadata_size = len(_encode(meta))
+            for table in tables - {'sources'}:
+                for row in db.execute(f'SELECT * FROM {table} ORDER BY rowid'):
+                    item = dict(row)
+                    for key in ('anchors', 'anchor'):
+                        if key in item:
+                            _check(isinstance(item[key], str))
+                            item[key] = _decode(item[key].encode())
+                    metadata_size += len(_encode(item))
+                    _check(metadata_size <= MAX_INDEX, '书库记录超过单次备份上限。')
+                    meta[table].append(item)
+        elif path.exists():
+            raise ValueError('书库文件为空或未初始化，请核对原库。')
+    if not any(meta[k] for k in (*_TABLES, 'studies')):
+        return {}
+    members[INDEX] = _encode(meta)
+    return members
+
+
+def snapshot(base, *, practice):
+    """Read all revisions under the desk lock and all tables in one read transaction."""
+    _check(type(practice) is bool and base == (desk.DATA / '练习区' if practice else desk.DATA)
+           and not desk.DATA.is_symlink(), '书库资料区不匹配。')
+    with desk.LOCK:
+        members = _snapshot(base, practice)
+    if members:
+        _validated(members, practice)
+    return members
+
+
+def _chapters(meta, members):
+    editions, titles, fingerprints = {}, {}, set()
+    for item in meta['editions']:
+        _check(isinstance(item, dict) and set(item) == set(_TABLES['editions']))
+        book, version = desk.ident(item['book']), desk.ident(item['version'])
+        _check(version not in editions and _positive(item['rev']) and type(item['archived']) is int
+               and item['archived'] == (item['rev']-1) % 2)
+        raw = members[_source(version)]
+        fields, _, sections = lib._prepare(dict({k:item[k] for k in lib._FIELDS - {'book','text'}},
+                                                synthetic=True, text=raw.decode('utf-8')))
+        _check(_encode(fields) == _encode({k:item[k] for k in fields})
+               and titles.setdefault(book, item['title']) == item['title']
+               and item['fingerprint'] not in fingerprints, '书目与原件不符或版本重复。')
+        fingerprints.add(item['fingerprint'])
+        offset = 0
+        chapters = {}
+        for section in sections:
+            chapters[section['chapter']] = (lib._chapter(item, section), offset)
+            offset += len(section['lines'])
+        editions[version] = chapters
+    _check(set(members) == {INDEX, *(_source(k) for k in editions)})
+    return editions
+
+
+def _validate(members, practice):
+    _check(type(practice) is bool and INDEX in members and len(members) <= MAX_FILES
+           and all(isinstance(v, bytes) and 0 < len(v) <= limit(k) for k,v in members.items())
+           and sum(map(len, members.values())) <= MAX_BYTES)
+    meta = _decode(members[INDEX])
+    _check(isinstance(meta, dict) and set(meta) == {'schema','practice','studies', *_TABLES}
+           and type(meta['schema']) is int and meta['schema'] == FORMAT
+           and all(isinstance(meta[k], list) for k in _TABLES), '书库备份版本不兼容或缺少记录。')
+    _check(meta['practice'] is practice, '备份与当前资料区不匹配。')
+    _check(len(meta['sources']) == len(meta['editions']) == len(members)-1)
+    seen = set()
+    for row in meta['sources']:
+        _check(isinstance(row, dict))
+        version = desk.ident(row.get('version'))
+        raw = members.get(_source(version))
+        _check(raw and version not in seen and _positive(row.get('size'))
+               and row == dict(version=version, size=len(raw), digest=lib._digest(raw)),
+               '原件长度或摘要不匹配。')
+        seen.add(version)
+    editions = _chapters(meta, members)
+    ids, spans, positions = set(), set(), set()
+    for table in ('marks', 'positions'):
+        for row in meta[table]:
+            _check(isinstance(row, dict) and set(row) == set(_TABLES[table])
+                   and _positive(row['rev']) and _positive(row['updated']))
+            version = desk.ident(row['version'])
+            mark = table == 'marks'
+            chapter = row['chapter'] if mark else row['anchor']['chapter']
+            source, offset = editions[version][chapter]
+            if mark:
+                key, kind = desk.ident(row['id']), row['kind']
+                _check(key not in ids and kind in ('highlight','bookmark')
+                       and lib._annotation(row, kind)[0] == row['thought'])
+                lib._spans(source, row['anchors'], kind == 'bookmark')
+                span = (kind, _encode(row['anchors']))
+                _check(span not in spans)
+                ids.add(key)
+                spans.add(span)
+            else:
+                ordinal = lib._spans(source, [row['anchor']], True)[0]['ordinal']
+                _check(version not in positions and _positive(row['ordinal']) and _positive(row['position'])
+                       and row['ordinal'] == ordinal and row['position'] == ordinal + offset)
+                positions.add(version)
+    studies = _validate_studies(meta['studies'], practice)
+    counts = dict(versions=len(editions), archived=sum(e['archived'] for e in meta['editions']),
+                  highlights=sum(r['kind']=='highlight' for r in meta['marks']),
+                  thoughts=sum(bool(r['thought']) for r in meta['marks']),
+                  bookmarks=sum(r['kind']=='bookmark' for r in meta['marks']),
+                  progress=len(positions), studies=studies, revisions=len(meta['studies']))
+    _check(any(counts.values()) and _encode(meta) == members[INDEX])
+    return meta, counts
+
+
+def _validated(members, practice):
+    try:
+        return _validate(members, practice)
+    except (KeyError, IndexError, AttributeError, TypeError, RecursionError, UnicodeError, OverflowError):
+        raise ValueError(_INVALID) from None
+
+
+def read_members(archive, entries, *, practice):
+    """Call after checking the outer ZIP inventory. Ignore unrelated scenes."""
+    files = [f for f in archive.infolist() if f.filename.startswith('书籍/')]
+    expected = {k for k in entries if k.startswith('书籍/')}
+    _check(len(files) == len(expected) <= MAX_FILES and {f.filename for f in files} == expected
+           and sum(f.file_size for f in files) <= MAX_BYTES)
+    members = {}
+    for info in files:
+        name = info.filename
+        _check(info.orig_filename == name and 0 < info.file_size <= limit(name)
+               and (info.external_attr >> 16) & 0o170000 in (0, 0o100000)
+               and not info.flag_bits & 1)
+        raw = archive.read(info)
+        _check(len(raw) == info.file_size and lib._digest(raw) == entries[name],
+               '书库备份与清单不符。')
+        members[name] = raw
+    if members:
+        _validated(members, practice)
+    return members
+
+
+def _rebuild(folder, members, meta):
+    if meta['editions']:
+        path = lib._file(folder)
+        with lib._connect(path, True) as db:
+            for table, columns in _TABLES.items():
+                sql = f"INSERT INTO {table} ({','.join(columns)}) VALUES ({','.join('?' for _ in columns)})"
+                for item in meta[table]:
+                    row = dict(item)
+                    if table == 'sources':
+                        row['original'] = members[_source(row['version'])]
+                    if table == 'marks':
+                        row['anchors'] = json.dumps(row['anchors'], sort_keys=True)
+                    if table == 'positions':
+                        row['anchor'] = json.dumps(row['anchor'])
+                    db.execute(sql, tuple(row[k] for k in columns))
+            _check_db(db)
+        path.chmod(0o600)
+    for item in meta['studies']:
+        path = folder / '书籍' / '练习研读' / SAMPLE.revision / desk.ident(item['id'])
+        path.mkdir(mode=0o700, parents=True, exist_ok=True)
+        with (path / f"{item['rev']:06d}.json").open('xb') as out:
+            out.write(_encode(item))
+            out.flush()
+            os.fsync(out.fileno())
+
+
+def restore(folder, members, *, practice):
+    """Publish only a complete, verified new 书籍 directory. Never merge into a live DB."""
+    if not members:
+        return None  # legacy whole-app ZIP without a book section
+    meta, counts = _validated(members, practice)
+    folder = Path(folder)
+    _check(not folder.is_symlink() and folder.is_dir(), '请使用已创建的恢复目录。')
+    target = folder / '书籍'
+    conflict = '目标已有书库，已停止恢复，原资料未修改。'
+    _check(not target.exists() and not target.is_symlink(), conflict)
+    with tempfile.TemporaryDirectory(dir=folder) as temp:
+        stage = Path(temp)
+        (stage / '书籍').mkdir(mode=0o700)
+        _rebuild(stage, members, meta)
+        _check(_snapshot(stage, practice) == members, '恢复后复核失败，原书库未修改。')
+        with desk.LOCK:
+            _check(not target.exists() and not target.is_symlink(), conflict)
+            os.rename(stage / '书籍', target)
+    return counts
