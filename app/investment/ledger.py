@@ -1,0 +1,214 @@
+"""Append-only personal accounts. Decimal arithmetic stays here, outside simulation and public feeds."""
+from datetime import datetime
+from decimal import Decimal, ROUND_HALF_UP, localcontext
+import re
+import secrets
+
+import desk
+from desk import check
+import invest_store as store
+from . import vault
+
+ZERO = Decimal('0.00')
+CASH = ('initial','deposit','withdraw','fee')
+STOCK = ('opening','buy','sell')
+
+
+def money(value):
+    return value.quantize(Decimal('.01'), rounding=ROUND_HALF_UP)
+
+
+def number(raw, field, digits=2, zero=False):
+    check(isinstance(raw,str) and re.fullmatch(r'[0-9]{1,12}(?:\.[0-9]{1,'+str(digits)+'})?', raw),
+          field+'须为非负数字，最多 '+str(digits)+' 位小数。')
+    value = Decimal(raw)
+    check(zero or value>0, field+'须大于零。')
+    return format(value.normalize(),'f')
+
+
+def stamp(raw):
+    try:
+        value = datetime.strptime(raw, '%Y-%m-%d %H:%M:%S').replace(tzinfo=store.CN)
+    except (TypeError, ValueError):
+        raise ValueError('时间请填写年-月-日 时:分:秒。') from None
+    check(value<=store.clock(), '时间不能晚于当前时间。')
+    return value.strftime('%Y-%m-%d %H:%M:%S')
+
+
+def stock(code, currency):
+    check(code not in store.INDEX, '证券代码须为股票。')
+    _, market = store.symbol(code)
+    check(currency==('HKD' if market=='HK' else 'CNY'), '证券代码与账户币种不匹配。')
+    return code
+
+
+def normalize(row, currency):
+    check(isinstance(row,dict), '流水格式有误。')
+    kind = row.get('kind')
+    check(kind in CASH+STOCK, '类型不支持，请核对交易方向。')
+    item = dict(kind=kind, at=stamp(row.get('at')))
+    if kind in CASH:
+        item['amount'] = number(row.get('amount'), '金额')
+    else:
+        item.update(code=stock(row.get('code'), currency),
+                    qty=number(row.get('qty'), '股数', 6),
+                    price=number(row.get('price'), '单价', 6, kind=='opening'),
+                    fee=number(row.get('fee','0'), '费用', zero=True))
+    return item
+
+
+def current(entries):
+    replaced = {e['replaces'] for e in entries if 'replaces' in e}
+    return sorted((e for e in entries if e['id'] not in replaced and e['kind']!='void'),
+                  key=lambda e:(e['at'], e['order']))
+
+
+def append(account, raw):
+    check(isinstance(raw,dict), '流水格式有误。')
+    entries = account['entries']
+    index = len(entries)+1
+    target = raw.get('replaces')
+    old = None
+    if target is not None:
+        old = next((e for e in current(entries) if e['id']==target), None)
+        check(old, '请选择本账户仍生效的原流水。')
+    if raw.get('kind')=='void':
+        check(old, '冲销需要选择原流水。')
+        item = dict(kind='void', at=old['at'])
+    else:
+        item = normalize(raw, account['currency'])
+    item.update(id=desk.uid(), order=old['order'] if old else index,
+                version=old['version']+1 if old else 1,
+                recorded=store.clock().strftime('%Y-%m-%d %H:%M:%S'))
+    if old:
+        item['replaces'] = target
+    entries.append(item)
+    return item
+
+
+def replay(account, cutoff=None):
+    state = dict(cash=ZERO, net=ZERO, initial=ZERO, fees=ZERO, realized=ZERO, positions={})
+    with localcontext() as ctx:
+        ctx.prec = 48
+        for row in current(account['entries']):
+            if cutoff and row['at']>cutoff:
+                break
+            try:
+                apply(state, row)
+            except ValueError as exc:
+                raise ValueError('流水 #'+str(row['order'])+' · '+str(exc)) from None
+    return state
+
+
+def apply(state, row):
+    k = row['kind']
+    if k in CASH:
+        amount = money(Decimal(row['amount']))
+        change = amount if k in ('initial','deposit') else -amount
+        state['cash'] += change
+        if k=='fee':
+            state['fees'] += amount
+            state['realized'] -= amount
+        else:
+            state['initial' if k=='initial' else 'net'] += change
+    else:
+        pos = state['positions'].setdefault(row['code'], dict(qty=ZERO, cost=ZERO, realized=ZERO, fees=ZERO))
+        qty, price, fee = (Decimal(row[f]) for f in ('qty','price','fee'))
+        value = money(qty*price)
+        check(k=='opening' or value>0, '成交金额低于一分，请核对股数与单价。')
+        state['fees'] += fee
+        pos['fees'] += fee
+        if k=='sell':
+            check(qty<=pos['qty'], '股数超过可卖余额，请检查时间和期初持仓。')
+            basis = money(pos['cost']*qty/pos['qty'])
+            gain = value-fee-basis
+            pos['cost'] -= basis
+            pos['qty'] -= qty
+            pos['realized'] += gain
+            state['cash'] += value-fee
+            state['realized'] += gain
+        else:
+            pos['cost'] += value+fee
+            pos['qty'] += qty
+            if k=='opening':
+                state['initial'] += value+fee
+            else:
+                state['cash'] -= value+fee
+    check(state['cash']>=0, '现金不足，请检查币种、时间、费用和期初现金。')
+
+
+def serial(value):
+    if isinstance(value,Decimal):
+        return format(value,'f')
+    if isinstance(value,dict):
+        return {k:serial(v) for k,v in value.items()}
+    if isinstance(value,list):
+        return [serial(v) for v in value]
+    return value
+
+
+def snapshot(book):
+    return serial(dict(rev=book['rev'], accounts=[
+        dict(a, balance=replay(a)) for a in book['accounts']]))
+
+
+def select(book, uid):
+    account = next((a for a in book['accounts'] if a['id']==uid), None)
+    check(account, '请先选择本区的个人账户。')
+    return account
+
+
+def unlock(d, db, envelope):
+    creating = d.get('create') is True
+    check(creating==(envelope is None), '账本状态已变化，请重新打开。')
+    salt = secrets.token_bytes(16) if creating else envelope[0]
+    key = vault.derive(d.get('password'), salt)
+    if creating:
+        book = dict(rev=desk.uid(), accounts=[])
+        vault.save(db, d['practice'], key, salt, book)
+    else:
+        book = vault.load(d['practice'], key, envelope)
+    return dict(snapshot(book), token=vault.start(key, salt), ttl=vault.TTL)
+
+
+def read_book(d, envelope):
+    s = vault.session(d.get('token'))
+    check(envelope and s['salt']==envelope[0], vault.ERROR)
+    book = vault.load(d['practice'], s['key'], envelope)
+    check(d.get('rev')==book['rev'], '账本版本已变化，请重新解锁。')
+    return book
+
+
+def action(d):
+    op = d['op']
+    if op=='investLedgerLock':
+        vault.expire(desk.root(), d.get('token'))
+        return {}
+    with store.connect() as db:
+        db.execute('BEGIN IMMEDIATE')
+        env = vault.read(db)
+        if op=='investLedgerStatus':
+            return dict(exists=env is not None)
+        if op=='investLedgerOpen':
+            return unlock(d, db, env)
+        book = read_book(d, env)
+        if op=='investLedgerAccount':
+            alias = desk.clean(d.get('alias'), 24)
+            check(alias and not re.search(r'[\x00-\x1f]|\d{6}', alias), '请用简短别名，不填真实账号。')
+            check(d.get('currency') in ('CNY','HKD'), '请选择账户币种。')
+            check(all(a['alias']!=alias for a in book['accounts']), '别名已存在。')
+            check(len(book['accounts'])<32, '最多支持 32 个子账户。')
+            book['accounts'].append(dict(id=desk.uid(), alias=alias, currency=d['currency'], entries=[]))
+        elif op=='investLedgerPost':
+            account = select(book, d.get('account'))
+            entries = d.get('entries')
+            check(isinstance(entries,list) and 1<=len(entries)<=1000, '请提交 1 至 1000 笔流水。')
+            for row in entries:
+                append(account, row)
+        else:
+            raise ValueError('未知账本操作。')
+        book['rev'] = desk.uid()
+        result = snapshot(book)  # Invalid replay aborts the whole change before writing.
+        s = vault.session(d['token'])
+        vault.save(db, d['practice'], s['key'], s['salt'], book)
+        return result

@@ -63,6 +63,11 @@ def market(d):
     return sources.capabilities(d)
 
 
+def personal(d):
+    from . import ledger
+    return ledger.action(d)
+
+
 def watch(d):
     from invest_store import save_watch
     return save_watch(d)
@@ -79,4 +84,6 @@ def alert(d):
 ACTIONS = {'investCapacity':capacity,'investSources':market,'investDirectory':market,'investQuotes':market,
            'investWatch':watch,'investMinutes':market,'investAlerts':alert,'investAlertRules':alert,
            'investAlertDetail':alert,'investAlertPermit':alert,'investAlertPreview':alert,
-           'investAlertGenerate':alert,'investAlertAuto':alert}
+           'investAlertGenerate':alert,'investAlertAuto':alert,
+           'investLedgerStatus':personal,'investLedgerOpen':personal,'investLedgerLock':personal,
+           'investLedgerAccount':personal,'investLedgerPost':personal}
