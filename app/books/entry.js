@@ -545,7 +545,7 @@ const BookReader=(()=>{
  }
  function records(s,pending,offlineFile){
    return `<h1>我的研读记录</h1>
-     <p class="lead">仅显示本轮允许范围内的记录。${offlineFile?'离线演示，刷新后清空。':'已保存的研读包含在练习区书库专用备份中。'}</p>
+     <p class="lead">仅显示本轮允许范围内的记录。${offlineFile?'离线演示，刷新后清空。':'练习区的书库备份和工作台备份都包含已保存的研读。'}</p>
      ${pending?'正在读取…':s.records?.length?s.records.map((item,i)=>btn('recall-'+i,
        `<div><small>${escape(item.at.slice(0,10))}　·　第 ${item.rev} 版</small>
        <h3>${escape(item.question)}</h3><p>${escape(item.conclusion)}</p></div>${icon('arrow',18)}`,'record')).join(''):
@@ -1084,7 +1084,7 @@ const BookReader=(()=>{
        <div class="switch">${btn('jackets',icon('board',16),'','封面视图',pressed(f.grid))+btn('rows',icon('list',16),'','列表视图',pressed(!f.grid))}</div>
      </div>`:''}
      <div class="shelfEntries">${libraryCards(l)}</div>
-     <p class="libNotice">${icon('shield',16)} ${l.offline?'离线预览只演示合成样本，刷新后重置。':'试用书库仅限合成材料。请使用书库专用备份，全局备份暂未包含书库。'}</p>
+     <p class="libNotice">${icon('shield',16)} ${l.offline?'离线预览只演示合成样本，刷新后重置。':'试用书库仅限合成材料。工作台备份包含本区已保存的书库内容，也可在这里单独备份书库。'}</p>
    </div>`
  }
 
@@ -1151,7 +1151,7 @@ const BookReader=(()=>{
       <div class="vaultInfo"><b>${r?'恢复目录':'备份目录'}</b><p>${escape(place)}</p>
         ${p||b.created?`<details><summary>备份文件与 SHA-256</summary><p>${escape(p?.name||b.created)}</p>
           <p>${escape(p?.digest||b.created.slice(-68,-4))}</p></details>`:''}
-        <p>ZIP 未加密，含已存报告和私人批注，请妥善保管。仅包含已保存的书库内容，不含草稿、模型凭据或其他场景资料。全局备份暂未包含书库。</p>
+        <p>书库备份仅包含本区已保存的阅读资料。要同时保存其他场景和协作回执，请使用工作台备份。两种 ZIP 均未加密，含原书、已存报告和私人批注，请妥善保管。未保存的草稿不会写入备份。</p>
       </div>
     </section></div>`
  }
@@ -1184,7 +1184,7 @@ const BookReader=(()=>{
          `<label class="link fileLabel">${icon('up',15)} 选择 UTF-8 文件<input data-file type="file" accept=".txt,.md,.markdown"></label>`}</div>
        <textarea data-field="text" rows="6" aria-label="录入正文" placeholder="${manual?'请使用合成文字演示…':'粘贴合成文本，或选择 TXT / Markdown 文件，最多 224 KiB…'}">${escape(f.text)}</textarea>
        <p class="libNotice">${f.format==='retelling'?'转述只用于提出待核问题，不会显示为引文。':manual?'仅核对手工录入的文字，无法验证纸书原页。':'按标题和换行分段，保留标记，不加载图片、网页或脚本。'}</p>`}
-       <label class="assent"><input type="checkbox" data-field="synthetic" ${f.synthetic?'checked':''}>仅使用合成材料试用，了解全局备份尚未包含书库</label>
+       <label class="assent"><input type="checkbox" data-field="synthetic" ${f.synthetic?'checked':''}>我确认仅使用合成材料试用</label>
        <div class="libTools">${btn('backShelf','取消','link')+btn('inspectImport',(f.format==='pdf'?'预览页面 ':'预览分段 ')+icon('forward',16),'go')}</div>
      </div></div>`
  }
@@ -1201,7 +1201,7 @@ const BookReader=(()=>{
        ${t.sectionCount>5?'…':''}</div>`:''}
      ${p.duplicate?`<p>相同材料已经${t.archived?'归档':'在读'}，本次不会新增副本。</p>`:
      `<small>开头节选　·　${formats[t.format]}</small><div class="specimen">${escape(p.sample)}</div>`}
-     <p class="libNotice">${l.offline?'合成样本只在当前预览页面保留。':'仅在本机当前资料区登记，尚未接入公共备份。'}</p>
+     <p class="libNotice">${l.offline?'合成样本只在当前预览页面保留。':'入库后，原书会随本区的工作台备份和书库备份一起保存。备份 ZIP 未加密。'}</p>
      <div class="libTools">${btn(l.offline?'backShelf':'editImport',l.offline?'取消':'返回编辑','link')}
        ${p.duplicate?btn('reuse',t.archived?'恢复并打开':'打开已有版本','go'):btn('import','确认入库并打开 '+icon('forward',16),'go')}</div>
     </div></div>`

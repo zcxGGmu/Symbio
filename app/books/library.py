@@ -319,7 +319,7 @@ def _stamp(data):
 
 def _prepare(d):
     _check(not set(d) - _BASE - _FIELDS - {'confirmation', 'synthetic'}, '请只提交书目和文本。')
-    _check(d.get('synthetic') is True, '全局备份尚未包含书库，仅限合成样本试用。')
+    _check(d.get('synthetic') is True, '试用书库仅限合成材料，请先确认材料来源。')
     fmt, text = d.get('format'), d.get('text')
     _check(fmt in FORMATS and isinstance(text, str) and not _CONTROL.search(text),
            '请提供 UTF-8 纯文本、Markdown 或纸书短摘。')
