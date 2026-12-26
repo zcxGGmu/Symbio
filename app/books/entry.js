@@ -383,7 +383,7 @@ const BookReader=(()=>{
     <div class="brand">${symbol()} AI 共读</div>
     <h1>今天想读懂什么？</h1>
     <p>从一个问题出发，沿阅读地图回到原句，<br>再用自己的话检验理解。</p>
-    <div class="welcomeActions">${btn('library',icon('book',17)+' 本地书库','soft')+journalButton()}<slot></slot></div></div>${art}</div>
+    <div class="welcomeActions">${btn('library',icon('book',17)+' 本地书库','soft')+trailButton()+journalButton()}<slot></slot></div></div>${art}</div>
     <div class="foot"><span>书库试用仅限合成材料。切换到练习区可体验离线共读。</span>
       ${btn('board',icon('board',17)+' 打开组件画布','soft')}</div></div>`
  }
@@ -927,6 +927,7 @@ const BookReader=(()=>{
        <textarea aria-label="问 AI" rows="3" maxlength="160" data-field="question" id="readerQuestion" placeholder="围绕划线写下问题…">${escape(w.question)}</textarea>
        ${btn('askClip',icon('star',16)+' 预览划线共读','go')}
        <div class="jWrite">${btn('includeClip','加入本轮材料 '+icon('forward',15),'link')}${w.journals?journalButton('jFromClip','写研读'):''}</div>
+       ${w.journals&&w.book.item.format!=='retelling'&&!w.onTrail?btn('rClip',icon('book',16)+' 从这段开始多书共读','link'):''}
        <p class="libNotice">${icon('shield',15)} 仅选中文字和问题，想法留在本机</p>
      </div></div>`
  }
@@ -1718,18 +1719,202 @@ const BookReader=(()=>{
    </div>`
  }
 
+ // R11. The route, the comparison and the source reader share the same checked anchors.
+ const trailButton=()=>btn('routes',icon('star',17)+' 多书共读','soft')
+ const trailItem=(o,s)=>o.books.find(t=>t.version===s.anchor.version)
+ const stepFor=(o,key)=>o.plan.stops.find(s=>s.source===key)
+ const trailRef=s=>pageRef(s)+' · '+(s.anchor.start+1)+'–'+s.anchor.end+' 字'
+ const trailSame=(a,b)=>['chapter','block','start','end','version'].every(k=>a.anchor[k]===b.anchor[k])
+ const trailAction=(cmd,label,cls='link',off=false)=>btn(cmd,label,cls,'',off?'disabled':'')
+ function ridge(){
+   // A folding landscape with an engraved contour on each leaf.
+   return svg('0 0 460 200',`<g stroke="#ffe2a5">
+    <circle cx="298" cy="65" r="40" fill="#f7dc9d"/>
+    ${repeat(5,i=>`<circle cx="298" cy="65" r="${47+i*9}" opacity=".3" stroke-dasharray="2 4"/>`)}
+    <g fill="#357364" stroke="none"><path d="M35 185 115 122 167 137 242 72 321 124 385 77 460 130V200H35Z"/></g>
+    <g stroke="#99c6a6" stroke-width=".9">${repeat(23,i=>`<path opacity=".64" d="M35 ${185+4*i} 115 ${122+4*i} 167 ${137+4*i} 242 ${72+5*i} 321 ${124+3*i} 385 ${77+5*i} 461 ${130+3*i}"/>`)}</g>
+    <path d="M0 200Q80 176 147 151T279 147T460 114V200" fill="#17443b" stroke="none"/>
+    <g stroke="#a7d1b7" stroke-width=".8">${repeat(18,i=>`<path opacity=".5" d="M0 ${200+3*i}Q80 ${176+i*5} 147 ${151+i*4}T279 ${147+i*5}T460 ${114+i*7}"/>`)}</g>
+    <path d="M47 153Q73 66 143 97T242 72Q273 154 385 77" stroke-dasharray="3 5" stroke-width="1.6"/>
+    ${[[143,97],[242,72],[385,77]].map(([x,y])=>`<circle cx="${x}" cy="${y}" r="7" fill="#144d43"/><circle cx="${x}" cy="${y}" r="2" fill="#ffe2a5"/>`).join('')}
+    <path d="M107 46q10 0 10-13 0 13 10 13-10 0-10 13 0-13-10-13M147 59h7m-3-4v8m69-28h7m-3-4v8" fill="#ffe2a5"/>
+    </g>`)
+ }
+ function trailShelf(o){
+   const term=o.term.trim().toLowerCase()
+   return o.books.map((t,i)=>{
+     if(![t.title,t.author,t.translator,t.edition].join(' ').toLowerCase().includes(term))return ''
+     const selected=o.chosen.some(c=>c.item===t)
+     const blocked=o.chosen.some(c=>c.item.book===t.book&&!selected)
+     return btn('rPick-'+i,`<span aria-hidden="true" class="rMini">${jacket(t)}</span><span><b>${escape(t.title)}</b>
+      <small>${material(t)}</small><small>${selected?'已选中':blocked?'已选此书其他版本':t.format==='excerpt'?'手录短摘 · 待核原书':t.format==='pdf'?t.paragraphCount+' 页':t.sectionCount+' 节'}</small></span>
+      <i>${selected?icon('check',14):'＋'}</i>`,'rVolume libItem','',pressed(selected)+(blocked?' disabled':''))
+   }).join('')||'<small>没有匹配的在读版本。转述需先核对原书。</small>'
+ }
+ function trailHistory(o){
+   if(!o.saved.length)return ''
+   return `<section class="rHistory"><div class="libRow"><h2>继续一条路线</h2><small>已保存 · ${o.saved.length}</small></div>
+     ${o.saved.map((r,i)=>{
+       const books=r.versions.map(v=>o.books.find(t=>t.version===v)),missing=books.some(t=>!t)
+       return `<div class="jRow">${trailAction('rOpen-'+i,`<b>${escape(r.question)}</b>
+         <small>${missing?'有版本已归档，恢复在读后继续':books.map(t=>escape(t.title)).join('　/　')}　·　${r.demo?'离线示例 · ':''}${dateText(r.updated)}</small>`,'jRowText',missing)}
+         ${missing?'':btn('rOpen-'+i,`读完 ${r.done}/${books.length}　·　第 ${r.position} 站 ${icon('forward',15)}`,'link')}
+         ${btn('rRemove-'+i,icon('close',16),'pane','移除这条路线')}</div>`
+     }).join('')}</section>`
+ }
+ function trailHome(o){
+   const n=o.chosen.length
+   const enough=new Set(o.books.map(t=>t.book)).size>=2
+   return `<div class="rAsk"><div class="rVista"><div class="where">${icon('star',16)} AI 多书共读</div>
+       <h1>一个问题，几本书怎么说？</h1><p>选两到三本书，让 AI 从原句中找出阅读顺序和观点之间的联系。</p>${ridge()}</div>
+       <div class="rQuestion">${icon('search',21)}<input type="text" data-field="rQuestion" maxlength="160" aria-label="多书共读问题" placeholder="例如，观测时间会怎样影响对潮水的判断？" value="${escape(o.question)}">
+       ${trailAction('rFind','在书中找依据 '+icon('forward',16),'go',!enough)}</div></div>
+     <div class="rChooser"><div class="libRow"><h2>选择书籍　<em>${n} / 3</em></h2>
+     <label>${icon('search',15)}<input type="search" data-field="rTerm" aria-label="筛选在读书籍" value="${escape(o.term)}" placeholder="书名、作者或版本"></label></div>
+     ${enough?'':`<div class="rLess">还需要 ${2-new Set(o.books.map(t=>t.book)).size} 本有原文的书。可在书库试读合成的 EPUB 和 PDF。 ${btn('rExit','前往书库 '+icon('forward',15),'link')}</div>`}
+     <div class="rVolumes">${trailShelf(o)}</div></div>
+     <small class="rPrivacy">${icon('shield',15)} 先在本机查找，确认选文后才发送。可浏览未命中的段落，手动加入原文。</small>
+     ${trailHistory(o)}`
+ }
+ function trailHint(p){
+   return [p.highlight?'我的划线':'',p.matches?.length?'匹配「'+p.matches.map(escape).join('、')+'」':'',p.manual?'手动选入':''].filter(Boolean).join(' · ')||'原文'
+ }
+ function trailText(p){
+   if(!p.matches?.length)return escape(p.text)
+   const word=p.matches[0],i=p.text.indexOf(word)
+   return escape(p.text.slice(0,i))+'<mark>'+escape(word)+'</mark>'+escape(p.text.slice(i+word.length))
+ }
+ function trailMaterial(o){
+   const count=o.chosen.reduce((n,c)=>n+c.rows.length,0),used=o.chosen.filter(c=>c.rows.length)
+   return `<div class="rLead"><div class="where">${icon('book',16)} 本机选材　/　每本最多两段</div><h1>${escape(o.question)}</h1></div>
+    <div class="rSources">${o.chosen.map((c,i)=>`<section class="rSheet">
+      <div class="rEdition libItem">${jacket(c.item)}<div><h2>${escape(c.item.title)}</h2><small>${material(c.item)}</small>
+        <div>${c.matched?'命中 '+c.matched+' 处':'未命中，按需手选'}　·　已选 ${c.rows.length}</div></div>
+        ${btn('rDrop-'+i,icon('close',16),'pane','撤下这本书')}</div>
+      ${c.rows.map((p,j)=>`<div class="rSnippet">
+       <div class="libRow"><b>${trailHint(p)}</b>${btn('rUnpick-'+i+'-'+j,'移除','link')}</div>
+       <p>${trailText(p)}</p><small>${trailRef(p)}</small>
+       </div>`).join('')||'<p class="rLess">本书暂无选文，不会发送给 AI。</p>'}
+      ${btn('rBrowse-'+i,icon('list',15)+' 查看与替换选文','link')}
+      </section>`).join('')}</div>
+    <div class="rFoot"><div><b>${used.length} 本 · ${count} 处原文</b><small>仅发送已选文字和问题。缺少依据的书会跳过。</small></div>
+    ${trailAction('rPreview',icon('star',16)+' 预览 AI 阅读路线请求','go',!count)}</div>`
+ }
+ function trailBrowse(o){
+   const c=o.chosen[o.index],d=c.page
+   return `<div class="rBrowse"><div class="rFoot"><div><h2>${escape(c.item.title)}</h2>
+     <small>已选 ${c.rows.length} / 2 段　·　先列出匹配原文和已有划线</small></div>${btn('rClose','选好了 '+icon('check',16),'go')}</div>
+     ${d.rows.map((p,j)=>{
+       const selected=c.rows.some(s=>trailSame(s,p))
+       return btn('rToggle-'+j,`<div><small>${escape(p.heading)}　·　${trailRef(p)}</small>
+         <p>${trailText(p)}</p><b>${trailHint(p)}</b></div><i>${selected?icon('check',15):'＋'}</i>`,'rOption','',pressed(selected))
+     }).join('')||'<p class="rLess">没有可选文字。请换用有文字层的材料。</p>'}
+     <div class="rFoot">${trailAction('rEarlier','上一页','link',!d.offset)}
+       <small>共 ${d.total} 处　·　第 ${Math.floor(d.offset/8)+1} 页</small>
+       ${trailAction('rLater','下一页','link',d.offset+d.rows.length>=d.total)}</div></div>`
+ }
+ function trailPreview(o){
+   const p=o.preview,rt=p.runtime
+   let seq=0
+   return `<div class="jNarrow rBrowse jPaper"><div class="where">${icon('shield',17)} 发送前核对　/　${offline(rt)?'离线示例':escape(rt.model||'未配置')}</div>
+     <h2>${escape(o.question)}</h2><p>${escape([rt.provider,rt.host].filter(Boolean).join(' · '))}</p>
+     <p>AI 将为有依据的书安排阅读顺序，并比较每两站的观点。书名、手记和阅读记录留在本机。服务可能保留发送的文字。</p>
+     ${o.chosen.filter(c=>c.rows.length).map(c=>`<section class="rConfirm"><div class="where">${escape(c.item.title)}　·　${escape(c.item.edition)}</div>
+       ${c.rows.map(row=>`<small>s${++seq}　/　${trailRef(row)}</small><p>${escape(row.text)}</p>`).join('')}</section>`).join('')}
+     <details><summary>查看实际请求正文与系统指令</summary><pre>${escape(p.prompt)}</pre><pre>${escape(p.instructions||'')}</pre></details>
+     <div class="jActions">${p.ticket?btn('rGenerate',icon('star',17)+(offline(rt)?' 演示生成路线':' 确认发送并生成路线'),'go'):
+       `<p>${escape(rt.error||'返回选材后可重新预览。')}</p>`}${btn('rBack','调整选材','link')}</div></div>`
+ }
+ function trailQuote(o,s){
+   const t=trailItem(o,s)
+   return `<div class="rProof">
+     <small>${escape(t.edition)}　·　${t.format==='excerpt'?'手录短摘 · '+escape(t.page||'待核原书'):formats[t.format]}　·　${trailRef({...s,anchor:s.citation})}</small>
+     ${btn('rRead-'+s.source,`<span>「${escape(s.quote)}」</span>${icon('arrow',17)}`,'rLine','定位原文 · '+escape(t.title))}
+     <details><summary>展开选文</summary><p>${highlight({...s}, {...s.citation,start:s.citation.start-s.anchor.start,end:s.citation.end-s.anchor.start})}</p></details></div>`
+ }
+ function trailNote(key,label,value,hint){
+   return `<label class="jField">${label}<textarea data-field="${key}" maxlength="1200" rows="3" placeholder="${hint}">${escape(value)}</textarea></label>`
+ }
+ function trailStop(o){
+   const p=o.plan,k=p.cursor,s=stepFor(o,k),t=trailItem(o,s),at=p.order.indexOf(k),done=p.done.includes(k)
+   return `<div class="rSpread"><div class="rSheet">
+     <div class="rEdition libItem">${jacket(t)}<div><div class="where">第 0${at+1} 站　/　${escape(t.title)}</div>
+     <h2>${escape(s.title)}</h2><small>${escape(s.heading)}</small></div>
+     <div class="rShift">${trailAction('rUp',icon('up',15)+' 提前','pane',at===0)+trailAction('rDown','推后 '+icon('down',15),'pane',at===p.order.length-1)}</div></div>
+     ${trailQuote(o,s)}
+     <div class="rCopy"><b>${icon('star',15)} 为什么读这一站</b><p>${escape(s.why)}</p>
+     <b>选段观点</b><p>${escape(s.view)}</p><b>成立条件与局限</b><p>${escape(s.condition)}</p></div>
+     <div class="jActions">${btn('rRead-'+k,'去原书查证 '+icon('arrow',16),'link')+btn('rCut','撤下本书','pane')}</div>
+     </div>
+     <div class="rAnswer rSheet"><div class="where">${icon('idea',17)} AI 伴读追问</div>
+     <h2>${escape(s.ask)}</h2>
+     ${trailNote('rNote','我的回答',p.notes[k],'写下自己的理解，或标出还不能确定的地方…')}
+     <div class="jActions">${btn('rDone',done?icon('check',15)+' 已读完':'标记读完','soft','',pressed(done))}
+     ${at+1<p.order.length?btn('rStation-'+p.order[at+1],'下一站 '+icon('forward',16),'go'):p.pairs.length?btn('rCompare','对照观点 '+icon('forward',16),'go'):''}</div>
+     <small>点「${p.id?'保存进度':'保存路线'}」保留顺序、回答和停留位置。回答仅存本机。</small></div></div>`
+ }
+ function trailCompare(o){
+   const p=o.plan,link=p.pairs[o.pair],short=k=>'第 '+(p.order.indexOf(k)+1)+' 站'
+   if(!link)return `<div class="rSheet"><h2>目前只有一处依据</h2><p>还需要另一本书的原文，才能判断两种观点的关系。</p>
+     ${btn('rRemix','重新选材','soft')}</div>`
+   return `${p.pairs.length>1?`<div class="rPairSwitch">${p.pairs.map((pair,i)=>btn('rPair-'+i,short(pair.left)+' × '+short(pair.right),'','',pressed(i===o.pair))).join('')}</div>`:''}
+    <div class="rRelation"><div>${icon('star',18)} <strong>${escape(link.relation)}</strong></div>
+       <p>${escape(link.reason)}</p></div>
+    <div class="rTwins">${[link.left,link.right].map(k=>{
+      const s=stepFor(o,k),t=trailItem(o,s)
+      return `<section class="rSheet">
+        <div class="rEdition libItem">${jacket(t)}<div><div class="where">${short(k)}　·　${escape(s.title)}</div>
+        <h2>${escape(t.title)}</h2></div>${btn('rStation-'+k,'读本站','link')}</div>
+        <div class="rCopy"><b>选段观点</b><p>${escape(s.view)}</p></div>
+        <div class="rCopy"><b>成立条件与局限</b><p>${escape(s.condition)}</p></div>
+        ${trailQuote(o,s)}
+        ${p.notes[k]?`<div class="rCopy"><b>我的回答</b><p>${escape(p.notes[k])}</p></div>`:''}
+      </section>`
+    }).join('')}</div>
+    <div class="rSheet rSynthesis"><div class="rCopy"><b>${icon('star',15)} 怎样进一步验证</b><h2>${escape(link.ask)}</h2></div>
+     ${trailNote('rSummary','整条路线的判断',p.summary,'试着区分共同点、分歧与仍缺少的证据…')}</div>`
+ }
+ function trailPlan(o){
+   const p=o.plan,c=o.mode==='compare',count=p.order.length
+   const skipped=o.chosen.filter(g=>!p.stops.some(s=>s.anchor.version===g.item.version))
+   return `<div class="rVista rBanner"><div class="where">${icon('star',16)} ${p.demo?'AI 离线示例':'AI 阅读路线'}　/　已读 ${p.done.length} · 共 ${count} 站</div>
+     <h1>${escape(p.question)}</h1>${ridge()}</div>
+     <div class="rTracks">${p.order.map((key,i)=>{
+       const s=stepFor(o,key),t=trailItem(o,s)
+       return btn('rStation-'+key,`<i>${p.done.includes(key)?icon('check',18):'0'+(i+1)}</i><span><b>${escape(s.title)}</b><small>${escape(t.title)}</small></span>`,'rWaypoint','',pressed(!c&&p.cursor===key))
+     }).join('')}</div>
+     <div class="rTabs libRow"><div class="switch">${btn('rSteps',icon('list',16)+' 逐站阅读','','',pressed(!c))+btn('rCompare',icon('book',16)+' 跨书观点对照','','',pressed(c))}</div>
+       ${btn('rRemix','调整选材 '+icon('forward',14),'link')}</div>
+     ${c?trailCompare(o):trailStop(o)}
+     ${skipped.length?`<p class="rLess">${skipped.map(g=>'《'+escape(g.item.title)+'》').join('、')} 未纳入路线，本轮选文不足以支持一站。</p>`:''}`
+ }
+ function trailView(o,pending,failure){
+   const home=o.mode==='home',plan=['steps','compare'].includes(o.mode),waiting=pending==='bookRouteGenerate'
+   const title=home?'多书共读':plan?'AI 阅读路线':o.mode==='preview'?'核对请求':'多书选材'
+   return `<div class="desk lib studyDesk rDesk">
+     <header class="libBar">${btn('rBack',icon('back',16)+(home?(o.fromBook?' 返回阅读':' 书库'):plan?' 多书共读':' 返回'),'link')}
+       <strong>${title}</strong>
+       ${plan?btn('rSave',icon('note',16)+(o.plan.id?' 保存进度':' 保存路线')+(o.dirty?' ·':''),'soft'):`<small>${icon('shield',14)} 本机书库</small>`}</header>
+     ${failure?`<div role="alert" class="alert">${escape(failure)} ${btn('dismissError','知道了','link')}</div>`:''}
+     ${pending?`<div role="status" class="libProgress">${waiting?'等待模型规划路线与对照… '+btn('cancel','停止等待','link'):pending==='bookRouteClues'?'正在本机核对原文…':'正在处理…'}</div>`:''}
+     ${o.notice?`<div class="jNotice" role="status">${escape(o.notice)}</div>`:''}
+     <div class="libBody"><div class="jWrap rWrap">
+       ${home?trailHome(o):o.mode==='preview'?trailPreview(o):o.mode==='browse'?trailBrowse(o):o.mode==='material'?trailMaterial(o):trailPlan(o)}
+     </div></div></div>`
+ }
+
  function localDesk(l,pending,failure){
    const w=l.read
    const body=w?localReader(l,pending,failure):l.backups?backups(l):l.removal?deletion(l):l.preview?inspectImport(l):l.form?intake(l):catalogue(l)
    const sub=w||l.form||l.preview||l.removal||l.backups
    return `<div class="desk lib">
-    <header class="libBar">${btn(sub?'backShelf':'exitLibrary',icon('back',16)+(sub?' 书库':' 返回共读'),'link')}
+    <header class="libBar">${btn(sub?'backShelf':'exitLibrary',icon('back',16)+(l.away?' 返回路线':sub?' 书库':' 返回共读'),'link')}
      ${w?`${btn('toc',icon('list',17)+' 目录','pane miniToc','',pressed(w.toc))}<strong>${escape(w.book.title)}</strong>
        ${pageTools(w)}
        ${!l.offline&&!w.review?btn(l.backToJournal?'jReturn':'journal',icon('note',16)+'<span>'+(l.backToJournal?'返回研读':'研读')+'</span>','pane jShort',l.backToJournal?'返回研读':'研读成果'):''}
        ${w.atlas&&!w.review?btn(w.view==='map'?'source':'map',w.view==='map'?'读材料':'返回地图','soft'):''}
        ${w.review?'':btn('panel',icon('star',16)+(w.panel?' 读材料':w.view==='map'?' 伴读解析':' AI 共读 · '+materialRows(w).length),'ask miniPanel')}`:
-       `<strong>${l.practice?'练习区':'正式区'}　/　书籍阅读</strong>${!sub&&!l.offline?journalButton()+btn('backups',icon('shield',16)+' 备份与恢复','soft'):'<small>'+(l.offline?'离线示例':'本机试用')+'</small>'}`}
+       `<strong>${l.practice?'练习区':'正式区'}　/　书籍阅读</strong>${!sub&&!l.offline?trailButton()+journalButton()+btn('backups',icon('shield',16)+' 备份与恢复','soft'):'<small>'+(l.offline?'离线示例':'本机试用')+'</small>'}`}
     </header>
     ${w?.font?typePanel(w):''}
     ${failure&&!w?.review?`<div class="alert" role="alert">${escape(failure)} ${btn('dismissError','知道了','link')}</div>`:''}
@@ -1759,14 +1944,15 @@ const BookReader=(()=>{
      if(signal.aborted)return 'ready'
      const w=local?.read
      commitScroll(w)
-     if(positionRequests.size||['bookOutcomeEdit','bookRecallPlan','bookOutcomeExport'].includes(pending)||/^(book(Backup|Restore|Import|Archive|Delete)|book\w+(Save|Remove))$/.test(pending))return 'saving'
-     return local?.journal?.dirty||changedForm()||changedThought(w?.clip)||unsavedMap(w)||changedPractice()?'draft':'ready'
+     if(positionRequests.size||['bookRouteUpdate','bookOutcomeEdit','bookRecallPlan','bookOutcomeExport'].includes(pending)||/^(book(Backup|Restore|Import|Archive|Delete)|book\w+(Save|Remove))$/.test(pending))return 'saving'
+     return local?.trail?.dirty||local?.away?.dirty||local?.journal?.dirty||changedForm()||changedThought(w?.clip)||unsavedMap(w)||changedPractice()?'draft':'ready'
    }
    signal.addEventListener('abort',()=>local?.read?.resize?.disconnect(),{once:true})
    window.addEventListener?.('beforeunload',event=>{
      if(closeState()!=='ready'){event.preventDefault();event.returnValue=''}
    },{signal})
    function drawLocal(style,focus){
+     if(local.trail)return drawTrail(style,focus)
      if(local.journal)return drawJournal(style,focus)
      if(local.read?.clip?.edit&&host.clientWidth<=850)local.read.panel=true
      const main=root.querySelector('main'),side=root.querySelector('.right')
@@ -1834,7 +2020,7 @@ const BookReader=(()=>{
      w.panel=host.clientWidth<=850
    }
    function refreshPages(w,main){
-     if(!main||w.proof||local?.journal||local?.read!==w||signal.aborted||!main.isConnected)return
+     if(!main||w.proof||local?.journal||local?.trail||local?.read!==w||signal.aborted||!main.isConnected)return
      const viewport=main.getBoundingClientRect()
      if(!viewport.height)return
      const pages=[]
@@ -1961,6 +2147,7 @@ const BookReader=(()=>{
        const seen=local.positions
        local.positions=data.positions||{}
        for(const [key,p] of Object.entries(seen))if(local.items.some(i=>i.version===key)&&p.rev>(local.positions[key]?.rev||0))local.positions[key]=p
+       if(journals==='routes'){trailStart();return}
        if(journals){journalList();return}
        return offlineFile?'example':'add'
      })
@@ -1984,6 +2171,7 @@ const BookReader=(()=>{
        const book=readChapter(data,key)
        const w=makeSession(book)
        w.journals=!offlineFile
+       w.onTrail=!!(move?.trail||local.away)
        book.marks??=[]
        book.maps??=[]
        const id=move?.resume||(resume&&book.progress?.ordinal)||1
@@ -2029,6 +2217,11 @@ const BookReader=(()=>{
        updateEdition(data.item)
        prior?.resize?.disconnect()
        local={...local,form:null,binary:null,preview:null,read:w,archive:false}
+       if(move?.trail){
+         move.trail.origin=prior
+         local.away=move.trail
+         delete local.trail
+       }
        if(!w.peek&&!move?.resume)remember(w,id)
        return move?.anchor||move?.mark||move?.demoInk||id!==1?'position':'toc'
      })
@@ -2417,7 +2610,7 @@ const BookReader=(()=>{
    }
    function capture(){
      const w=local?.read
-     if(!w||local.journal||pending||w.review||w.view!=='source'||w.clip?.edit)return
+     if(!w||local.journal||local.trail||pending||w.review||w.view!=='source'||w.clip?.edit)return
      const spans=captureLines(root,w)
      if(!spans.length)return
      commitScroll(w);invalidate()
@@ -2898,17 +3091,223 @@ const BookReader=(()=>{
      else if(focus)q(focus)?.focus({preventScroll:true})
    }
 
+   function trailStart(clip=false){
+     const w=local.read, seed=clip?w.clip:null
+     const books=local.items.filter(t=>!t.archived&&t.format!=='retelling')
+     const chosen=[]
+     if(seed){
+       const item=books.find(t=>t.version===w.book.version)
+       const rows=seed.anchors.map(a=>sliceRow(rowAt(w,spanId(w,a)),a))
+         .filter(p=>Array.from(p.text.trim()).length>=2&&p.anchor.end-p.anchor.start<=640)
+       if(!item||rows.length!==seed.anchors.length||rows.length>2){
+         failure='请从原文中划选一至两段，每段 2 至 640 字。'
+         return draw()
+       }
+       chosen.push({item,rows:rows.map(p=>({...p,manual:true}))})
+     }
+     return send('bookRoutes',{},data=>{
+       local.trail={mode:'home',books,saved:data.items,chosen,fromBook:!!w,term:'',question:seed?w.question:'',dirty:!!seed}
+       return 'rQuestion'
+     })
+   }
+   function trailInput(o,key,value){
+     if(key==='rTerm'){
+       o.term=value
+       const list=root.querySelector('.rVolumes')
+       if(list)list.innerHTML=trailShelf(o)
+       return
+     }
+     if(key==='rQuestion')o.question=value
+     else if(key==='rNote')o.plan.notes[o.plan.cursor]=value
+     else if(key==='rSummary')o.plan.summary=value
+     else return
+     o.dirty=true
+     o.notice=''
+     const msg=root.querySelector('.rDesk .jNotice')
+     if(msg)msg.hidden=true
+   }
+   function trailSearch(o,i=0,offset=0,browse=false){
+     const c=o.chosen[i]
+     return send('bookRouteClues',{...journalKey(c.item),question:o.question,offset},data=>{
+       c.page=data;c.matched=data.matched
+       if(browse){
+         o.mode='browse';o.index=i
+         return 'rClose'
+       }
+       if(!c.manual){
+         const locked=c.rows.filter(p=>p.manual)
+         c.rows=locked.length?locked:data.rows.filter(p=>p.matches.length).slice(0,1)
+       }
+       if(i+1<o.chosen.length){trailSearch(o,i+1);return}
+       o.mode='material'
+       return 'rPreview'
+     })
+   }
+   function trailRequest(o){
+     return {question:o.question,picks:o.chosen.filter(c=>c.rows.length).map(c=>({
+       ...journalKey(c.item),anchors:c.rows.map(p=>p.anchor)
+     }))}
+   }
+   function trailSave(o){
+     const p=o.plan
+     const body={order:p.order,cursor:p.cursor,done:p.done,notes:p.notes,summary:p.summary}
+     if(p.id)Object.assign(body,{id:p.id,rev:p.rev})
+     else Object.assign(body,{draftKey:p.draftKey,picks:trailRequest(o).picks})
+     return send(p.id?'bookRouteUpdate':'bookRouteSave',body,data=>{
+       o.plan=data;o.dirty=false;o.notice='已保存到多书共读 · 可从第 '+(data.order.indexOf(data.cursor)+1)+' 站继续'
+     })
+   }
+   function trailExit(o){
+     delete local.trail
+     if(local.read)return draw('position')
+     return localShelf(true)
+   }
+   function trailChange(o,key){
+     const [cmd,a,b]=key.split('-'),i=Number(a),p=o.plan
+     const home=o.mode==='home',c=o.chosen[i]
+     const leave=()=>!o.dirty||window.confirm('多书共读还有未保存的内容。确定放弃这次修改？')
+     const fail=message=>{failure=message;draw()}
+     o.notice=''
+     if(key==='rBack'||key==='rExit'||key==='cancel'){
+       if(key==='rExit'||home)return leave()&&trailExit(o)
+       if(p)return leave()&&trailStart()
+       if(o.mode==='preview'||o.mode==='browse'){o.preview=null;o.mode='material';return draw('rPreview')}
+       o.mode='home';return draw('rQuestion')
+     }
+     if(cmd==='rPick'){
+       const item=o.books[i]
+       if(o.chosen.some(g=>g.item===item))o.chosen=o.chosen.filter(g=>g.item!==item)
+       else{
+         if(o.chosen.length>=3)return fail('最多同时阅读三本，请先撤下一本。')
+         if(o.chosen.some(g=>g.item.book===item.book))return fail('请先撤下同书的另一个版本。')
+         o.chosen.push({item,rows:[]})
+       }
+       o.dirty=true;return draw()
+     }
+     if(key==='rFind'){
+       if(!o.question.trim())return fail('写下一个想从几本书里读懂的问题。')
+       if(o.chosen.length<2)return fail('请先选两到三本书。')
+       return trailSearch(o)
+     }
+     if(cmd==='rDrop'){
+       o.chosen.splice(i,1);o.dirty=true
+       if(o.chosen.length<2){o.mode='home';return draw('rQuestion')}
+       return draw()
+     }
+     if(cmd==='rBrowse'){o.index=i;o.mode='browse';return draw('rClose')}
+     if(key==='rEarlier'||key==='rLater'){
+       const group=o.chosen[o.index]
+       return trailSearch(o,o.index,group.page.offset+(key==='rLater'?8:-8),true)
+     }
+     if(key==='rClose'){o.mode='material';return draw('rPreview')}
+     if(cmd==='rUnpick'){c.rows.splice(Number(b),1);c.manual=true;o.dirty=true;return draw()}
+     if(cmd==='rToggle'){
+       const group=o.chosen[o.index],row=group.page.rows[i]
+       const at=group.rows.findIndex(s=>trailSame(s,row))
+       if(at>=0)group.rows.splice(at,1)
+       else{
+         if(group.rows.length>=2)return fail('每本最多选两处，请先取消其中一处。')
+         group.rows.push({...row,manual:true})
+       }
+       group.manual=true;o.dirty=true;return draw()
+     }
+     if(key==='rPreview')return send('bookRoutePreview',trailRequest(o),data=>{
+       o.mode='preview';o.preview=data;return 'rGenerate'
+     })
+     if(key==='rGenerate'&&o.preview?.ticket){
+       const ticket=o.preview.ticket
+       delete o.preview.ticket
+       return send('bookRouteGenerate',{...trailRequest(o),ticket},data=>{
+         const order=data.stops.map(s=>s.source)
+         o.plan={...data,order,cursor:order[0],done:[],summary:'',notes:Object.fromEntries(order.map(k=>[k,'']))}
+         o.mode='steps';o.pair=0;o.preview=null;o.dirty=true
+         return 'rSteps'
+       })
+     }
+     if(cmd==='rRemove'||cmd==='rOpen'){
+       const r=o.saved[i],ref={id:r.id,rev:r.rev}
+       if(cmd==='rRemove'){
+         if(window.confirm('移除这条路线及其中的回答？原书、划线和其他研读不会改变。'))
+           return send('bookRouteRemove',ref,()=>{o.saved.splice(i,1);o.notice='已移除路线'})
+         return
+       }
+       if(!leave())return
+       return send('bookRouteOpen',ref,data=>{
+         Object.assign(o,{plan:data,mode:'steps',question:data.question,chosen:[],pair:0,dirty:false})
+         return 'rSteps'
+       })
+     }
+     if(!p)return
+     if(key==='rSave')return trailSave(o)
+     if(key==='rCut'||key==='rRemix'){
+       if(p.id&&o.dirty&&!leave())return
+       if(!p.id&&!window.confirm('调整选材需要重新预览。当前生成的路线和未保存的回答会被移除，继续吗？'))return
+       if(p.id)o.chosen=p.order.map(k=>{
+         const s=stepFor(o,k)
+         return {item:trailItem(o,s),rows:[{anchor:s.anchor,text:s.text,heading:s.heading,ordinal:s.ordinal,manual:true}]}
+       })
+       if(key==='rCut')o.chosen=o.chosen.filter(g=>g.item!==trailItem(o,stepFor(o,p.cursor)))
+       o.mode='home';o.plan=null;o.dirty=true;o.term=''
+       return draw('rQuestion')
+     }
+     if(cmd==='rRead'){
+       const s=stepFor(o,a)
+       o.scroll=root.querySelector('.rDesk .libBody')?.scrollTop
+       return readLocal(trailItem(o,s),s.anchor.chapter,{anchor:s.citation,ordinal:s.ordinal,text:s.quote,trail:o})
+     }
+     if(cmd==='rPair'){o.pair=i;return draw('rCompare')}
+     if(key==='rCompare'||key==='rSteps'){
+       o.mode=key==='rCompare'?'compare':'steps'
+       return draw(key)
+     }
+     if(cmd==='rStation'){
+       if(p.cursor!==a)o.dirty=true
+       p.cursor=a;o.mode='steps';return draw(key)
+     }
+     if(key==='rDone'){
+       p.done=p.done.includes(p.cursor)?p.done.filter(k=>k!==p.cursor):[...p.done,p.cursor]
+     }else if(key==='rUp'||key==='rDown'){
+       const at=p.order.indexOf(p.cursor),to=at+(key==='rUp'?-1:1)
+       if(to<0||to>=p.order.length)return
+       p.order.splice(at,1);p.order.splice(to,0,p.cursor)
+     }else return
+     o.dirty=true
+     draw()
+   }
+   function drawTrail(style,focus){
+     const o=local.trail
+     const scroll=focus==='rRestore'?o.scroll:!focus&&root.querySelector('.rDesk .libBody')?.scrollTop
+     local.read?.resize?.disconnect()
+     wiring.disconnect()
+     root.innerHTML=style+trailView(o,pending,failure)
+     if(pending)root.querySelectorAll?.('button:not([data-do=cancel]),input,textarea').forEach(el=>el.disabled=true)
+     if(scroll){const view=root.querySelector('.rDesk .libBody');if(view)view.scrollTop=scroll}
+     if(!pending&&focus){
+       const el=focus==='rQuestion'?root.querySelector('[data-field="rQuestion"]'):q(focus)
+       el?.focus({preventScroll:true})
+     }
+   }
+
    function localAction(key){
      if(pending&&key!=='cancel')return
      invalidate()
      const l=local
      if(key==='dismissError')return draw()
+     if(l.trail)return trailChange(l.trail,key)
      if(l.journal)return journalAction(l.journal,key)
      if(l.read?.clip?.edit&&!['saveThought','dropThought','dismissError'].includes(key)){
        failure='请先保存或取消正在编辑的想法。'
        return draw('thoughtField')
      }
      commitScroll(l.read)
+     if(l.away&&key==='backShelf'){
+       if(!replaceMap(l.read))return
+       l.read.resize?.disconnect()
+       l.trail=l.away;l.read=l.away.origin
+       delete l.away
+       return draw('rRestore')
+     }
+     if(!offlineFile&&!l.away&&(key==='routes'||key==='rClip'))return trailStart(key==='rClip')
      if(!offlineFile&&['jFromMap','jFromRows','jFromClip','jReturn','journal','jToday'].includes(key))return journalStart(key)
      if(['backShelf','example','epubExample','pdfExample'].includes(key)&&changedForm()&&!window.confirm('材料还没有登记，确定放弃本次输入？'))return
      if(key==='backShelf')return replaceMap(l.read)&&localShelf(true)
@@ -3021,6 +3420,7 @@ const BookReader=(()=>{
      }catch(error){
        if(signal.aborted||token!==serial)return
        pending=''
+       if(local?.trail?.mode==='preview'){local.trail.mode='material';local.trail.preview=null}
        if(local?.read?.review)delete local.read.review.ticket
        if(review)delete review.ticket
        failure=error.message||'读取失败，请重新尝试。'
@@ -3281,6 +3681,9 @@ const BookReader=(()=>{
    function act(key){
      if(signal.aborted)return
      if(local)return localAction(key)
+     if(key==='routes'&&!pending&&!offlineFile){
+       invalidate();review=null;drawer='';return localShelf(true,'routes')
+     }
      if(key==='journal'&&!pending&&!offlineFile){
        invalidate();review=null;drawer='';return localShelf(true,true)
      }
@@ -3450,6 +3853,11 @@ const BookReader=(()=>{
    },{signal})
    root.addEventListener('keydown',e=>{
      if(local){
+       if(local.trail){
+         if(e.key==='Escape'&&!pending){e.preventDefault();act('rBack')}
+         else if(e.key==='Enter'&&!e.isComposing&&e.target.dataset.field==='rQuestion'){e.preventDefault();act('rFind')}
+         return
+       }
        if(local.journal){if(e.key==='Escape'&&local.journal.mode!=='home'){e.preventDefault();act('jBack')}return}
        if(e.key==='Enter'&&!e.isComposing&&e.target.dataset.field==='term'){e.preventDefault();act('runFind')}
        else if(e.key==='Escape'&&local.read?.showResults){e.preventDefault();act('fullText')}
@@ -3471,6 +3879,7 @@ const BookReader=(()=>{
        const key=e.target.dataset.field
        if(!key||pending)return
        ++serial
+       if(local.trail)return trailInput(local.trail,key,e.target.value)
        if(local.journal){
          const o=local.journal
          if(key==='termJournal'){
@@ -3571,7 +3980,7 @@ const BookReader=(()=>{
    themeObserver.observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']})
    const wiring=new ResizeObserver(()=>{
      const atlas=local?local.read?.atlas:s?.atlas
-     if(!signal.aborted&&!local?.journal&&atlas)connect(root.querySelector('.constellation'),atlas)
+     if(!signal.aborted&&!local?.journal&&!local?.trail&&atlas)connect(root.querySelector('.constellation'),atlas)
    })
    const observer=new ResizeObserver(layout)
    signal.addEventListener('abort',()=>{observer.disconnect();themeObserver.disconnect();wiring.disconnect();review=null;local=null;if(s){s.atlas=null;if(s.lesson)s.lesson.prompt=null;for(const l of s.exercises.values())l.prompt=null}},{once:true})
@@ -4878,6 +5287,187 @@ const BookReader=(()=>{
    .jPaper .go,.jPaper .soft{padding:8px 10px}
    .libBar .jShort{padding:3px}
    .libBar .jShort[aria-label="研读成果"]{display:none}
+ }
+ /* R11. Keep source passages and the reader's response distinct from AI interpretation. */
+ .rDesk .libBody{background:linear-gradient(130deg,var(--side),transparent 47%),var(--light)}
+ .rWrap{max-width:1160px;padding-top:clamp(14px,2.1cqw,26px)}
+ .rDesk button:disabled{cursor:default;opacity:.52}
+ .rDesk input{font:inherit;border:0;background:none;color:inherit;min-width:0;outline:0}
+ .rDesk input::placeholder{color:var(--muted)}
+ .rDesk input:focus,.rDesk input:focus-visible{box-shadow:none;outline:none}
+ .rConfirm{padding-top:15px;margin-top:15px;border-top:1px solid var(--rule)}
+ .rConfirm small{display:block;margin:9px 0 5px}
+ .rConfirm p{font:calc(16px + var(--fd))/1.75 var(--serif);user-select:text;-webkit-user-select:text}
+ .rDesk .rMini{flex:none}
+ .rDesk .libRow,.rFoot,.rShift,.rTracks,.rPairSwitch,.rRelation,.rQuestion,.rChooser label{display:flex;gap:12px;align-items:center}
+ .rDesk .libRow,.rFoot{justify-content:space-between;flex-wrap:wrap}
+ .rVista{background:radial-gradient(ellipse at 88% 50%,#33756555,transparent 56%),linear-gradient(125deg,#0d332e,#1a5649);
+   padding:30px 33% 53px 34px;color:#fff9e9;border-radius:18px;position:relative;overflow:hidden;isolation:isolate}
+ .rVista>svg{position:absolute;right:0;bottom:0;height:100%;width:auto;max-width:47%;z-index:-1}
+ .rVista .where{letter-spacing:.13em;color:#d1edda}
+ .rVista h1{font-size:clamp(23px,2.65cqw,33px);margin:12px 0 8px}
+ .rVista p{color:#dae9df;line-height:1.75}
+ .rQuestion{position:relative;background:var(--ground);box-shadow:0 12px 36px #102d2611,0 2px 5px #173e2e09;border-radius:14px;border:1px solid var(--rule);
+   color:var(--pine);margin:-32px 30px 0;padding:11px 12px 11px 21px}
+ .rQuestion input{font-size:calc(17px + var(--fd));color:var(--text);flex:1;padding:8px 0}
+ .rQuestion:focus-within,.rChooser label:focus-within{border-color:var(--jade);outline:2px solid var(--mist)}
+ .rChooser{margin:30px 0 16px}
+ .rChooser label{border:1px solid var(--rule);border-radius:8px;gap:7px;padding:7px 11px;color:var(--muted);font-size:13px;background:var(--ground)}
+ .rChooser label input{color:var(--text)}
+ .rChooser em{font:500 14px ui-serif,serif;color:var(--muted)}
+ .rVolumes,.rSources,.rTwins,.rSpread,.rSynthesis{display:grid;gap:16px;align-items:start}
+ .rVolumes,.rSources{grid-template-columns:repeat(3,minmax(0,1fr));margin-top:16px}
+ .rVolumes{align-items:stretch;max-height:max(300px,43vh);overflow:auto;padding:2px}
+ .rVolume.libItem,.rSheet,.rFoot,.rTracks,.rBrowse{border:1px solid var(--rule);border-radius:15px;background:var(--paper);box-shadow:0 5px 16px #12312706;min-width:0}
+ .rVolume.libItem{padding:17px;text-align:left;gap:15px;justify-content:flex-start;transition:border-color .15s,background .15s}
+ .rVolume .binding{width:72px}
+ .rVolume>span{flex:1;min-width:0}
+ .rVolume b,.rDesk .jRowText b{display:-webkit-box;overflow:hidden;-webkit-box-orient:vertical;-webkit-line-clamp:2;font:600 calc(18px + var(--fd))/1.5 var(--serif)}
+ .rVolume small,.rFoot small{display:block;margin-top:6px;font-size:12px}
+ .rVolume i,.rOption i,.rWaypoint i{flex:none;width:23px;height:23px;border-radius:50%;display:grid;place-items:center;font:15px ui-serif,serif;border:1px solid var(--rule);color:var(--pine)}
+ .rVolume i{align-self:flex-start}
+ .rVolume[aria-pressed=true]{border-color:var(--jade);background:linear-gradient(136deg,var(--paper),var(--mist))}
+ .rVolume[aria-pressed=true] i,.rWaypoint[aria-pressed=true] i,.rOption[aria-pressed=true] i{color:var(--ground);background:var(--pine);border-color:var(--pine)}
+ .rVolume:enabled:hover,.rWaypoint:hover,.rOption:hover{border-color:var(--jade);background-color:var(--side)}
+ .rPrivacy{display:flex;gap:6px;align-items:center}
+ .rHistory{margin-top:28px;padding:22px 0;border-top:1px solid var(--rule)}
+ .rHistory .jRow{padding:14px 0}
+ .rLead{margin:5px 0 24px}
+ .rLead h1{margin-top:8px}
+ .rSheet{padding:clamp(16px,2.1cqw,25px)}
+ .rSources:has(>:nth-child(2):last-child),.rTwins,.rSynthesis{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .rEdition.libItem{gap:14px;padding:0 0 18px;align-items:center}
+ .rEdition .binding{width:50px}
+ .rEdition>div:nth-child(2){flex:1;min-width:0}
+ .rEdition h2{margin:4px 0}
+ .rEdition small{font-size:12px}
+ .rEdition .pane,.rEdition .link{flex:none}
+ .rEdition>div>div:not(.where),.rSnippet b,.rOption b{color:var(--pine);font-size:13px;margin-top:5px}
+ .rSnippet{border-bottom:1px solid var(--rule);padding:12px 0}
+ .rSheet>.link{margin-top:15px}
+ .rSnippet p,.rOption p,.rProof p{white-space:pre-wrap;font:calc(16px + var(--fd))/1.8 var(--serif);margin:9px 0;user-select:text;-webkit-user-select:text}
+ .rDesk mark{background:var(--warm);color:var(--ocher);border-bottom:1px solid var(--goldline)}
+ .rLess{padding:14px;background:var(--warm);color:var(--ocher);margin:12px 0;border-radius:10px}
+ .rFoot{padding:16px 20px;margin-top:18px}
+ .rSources+.rFoot{position:sticky;bottom:8px;box-shadow:0 5px 30px #091e1712}
+ .rBrowse{max-width:820px;padding:8px 24px;margin:auto}
+ .rBrowse.jPaper{padding:22px}
+ .rBrowse .rFoot{border:0;margin:0;box-shadow:none;padding-inline:0}
+ .rBrowse .rFoot:first-child{position:sticky;top:0;border-radius:0;z-index:1}
+ .rOption{width:100%;text-align:left;justify-content:space-between;padding:14px;border-radius:10px;border:1px solid transparent;gap:16px;margin-bottom:8px}
+ .rOption[aria-pressed=true]{background:var(--mist);border-color:var(--jade)}
+ .rBanner{padding-block:20px 22px;border-radius:16px 16px 0 0}
+ .rBanner h1{margin-bottom:0;font-size:clamp(21px,2.5cqw,29px)}
+ .rTracks{border-top:none;border-radius:0 0 16px 16px;padding:14px 20px;gap:clamp(15px,4cqw,60px)}
+ .rWaypoint{flex:1;min-width:0;text-align:left;position:relative;gap:12px;border:1px solid transparent;justify-content:flex-start;padding:10px 13px;border-radius:12px}
+ .rWaypoint[aria-pressed=true]{background:var(--mist);border-color:color-mix(in srgb,var(--jade),transparent 70%)}
+ .rWaypoint:not(:first-child):before{content:"";position:absolute;top:50%;right:100%;width:clamp(15px,4cqw,60px);border-top:1px dashed var(--goldline)}
+ .rWaypoint i{width:35px;height:35px;color:var(--ocher);background:var(--warm);border-color:var(--goldline)}
+ .rWaypoint span{min-width:0}
+ .rWaypoint b,.rWaypoint small{display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+ .rWaypoint b{font:600 calc(16px + var(--fd))/1.5 var(--serif);margin-bottom:2px}
+ .rWaypoint small{font-size:12px}
+ .rTabs{margin:21px 0 16px}
+ .rTabs .switch{padding:3px;border:1px solid var(--rule);background:var(--ground)}
+ .rTabs .switch button{display:inline-flex;gap:7px;padding:9px 14px;border-radius:7px}
+ .rTabs .switch button[aria-pressed=true]{background:var(--pine);color:var(--ground)}
+ .rSpread{grid-template-columns:minmax(0,1.45fr) minmax(275px,1fr)}
+ .rShift{gap:2px}
+ .rShift .pane{padding:5px;font-size:12px}
+ .rProof{margin:18px 0 6px;background:linear-gradient(125deg,var(--light),var(--side));padding:14px 18px;border-left:2px solid var(--goldline);border-radius:0 10px 10px 0}
+ .rProof summary{font-size:13px}
+ .rLine{width:100%;text-align:left;justify-content:space-between;font:600 calc(19px + var(--fd))/1.75 var(--serif);padding:12px 0;gap:10px}
+ .rLine svg,.rLine:hover{color:var(--jade)}
+ .rCopy{margin:15px 0}
+ .rCopy b{color:var(--pine);font-size:13px}
+ .rCopy p,.rRelation p{color:var(--shade);font-size:calc(15px + var(--fd));line-height:1.85;white-space:pre-wrap;margin:4px 0 12px}
+ .rAnswer{position:sticky;top:14px;background:linear-gradient(145deg,var(--mist),var(--paper) 60%)}
+ .rAnswer h2,.rSynthesis h2{margin:14px 0 20px}
+ .rAnswer .jActions{margin:18px 0}
+ .rDesk .jField{display:block;margin:0;min-width:0}
+ .rDesk .jField textarea{width:100%;min-height:114px;resize:vertical}
+ .rPairSwitch{flex-wrap:wrap;gap:18px;margin-bottom:15px}
+ .rPairSwitch button{font-size:13px;padding:5px 3px;border-radius:0;color:var(--muted);border-bottom:2px solid transparent}
+ .rPairSwitch button[aria-pressed=true]{color:var(--pine);border-color:var(--jade)}
+ .rRelation{border-radius:12px;margin-bottom:16px;padding:16px 24px;background:linear-gradient(115deg,var(--mist),var(--ground));border:1px solid var(--rule)}
+ .rRelation>div{white-space:nowrap;border-right:1px solid var(--rule);color:var(--pine);padding-right:16px}
+ .rRelation strong{font:600 21px var(--serif);margin-left:6px}
+ .rRelation p{margin:0}
+ .rTwins{align-items:stretch}
+ .rTwins .rSheet{display:flex;flex-direction:column;border-top:3px solid var(--jade)}
+ .rTwins .rSheet+section{border-top-color:var(--goldline)}
+ .rTwins .rSheet+section :is(.where,.rCopy b){color:var(--ocher)}
+ .rTwins .rProof{margin-top:4px}
+ .rTwins .rCopy{margin:0}
+ .rTwins .rEdition{margin-bottom:15px}
+ @supports(grid-template-rows:subgrid){
+   @container book-surface (min-width:631px){
+     .rTwins{row-gap:0}
+     .rTwins .rSheet{display:grid;grid-template-rows:subgrid;grid-row:span 5}
+   }
+ }
+ .rDesk .rLine,.rDesk .rOption{overflow-wrap:anywhere;white-space:normal}
+ @media(max-height:830px){
+   .rWrap{padding-top:14px}
+   .rBanner{padding:14px 25% 14px 24px}
+   .rBanner h1{margin-top:4px;font-size:calc(22px + var(--fd))}
+   .rTracks{padding:7px 16px}
+   .rWaypoint{padding:6px 10px}
+   .rTabs{margin:12px 0}
+   .rTabs .switch button{padding-block:6px}
+   .rSheet{padding:16px 20px}
+   .rEdition.libItem{padding-bottom:10px}
+   .rEdition .binding{width:43px}
+   .rProof{margin-top:12px;padding:10px 14px}
+   .rLine{font-size:calc(17px + var(--fd));padding:7px 0}
+   .rRelation{padding:9px 16px;margin-bottom:12px}
+   .rSources+.rFoot{padding-block:10px}
+ }
+ .rSynthesis{margin-top:16px;align-items:center}
+ @container book-surface (max-width:980px){
+   .rVolumes{grid-template-columns:repeat(2,minmax(0,1fr))}
+   .rSources{grid-template-columns:1fr}
+   .rShift{display:grid}
+   .rVista>svg{right:-5%}
+   .rWaypoint{gap:8px;padding:9px}
+ }
+ @container book-surface (max-width:760px){
+   .rSpread,.rSynthesis,.rSources:has(>:nth-child(2):last-child){grid-template-columns:1fr}
+   .rVolume.libItem{padding:12px;gap:10px}
+   .rVolume .binding{width:52px}
+   .rEdition .binding{width:39px}
+   .rEdition.libItem{gap:9px}
+   .rEdition h2{font-size:17px}
+   .rVista{padding-inline:20px 26%}
+   .rQuestion{margin-inline:14px;gap:8px;padding:8px 10px}
+   .rQuestion input{font-size:15px}
+   .rTracks{padding:10px;gap:14px}
+   .rWaypoint i{width:28px;height:28px;font-size:13px}
+   .rWaypoint:not(:first-child):before{width:14px}
+   .rAnswer{position:static}
+ }
+ @container book-surface (max-width:630px){
+   .rTwins,.rVolumes{grid-template-columns:1fr}
+   .rVista>svg{opacity:.46;right:-10%;max-width:58%}
+   .rVista{padding-right:18px}
+   .rQuestion{flex-wrap:wrap}
+   .rQuestion .go{width:100%}
+   .rQuestion input{font-size:14px}
+   .rTracks{align-items:stretch;gap:6px}
+   .rWaypoint{flex-direction:column;padding:6px;align-items:center;text-align:center}
+   .rWaypoint span{width:100%}
+   .rWaypoint:not(:first-child):before{display:none}
+   .rWaypoint b{font-size:14px}
+   .rRelation{align-items:start;flex-direction:column}
+   .rTabs .switch button{padding:7px;font-size:13px}
+   .rTabs{gap:6px}
+   .rDesk .jRow{flex-wrap:wrap}
+   .rDesk .libBar strong{display:block}
+   .rFoot{padding:12px}
+   .rChooser label{max-width:100%}
+   .libBar:has([data-do=routes]){flex-wrap:wrap;gap:5px}
+   .libBar:has([data-do=routes]) .soft{padding:6px;font-size:12px}
+   .welcomeActions .soft{padding:10px 12px;font-size:14px}
  }
  @media(prefers-reduced-motion:reduce){button{transition:none}}
  `
