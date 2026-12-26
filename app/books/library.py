@@ -388,11 +388,15 @@ def original(db, book, version):
 
 def _read(db, book, version, *, layout=False):
     item, raw = original(db, book, version)
+    return item, _sections(item, raw, layout=layout)
+
+
+def _sections(item, raw, *, layout=False):
     if item['format'] == 'pdf':
-        return item, pdf.parse(raw, layout=layout)['sections']
+        return pdf.parse(raw, layout=layout)['sections']
     if item['format'] == 'epub':
-        return item, epub.parse(raw)['sections']
-    return item, _parse(raw.decode(), item['format'], item['heading'])
+        return epub.parse(raw)['sections']
+    return _parse(raw.decode(), item['format'], item['heading'])
 
 
 def _chapter(item, section):
@@ -474,36 +478,17 @@ def epub_clues(d):
                 plates=plates(sections, rows), matched=sum(n < 0 for n,_,_ in top[:len(rows)]))
 
 
-def full_search(d):
-    """Bound response size; return exact codepoint coordinates, not a chapter dump."""
-    term = _text(d, 'term', 80, True)
-    offset = d.get('offset', 0)
-    _check(type(offset) is int and 0 <= offset <= 4 * 1024**2, '请核对查找位置。')
-    with _database(d) as db:
-        item, sections = _read(db, d.get('book'), d.get('version'))
-    _check(type(d.get('editionRev')) is int and item['rev'] == d.get('editionRev'))
-    hits = []
-    total = 0
-    for section in sections:
-        source = _chapter(item, section)
-        for ordinal, (block, text) in enumerate(source.blocks, 1):
-            count = text.count(term)
-            if count and total + count > offset and len(hits) < 20:
-                start = 0
-                for index in range(count):
-                    start = text.index(term, start)
-                    end = start + len(term)
-                    if total + index >= offset:
-                        anchor = source.anchor(ordinal, block, start, end)
-                        hits.append(dict(anchor=anchor, ordinal=ordinal, heading=section['heading'],
-                                         before=text[max(0, start-24):start], after=text[end:end+32]))
-                        if len(hits) == 20:
-                            break
-                    start = end
-            total += count
-    return dict(book=item['book'], version=item['version'], term=term, offset=offset,
-                total=total, hits=hits)
+# Optional derived cache, independent of the logical book schema and backups.
+_INDEX_COLUMNS = ('version', 'seq', 'mask', 'body', 'digest')
 
+
+def _has_index(db):
+    return db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='search_sections'").fetchone()
+
+
+def _discard_index(db, version):
+    if _has_index(db):
+        db.execute('DELETE FROM search_sections WHERE version=?', (version,))
 
 
 def relocate(d):
@@ -554,6 +539,7 @@ def manage(d):
         if op == 'bookArchive':
             archived = d.get('archived')
             _check(type(archived) is bool and archived != item['archived'])
+            _discard_index(db, version)
             db.execute('UPDATE editions SET archived=?,rev=rev+1 WHERE version=?', (archived, version))
             return dict(item=dict(item, archived=archived, rev=rev+1))
         _check(item['archived'], '请先归档这个版本。')

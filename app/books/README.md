@@ -1,6 +1,6 @@
 # Symbio 书籍阅读工作台 · AI 共读开发与交接计划
 
-> **当前进度**　R15 AI 研读室的小说、历史、技术、散文四种读法已完成合成资料试用。下一项为 **R16 长书检索与可恢复索引**。应用沿用公共单轮 AI 接口，模型调用用离线替身验证。正式资料开放、公共备份、安装包和真实模型效果仍待验收。
+> **当前进度**　R15 AI 研读室的小说、历史、技术、散文四种读法已完成合成资料试用。**R16 长书检索与可恢复索引** 已实现本地分批索引和逐字回退，下一项为范围、词形和别名。应用沿用公共单轮 AI 接口，模型调用用离线替身验证。正式资料开放、公共备份、安装包和真实模型效果仍待验收。
 
 **R15 AI 研读室**　在本地书库打开一本合成样书，点段号选 1 至 6 处原文，或划选精确字句，再点「AI 研读室」。每处至少 2 字，总计最多 4,000 字。支持 EPUB 跨节和 PDF 跨页文字，转述除外。初次只显示第一处选文，点「防剧透 · 读到」中的位置调整上限。仅在本次工作台打开期间按版本记住上限，返回原书恢复普通阅读界面。切换读法、范围会清空分析与查找词。没有新增持久化历史。预览后确认才发送本轮选文，停止等待无法撤回已发送内容。
 
@@ -220,7 +220,7 @@
 
 ## 四、开发任务表
 
-**当前状态**　R01 至 R04 练习版及 R05 至 R15 书籍模块试用已完成，R07 至 R15 的公共流程等待主控联调。R16 和 R17 待开发。下表按能演示的结果划阶段。任务编号用于验收和交接，每个可独立验证的增量按仓库约定单独提交。排期以 R04 试读结果、原件接入和备份联调情况为依据。
+**当前状态**　R01 至 R04 练习版及 R05 至 R15 书籍模块试用已完成，R07 至 R15 的公共流程等待主控联调。R16 开发中，R17 待开发。下表按能演示的结果划阶段。任务编号用于验收和交接，每个可独立验证的增量按仓库约定单独提交。排期以 R04 试读结果、原件接入和备份联调情况为依据。
 
 | 优先级 | 完成范围 | 评审时要回答的问题 |
 | --- | --- | --- |
@@ -410,6 +410,7 @@ R02 用 `book`、`version`、`chapter` 和按原文块顺序计算的 `revision`
 | `bookGuideGenerate` | 同一章节版本、正文指纹、最终 `scope`、`snapshot` 和 `ticket` | 服务端重读原文，重建同一请求。返回 `guide` 草稿、所选原文和公开模型信息。重新生成需要再次预览 |
 | `bookStudySave` | 章节、正文指纹、选材范围、问题、整段依据、假设回款比例、原想法、当前判断、待查材料、预期 `rev`。新记录 `rev=0`，再次保存须有原 ID | 仅限练习区，返回 `item`。写入前重新核对范围和原文，按版本追加，不接受据此伪造的原文或模型输出 |
 | `bookStudies` | 章节、正文指纹、允许范围 | 返回 `items`，仅含本版本且原选材完全落在当前范围内的记录，每条显示最新版本 |
+| `bookIndexStatus/Build/Clear` | `book/version/editionRev` | 本版已核对节数、总节数及状态。Build 一次续建至多 48 节，Clear 只移除派生索引 |
 | `bookFullSearch` | `book/version/editionRev`、1 至 80 字 `term` 和可选 `offset` | 本地按本版原文跨节逐字查找，区分大小写，返回上下文、章节及绝对段内锚点，每页至多 20 处，不搜索私人想法 |
 | `bookMarkSave`、`bookMarkRemove` | 章节标识、`revision/editionRev/rev`，添加传 `kind/anchors/color/thought`，修改及移除带 `id` | 返回 `mark` 或 `removed`。划线最多跨本节连续 6 段、4,000 字，想法最多 1,200 字 |
 | `bookProgressSave` | 章节标识、`revision/editionRev/rev` 和整段 `anchor` | 本版本 `progress`。书库列表另带 `positions`，不带私密想法。无范围限制的 `bookOpen` 同时取得本版 `marks` 和 `progress` |
@@ -442,6 +443,7 @@ R02 用 `book`、`version`、`chapter` 和按原文块顺序计算的 `revision`
 | R07 离开待主控 | 在 [app.js](../app.js) 切场景与切区前、`SymbioDesktop.closeState()` 中读取同步的 `BookDesk.closeState()`。`saving` 时等待写入后重试，`draft` 时要求确认，`ready` 或未挂载时沿用公共检查。已有书籍侧返回画布确认，避免重复提示 | 输入一半的想法，依次切场景、切资料区、[关闭窗口](../Symbio.m)。取消后文字和焦点还在。另测恢复中关闭窗口、进度写入中切区 |
 | 大文件通道 | 普通 `/api` 在基线只接收最多 512,000 字节。与主控约定本机原生文件选择或受限上传，返回分区、临时句柄、大小和指纹，模块消费一次 | 合成一个超过限制的 EPUB，验证可导入、取消、错区及句柄过期。不得借用 `/knowledge-region` 或 `/maker-file` |
 | R07 待主控 | [desk.py](../desk.py) 归档 `books.archive.snapshot(base, practice=当前区)` 的成员并计入公共清单。[restore_backup.py](../restore_backup.py) 完成公共清单核对后对书籍使用 `limit(name)` 白名单，`read_members(archive, entries, practice=预期区)` 读入，跳过逐文件解压，在新建目录内一次 `restore(folder, members, practice=预期区)`。无书库返回空映射。预期区从用户所选恢复范围取得 | `(cd app && python3 -B -m unittest test_books_archive)`。主控复测旧备份、损坏包与空库恢复，禁止将书库原件交给通用解压器 |
+| R16 打包待主控 | 增加 `books/search.py`。沿用书籍分派、阅读入口及现有导入限制。可选表 `search_sections` 含原文分节副本和相邻字对筛选位图，只在本资料区书库内生成，按原件摘要、书目、版次、解析及索引版本逐节校验。归档清除，删除级联清除。书库逻辑快照不含此表，恢复后按需重建。公共备份不可直接复制 SQLite | `(cd app && python3 -B -m unittest test_books_search)`，验证断点、修复、原件回退与恢复 |
 | R15 打包待主控 | 增加 `books/genres.py`，沿用 `books/entry.js` 和 `books/__init__.py` 注册的 `bookGenrePreview/Generate`。按版次、上限锚点、读法和有序选文授权，返回逐项核对的原文位置。无新表或备份格式 | `(cd app && python3 -B -m unittest test_books_genres)` 与 `node app/test_books_reader.cjs`，仅用临时书库 |
 | R14 打包与联调待主控 | 增加 `books/dispatch.py`，沿用 `books/entry.js`。`bookDispatches` 返回研读索引与发件状态，`bookDispatchOpen` 按类型、记录 ID、修订与版次核对材料。`bookDispatchPreview/Generate` 使用模型票据，`bookLetterPreview/Send` 使用独立的一次性确认。`bookLetterTrace/Withdraw` 使用协作任务 ID 与当前修订 | `(cd app && python3 -B -m unittest test_books_dispatch test_desk)`。在两资料区各核对取消、发送、接收、验收、回执、来源删除和撤回。核对公共备份与书库同时还原后仍能追溯 |
 
@@ -566,6 +568,7 @@ find app -maxdepth 1 -name 'test_books*.cjs' -print
 | R15 技术步骤 | 起点 `1760ff3`。`test_books_genres`、地图及 AI 契约共 16 项，阅读前端回归通过。含代码转义、次序、预测与验证分离、放弃保护、缺据和错引 | 合成选文和模型替身。下一项散文对读 |
 | R15 散文对读 | 起点 `1811862`。`test_books_genres`、地图及 AI 契约共 17 项，阅读前端回归通过。临时库实测选段、确认、素读、换角度与 590 像素窄窗。 | 仅合成选文和模型替身。共用布局与跨模板回归待核 |
 | R15 四种读法验收 | 起点 `90142a3`。宽窗保留读法切换区，窄窗定位结果。`checkEpub` 加入跨节、跨页精确选文的授权检查。干净副本中 112 项阅读、33 项公共 Python 检查、3 组 Node 与脚本语法检查通过 | 临时书库与离线模型。浏览器实测人物图回退、散文双栏，离线样张核对时间线筛选、自测展开、深色模式。安装包与真实推理待联调。下一项 R16 |
+| R16 本地索引 | 起点 `98b700c`。临时库 52 项阅读、备份、路由及 AI 契约检查通过。53 节样本续建只补余下 5 节，损坏索引退回逐字查找，EPUB 快照前后一致 | 仅合成资料。分批时重新解析原件，索引按节断点续写。下一项检索范围与扩展匹配 |
 
 每次交接在此处追加一行，记录任务编号、完成范围、验证命令与结果、模拟与真实验证区别、遗留问题、主控依赖和下一项。提交号以本节 Git 命令核对，在交接消息中提供工作树、分支、基线、最终 SHA 和同步状态。每次只暂存本项文件并检查 `git diff --cached --check`。本批次本地基线与其他会话历史不随功能提交推送，最终集成由主控协调。
 

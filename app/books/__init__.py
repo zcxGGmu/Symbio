@@ -631,6 +631,14 @@ def _dispatch(d):
     return dispatch.action(d)
 
 
+def _book_search(d):
+    try:
+        from . import search
+    except ImportError:
+        raise ValueError('此安装包尚未包含全书检索组件，请更新后再试。') from None
+    return search.full_search(d) if d['op'] == 'bookFullSearch' else search.index(d)
+
+
 def _genre(d):
     try:
         from . import genres
@@ -694,7 +702,10 @@ ACTIONS = {
     'bookMarkSave': lambda d: _library().reading(d),
     'bookMarkRemove': lambda d: _library().reading(d),
     'bookProgressSave': lambda d: _library().reading(d),
-    'bookFullSearch': lambda d: _library().full_search(d),
+    'bookFullSearch': _book_search,
+    'bookIndexStatus': _book_search,
+    'bookIndexBuild': _book_search,
+    'bookIndexClear': _book_search,
     'bookPdfClues': lambda d: _library().pdf.clues(d),
     'bookPdfExample': lambda d: _library().pdf.example(d),
     'bookPdfInspect': lambda d: _library().pdf.inspect(d),

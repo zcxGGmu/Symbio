@@ -152,6 +152,10 @@ def _check_db(db):
     if schema >= 4:
         expected.add('outcomes')
     names = {r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    if 'search_sections' in names:
+        _check(tuple(r[1] for r in db.execute('PRAGMA table_info(search_sections)'))
+               == lib._INDEX_COLUMNS, '书库索引表结构不兼容。')
+        names.remove('search_sections')  # Regenerate from the verified original after restore.
     _check(names == expected and all(tuple(r[1] for r in db.execute(f'PRAGMA table_info({t})'))
                                      == _TABLES[t] for t in expected), '书库表结构不兼容。')
     return expected
