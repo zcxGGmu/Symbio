@@ -87,6 +87,39 @@ const InvestMarket=(()=>{
    }
    return result
  }
+ // End-labelled minutes. Build only complete buckets, restarting at each session.
+ function intraday(packet,period){
+   const line=packet.kind==='line',hk=packet.code.endsWith('.HK')
+   if(!(line?period===0:[1,5,15].includes(period)))throw Error('分钟数据类型不匹配')
+   const out=[],buckets=new Map()
+   let prev
+   for(const row of packet.rows){
+     const date=row.at.slice(11,16),minute=Number(date.slice(0,2))*60+Number(date.slice(3))
+     const start=minute>780?780:570
+     const end=start===570?(hk?720:690):(hk&&!packet.half?960:900)
+     if(row.at.slice(0,10)!==packet.day||minute<start||minute>end||start===780&&packet.half)continue
+     if(line){
+       const contiguous=prev&&(minute===prev.minute+1||minute===781&&prev.minute===(hk?720:690))
+       const volume=contiguous?row.cumulative-prev.cumulative:minute===570?row.cumulative:null
+       out.push({date,minute,open:row.price,close:row.price,high:row.price,low:row.price,volume,
+         cumulative:row.cumulative,average:row.average,breakBefore:!!prev&&minute!==prev.minute+1})
+       prev=out.at(-1)
+     }else if(minute>start){
+       const key=start+period*Math.ceil((minute-start)/period)
+       if(!buckets.has(key))buckets.set(key,[])
+       buckets.get(key).push({...row,date,minute})
+     }
+   }
+   for(const [minute,a] of buckets){
+     if(a.length!==period||a.some((b,i)=>b.minute!==minute-period+i+1))continue
+     const volume=a.reduce((v,b)=>v+b.volume,0)
+     if(!Number.isSafeInteger(volume))throw Error('分钟成交量超出范围')
+     out.push({date:last(a).date,minute,open:a[0].open,close:last(a).close,
+       high:Math.max(...a.map(b=>b.high)),low:Math.min(...a.map(b=>b.low)),volume,
+       breakBefore:!!out.length&&minute!==last(out).minute+period})
+   }
+   return out
+ }
  function indicators(bars){
    let fast=bars[0]?.close,slow=fast,signal=0
    const sums=[0,0]
@@ -101,6 +134,17 @@ const InvestMarket=(()=>{
      return {...b,ma,dif,signal,macd:2*(dif-signal)}
    })
  }
- return {demo,parse,sample,aggregate,indicators,round,pct,last,currency,dateOK,random}
+ const closeAt=(s,cut)=>cut+(currency(s.code)==='HKD'?'T16:00:00':'T15:00:00')+'+08:00'
+ function historyAt(s,cut){
+   if(!cut)return s.bars
+   const limit=closeAt(s,cut)
+   return s.bars.filter(b=>b.date<=cut).map(b=>{
+     if(!b.earlier?.length)return b
+     // Daily charts reconstruct pre-collection dates from the earliest available observation.
+     // Never replace it with a later correction during replay.
+     return b.acquired<=limit?b:b.earlier.findLast(x=>x.acquired<=limit)||b.earlier[0]
+   })
+ }
+ return {demo,parse,sample,aggregate,intraday,indicators,round,pct,last,currency,dateOK,random,closeAt,historyAt}
 })()
 if(typeof module!=='undefined')module.exports=InvestMarket

@@ -6,7 +6,7 @@ const InvestFilings=(()=>{
    v.pdfFilter=filter||'all'
    const items=filter==='local'?s.filings:s.library.filter(x=>filter!=='reports'||x.report)
    const rows=items.map(x=>{
-     const old=x.id?x:s.filings.find(y=>y.uid===x.uid&&y.url===x.url&&y.title===x.title)
+     const old=x.id?x:s.filings.find(y=>y.uid===x.uid&&y.url===x.url&&y.title===x.title&&y.listingVersion===x.listingVersion)
      return btn(old?'pdfOpen':'pdfCollect',`<div><small>${html(x.date)}　·　${html(x.source)}${x.report?'　·　财报与业绩':''}</small>
        <b>${html(x.title)}</b></div><span>${old?old.pages+' 页　↗':'读取 PDF　↓'}</span>`,old?.id||x.uid,'filingRow')
    })
@@ -23,7 +23,7 @@ const InvestFilings=(()=>{
    return `<div class="readPanel"><div class="dbinfo"><b class="accent">✦　AI 原文研读</b><i></i>${h?`<select id="readingVersion" aria-label="研读历史">${version}</select>`:'<small>DSH</small>'}</div>
     <p>${v.reviewBusy==='reading'?'正在核对原文和引用…':html(f.error||'自动选取经营变化、现金流、风险等相关段落，最多 1.6 万字。确认后才发送。')}</p>
     <div>${btn('pdfPreview','预览自动研读','','primary')} ${btn('pdfPreview','只读本页','current','active')}</div>
-    ${h?`<p>${html(h.model)}　·　${coverage(h.coverage)}<br>AI 推断待核验，点击页码定位引文。${h.rejected?'已拦截 '+Number(h.rejected)+' 项数字无依据的内容。':''}</p>
+    ${h?`<p>${html(h.model)}　·　${coverage(h.coverage)}<br>${h.audit?'已核引用与数字原句。':'旧版研读。'}AI 推断待核验，点击页码定位引文。${h.rejected?'已拦截 '+Number(h.rejected)+' 项与原文不符的内容。':''}</p>
     ${h.findings.map((x,i)=>`<div class="paperPoint"><b>${html(x.fact)}</b><p>${html(x.why)}</p><div class="accent">${html(x.question)}</div>
     <div>${x.refs.map(k=>{const item=h.items.find(x=>x.id===k);return btn('pdfRef','第 '+Number(item.page)+' 页 · '+html(k),k,f.focus===item?'active':'ref')}).join(' ')} ${btn('pdfTask','建复查任务 ↗',i,'accent')}</div></div>`).join('')||'<p>本轮没有可核对的发现。</p>'}`:''}
     </div>`
@@ -46,7 +46,7 @@ const InvestFilings=(()=>{
        if(!c.active()||!c.pop.open||v.filing!==f||!c.q('.paper'))return
        f.pending={...args,ticket:p.ticket}
        c.dialog('AI 研读　/　核对发送内容',`<div class="aiPrompt"><small>${html(p.runtime?.model||'DSH')}　·　${coverage(p.coverage)}</small>
-       <p>仅发送下列公开资料与选段。表格和 OCR 可能有误。系统会核对引用编号和数字，含义仍需你判断。</p>
+       <p>仅发送下列公开资料与选段。系统会核对标的和数字原句。表格、OCR 和推断仍需你判断。</p>
        <pre>${html(p.prompt)}</pre>${p.ticket?btn('pdfSend','确认并研读','','primary'):html(p.runtime?.error||'请配置 DSH')} ${btn('pdfBack','返回原件')}</div>`)
        return
      }
@@ -103,6 +103,13 @@ const InvestFilings=(()=>{
      let id=k
      if(a!=='pdfOpen'){
        const doc=await api('investFilingCollect',{code:s.code,uid:k,refresh:a==='pdfRefresh'},c.zone)
+       if(!c.active()||!v.pool.includes(s)||s.code!==v.code||!loading.isConnected)return
+       if(a==='pdfRefresh'){
+         const snapshot=await api('investStore',{},c.zone)
+         if(!c.active()||!v.pool.includes(s)||s.code!==v.code||!loading.isConnected)return
+         const latest=snapshot.stocks.find(x=>x.code===s.code)
+         if(latest){InvestData.install(c,snapshot);c.render()}
+       }
        if(!s.filings.some(x=>x.id===doc.id))s.filings.unshift(doc)
        const pick=v.db.daily.picks.find(x=>x.code===s.code&&x.uid===doc.uid)
        if(pick){pick.file=doc.id;if(c.active()&&v.page==='简报')c.render()}

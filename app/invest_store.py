@@ -4,13 +4,17 @@ from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 import json
 import math
+import os
+from pathlib import Path
 import re
 import sqlite3
 import subprocess
+import tempfile
 import threading
 from urllib.parse import urlencode
 
 import desk
+import investment
 
 CN = timezone(timedelta(hours=8))
 DEFAULTS = ('00700.HK', '300750.SZ', '00981.HK', '002594.SZ', '01810.HK', '600519.SH',
@@ -39,6 +43,15 @@ CREATE TABLE IF NOT EXISTS notes(
  created TEXT, kind TEXT, payload TEXT);
 """
 TABLES = ('instruments', 'prices', 'events', 'updates', 'notes')
+VERSION = 1
+FORMAT = 'symbio.invest'
+COLUMNS = {
+    'instruments':'code name currency kind provider fetched active',
+    'prices':'code day open high low close volume provider fetched',
+    'events':'code ident published source payload',
+    'updates':'id code at provider count warning',
+    'notes':'id code asof created kind payload',
+}
 gate = threading.BoundedSemaphore(2)
 locks = [threading.Lock() for _ in range(32)]
 
@@ -58,6 +71,60 @@ def symbol(code):
     return num, market
 
 
+def pre_upgrade_copy(path):
+    # Another connection holds BEGIN IMMEDIATE. Copy a consistent pre-migration database,
+    # including committed WAL pages. Never overwrite an earlier recovery copy.
+    with tempfile.TemporaryDirectory(dir=path.parent,prefix='.pre-upgrade-') as temp:
+        saved = Path(temp) / 'original.sqlite3'
+        source = sqlite3.connect(str(path))
+        target = sqlite3.connect(str(saved))
+        try:
+            source.backup(target)
+            desk.check(target.execute('PRAGMA quick_check').fetchone()[0]=='ok','旧库副本校验失败。')
+        finally:
+            target.close()
+            source.close()
+        dest = path.with_name('market.pre-v1-'+desk.uid()+'.sqlite3')
+        saved.chmod(0o600)
+        os.replace(saved,dest)
+
+
+def migration_one(db):
+    db.execute('CREATE INDEX IF NOT EXISTS invest_notes_lookup ON notes(code,kind,asof)')
+    db.execute('CREATE INDEX IF NOT EXISTS invest_events_lookup ON events(code,published DESC)')
+    db.execute('CREATE INDEX IF NOT EXISTS invest_updates_lookup ON updates(code,id DESC)')
+
+
+def check_schema(db):
+    for name in TABLES:
+        actual = [r[1] for r in db.execute('PRAGMA table_info('+name+')')]
+        desk.check(actual==COLUMNS[name].split(),'投资库结构不兼容，已停止写入。')
+
+
+def migrate(db,path):
+    version = db.execute('PRAGMA user_version').fetchone()[0]
+    desk.check(0<=version<=VERSION,'投资库版本过新，请升级应用后再打开。')
+    if version==VERSION:
+        return
+    with db:
+        db.execute('BEGIN IMMEDIATE')
+        version = db.execute('PRAGMA user_version').fetchone()[0]
+        if version==VERSION:
+            return
+        desk.check(version==0,'未知的投资库版本。')
+        if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' LIMIT 1").fetchone():
+            check_schema(db)
+            pre_upgrade_copy(path)
+        else:
+            for statement in SCHEMA.split(';'):
+                if statement.strip():
+                    db.execute(statement)
+        migration_one(db)
+        check_schema(db)
+        desk.check(not db.execute('PRAGMA foreign_key_check').fetchone(),'投资库存在失效的标的引用。')
+        db.execute('PRAGMA user_version=1')
+
+
 @contextmanager
 def connect(root=None):
     path = (root or desk.root()) / PATH
@@ -69,7 +136,7 @@ def connect(root=None):
         db.row_factory = sqlite3.Row
         db.execute('PRAGMA foreign_keys=ON')
         db.execute('PRAGMA trusted_schema=OFF')
-        db.executescript(SCHEMA)
+        migrate(db,path)
         with db:
             yield db
     except sqlite3.Error as exc:
@@ -79,25 +146,63 @@ def connect(root=None):
             db.close()
 
 
+def encoded(value):
+    return json.dumps(value, ensure_ascii=False, allow_nan=False, separators=(',', ':')).encode()
+
+
+def export_chunks(db):
+    yield b'{"format":'+encoded(FORMAT)+b',"version":'+encoded(VERSION)
+    for name in TABLES:
+        yield b','+encoded(name)+b':['
+        for i,row in enumerate(db.execute('SELECT * FROM '+name+' ORDER BY rowid')):
+            yield (b',' if i else b'')+encoded(list(row))
+        yield b']'
+    yield b'}'
+
+
+def capacity(_):
+    import invest_filings
+    base = desk.root()
+    with connect(base) as db:
+        db.execute('BEGIN')
+        check_schema(db)
+        size = sum(map(len,export_chunks(db)))
+        digests = {json.loads(r[0])['digest'] for r in db.execute("SELECT payload FROM notes WHERE kind='filing'")}
+    attachments = sum(len(invest_filings.original(base,digest)) for digest in digests)
+    return dict(version=VERSION,size=size,limit=LIMIT,files=len(digests),attachments=attachments)
+
+
 def archive(base):
     if not (base / PATH).is_file():
         return None
     # Export plain rows in a consistent read transaction, never SQL from the archive.
     with connect(base) as db:
         db.execute('BEGIN')
-        rows = {name: [list(row) for row in db.execute('SELECT * FROM '+name)] for name in TABLES}
-    raw = json.dumps(rows, ensure_ascii=False, allow_nan=False, separators=(',', ':')).encode()
-    desk.check(len(raw) <= LIMIT, '投资数据超出单次备份容量。')
-    return raw
+        check_schema(db)
+        raw = bytearray()
+        for chunk in export_chunks(db):
+            desk.check(len(raw)+len(chunk)<=LIMIT,'投资数据超出单次备份容量，未截断记录。')
+            raw.extend(chunk)
+    return bytes(raw)
 
 
 def restore(base, raw):
+    desk.check(len(raw.encode() if isinstance(raw,str) else raw)<=LIMIT,'投资备份超出容量。')
     rows = json.loads(raw)
+    desk.check(isinstance(rows,dict),'投资备份无效。')
+    if 'version' in rows or 'format' in rows:
+        desk.check(rows.pop('format',None)==FORMAT and type(rows.get('version')) is int
+                   and rows.pop('version')==VERSION,'不支持的投资备份版本。')
     desk.check(isinstance(rows, dict) and set(rows) == set(TABLES), '投资备份表结构不正确。')
     with connect(base) as db:
+        db.execute('BEGIN IMMEDIATE')
+        check_schema(db)
+        desk.check(not any(db.execute('SELECT 1 FROM '+n+' LIMIT 1').fetchone() for n in TABLES),
+                   '仅可恢复到空投资库。')
         for name in TABLES:
             count = len(db.execute('SELECT * FROM '+name+' LIMIT 0').description)
             desk.check(isinstance(rows[name], list) and all(isinstance(r, list) and len(r) == count
+                       and all(type(v) in (str,int,float,type(None)) for v in r)
                        for r in rows[name]), '投资备份记录无效。')
             db.executemany('INSERT INTO '+name+' VALUES ('+','.join('?'*count)+')', rows[name])
         for row in db.execute('SELECT * FROM instruments'):
@@ -107,6 +212,46 @@ def restore(base, raw):
             validate(row['day'], row['open'], row['high'], row['low'], row['close'], row['volume'])
         for row in db.execute('SELECT payload FROM events UNION ALL SELECT payload FROM notes'):
             desk.check(isinstance(json.loads(row[0]), dict), '投资材料无效。')
+        for row in db.execute('SELECT * FROM events'):
+            event_versions(row['code'], row['ident'], json.loads(row['payload']))
+        for row in db.execute("SELECT * FROM notes WHERE kind='price-revision'"):
+            price_revision(row)
+        for row in db.execute("SELECT DISTINCT code FROM notes WHERE kind='statement-v1'"):
+            from investment import statements
+            statements.history(db,row[0])
+        for row in db.execute("SELECT DISTINCT code FROM notes WHERE kind='valuation-input-v1'"):
+            from investment import valuation
+            valuation.inputs(db,row[0])
+        if db.execute("SELECT 1 FROM notes WHERE kind IN ('sample-input-v1','sample-frozen-v1') LIMIT 1").fetchone():
+            from investment import samples
+            samples.validate_archive(db)
+        if db.execute("SELECT 1 FROM notes WHERE kind='auction-replay-v1' LIMIT 1").fetchone():
+            from investment import matching
+            matching.validate_archive(db)
+        if db.execute("SELECT 1 FROM notes WHERE kind='strategy-run-v1' LIMIT 1").fetchone():
+            from investment import strategy
+            strategy.validate_archive(db)
+        if db.execute("SELECT 1 FROM notes WHERE kind IN ('hypothesis-v1','hypothesis-review-v1') LIMIT 1").fetchone():
+            from investment import hypothesis
+            hypothesis.validate_archive(db)
+        if db.execute("SELECT 1 FROM notes WHERE kind IN ('paper-account-v1','paper-event-v1') LIMIT 1").fetchone():
+            from investment import paper
+            paper.validate_archive(db)
+        watch_settings(db)
+        if db.execute("SELECT 1 FROM notes WHERE kind IN ('wire-v1','wire-link-v1')").fetchone():
+            from investment import wire
+            wire.validate(db)
+        if db.execute("SELECT 1 FROM notes WHERE kind='ledger' OR id='private-portfolio-v1'").fetchone():
+            from investment import vault
+            vault.read(db)
+        if db.execute("SELECT 1 FROM notes WHERE kind IN ('signal','tracker') LIMIT 1").fetchone():
+            from investment import alerts
+            alerts.validate_archive(db)
+        for row in db.execute("SELECT code,payload FROM notes WHERE kind='filing'"):
+            doc = json.loads(row['payload'])
+            desk.check(doc.get('code')==row['code'] and re.fullmatch('[a-f0-9]{64}',doc.get('digest','')),
+                       '投资原件引用无效。')
+        desk.check(not db.execute('PRAGMA foreign_key_check').fetchone(),'投资备份存在失效引用。')
 
 
 def fetch(url):
@@ -124,6 +269,11 @@ def validate(day, opening, high, low, close, volume):
                (opening, high, low, close)) and 0 < low <= min(opening, close)
                and max(opening, close) <= high <= 1e8 and isinstance(volume, int)
                and 0 <= volume <= 2**53-1, '日线数值无效')
+
+
+def share_factor(code, provider):
+    # Tencent STAR Market responses already use shares, even in their daily feed.
+    return 1 if code.endswith('.HK') or (provider=='腾讯证券' and code.startswith('68') and code.endswith('.SH')) else 100
 
 
 def parse(code, provider, data, now):
@@ -150,9 +300,7 @@ def parse(code, provider, data, now):
         seen.add(day)
         if observed > cutoff:
             continue
-        # Provider uses lots on mainland stocks, shares in Hong Kong. Index volumes
-        # are not comparable and are never used in the stock pool.
-        amount = Decimal(str(volume)) * (1 if market == 'HK' else 100)
+        amount = Decimal(str(volume)) * share_factor(code,provider)
         desk.check(amount.is_finite() and 0 <= amount <= 2**53-1 and amount == amount.to_integral_value(), '成交量口径异常')
         bar = (day, float(opening), float(high), float(low), float(close), int(amount))
         validate(*bar)
@@ -182,6 +330,34 @@ def log(db, code, at, source, count, warning):
     db.execute('INSERT INTO updates(code,at,provider,count,warning) VALUES(?,?,?,?,?)',
                (code, at, source, count, warning))
     db.execute('DELETE FROM updates WHERE id <= (SELECT max(id) FROM updates)-1000')
+
+
+def price_revision(row):
+    value = json.loads(row['payload'])
+    validate(row['asof'], *(value[k] for k in ('open','high','low','close','volume')))
+    desk.check(value['date']==row['asof'] and isinstance(value['provider'], str) and
+               datetime.fromisoformat(value['acquired']).tzinfo is not None and
+               row['id']==investment.fingerprint([row['code'], value]), '历史行情版本不匹配。')
+    return value
+
+
+def write_prices(db, code, bars, source, at):
+    # Keep the first observation time on identical refreshes. Only changes incur history rows.
+    prior = {r['date']: dict(r) for r in db.execute("""SELECT day AS date,open,high,low,close,
+             volume,provider,fetched AS acquired FROM prices WHERE code=? AND day BETWEEN ? AND ?""",
+             (code,bars[0][0],bars[-1][0]))}
+    changes = []
+    for bar in bars:
+        old = prior.get(bar[0])
+        if old:
+            if (*bar,source)==tuple(old[k] for k in ('date','open','high','low','close','volume','provider')):
+                continue
+            desk.check(old['acquired']<=at, '本机时间早于已有行情版本，请校对时钟。')
+            db.execute('INSERT OR IGNORE INTO notes VALUES(?,?,?,?,?,?)',
+                       (investment.fingerprint([code,old]),code,bar[0],at,'price-revision',
+                        json.dumps(old, ensure_ascii=False)))
+        changes.append((code,*bar,source,at))
+    db.executemany('INSERT OR REPLACE INTO prices VALUES(?,?,?,?,?,?,?,?,?)', changes)
 
 
 def refresh(code, full=False, tracked=False):
@@ -226,16 +402,56 @@ def refresh(code, full=False, tracked=False):
                        ON CONFLICT(code) DO UPDATE SET name=excluded.name, provider=excluded.provider,
                        fetched=excluded.fetched, active=1""",
                        (code, name, 'HKD' if market == 'HK' else 'CNY', kind, source, at))
-            db.executemany('INSERT OR REPLACE INTO prices VALUES(?,?,?,?,?,?,?,?,?)',
-                           [(code, *row, source, at) for row in bars])
+            write_prices(db,code,bars,source,clock().isoformat())
             for day, action in actions:
                 doc = dict(date=day, time='00:00', title='除权除息 · '+action, kind='公司',
                            label='息', source=source, text='日期为除权除息日。日线采用不复权价格，跨日变化可能包含分配影响。')
-                db.execute('INSERT OR REPLACE INTO events VALUES(?,?,?,?,?)',
-                           (code, 'ex-'+day, day, source, json.dumps(doc, ensure_ascii=False)))
+                write_event(db,code,'ex-'+day,doc,'date')
             log(db, code, at, source, len(bars), '，'.join(warnings))
         return dict(code=code, ok=True, provider=source, day=bars[-1][0], count=len(bars),
                     warning='，'.join(warnings))
+
+
+def clean_watch(data):
+    desk.check(isinstance(data,dict) and type(data.get('rev')) is int and data['rev']>=0
+               and type(data.get('pin')) is bool and type(data.get('rank')) is int
+               and 0<=data['rank']<=9999 and isinstance(data.get('groups'),list)
+               and len(data['groups'])<=12,'自选参数无效。')
+    groups=list(dict.fromkeys(desk.clean(x,16) for x in data['groups']))
+    alias=desk.clean(data.get('alias',''),32)
+    desk.check(all(x and not re.search(r'[,，、\x00-\x1f]',x) for x in groups)
+               and not re.search(r'[\x00-\x1f]',alias),'请核对分组与别名。')
+    return dict(rev=data['rev'],pin=data['pin'],rank=data['rank'],groups=groups,alias=alias)
+
+
+def watch_settings(db):
+    settings={}
+    for row in db.execute("SELECT id,code,payload FROM notes WHERE kind='watch'"):
+        code=row['code']
+        symbol(code)
+        desk.check(row['id']=='watch:'+code and code not in INDEX,'自选证券身份不匹配。')
+        settings[code]=clean_watch(json.loads(row['payload']))
+    return settings
+
+
+def save_watch(d):
+    code=d.get('code')
+    symbol(code)
+    item=clean_watch(d)
+    with connect() as db:
+        db.execute('BEGIN IMMEDIATE')
+        desk.check(db.execute("SELECT 1 FROM instruments WHERE code=? AND kind='stock' AND active=1",
+                              (code,)).fetchone(),'该标的未跟踪或已休眠。')
+        old=watch_settings(db).get(code)
+        desk.check(item['rev']==(old['rev'] if old else 0),'自选设置已变化，请重新读取行情库。')
+        item['rev']+=1
+        now=clock().isoformat()
+        db.execute("""INSERT INTO notes VALUES(?,?,?,?,?,?)
+                      ON CONFLICT(id) DO UPDATE SET payload=excluded.payload,created=excluded.created,
+                      asof=excluded.asof WHERE notes.kind='watch' AND notes.code=excluded.code""",
+                   ('watch:'+code,code,now[:10],now,'watch',json.dumps(item,ensure_ascii=False)))
+        desk.check(db.execute('SELECT changes()').fetchone()[0]==1,'自选记录冲突。')
+    return item
 
 
 def snapshot():
@@ -245,10 +461,15 @@ def snapshot():
         for row in db.execute('SELECT * FROM instruments WHERE active=1 ORDER BY rowid'):
             code = row['code']
             size = 65 if code in INDEX else 1500
-            bars = [dict(x) for x in db.execute("""SELECT day AS date,open,high,low,close,volume,provider
+            bars = [dict(x) for x in db.execute("""SELECT day AS date,open,high,low,close,volume,provider,fetched AS acquired
                     FROM prices WHERE code=? ORDER BY day DESC LIMIT ?""", (code, size))][::-1]
             if not bars:
                 continue
+            by_day = {b['date']:b for b in bars}
+            for past in db.execute("""SELECT * FROM notes WHERE kind='price-revision'
+                                   AND code=? AND asof>=? ORDER BY rowid""", (code,bars[0]['date'])):
+                if past['asof'] in by_day:
+                    by_day[past['asof']].setdefault('earlier',[]).append(price_revision(past))
             item = dict(row, bars=bars, adjust='不复权')
             if code in INDEX:
                 indices.append(item)
@@ -264,14 +485,64 @@ def snapshot():
         import invest_brief
         daily=invest_brief.overview(db,stocks)
         runs = [dict(x) for x in db.execute('SELECT * FROM updates ORDER BY id DESC LIMIT 50')]
-        inactive = [r[0] for r in db.execute('SELECT code FROM instruments WHERE active=0')]
+        dormant = [dict(r) for r in db.execute("SELECT code,name FROM instruments WHERE active=0 AND kind='stock'")]
+        inactive = [r['code'] for r in dormant]
+        watch = watch_settings(db)
     return dict(stocks=stocks, indices=indices, agenda=agenda, daily=daily, runs=runs, inactive=inactive,
-                defaults=DEFAULTS, benchmarks=INDEX, now=clock().isoformat())
+                defaults=DEFAULTS, benchmarks=INDEX, now=clock().isoformat(),watch=watch,dormant=dormant)
 
 
-def materials(db, code):
-    return [dict(event_payload(json.loads(r[1])), uid=r[0]) for r in db.execute(
-        'SELECT ident,payload FROM events WHERE code=? ORDER BY published DESC LIMIT 300', (code,))]
+def event_versions(code, uid, payload):
+    versions = []
+    for raw in [*payload.get('earlier', []), payload]:
+        doc = event_payload(raw)
+        meta = raw.get('evidence')
+        if not meta:
+            entry = investment.observation(code,uid,doc,precision='unknown')
+        else:
+            at = datetime.fromisoformat(meta['acquired']) if meta['acquired'] else None
+            desk.check(not at or at.tzinfo is not None, '材料时点缺少时区。')
+            desk.check(meta.get('precision') in ('minute','date','unknown'), '材料时间精度无效。')
+            entry = investment.observation(code,uid,doc,at,precision=meta['precision'],earlier=versions)
+            desk.check(meta==entry['evidence'], '投资材料与版本指纹不符。')
+        versions.append(entry)
+    return versions
+
+
+def write_event(db, code, uid, raw, precision='minute'):
+    doc = event_payload(raw)
+    previous = db.execute('SELECT payload FROM events WHERE code=? AND ident=?',(code,uid)).fetchone()
+    versions = event_versions(code,uid,json.loads(previous[0])) if previous else []
+    if versions:
+        old = versions[-1]
+        # HK cumulative feeds use collection time in place of a publication timestamp.
+        same = all(old.get(k)==v for k,v in doc.items()
+                   if not (precision=='unknown' and k in ('date','time')))
+        if same and old['evidence']['acquired']:
+            return dict(old, earlier=versions[:-1])
+    now = clock()
+    if versions and versions[-1]['evidence']['acquired']:
+        desk.check(now.isoformat()>=versions[-1]['evidence']['acquired'], '本机时间早于已有材料版本。')
+    current = investment.observation(code,uid,doc,now,precision=precision,earlier=versions)
+    current['earlier'] = versions
+    db.execute('INSERT OR REPLACE INTO events VALUES(?,?,?,?,?)',
+               (code,uid,doc['date']+' '+doc['time'],doc['source'],json.dumps(current,ensure_ascii=False)))
+    return current
+
+
+def materials(db, code, cutoff=None):
+    result = []
+    for row in db.execute('SELECT ident,payload FROM events WHERE code=? ORDER BY published DESC',(code,)):
+        versions = event_versions(code,row[0],json.loads(row[1]))
+        if cutoff is None:
+            result.append(dict(versions[-1],earlier=versions[:-1]))
+            if len(result)==300:
+                break
+        else:
+            selected = investment.as_of(versions,cutoff)
+            if selected:
+                result.append(selected)
+    return sorted(result,key=lambda x:(x['date'],x['time']),reverse=True)
 
 
 def action(d):
@@ -349,6 +620,4 @@ def save_event(code, data):
             if doc.get('url') and other.get('url') == doc['url']:
                 return other
         uid = 'manual-'+desk.uid()
-        db.execute('INSERT INTO events VALUES(?,?,?,?,?)',
-                   (code,uid,doc['date']+' '+doc['time'],doc['source'],json.dumps(doc,ensure_ascii=False)))
-        return dict(doc,uid=uid)
+        return write_event(db,code,uid,doc)

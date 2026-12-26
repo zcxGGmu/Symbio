@@ -7,6 +7,8 @@ from unittest.mock import patch
 import desk
 import engine
 import invest_ai as ai
+import invest_reading as reading
+from ai_mock import mock_text
 import invest_store as m
 from test_invest_store import NOW, tx, BARS
 
@@ -81,6 +83,80 @@ class ResearchSession(unittest.TestCase):
         with self.assertRaises(ValueError):
             ai.parse('invalid',[])
 
+    def test_each_section_and_follow_up_must_use_its_own_citations(self):
+        items=[dict(id='E1',code='600519.SH',text='2025年营收100万元。'),
+               dict(id='E2',code='600519.SH',text='2024年营收80万元。')]
+        for key in ('finding','hypothesis','counter','test','ask'):
+            reply=json.loads(answer())
+            if key=='ask':
+                reply[key]='2024年营收80万元'
+            else:
+                reply[key]['text']='2024年营收80万元'
+            with self.assertRaisesRegex(ValueError,'引用'):
+                ai.parse(json.dumps(reply),items,'600519.SH')
+        reply=json.loads(answer())
+        reply['finding']['text']='2025年营收100万元。'
+        self.assertEqual(ai.parse(json.dumps(reply),items,'600519.SH'),reply)
+        with self.assertRaises(ValueError):
+            ai.parse(json.dumps(reply),items,'00700.HK')
+
+    def test_review_empty_rejection_and_auditable_inputs(self):
+        with mock_text('{"findings":[]}') as send:
+            self.assertTrue(self.generate(self.preview())['empty'])
+            self.assertEqual(self.research()['history'],[])
+            invalid=json.loads(answer())
+            invalid['finding']['text']='收盘 12 亿美元'
+            send.return_value=json.dumps(invalid)
+            with self.assertRaisesRegex(ValueError,'引用'):
+                self.generate(self.preview())
+            self.assertEqual(self.research()['history'],[])
+            send.return_value=answer()
+            out=self.generate(self.preview())
+        self.assertTrue(reading.audited(out))
+        self.assertEqual(len(out['items'][0]['calculation']['values']),2)
+        out['result']['finding']['text']='被修改'
+        self.assertFalse(reading.audited(out))
+
+    def test_same_prompt_different_internal_version_invalidates_ticket(self):
+        with mock_text(answer()) as send:
+            preview=self.preview()
+            with m.connect() as db:
+                db.execute("UPDATE prices SET fetched='2026-05-19T17:59:59+08:00'")
+            self.args['items']=self.research()['items']
+            with self.assertRaisesRegex(ValueError,'预览'):
+                self.generate(preview)
+            send.assert_not_called()
+            self.assertFalse(self.research()['history'])
+
+    def test_tampered_history_cannot_become_prior_hypothesis(self):
+        with mock_text(answer()):
+            doc=self.generate(self.preview())
+        with m.connect() as db:
+            doc['items'][0]['text']='伪造收盘'
+            db.execute('UPDATE notes SET payload=? WHERE id=?',(json.dumps(doc),doc['id']))
+        self.assertEqual(self.research()['invalidHistory'],1)
+        self.assertFalse(self.research()['history'])
+        self.args.update(task='跟踪假设',previous=doc['id'])
+        with self.assertRaisesRegex(ValueError,'历史版本'):
+            self.preview()
+
+    def test_publish_day_boundary_and_growth_inputs(self):
+        code=self.args['code']
+        with m.connect() as db:
+            for year,value in [(2025,100),(2026,130)]:
+                day=f'{year}-03-31'
+                doc=dict(kind='财报',term=day,start=f'{year}-01-01',source='摘要',
+                         title='一季度财报',date=f'{year}-05-19',time='23:59',unit='CNY',
+                         data=[value,20,10],text=f'{year}年营收{value}亿元。')
+                m.write_event(db,code,'period-'+day,doc,'date')
+        self.assertFalse(any(x['title']=='同口径核验' for x in self.research()['items']))
+        with patch.object(m,'clock',return_value=NOW.replace(day=20)):
+            derived=next(x for x in self.research()['items'] if x['title']=='同口径核验')
+        self.assertIn('+30.00%',derived['text'])
+        values=derived['calculation']['values']
+        self.assertIn('130亿元',values[0])
+        self.assertIn('100亿元',values[1])
+
     def test_pool_agenda(self):
         row=dict(code='600519.SH',reason='原因',question='追问',refs=['E1'])
         p=desk.action(dict(op='investAgendaPreview'))
@@ -89,7 +165,8 @@ class ResearchSession(unittest.TestCase):
             saved=desk.action(dict(op='investAgendaGenerate',ticket=p['ticket']))
         self.assertEqual(saved,m.snapshot()['agenda'])
         inputs=ai.pool(m.snapshot()['stocks'])
-        for proposals in ([dict(row,code='00001.HK')],[row,row],[dict(row,refs=['E85'])],[]):
+        self.assertEqual(ai.agenda_parse('{"agenda":[]}',inputs),[])
+        for proposals in ([dict(row,code='00001.HK')],[row,row],[dict(row,refs=['E85'])],[dict(row,reason='营收 12 亿元')]):
             with self.assertRaises(ValueError):
                 ai.agenda_parse(json.dumps(dict(agenda=proposals)),inputs)
         with patch.object(m,'fetch',return_value=tx(bars=[BARS[0],[*BARS[1][:-1],'301']])):

@@ -15,13 +15,16 @@ const InvestAI=(()=>{
    const {v,s,btn,badge}=c
    const list=v.db.agenda?.agenda||[]
    const order=x=>list.findIndex(row=>row.code===x.code)
-   const score=x=>order(x)>=0?100-order(x):x.research.lead?50-x.research.lead.rank:x.research.priority
+   const alerts=InvestAlerts.pending(v)
+   const lead=x=>alerts.find(a=>a.code===x.code)
+   const score=x=>lead(x)?120+lead(x).score:order(x)>=0?100-order(x):x.research.lead?50-x.research.lead.rank:x.research.priority
    const stocks=[...v.pool].sort((a,b)=>score(b)-score(a))
    return `<section class="radar"><header><strong>研究队列</strong><i></i>${v.db.daily.history[0]?.day===v.db.daily.day?btn('briefLatest','● 今日简报',v.db.daily.history[0].id,'accent'):btn('page','每日简报 ↗','简报','accent')}</header>
     <div class="queueHint">${list.length?'AI 议程 · '+list.length+' 个优先问题':stocks[0].research.lead?'今日简报 · 优先核验':'本地扫描 · 复查优先级'}<i></i>${btn('aiAgenda',v.reviewBusy==='agenda'?'分析中…':'✦ 全池研判','','active')}</div>
+    ${alerts.length?btn('alertDetail','待核验　'+alerts.length+'　·　'+html(alerts[0].title)+' ↗',alerts[0].id,'alertLead'):''}
     <div class="scroll">${stocks.map(x=>{
       const r=x.research
-      return btn('aiSelect',`${badge(x)}<div><b>${html(x.name)}</b><small>${x.code}</small><span>${order(x)>=0?'✦ '+(order(x)+1)+' · ':r.lead?'简报 '+r.lead.rank+' · ':''}${r.changed?'新证据 · ':''}${html(r.label)}</span></div>${c.spark(x.bars.slice(-30).map(b=>b.close),'accent')}`,x.code,'candidate '+(x===s?'selected':''))
+      return btn('aiSelect',`${badge(x)}<div><b>${html(x.name)}</b><small>${x.code}</small><span>${lead(x)?'● '+html(lead(x).title):order(x)>=0?'✦ '+(order(x)+1)+' · '+html(r.label):r.lead?'简报 '+r.lead.rank+' · '+html(r.label):(r.changed?'新证据 · ':'')+html(r.label)}</span></div>${c.spark(x.bars.slice(-30).map(b=>b.close),'accent')}`,x.code,'candidate '+(x===s?'selected':''))
     }).join('')}</div>
     ${btn('database','管理行情库　↗','','accent')}</section>`
  }
@@ -55,14 +58,15 @@ const InvestAI=(()=>{
      ${btn('aiIssue','带着证据追问 ↗','','accent')}　${btn('briefLatest','简报详情',lead.id+'/'+lead.rank)}`:`<small>当前线索　/　${html(r.label)}</small><h3>${html(r.question)}</h3>`
    return `<section class="proof scroll">
     <header>${btn('page',c.badge(s)+'<strong>'+html(s.name)+'</strong><small>'+s.code+'</small>','盯盘')}<i></i><strong>${c.fmt(price.close)}</strong><small>${s.currency}</small>${c.colored(pct(price.close,bars.at(-2)?.close))}</header>
-    ${trend(c)}<div class="askline">${suggestion}</div>
+    ${trend(c)}<div class="alertFocus">${InvestAlerts.focus(c)}</div><div class="askline">${suggestion}</div>
+    ${r.invalidHistory?`<p class="accent">已隔离 ${Number(r.invalidHistory)} 份与证据快照不符的研判，请核对备份。</p>`:''}
     <header><b>本轮证据</b><small>${r.items.length} 条</small><i></i>${btn('pdfList','原文库','','active')}${btn('discloseSync',c.v.reading?'同步中…':'同步披露 ↻','','accent')}</header>
     ${r.items.map(x=>btn('aiSource',`<span>${html(x.id)}</span><div><b>${html(x.title)}</b>　<small>${html(x.date)}　·　${html(x.source)}</small><p>${html(x.text)}</p></div>↗`,x.id,'proofitem')).join('')}
     </section>`
  }
  function response(c,h){
    const {btn}=c
-   return `<div class="answer"><small>${html(h.created.slice(0,16).replace('T',' '))}　·　${html(h.model)}　·　待核验</small>
+   return `<div class="answer"><small>${html(h.created.slice(0,16).replace('T',' '))}　·　${html(h.model)}　·　${h.audit?'已核引用与数字原句，推断待核验':'旧记录 · 请重新核对引用'}</small>
      <p>${html(h.question)}</p>
      ${Object.entries(labels).map(([key,label])=>{
        const block=h.result[key]
@@ -116,6 +120,7 @@ const InvestAI=(()=>{
    delete v.confirm;c.pop.close();v.reviewBusy=s.code;form.error='';c.render()
    try{
      const h=await api('investReviewGenerate',{...p.body,ticket:p.ticket},c.zone)
+     if(h.empty){if(c.active())toast('证据不足，本轮没有形成新研判。');return}
      v.db.agenda=null
      r.history.unshift(h);r.changed=false;form.selected=h.id
      if(!v.pool.includes(s)&&v.live){
@@ -147,6 +152,7 @@ const InvestAI=(()=>{
      const data=await api('investStore',{},c.zone)
      if(!c.active()||!v.live||data.agenda?.created!==result.created)return
      v.db.agenda=data.agenda
+     if(!result.agenda.length){toast('本轮没有证据充分的优先问题，保留本地扫描。');return}
      if(v.page==='AI 投研'){v.code=result.agenda[0].code;v.offset=0}
      toast('研究议程已生成，选择带 ✦ 的股票查看问题与依据。')
    }finally{v.reviewBusy='';if(c.active())c.render()}
@@ -191,7 +197,10 @@ const InvestAI=(()=>{
    case 'aiRef':{
      const item=previous.items.find(x=>x.id===k)
      if(original(c,item))break
-     c.dialog('当时的证据 · '+html(k),`<p>${html(item.date)}　${html(item.source)}</p><h3>${html(item.title)}</h3><p>${html(item.text)}</p>${c.btn('close','已核对','','primary')}`)
+     const formula=item.calculation
+     c.dialog('当时的证据 · '+html(k),`<p>${html(item.date)}　${html(item.source)}　${html(item.version?.slice(0,12)||'旧版本')}</p><h3>${html(item.title)}</h3><p>${html(item.text)}</p>
+       ${formula?`<details><summary>核对计算输入</summary><p>${html(formula.formula)}</p>${formula.values.map(x=>`<p>${html(x)}</p>`).join('')}</details>`:''}
+       ${c.btn('close','已核对','','primary')}`)
      break
    }
    case 'aiFollow':form.task='跟踪假设';form.question=previous.result.ask;c.render();c.q('#aiQuestion').focus();break
@@ -208,6 +217,225 @@ const InvestAI=(()=>{
    }
    return true
  }
- return {view,bind,action,memo}
+ return {view,bind,action,memo,queue}
+})()
+const InvestAlerts=(()=>{
+ const call=(c,op,body={})=>api('investAlert'+op,{scene:'invest',...body},c.zone)
+ const time=x=>x.slice(0,19).replace('T',' ')
+ const pending=v=>(v.inbox?.items||[]).filter(x=>!x.ack&&v.inbox.settings[x.code]&&
+   v.inbox.settings[x.code].mute<=v.inbox.now).sort((a,b)=>b.score-a.score)
+ function badge(v){
+   const n=pending(v).length
+   return '异动'+(n?' <b class="accent">'+n+'</b>':'')
+ }
+ function focus(c){
+   const a=pending(c.v).find(x=>x.code===c.s.code)
+   return a?c.btn('alertDetail',`<span>${a.reviewed?'✦ AI 已研判':'待核验'} · ${html(a.title)}</span>${html(a.question)} ↗`,a.id):''
+ }
+ function paint(c,data){
+   const {v,q}=c
+   const before=pending(v)
+   v.inbox=data
+   const entry=q('.alertEntry')
+   if(entry)entry.innerHTML=badge(v)
+   const list=pending(v)
+   if(JSON.stringify(before)===JSON.stringify(list))return
+   const fresh=list.find(x=>!before.some(old=>old.id===x.id))
+   if(fresh&&!c.pop.open)toast('待核验 · '+fresh.code+'　'+fresh.title)
+   if(v.page==='AI 投研'&&q('.radar')){
+     const scroll=q('.radar .scroll').scrollTop
+     q('.radar').outerHTML=InvestAI.queue(c)
+     q('.radar .scroll').scrollTop=scroll
+     q('.alertFocus').innerHTML=focus(c)
+   }
+ }
+ function poll(c,batch,localOnly=false){
+   const {v}=c,db=v.db
+   const current=()=>c.active()&&v.live&&!v.cut&&!v.empty&&v.db===db&&!document.hidden
+   // CN and HK can finish together. Consume their one-use server receipts in order.
+   v.alertQueue=(v.alertQueue||Promise.resolve()).then(async()=>{
+     if(!current())return
+     const data=await call(c,'s',{batch})
+     if(!current())return
+     paint({...c,s:v.pool.find(x=>x.code===v.code)},data)
+     const grant=data.auto
+     if(localOnly||!grant?.remaining||v.alertBusy||v.reviewBusy||v.reading||v.progress||c.pop.open)return
+     const pick=pending(v).find(x=>x.code===grant.code&&!x.reviewed&&!x.attempted&&x.score>=15&&x.created>grant.since)
+     if(!pick)return
+     v.alertBusy=true
+     call(c,'Auto',{id:pick.id}).then(r=>{
+       if(current())toast(r.empty?'AI 未找到有依据的追问。':pick.code+' · AI 已生成核验问题')
+     }).catch(e=>{if(current())toast(e.message)}).finally(()=>{
+       v.alertBusy=false
+       if(current())poll(c,undefined,true)
+     })
+   }).catch(e=>{if(current())toast('提醒检查失败 · '+e.message)})
+   return v.alertQueue
+ }
+ const labels={hypothesis:'值得先查',counter:'竞争解释',test:'怎样证伪'}
+ function proof(c,x){
+   const event=x.kind==='event'?x.inputs[0]:null
+   const link=event?.url&&/^https:\/\/(www1\.hkexnews\.hk|data\.eastmoney\.com)\//i.test(event.url)?
+     `<a href="${html(event.url)}" target="_blank" rel="noopener noreferrer">打开披露来源 ↗</a>`:''
+   const unit={price:'%',gap:' 个百分点',volume:' 倍'}[x.kind]||''
+   const input=x.inputs?.map(r=>{
+     if(!r.day)return ''
+     return `<tr><td>${html(r.code)}</td><td>${html(r.day)}</td><td>${c.fmt(r.close,3)}</td><td>${c.fmt(r.volume,0)}</td><td>${html(r.provider)}</td></tr>`
+   }).join('')
+   return `<details id="proof-${html(x.id)}"><summary><b class="accent">${html(x.id)}</b>　${html(x.title)}　<small>${html(x.source)} · ${html(x.date)}</small></summary>
+     <p>${html(x.text)}</p>
+     ${x.threshold!=null?`<b>观测 ${c.fmt(x.value,4)}${unit}　阈值 ${Number(x.threshold)}${unit}</b>`:''}
+     <p>${html(x.formula||'原文节选')}<br>${event?'可见时间':x.file?'原件获取时间':html(x.phase)}　${html(time(x.at))} UTC+8</p>
+     ${x.file?c.btn('alertPDF','打开第 '+Number(x.page)+' 页'+(x.ocr?' · OCR':''),x.id,'active'):link}
+     ${link&&c.v.inbox.settings[x.code]?c.btn('alertCollect','核对并收录 PDF',x.id,'accent'):''}
+     ${event?.evidence?.visible&&c.v.inbox.settings[x.code]?c.btn('alertTimeline','收录当时 ↗',x.id,'accent'):''}
+     ${input?`<table><thead><tr><th>证券</th><th>日期</th><th>收盘</th><th>成交股数</th><th>来源</th></tr></thead><tbody>${input}</tbody></table>`:''}
+     <small>版本　${html(x.version)}</small>
+     ${x.inputs?`<details><summary>原始观测字段</summary><pre>${html(JSON.stringify(x.inputs,null,2))}</pre></details>`:''}
+     </details>`
+ }
+ function detail(c,doc){
+   const {btn,v}=c,{packet:p,review:r}=doc,rule=v.inbox.settings[p.code]
+   const result=r?.result,items=r?.items||p.items
+   const refs=ids=>ids.map(id=>btn('alertRef',html(id),id,'ref')).join(' ')
+   const first=items.find(x=>x.id===result?.focus)||p.items[0]
+   return `<div class="dbinfo"><strong>${html(p.name)}　${html(p.code)}</strong><i></i>${rule?btn('alertRules','提醒设置',p.code):'已休眠'}</div>
+    <p>${html(time(p.created))} · UTC+8　/　${doc.ack?'确认于 '+html(time(doc.ack)):'待核验'}　/　${html(p.rule)}　/　${html(p.id)}</p>
+    <h3>${html(p.question)}</h3>
+    ${[first,...p.items.filter(x=>x!==first&&x.id!==first.id)].map(x=>`<p>${refs([x.id])}　${html(x.text)}</p>`).join('')}
+    ${r?`<div class="signalReview"><small>✦ ${html(r.model)} · ${r.automatic?'授权自动核验':'手动核验'} · ${html(time(r.created))}　推断待本人核对</small>
+      ${Object.entries(labels).map(([k,name])=>`<h4>${name}　${refs(result[k].refs)}</h4><p>${html(result[k].text)}</p>`).join('')}</div>`:''}
+    <div class="signalActions">${rule&&!r?btn('alertPreview','✦ 预览 AI 核验',p.id,'primary'):''}
+      ${btn('alertAck',doc.ack?'恢复待核验':'确认已看',p.id,'active')}${rule?btn('alertTask','建复查任务',p.id)+btn('alertStock','个股投研 ↗',p.code):''}</div>
+    <h4>触发证据与核验材料　·　${html(doc.version.slice(0,12))}</h4>
+    ${items.map(x=>proof(c,x)).join('')}`
+ }
+ async function open(c,id){
+   const {v,btn,q}=c
+   const token=v.alertView={}
+   c.dialog('异动与核验',`<div class="signalDesk">正在核对本机证据…</div>`)
+   const box=q('.signalDesk')
+   const current=()=>c.active()&&v.alertView===token&&box.isConnected&&c.pop.open
+   await poll(c)
+   if(!current())return
+   if(!v.inbox){box.textContent='暂时无法读取提醒。';return}
+   const {items,auto}=v.inbox,leads=pending(v),mode=v.alertHistory
+   const list=mode?items:leads
+   id=id||list[0]?.id
+   box.innerHTML=`<div class="signalList"><div class="dbinfo">${btn('alertList','待核验 '+leads.length,'',mode?'':'active')}${btn('alertList','最近 100 条','history',mode?'active':'')}</div>
+     ${btn('alertRules','设置 '+c.s.code+' 提醒',c.s.code,'accent')}
+     ${mode?`<div class="dbinfo"><input id="signalId" maxlength="16" placeholder="历史记录编号" aria-label="异动记录编号">${btn('alertFind','查找')}</div>`:''}
+     ${auto?`<p>${html(auto.code)} 自动核验余 ${auto.remaining} 次 ${btn('alertOff','停止','','accent')}</p>`:''}
+     ${list.map(x=>btn('alertDetail',`<small>${html(x.code)}　${html(time(x.created).slice(5,16))}</small><b>${html(x.name)}${x.reviewed?'　✦':''}${x.ack?'　✓':''}</b>${html(x.title)}`,x.id,'signalRow '+(id===x.id?'active':''))).join('')}</div>
+     <div class="signalProof"><p>${id?'正在读取证据…':'当前没有待核验项。'}</p><p>本地检查跟踪池已同步的日线和披露。盯盘刷新时检查列表内有效报价。无需模型。自动核验需另行授权。</p></div>`
+   if(!id)return
+   const doc=await call(c,'Detail',{id})
+   if(!current())return
+   v.signal=doc
+   q('.signalProof').innerHTML=detail(c,doc)
+ }
+ function settings(c,code){
+   const {v,btn}=c,r=v.inbox.settings[code]
+   if(!r)return
+   const muted=r.mute>v.inbox.now
+   const fields={price:'涨跌幅绝对值（%）',volume:'累计股数 / 前 20 日整日均量（倍）',gap:'相对收盘基准偏离（百分点）',cooldown:'同类冷却（分钟）'}
+   c.dialog('提醒规则　·　'+html(code),`<div class="signalRules">
+     ${Object.entries(fields).map(([k,label])=>`<label>${label}<input id="rule-${k}" type="number" required min="0" max="${k==='cooldown'?1440:100}" step="${k==='cooldown'?1:'any'}" value="${Number(r[k])}"></label>`).join('')}
+     <label>重点披露、财务背离、除权与修订<input type="checkbox" id="rule-events" ${r.events?'checked':''}></label>
+     <p>数值阈值为 0 时停用该条件。基准按两次收盘日期对齐，A 股对照沪深 300，港股对照恒生指数。资料缺失时跳过。日内连续越线仅提醒一次，静音期间暂停本股检查。修改规则会撤销本股自动核验授权。</p>
+     ${muted?'静音至 '+html(time(r.mute)):''}<div class="dbinfo">${btn('alertSave','保存',code,'primary')}${btn('alertMute',muted?'取消静音':'静音 24 小时',code)}<i></i>${btn('alertCenter','返回')}</div></div>`)
+   v.ruleEdit={rev:r.rev,muted}
+ }
+ async function action(c,a,k){
+   const {v,btn,q}=c,doc=v.signal
+   if(a==='alertFind'){
+     const id=q('#signalId').value.trim()
+     if(!/^[0-9a-f]{16}$/.test(id)){toast('请填写 16 位记录编号。');return}
+     return open(c,id)
+   }
+   if(a==='alertList')v.alertHistory=!!k
+   if(['alertList','alertCenter','alertDetail'].includes(a))return open(c,a==='alertDetail'?k:'')
+   if(a==='alertRules')return settings(c,k)
+   if(a==='alertRef'){
+     const el=q('#proof-'+CSS.escape(k));el.open=true;el.scrollIntoView({block:'nearest'});return
+   }
+   if(a==='alertStock'){const next=c.focus(k);next.go('AI 投研');return}
+   if(a==='alertTimeline'){
+     const event=doc.packet.items.find(x=>x.id===k&&x.kind==='event')?.inputs[0]
+     if(!event)return
+     const next=c.focus(doc.packet.code)
+     if(next.s.code!==doc.packet.code)return
+     next.v.work.event={uid:event.uid,windowVersion:event.evidence.version}
+     next.go('资讯');return
+   }
+   if(a==='alertPDF'){
+     const item=doc.review.items.find(x=>x.id===k)
+     return InvestFilings.open(c.focus(doc.packet.code),'pdfOpen',item.file,item.page,item)
+   }
+   if(a==='alertTask'){
+     const p=doc.packet,r=doc.review?.result
+     const trace=key=>r?r[key].text+'　['+r[key].refs.join('、')+']':''
+     return c.focus(p.code).draft({question:r?.hypothesis.text||p.question,
+       evidence:(doc.review?.items||p.items).map(x=>x.id+'　'+x.source+(x.page?' 第 '+x.page+' 页':'')+'　'+x.text).join('\n'),
+       thesis:r?'假设　'+trace('hypothesis')+'\n反证　'+trace('counter'):'',failure:trace('test'),
+       source:'异动记录 '+p.id+' · '+doc.version.slice(0,12)})
+   }
+   const scope=v.alertView,valid=()=>c.active()&&c.pop.open&&scope===v.alertView&&!v.cut&&v.live
+   if(a==='alertCollect'){
+     const event=doc.packet.items.find(x=>x.id===k).inputs[0]
+     const code=doc.packet.code
+     const result=await api('investFilingCollect',{uid:event.uid,code},c.zone)
+     if(!valid())return
+     if(result.title!==event.title||result.listingVersion!==(event.evidence.revision>1?event.evidence.version:undefined)){
+       toast('披露版本已变，当前原件不能作为这条旧提醒的依据。');return
+     }
+     const stock=v.pool.find(s=>s.code===code)
+     if(stock&&!stock.filings.some(x=>x.id===result.id))stock.filings.unshift(result)
+     toast('已收录，预览核验时可查阅同版本选段。')
+     return open(c,doc.packet.id)
+   }else if(a==='alertSave'||a==='alertMute'){
+     const body={code:k,rev:v.ruleEdit.rev}
+     if(a==='alertMute')body.mute=!v.ruleEdit.muted
+     else{
+       for(const key of ['price','volume','gap','cooldown']){
+         const input=q('#rule-'+key)
+         if(!input.reportValidity())return
+         body[key]=Number(input.value)
+       }
+       body.events=q('#rule-events').checked
+     }
+     await call(c,'Rules',body)
+   }else if(a==='alertAck')await call(c,'Detail',{id:k,ack:!doc.ack})
+   else if(a==='alertPreview'){
+     const p=await call(c,'Preview',{id:k})
+     if(!valid())return
+     v.alertPreview={id:k,ticket:p.ticket,offer:p.offer}
+     const runtime=p.runtime
+     c.dialog('核对发送内容　·　'+html(doc.packet.code),`<div class="aiPrompt">
+       <p>${html([runtime.provider,runtime.model,runtime.host].filter(Boolean).join(' · ')||runtime.error||'未配置')}　当前未发送</p>
+       <pre>${html(p.instructions||'')}\n${html(p.prompt)}</pre>
+       ${p.ticket?btn('alertSend','仅分析这条提醒',k,'primary'):''} ${btn('alertDetail','返回',k)}
+       ${p.offer?`<p>另行授权后，工作台打开期间会将本股新出现的多项异常、重点披露或财务背离按上述格式发送到同一路由，可含财务摘要和一份已入库同版本 PDF 的节选。最长两小时，当天有效，至多尝试三次。只保留一只股票的授权，可在异动列表停止。不会代替你确认提醒。</p>${btn('alertOn','仅授权后续自动核验',k,'active')}`:''}</div>`)
+     return
+   }else if(a==='alertOff')await call(c,'Permit',{enabled:false})
+   else if(a==='alertOn'||a==='alertSend'){
+     const p=v.alertPreview
+     if(!p||p.id!==k)return
+     delete v.alertPreview
+     if(a==='alertOn')await call(c,'Permit',{enabled:true,offer:p.offer})
+     else{
+       c.dialog('AI 正在核验','<p>关闭后仍会保存通过引用检查的结果。</p>')
+       let result
+       try{result=await call(c,'Generate',{id:k,ticket:p.ticket})}
+       catch(e){
+         if(valid())c.dialog('本次核验未保存',`<p>${html(e.message)}</p>${btn('alertDetail','返回证据',k,'active')}`)
+         return
+       }
+       if(valid()&&result.empty)toast('证据不足，未生成新问题。')
+     }
+   }
+   if(valid())return open(c,a==='alertSend'||a==='alertOn'?k:'')
+ }
+ return {pending,badge,focus,poll,action,detail}
 })()
 Invest.register('AI 投研',InvestAI)

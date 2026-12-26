@@ -36,9 +36,12 @@ def listings(stock):
             url = pdf_url(stock['code'], e['uid'], e.get('url', ''))
         except ValueError:
             continue
+        # An issuer may change a listing in place, even at the same URL.
+        version = e.get('evidence',{})
+        binding = dict(listingVersion=version['version']) if version.get('revision',1)>1 else {}
         yield dict(code=stock['code'], uid=e['uid'], title=e['title'], date=e['date'],
                    time=e['time'], source=e['source'], link=e['url'], url=url,
-                   report=bool(REPORT.search(e['title'])))
+                   report=bool(REPORT.search(e['title'])),**binding)
 
 
 def download(url):
@@ -106,7 +109,7 @@ def collect(code, uid, refresh=False):
     with store.locks[hash((str(base), code)) % len(store.locks)]:
         with store.connect() as db:
             doc = lookup(db, code, uid)
-            versions = [x for x in catalogue(db, code) if all(x[k]==v for k,v in doc.items())]
+            versions = [x for x in catalogue(db, code) if all(x.get(k)==v for k,v in doc.items())]
         if versions and not refresh:
             original(base, versions[0]['digest'])
             return versions[0]
@@ -147,10 +150,19 @@ def read(ident):
     return doc
 
 
+def verified_pages(doc):
+    """Revalidate the local bytes even when PDFKit output has been cached."""
+    desk.check(read(doc['id'])==doc,'财报归属或版本已变化。')
+    original(desk.root(),doc['digest'])
+    return extract(doc['digest'],desk.root())
+
+
 def action(d):
     if d['op']=='investFilingCollect':
         return collect(d.get('code'), d.get('uid'), d.get('refresh') is True)
     doc = read(d.get('id'))
+    if 'expectedDigest' in d:
+        desk.check(d['expectedDigest']==doc['digest'],'原件已换版，请重新核对引用。')
     raw = original(desk.root(), doc['digest'])
     page = d.get('page', 1)
     desk.check(type(page) is int and 1<=page<=doc['pages'], '请选择有效的 PDF 页码。')
