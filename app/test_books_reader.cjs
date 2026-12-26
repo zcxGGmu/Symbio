@@ -1708,6 +1708,85 @@ finally:
   }
 }
 
+async function checkReports(){
+  const data=JSON.parse(require('node:child_process').execFileSync('python3',['-B','-c',
+    'from test_books_reports import specimen;import json;print(json.dumps(specimen()))'],{cwd:__dirname}))
+  const calls=[],controller=new AbortController()
+  let hold,release,stale=false
+  const mounted=vm.runInContext('BookReader',env).mount({host,practice:false,signal:controller.signal,request:(op,body,practice)=>{
+    assert.equal(practice,false)
+    assert.equal(body.scene,'read')
+    calls.push({op,body})
+    if(op==='bookLibrary')return data.shelf
+    if(op==='bookOpen')return data.books.find(b=>b.chapter===body.chapter)
+    if(op==='bookProgressSave')return {...data.books[Number(body.chapter.slice(1))-1],progress:{anchor:body.anchor,rev:1}}
+    assert.equal(body.editionRev,1)
+    assert.equal(body.until,body.anchors.at(-1))
+    assert(!body.anchors.some(a=>'text' in a))
+    const p=data.preview
+    if(op==='bookReportInspect'){
+      assert(!('question' in body))
+      const paragraphs=p.paragraphs.slice(0,body.anchors.length)
+      return {format:p.format,paragraphs,editionRev:stale?2:1,coverage:{...p.coverage,complete:paragraphs.length,
+        selected:paragraphs.reduce((n,row)=>n+Array.from(row.text).length,0)}}
+    }
+    assert.deepEqual([...body.scope],['c1/p1','c1/p2','c2/p1','c2/p2'])
+    assert.equal(body.question,p.question)
+    if(op==='bookReportPreview')return {...p}
+    assert.equal(op,'bookReportGenerate')
+    assert.equal(body.ticket,p.ticket)
+    return hold?new Promise(resolve=>{release=()=>resolve(data.result)}):data.result
+  }})
+  const page=views.at(-1),click=async key=>{page.fire('click',key);await tick()}
+  const shown=text=>assert(page.innerHTML.includes(text),'Missing '+text)
+  const hidden=text=>assert(!page.innerHTML.includes(text),'Unexpected '+text)
+  await click('library');await click('open-0')
+  await click('mark-1');await click('mark-2');await click('section-1')
+  await click('mark-1');await click('mark-2')
+  await click('rpStart')
+  assert.equal(calls.at(-1).op,'bookReportInspect')
+  shown('完整段落');shown('带着问题读')
+  page.fire('input','rpQuestion',data.preview.question)
+  await click('rpPreview')
+  shown('查看请求正文与系统指令')
+  assert(!calls.some(c=>c.op==='bookReportGenerate'))
+  await click('rpRange-0')
+  hidden('昨夜下过雨');hidden('发送前核对')
+  await click('rpRange-3')
+  await click('rpPreview')
+  hold=true;await click('rpGenerate')
+  await click('cancel')
+  release();await tick()
+  hidden('逐项查证')
+  hold=false;await click('rpPreview');await click('rpGenerate')
+  shown('逐项查证');shown('实际引用 3 / 4 处选文');shown('离线演示材料 4 处 · 49 字');hidden('本轮已发送')
+  assert.equal(mounted.closeState(),'draft')
+  await click('rpChecked');shown('已核对 0 / 2')
+  await click('rpCite-0-0')
+  shown('<mark>石阶留下水痕</mark>')
+  await click('rpCite-0-1')
+  shown('<mark>石阶已经干了</mark>')
+  await click('rpChecked');shown('已核对 1 / 2')
+  await click('rpPoint-1');shown('限制条件')
+  await click('rpCite-1-1')
+  shown('<mark>昨夜下过雨</mark>')
+  await click('rpDoubt');shown('存疑 1')
+  await click('rpOther-4')
+  shown('<mark>两次观察之间没有水位记录。</mark>')
+  assert.equal(calls.filter(c=>c.op==='bookReportGenerate').length,2)
+  env.window.confirm=()=>false
+  try{await click('rpBack');shown('逐项查证')}finally{env.window.confirm=()=>true}
+  stale=true
+  await click('rpCite-1-0')
+  hidden('逐项查证');hidden('实际引用');hidden('已核对 1 / 2');hidden('昨夜下过雨')
+  stale=false
+  await click('rpRetry')
+  shown('昨夜下过雨');hidden('逐项查证')
+  await click('rpBack')
+  controller.abort()
+  console.log('OK: report scope, confirmation, cancellation, literal evidence, limitations, decisions and stale edition')
+}
+
 async function checkGenres(){
   const {execFileSync}=require('node:child_process')
   const scenes=JSON.parse(execFileSync('python3',['-B','-c',
@@ -1830,4 +1909,4 @@ async function checkGenres(){
   console.log('OK: genre selection, local lookup, source bounds, model confirmation and stale responses')
 }
 
-checkReader().then(checkListening).then(checkGenres).then(checkMaps).then(checkLesson).then(checkRescue).then(checkLibrary).then(checkEpub).catch(error=>{console.error(error);process.exitCode=1})
+checkReader().then(checkListening).then(checkReports).then(checkGenres).then(checkMaps).then(checkLesson).then(checkRescue).then(checkLibrary).then(checkEpub).catch(error=>{console.error(error);process.exitCode=1})
