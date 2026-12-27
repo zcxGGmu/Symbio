@@ -1,0 +1,8 @@
+<!-- Symbio scene icon from app/visuals.js -->
+<svg xmlns="http://www.w3.org/2000/svg" width="60" height="60" viewBox="0 0 60 60">
+ <defs><linearGradient id="paint-radar" x1="0" y1="0" x2=".55" y2="1"><stop stop-color="#85d5c6"/><stop offset="1" stop-color="#159b9a"/></linearGradient></defs>
+  <circle cx="29" cy="31" r="24" fill="url(#paint-radar)"/><circle cx="29" cy="31" r="21" fill="#157278" opacity=".24"/>
+  <g fill="none" stroke="#d3fff2" stroke-width="1.35" opacity=".9"><circle cx="29" cy="31" r="19"/><circle cx="29" cy="31" r="11"/>
+   <path d="M8 31h42M29 10v42" opacity=".5"/></g>
+  <path d="m29 31 3-22q9 1 14 7Z" fill="#bef592" opacity=".67"/><path d="M29 31 50 10" stroke="#f1ffb7" stroke-width="3.3" stroke-linecap="round"/>
+  <circle cx="29" cy="31" r="3" fill="#efffc0"/><circle cx="18" cy="23" r="3" fill="#ffe68e"/><circle cx="38" cy="42" r="2.4" fill="#ddffbb"/></svg>

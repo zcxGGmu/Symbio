@@ -1,0 +1,12 @@
+<!-- Symbio scene icon from app/visuals.js -->
+<svg xmlns="http://www.w3.org/2000/svg" width="60" height="60" viewBox="0 0 60 60">
+ <defs><linearGradient id="paint-review" x1="0" y1="0" x2=".55" y2="1"><stop stop-color="#57cfad"/><stop offset="1" stop-color="#128673"/></linearGradient></defs>
+  <g transform="rotate(-10 30 30)"><rect x="10" y="9" width="37" height="46" rx="7" fill="#0e605b"/>
+  <rect x="13" y="7" width="33" height="45" rx="5" fill="#f5fffc"/>
+  <rect x="10" y="5" width="36" height="44" rx="5" fill="url(#paint-review)"/>
+  <path d="M17 5v44" stroke="#fff" stroke-opacity=".4" stroke-width="1.5"/>
+  <path d="M23 16h15M23 21h9" stroke="white" stroke-width="2.6" stroke-linecap="round"/></g>
+  <path d="m34 44 15-23 6 4-15 23-8 5z" fill="#0e605b" opacity=".24"/>
+  <g transform="rotate(33 45 35)"><path d="M41 21q0-4 4-4t4 4v25l-4 8-4-8Z" fill="#ffcb72"/>
+  <path d="M45 21h4v25h-4z" fill="#ed9452"/><path d="M41 46h8l-4 8Z" fill="#fff0c9"/><path d="m43 50 2 4 2-4Z" fill="#275852"/>
+  <rect x="41" y="21" width="8" height="3" fill="#f7fffb"/></g></svg>

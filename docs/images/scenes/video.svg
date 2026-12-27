@@ -1,0 +1,8 @@
+<!-- Symbio scene icon from app/visuals.js -->
+<svg xmlns="http://www.w3.org/2000/svg" width="60" height="60" viewBox="0 0 60 60">
+ <defs><linearGradient id="paint-video" x1="0" y1="0" x2=".55" y2="1"><stop stop-color="#b5a0fa"/><stop offset="1" stop-color="#8564dd"/></linearGradient></defs>
+  <rect x="5" y="20" width="50" height="33" rx="6" fill="url(#paint-video)"/>
+  <path d="M5 20h50v8H5Z" fill="#5c45ae"/><path d="m12 20 6 8h7l-6-8zm18 0 6 8h7l-6-8z" fill="#ebe1ff"/>
+  <g transform="rotate(-13 5 20)"><path d="M5 19v-6q0-3 3-3h43q4 0 4 4v5z" fill="#7554ca"/>
+  <path d="m13 19 6-9h7l-6 9zm17 0 6-9h7l-6 9z" fill="#faf6ff"/></g>
+  <path d="M25 34q0-2 2-1l11 6q2 1 0 2l-11 6q-2 1-2-1z" fill="white"/></svg>

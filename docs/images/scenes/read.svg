@@ -1,0 +1,10 @@
+<!-- Symbio scene icon from app/visuals.js -->
+<svg xmlns="http://www.w3.org/2000/svg" width="60" height="60" viewBox="0 0 60 60">
+ <defs><linearGradient id="paint-read" x1="0" y1="0" x2=".55" y2="1"><stop stop-color="#8cc3ff"/><stop offset="1" stop-color="#467ee1"/></linearGradient></defs>
+  <path d="M3 16q15-2 27 5Q42 14 57 16v33q-15-2-27 4Q18 47 3 49Z" fill="#3358b4"/>
+  <path d="M4 13q14-2 26 5Q42 11 56 13v33q-15-2-26 5Q19 44 4 46Z" fill="url(#paint-read)"/>
+  <path d="M8 10q9-1 22 6Q43 9 52 10v32q-12-1-22 6-10-7-22-6Z" fill="#cfe6ff"/>
+  <path d="M10 6q11 1 20 8v33q-8-6-20-8Z" fill="#eef8ff"/>
+  <path d="M50 6q-11 1-20 8v33q8-6 20-8Z" fill="#8cc3ff"/>
+  <path d="M14 16q7 1 12 5m-12 2q7 1 12 5m-12 2q5 1 9 4M35 21q5-4 11-5m-11 12q5-4 11-5m-11 12q4-3 8-4" stroke="#376fd4" opacity=".58" stroke-width="1.8" stroke-linecap="round"/>
+  <path d="M40 9.3v13l3-4 3 1.5V6.8Z" fill="#ffbb52"/></svg>

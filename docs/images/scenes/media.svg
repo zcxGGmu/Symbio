@@ -1,0 +1,3 @@
+<!-- Symbio scene icon from app/visuals.js -->
+<svg xmlns="http://www.w3.org/2000/svg" width="60" height="60" viewBox="0 0 60 60">
+ <defs><linearGradient id="paint-media" x1="0" y1="0" x2=".55" y2="1"><stop stop-color="#84dac6"/><stop offset="1" stop-color="#088c76"/></linearGradient></defs><rect x="5" y="9" rx="7" width="48" height="40" fill="url(#paint-media)"/><path d="M7 20H51M21 20V47" stroke="white" stroke-width="3"/><path d="M32 26L44 34L32 41Z" fill="white"/></svg>

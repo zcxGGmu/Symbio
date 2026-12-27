@@ -1,0 +1,7 @@
+<!-- Symbio scene icon from app/visuals.js -->
+<svg xmlns="http://www.w3.org/2000/svg" width="60" height="60" viewBox="0 0 60 60">
+ <defs><linearGradient id="paint-inspiration" x1="0" y1="0" x2=".55" y2="1"><stop stop-color="#ffe68b"/><stop offset="1" stop-color="#f39a38"/></linearGradient></defs>
+  <path d="M22 43c0-8-9-9-9-20a17 17 0 1 1 34 0c0 11-9 12-9 20Z" fill="url(#paint-inspiration)"/>
+  <path d="M19 22q1-8 9-10m0 30-3-16 5 4 5-4-3 16" fill="none" stroke="#fff9dc" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="22" y="42" width="16" height="11" rx="4" fill="#506999"/><path d="M23 47h14" stroke="#bacced" stroke-width="2"/>
+  <path d="M8 14l-4-3m4 16-5 1m49-14 4-3m-4 16 5 1" stroke="#eca334" stroke-width="3" stroke-linecap="round"/></svg>
