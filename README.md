@@ -29,7 +29,7 @@
 
 A reading note can become your next story. A voiceover that took three attempts might be worth revisiting in your weekly review. Each workspace keeps its own tasks, chats, and layout. You decide which summary to share across workspaces.
 
-These screenshots show the source build with fictional examples. Five workspaces have dedicated views. Four use shared components with their own task templates.
+These views show the source build. The research demo uses public sources. The other examples are fictional. Five workspaces have dedicated views. Four use shared components with their own task templates.
 
 ### <img src="docs/images/scenes/review.svg" width="28" align="center" alt=""> Personal review · What would you do again tomorrow?
 
@@ -43,34 +43,19 @@ You set aside two evenings for reading and spent both recording voiceovers. Woul
 
 #### Research library
 
-Keep papers, web articles, GitHub repository snapshots, and your own test notes together by topic. Add material yourself or ask the dedicated **DeepSeek Harness (DSH)** chat to find public sources. Review each one before saving it. Subscriptions put new articles in a queue for you to consider.
+**One prompt on the right. Three sources and an illustrated report on the left.** We started with an empty library and sent DeepSeek Harness (DSH) a single message, translated here from Chinese.
 
-Select a passage or draw a box around a figure to ask DSH about it. Once you have a few sources, ask for a report with citations you can follow back to the originals. This example uses two fictional test logs and a hand-written report.
+> Find the original DeepSeek-R1 paper (2501.12948v1), the Chinese launch announcement, and the official GitHub repository. Save them in a “DeepSeek-R1” folder. Write a report in Chinese with citations and use Figure 1 to show where R1 outperforms V3.
 
-> Does a file index help an agent find the right passage? Compare the two logs, cite the source of each number, and tell me what evidence is missing.
+[![Symbio recording. DSH searches on the right. As each item is approved, the paper, announcement, GitHub snapshot, and illustrated report appear in the folder on the left.](docs/images/scenes/knowledge-r1.gif)][movie]
 
-**Read the report.** The agent found the right passage for 6 of 10 questions without an index and 9 of 10 with one. Can the index take credit for all three extra matches?
+[**Full recording · 52s MP4**][movie] · [Full-size screenshot](docs/images/scenes/knowledge-r1.png) · [Try the original prompt][demo]
 
-[![The report lists 6 and 9 correct matches and links each result to the first version of its test log.](docs/images/scenes/knowledge-report.png)](docs/images/scenes/knowledge-report.png)
+DSH located the [22-page paper](https://arxiv.org/pdf/2501.12948v1), [launch announcement](https://www.deepseek.com/news/deepseek-r1/), and [official GitHub repository](https://github.com/deepseek-ai/DeepSeek-R1/tree/0cf78561f1d51c84a21b2190626b21116d5c68bb). Each source joined the folder after approval. Expanding the repository reveals the README at the saved commit.
 
-**Check the source.** In Symbio, citation `[2]` opens the version of log B used in the report. Read the two logs side by side and a second difference emerges. Every question in B also **gave away the article title**. Save that observation as an open question along with the version and line number of each excerpt.
+**Open the figure to check the numbers.** DSH embedded Figure 1 and checked it against the repository’s benchmark table. R1’s Pass@1 score beat V3’s by **40.6 percentage points** on AIME 2024 and **2.3 points** on MMLU. Selecting the chart in Symbio opens page 1 of the original paper.
 
-[![Log B and the saved comparison with log A. Each excerpt has a version, a line number, and a link to the original.](docs/images/scenes/knowledge-compare.png)](docs/images/scenes/knowledge-compare.png)
-
-<details>
-<summary><strong>What happens when you remove the titles?</strong> Open the follow-up note</summary>
-
-In this simulated retest, both groups get the same questions and only B gets the index. Both score 6 out of 10, yet only B gets question 4 right and only A gets question 8 right. Those two passages are a good place to start the next review.
-
-The test note keeps the plan, results, and counterexamples together in Agent 项目汇总. You can return to the source from the note or see the results alongside the source.
-
-[![The follow-up note records the procedure, environment, two mismatches, and questions for the next review.](docs/images/scenes/knowledge-retest.png)](docs/images/scenes/knowledge-retest.png)
-
-</details>
-
-**Local comparisons work without a model.** Asking DSH to analyze material sends what it reads to a remote model.
-
-[Try it with these two logs][demo] · [Sources and subscriptions (中文)][library] · [Figures and citations (中文)][knowledge]
+[Sources and subscriptions (中文)][library] · [Figures and citations (中文)][knowledge]
 
 ### <img src="docs/images/scenes/read.svg" width="28" align="center" alt=""> Reading · What did the author say, and what did you infer?
 
@@ -173,7 +158,8 @@ Thanks to [Luanyujia Workbench](https://github.com/mashanglinyu/luanyujia-workbe
 [journal]: USER_GUIDE.md#个人复盘--笔记库
 [knowledge]: USER_GUIDE.md#从公开来源做图文研究
 [library]: USER_GUIDE.md#知识收集
-[demo]: docs/quickstart.en.md#compare-two-test-logs
+[demo]: docs/quickstart.en.md#research-deepseek-r1-with-one-prompt
+[movie]: https://github.com/zcxGGmu/Symbio/raw/refs/heads/main/docs/images/scenes/knowledge-r1.mp4
 [news]: USER_GUIDE.md#ai-每日新闻
 [story]: docs/quickstart.en.md#read-a-passage-and-check-your-interpretation
 [reader]: app/books/R20.md#已有能力与实际边界

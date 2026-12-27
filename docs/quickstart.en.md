@@ -73,9 +73,28 @@ Suppose you want your weekly review to distinguish what happened from your inter
 3. **Look for a pattern.** If two reviewed tasks under the same review topic flag “treating a guess as a fact” (把猜想写成事实), Growth Records (成长记录) brings both together. Choose 核对并提议 to compare what you tried and how it went.
 4. **Use the lesson next time.** Propose a memory such as “Write down what happened, then give two possible explanations.” Approve it in Long-term Memory (长期记忆). On your next review, select it and check the model input (预览模型输入).
 
+### Research DeepSeek-R1 with one prompt
+
+[Watch the 52-second recording](https://github.com/zcxGGmu/Symbio/raw/refs/heads/main/docs/images/scenes/knowledge-r1.mp4) · [Open the full-size screenshot](images/scenes/knowledge-r1.png)
+
+Open 练习区 → 个人复盘 → 笔记库 → 知识收集 in the source build. The research chat uses DSH even when general chat uses Codex. Queries go to search providers. The remote model receives the material it reads, including full page images for visual analysis. Usage may incur charges in practice mode too. For a local exercise, [compare two test logs][logs].
+
+The recording began with an empty library. Send the original prompt in the right pane.
+
+> 帮我研究 DeepSeek-R1，搜索首版论文（2501.12948v1）、中文发布公告和官方 GitHub 仓库，收进「DeepSeek-R1」目录，再写一份带出处的中文报告，用论文图 1 说明 R1 比 V3 强在哪。
+
+1. **Create the folder.** Check the plan and choose 确认新建目录. DeepSeek-R1 appears on the left.
+2. **Check each source.** Choose 确认收录这一篇 for the [first paper](https://arxiv.org/pdf/2501.12948v1) and the [launch announcement](https://www.deepseek.com/news/deepseek-r1/). For the [GitHub repository](https://github.com/deepseek-ai/DeepSeek-R1/tree/0cf78561f1d51c84a21b2190626b21116d5c68bb), verify the commit before selecting 确认保存仓库. The recording uses `0cf78561f1d5`.
+3. **Review the draft.** Select 在左侧预览全文. Compare the figure with the repository’s evaluation table. On AIME 2024 the difference is 79.8 − 39.2 = 40.6 percentage points. On MMLU it is 90.8 − 88.5 = 2.3.
+4. **Save and trace a citation.** Select 确认保存研究报告. Open Figure 1 in the saved report to inspect page 1 of the paper, then choose 返回报告.
+
+[![The saved report with Figure 1, the three sources in the folder on the left, and the DSH summary on the right.](images/scenes/knowledge-r1.png)](images/scenes/knowledge-r1.png)
+
+The video condenses waiting time and adds bilingual captions and click markers. In this run, a GitHub keyword search missed the project, so DSH opened the official repository directly. It also corrected two drafts that failed citation checks. The saved report has 24 source locations and one embedded figure. Search results and generated text can vary.
+
 ### Compare two test logs
 
-Switch to 练习区 and open 个人复盘 → 笔记库 → 知识收集. These fictional logs are the ones in the README. You can save, compare, and annotate them without a model.
+Switch to 练习区 and open 个人复盘 → 笔记库 → 知识收集. This separate exercise uses fictional logs. You can save, compare, and annotate them without a model.
 
 Choose 收集 for each log. Set 主题 to 原文检索, 类型 to 实测, and 原文范围 to 实测记录. Copy each heading into 标题 and the text below it into 原文, then choose 保存到书架.
 
@@ -166,6 +185,7 @@ Drag workspace names to reorder the sidebar. Shortcuts `⌘1` through `⌘9` fol
 
 [install]: #install-the-macos-app
 [build]: #build-from-source
+[logs]: #compare-two-test-logs
 [ai]: #agent-backends
 [practice]: #first-steps
 [backup]: #data-and-backups

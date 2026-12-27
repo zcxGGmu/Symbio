@@ -27,7 +27,7 @@
 
 一条读书笔记可以成为下期选题，一段反复重录的旁白也值得写进周复盘。每个场景分别保存任务、会话和布局。跨场景合作时，由你选择分享哪段摘要。
 
-以下截图来自源码版，均使用示例资料。**五个场景有专属页面**，另外四个使用通用组件和各自的任务模板。
+以下画面来自源码版。知识收集演示使用公开资料，其余场景使用示例资料。**五个场景有专属页面**，另外四个使用通用组件和各自的任务模板。
 
 ### <img src="docs/images/scenes/review.svg" width="28" align="center" alt=""> 个人复盘 · 什么值得再做一次？
 
@@ -39,34 +39,19 @@
 
 #### 知识收集
 
-围绕一个问题，把论文、网页、GitHub 仓库快照和自己的实测记录放进同一个主题。你可以手动收录，也可以请 **DeepSeek Harness（DSH）** 查找公开资料，逐篇核对后再保存。想长期跟进，订阅会把新文章放进候选列表。
+**在右侧问一句，左侧多了三份资料和一份图文报告。** 这次实录从空白知识库开始，只给 DeepSeek Harness（DSH）发了一条消息。
 
-读论文时，可以选中一段原文或框出一张图表，请 DSH 解释。读完几篇后，可以让它写一份带引用的报告，逐条回到原文核对。下面用两份虚构的检索记录和一份手工编写的报告演示。
+> 帮我研究 DeepSeek-R1，搜索首版论文（2501.12948v1）、中文发布公告和官方 GitHub 仓库，收进「DeepSeek-R1」目录，再写一份带出处的中文报告，用论文图 1 说明 R1 比 V3 强在哪。
 
-> 给 Agent 一份文件目录，找原文会更准吗？对照两份记录，标出每个数字的出处，看看还缺什么证据。
+[![Symbio 知识收集实录。右侧 DSH 检索并请求确认，左侧依次出现 DeepSeek-R1 论文、发布公告、GitHub 仓库和嵌入图 1 的报告。](docs/images/scenes/knowledge-r1.gif)][movie]
 
-**先看报告。** 各做 10 道题，A 组没有目录，找对 6 道。B 组有目录，找对 9 道。多找对的 3 道题，能归功于目录吗？
+[**高清实录 · 52 秒 MP4**][movie]　·　[放大查看报告截图](docs/images/scenes/knowledge-r1.png)　·　[用同一句话试一次][demo]
 
-[![知识收集中的研究报告。表格并列两组结果，引用编号 1 和 2 分别指向两份实测记录的第一版。](docs/images/scenes/knowledge-report.png)](docs/images/scenes/knowledge-report.png)
+DSH 找到 [22 页的首版论文](https://arxiv.org/pdf/2501.12948v1)、[中文发布公告](https://www.deepseek.com/news/deepseek-r1/)和[官方 GitHub 仓库](https://github.com/deepseek-ai/DeepSeek-R1/tree/0cf78561f1d51c84a21b2190626b21116d5c68bb)。每份材料经你确认后才进入左侧目录。展开仓库，就能读到收录时那个版本的 README。
 
-**回到原文。** 在客户端点报告里的 `[2]`，就能读到写报告时引用的版本。并排一看，B 组的每道题里还写了**文章标题**。这轮很难分清是哪种提示起了作用。把判断记为「待验证」，连同两段原文的版本和行号一起保存。
+**报告里的图可以点开。** DSH 把论文图 1 嵌入报告，并用仓库里的评测表核对数字。R1 相比 V3，AIME 2024 的 Pass@1 高出 **40.6 个百分点**，MMLU 则高出 **2.3 个百分点**。点击图表就能回到首版论文第 1 页，核对两组柱子。
 
-[![从第 2 条引用打开 B 组原文。我的研究对照并排显示两组的题目提示、原文版本、行号和待验证的判断。](docs/images/scenes/knowledge-compare.png)](docs/images/scenes/knowledge-compare.png)
-
-<details>
-<summary><strong>去掉篇名提示，结果怎样？</strong> 展开复测笔记</summary>
-
-这次模拟复测中，两组用同样的题目，只给 B 组目录。两组各找对 6 道，但第 4 题只有 B 组答对，第 8 题只有 A 组答对。下次复盘，就从这两段找错的原文开始。
-
-「实测」把计划、结果和反例保存在「Agent 项目汇总」。从笔记能回到研究原文，从原文也能看到后续结果。
-
-[![Agent 项目汇总中的模拟复测笔记，记录了复现步骤、环境、两道结果不同的题和下一次要核查的问题。](docs/images/scenes/knowledge-retest.png)](docs/images/scenes/knowledge-retest.png)
-
-</details>
-
-**本机对照无需模型。** 知识收集的专属会话目前使用 DSH，研读时会将所读资料发送给远程模型。
-
-[用这两份记录亲手试一次][demo]　·　[收录与订阅][library]　·　[研读图表与核对引用][knowledge]
+[知识收集与订阅][library]　·　[研读图表与核对引用][knowledge]
 
 ### <img src="docs/images/scenes/read.svg" width="28" align="center" alt=""> 书籍阅读 · 区分原文和推断
 
@@ -167,7 +152,8 @@ Symbio 面向 macOS、Windows 和 Linux，**目前仅适配 macOS**。上面的�
 [journal]: USER_GUIDE.md#个人复盘--笔记库
 [knowledge]: USER_GUIDE.md#从公开来源做图文研究
 [library]: USER_GUIDE.md#知识收集
-[demo]: USER_GUIDE.md#用两份记录练习对照
+[demo]: USER_GUIDE.md#用一句话研究-deepseek-r1
+[movie]: https://github.com/zcxGGmu/Symbio/raw/refs/heads/main/docs/images/scenes/knowledge-r1.mp4
 [news]: USER_GUIDE.md#ai-每日新闻
 [story]: USER_GUIDE.md#练习二--从读书笔记到视频开场
 [reader]: app/books/R20.md#已有能力与实际边界
