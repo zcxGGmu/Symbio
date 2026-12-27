@@ -1,6 +1,6 @@
 # Getting started with Symbio
 
-[Overview](../README.en.md) · [Full guide in Chinese](../USER_GUIDE.md) · [Install][install] · [Build][build] · [Set up AI][ai] · [Practice][practice] · [Back up][backup]
+[Overview](../README.md) · [Full guide in Chinese](../USER_GUIDE.md) · [Install][install] · [Build][build] · [Set up AI][ai] · [Practice][practice] · [Back up][backup]
 
 The source build has nine workspaces and a choice of chat backends. The 4.0.1 installer has seven workspaces and uses DeepSeek Harness. The Chinese labels below match the controls in the app.
 
@@ -149,7 +149,7 @@ If two different reviewed tasks flag the same version of a memory as incorrect, 
 - **Research** — Choose 浏览模拟终端 in the practice library to explore synthetic data. [Comparing two filings](../app/investment/comparison-example.png) requires a local market database and filings. Coverage depends on the data source. Symbio has no brokerage connection or live order entry. [Research and simulation limits](../app/investment/status-2026-12-27.md)
 - **Creator studio** — Keep a master draft and prepare separate posts for each channel. Enter the results yourself after publication. Share a summary with Video when you want to make a cut. [Creator guide (中文)](creator-studio/README.md)
 - **Video production** requires separate local tools. Options include Qwen3-TTS for narration, ComfyUI for visuals, and WhisperX for subtitle timing. The example projects in the screenshots require separate local files. [Production workflow](creator-studio/voice.md) · [Local dependencies](creator-studio/film.md)
-- **Idea capture, Work, Hobbies, and Side projects** — On each workspace’s canvas, use `⇧⌘K` to add the checklist (场景清单) and `⇧⌘L` to arrange it below the note (便笺). The four screenshots in the [gallery](../README.en.md) show sample notes in narrow windows.
+- **Idea capture, Work, Hobbies, and Side projects** — On each workspace’s canvas, use `⇧⌘K` to add the checklist (场景清单) and `⇧⌘L` to arrange it below the note (便笺). The four screenshots in the [gallery](../README.md) show sample notes in narrow windows.
 
 Drag workspace names to reorder the sidebar. Shortcuts `⌘1` through `⌘9` follow the new order. Use `⌘0` to return home. Wide and narrow windows keep separate layouts. [Components (中文)][components] · [Appearance (中文)][appearance]
 

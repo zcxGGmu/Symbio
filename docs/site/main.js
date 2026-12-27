@@ -11,8 +11,7 @@ const translations = [
   [one('title'), 'textContent', 'Symbio · Personal AI workspace for Mac'],
   [one('meta[name="description"]'), 'content', 'Turn AI conversations into tasks. Explore the workspaces, try a sample handoff, and download Symbio for Apple Silicon.'],
   [one('#verify a:last-child'), 'href', 'https://support.apple.com/en-us/102445'],
-  [one('footer a[href$="README.en.md"]'), 'href', 'https://github.com/zcxGGmu/Symbio/blob/main/README.md'],
-  [one('#faq a[href$="#readme"]'), 'href', 'https://github.com/zcxGGmu/Symbio/blob/main/README.en.md'],
+  ...all('[data-en-href]').map(el => [el, 'href', el.dataset.enHref]),
 ].map(([el, key, en]) => ({
   el, key, en, zh: key === 'textContent' ? el.textContent : el.getAttribute(key),
 }));
