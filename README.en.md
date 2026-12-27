@@ -1,28 +1,39 @@
 <p align="center">
-  <img src="docs/images/symbio-header.svg" width="100%" alt="Symbio · A personal AI workspace for Mac">
+  <img src="docs/images/symbio-header.svg" width="100%" alt="Symbio · An AI system for personal growth">
 </p>
 
-<h3 align="center">Pick up where the conversation left off.</h3>
+<h3 align="center">Grow alongside your AI.</h3>
 
-<p align="center">
-  <a href="#installation"><img src="docs/images/editions.svg" width="405" alt="Apple Silicon · Download v4.0.1 · DSH and Codex chat in the source build"></a>
-</p>
 <p align="center">
   <strong><a href="#installation">Install</a></strong> · <a href="#build-from-source">Build</a> · <a href="#first-steps">Tour</a> · <a href="USER_GUIDE.md">Guide (中文)</a> · <a href="README.md">简体中文</a>
 </p>
 
-**Symbio is a personal AI workspace for Mac.** Each workspace saves its chats, tasks, and memories locally. Leave a thought beside the passage that sparked it. Send just the summary to Video. After reading your script aloud and revising it, decide which lessons AI should carry into the next draft.
+**Symbio is a personal growth system with support for multiple AI backends.** Work with AI to set goals, record what you tried, and review the results. When the same problem comes up again, look back at what actually helped. Save the lessons you trust in long-term memory so you can use them on your next task.
 
-- **[Download 4.0.1](https://github.com/zcxGGmu/Symbio/releases/download/v4.0.1/Symbio-4.0.1-macOS-arm64.dmg)** for seven workspaces, DSH sign-in, versioned tasks, handoffs, and long-term memory. [Release guide (中文)](https://github.com/zcxGGmu/Symbio/blob/v4.0.1/USER_GUIDE.md)
-- **[Build from main][build]** for [nine workspaces][workspaces], a dedicated reader, an investment terminal, [Codex chat][chat], daily AI news, and local video tools.
+- **AI backends** — Switch between [DeepSeek Harness and Codex][chat] in the source build. Planned integrations include Claude Code, OpenClaw, and Hermes.
+- **Platform support** — Symbio targets macOS, Windows, and Linux. **Only macOS is supported today.**
 
-[![The reading map for The Shopkeeper’s Diary. Solid lines connect passages, dotted lines mark inferences, and the right panel links back to the text.](docs/images/reading.png)](docs/images/reading.png)
+[![Symbio on first launch. The sidebar lists workspaces and personal tools. The home screen shows nine workspaces, task history, and a summary of upcoming reviews, memories, handoffs, and growth records.](docs/images/client-home.png)](docs/images/client-home.png)
 
-<p align="center"><sub>Source build · Offline reading exercise · Chinese interface · Click a screenshot to enlarge</sub></p>
+<p align="center"><sub>First launch from source · Press ⌘0 to return home</sub></p>
 
 ## First steps
 
+### Start with a habit you want to change
+
+Suppose you want your weekly review to distinguish what happened from your interpretation. Choose 切换到练习区 in the sidebar to try this example in the practice library.
+
+1. **Record what happened.** From the home screen choose 新建任务 → 个人复盘. Try “I planned to read on two evenings this week and spent both fixing voiceovers.” Treat “I lack discipline” as one possible explanation. Could the recording schedule have been too tight?
+2. **Make one change.** Next week, start recording half an hour earlier and keep everything else the same. On your review date, record how many evenings you read, complete the checks, and save the task as reviewed (已验收).
+3. **Look for a pattern.** If two reviewed tasks in the same workspace flag “treating a guess as a fact” (把猜想写成事实), Growth Records (成长记录) brings both together. Choose 核对并提议 to compare what you tried and how it went.
+4. **Use the lesson next time.** Propose a memory such as “Write down what happened, then give two possible explanations.” Approve it in Long-term Memory (长期记忆). On your next review, select it and check the model input (预览模型输入).
+
+<details>
+<summary><strong>Across workspaces · Turn a reading note into a video opening</strong></summary>
+
 ### Regulars visit more often. Why is there less cash in the till?
+
+[![The reading map for The Shopkeeper’s Diary. Solid lines connect passages, dotted lines mark inferences, and the right panel links back to the text.](docs/images/reading.png)](docs/images/reading.png)
 
 > Regulars came in more often, yet the till held even less cash than last month.<br>
 > Half the rice and oil we sold was still on the books.
@@ -34,16 +45,13 @@
 - **Installed app** — In Reading (书籍阅读), press `⌘N` and choose 填入虚构练习. Write down what you think happened and what evidence you’d still like to see. Save it to your Mac (保存到本机).
 - **Source** — Open 书籍阅读 → AI 导读 → 用一笔买卖演示. Move the collection slider from 60% to 100%. Suppose the shop sold ¥100 worth of goods and collected every yuan. Can you work out the profit? Choose 写下我的判断, enter your conclusion (现在的判断), select the passages that support it (原文依据), and save (保存研读). Return to 摘记 → 研读记录 to revise it later.
 
-<details>
-<summary><strong>See the interactive example and find the sample EPUB and PDF</strong></summary>
+#### The interactive example and sample books
 
 [![The original passage beside a hypothetical ¥100 sale, with ¥60 collected and ¥40 outstanding.](docs/images/reading-lesson.png)](docs/images/reading-lesson.png)
 
 The numbers are hypothetical. Two shops could each take in ¥100. With costs of ¥80 and ¥110, one makes ¥20 and the other loses ¥10.
 
 The trial library accepts **synthetic material only**. In 本地书库, choose 试读图文 EPUB or 试读 PDF to try bookmarks, annotations, citations, and report revisions. PDF reading requires PyMuPDF. [Reader capabilities (中文)][reader]
-
-</details>
 
 ### Turn the question into a video opening
 
@@ -52,6 +60,8 @@ Open a saved Reading **task**. In the source build, choose 组件画布 to creat
 - **Share one sentence.** Choose 发起协作, select Video (视频制作), and enter a summary such as “Suppose we sold ¥100 worth of goods today. Why is there only ¥60 in the till?” Set the purpose and expiry date, then choose 发到协作箱. Switch to Video, open the inbox (协作箱), and accept (接收并开始). The full note stays in Reading.
 - **Keep what worked.** Put the line in 草稿与成果 and read it aloud. Record what you heard, complete the checks, and save the task as reviewed (已验收). Use 手动提炼记忆 to propose a rule like “Before explaining an abstract idea, give the audience a sum to work out.” Approve it in Long-term Memory (长期记忆) to make it available for future drafts.
 - **Check the next prompt.** In a new video task, open 查原文与指定记忆, select the rule, and choose 应用到本轮 → 预览模型输入. Check the passages and versions that will go into the request.
+
+</details>
 
 <details>
 <summary>Can I revoke a handoff or correct a memory?</summary>
@@ -68,7 +78,7 @@ If two different reviewed tasks flag the same version of a memory as incorrect, 
 
 ## Workspaces
 
-Press `⌘0` in the source build for the [nine-workspace overview](docs/images/workspaces.png). Each workspace keeps its own chats, tasks, and layout. Drag items in the sidebar to reorder them. Shortcuts `⌘1` through `⌘9` follow the new order.
+The source build includes nine workspaces, each with its own chats, tasks, and layout. Drag items in the sidebar to reorder them. Shortcuts `⌘1` through `⌘9` follow the new order. [See the practice library](docs/images/workspaces.png)
 
 | [Investment research · Compare filings][research] | [Creator studio and Video · From script to final cut](docs/creator-studio/README.md) |
 | :--- | :--- |
@@ -98,7 +108,7 @@ On the component canvas, press `⇧⌘K` to choose from 11 components and `⇧�
 
 </details>
 
-## AI chat
+## AI backends
 
 In the source build, switch between **DeepSeek Harness (DSH)** and **Codex** in the lower right of the AI chat component (AI 会话). They keep separate histories. Unsent drafts stay with the original chat when you switch. Save anything important before quitting.
 
@@ -108,11 +118,20 @@ In the source build, switch between **DeepSeek Harness (DSH)** and **Codex** in 
 - **Codex** — Install and sign in to the Codex CLI or desktop app. Chat currently supports text. Press `Enter` to review the request, then choose 确认发送 to send it. Switching providers here affects this panel only. Task drafts, AI reading, and news digests still use DSH.
 
 > [!NOTE]
-> **Records live on your Mac. AI inference runs remotely.** Messages, relevant history, workspace instructions, and references may reach the selected provider, including in practice sessions. Check for sensitive content, fees, and retention policies. [Scheduled news digests][news] also call a remote model when enabled.
+> **Records are stored locally. AI inference runs remotely.** Messages, relevant history, workspace instructions, and references may reach the selected provider, including in practice sessions. Check for sensitive content, fees, and retention policies. [Scheduled news digests][news] also call a remote model when enabled.
 
 ## Installation
 
-**[Download Symbio 4.0.1](https://github.com/zcxGGmu/Symbio/releases/download/v4.0.1/Symbio-4.0.1-macOS-arm64.dmg)** · [SHA-256 file](https://github.com/zcxGGmu/Symbio/releases/download/v4.0.1/Symbio-4.0.1-macOS-arm64.dmg.sha256) · [Release notes (中文)](docs/releases/v4.0.1.md)
+<p align="center">
+  <a href="https://github.com/zcxGGmu/Symbio/releases"><img src="docs/images/editions.svg" width="405" alt="Apple Silicon · Download v4.0.1 · DSH and Codex chat in the source build"></a>
+</p>
+
+- **[Download 4.0.1](https://github.com/zcxGGmu/Symbio/releases/download/v4.0.1/Symbio-4.0.1-macOS-arm64.dmg)** for seven workspaces and chat through DeepSeek Harness (DSH). [Release guide (中文)](https://github.com/zcxGGmu/Symbio/blob/v4.0.1/USER_GUIDE.md)
+- **[Build from main][build]** for [nine workspaces][workspaces], a dedicated reader, an investment terminal, [Codex chat][chat], daily AI news, and local video tools.
+
+### Install the macOS app
+
+[SHA-256 file](https://github.com/zcxGGmu/Symbio/releases/download/v4.0.1/Symbio-4.0.1-macOS-arm64.dmg.sha256) · [Release notes (中文)](docs/releases/v4.0.1.md)
 
 The DMG is for **Apple Silicon Macs**. It targets macOS 13 or later, with limited testing across OS versions. Python and PyYAML are included. Before upgrading, back up with `⇧⌘B` and quit the old version with `⌘Q`.
 
@@ -183,7 +202,7 @@ Thanks to [Luanyujia Workbench](https://github.com/mashanglinyu/luanyujia-workbe
 
 [build]: #build-from-source
 [workspaces]: #workspaces
-[chat]: #ai-chat
+[chat]: #ai-backends
 [reader]: app/books/R20.md#已有能力与实际边界
 [memory]: USER_GUIDE.md#资料怎样长期积累
 [handoff]: USER_GUIDE.md#场景之间怎样合作

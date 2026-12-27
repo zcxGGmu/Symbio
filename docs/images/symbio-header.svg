@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1200" height="264" viewBox="0 0 1200 264" role="img" aria-labelledby="title">
-  <title id="title">Symbio · Personal AI Workspace</title>
+  <title id="title">Symbio · AI for Personal Growth</title>
   <defs>
     <linearGradient id="sky" x2="1" y2=".25">
       <stop stop-color="#faf9ed"/>
@@ -66,7 +66,7 @@
     <path fill="url(#grid)" d="M550 0H1200V264H550Z"/>
     <use xlink:href="#mark" transform="translate(68 56) scale(1.72)"/>
     <text x="194" y="144" font-family="Georgia, 'Times New Roman', serif" font-size="108" letter-spacing="-5" fill="#0d352f">Symbio</text>
-    <text x="79" y="204" font-family="Helvetica Neue, Arial, sans-serif" font-size="18" font-weight="600" letter-spacing="9.2" fill="#136c5b">PERSONAL AI WORKSPACE</text>
+    <text x="79" y="204" font-family="Helvetica Neue, Arial, sans-serif" font-size="18" font-weight="600" letter-spacing="8.4" fill="#136c5b">AI FOR PERSONAL GROWTH</text>
     <g transform="translate(866 132)">
       <ellipse rx="324" ry="85" transform="rotate(-13)" fill="none" stroke="#178c89" opacity=".24"/>
       <ellipse rx="357" ry="62" transform="rotate(16)" fill="none" stroke="white" stroke-width="1.6" opacity=".9"/>

@@ -1,28 +1,39 @@
 <p align="center">
-  <img src="docs/images/symbio-header.svg" width="100%" alt="共生 Symbio · Mac 上的个人 AI 工作台">
+  <img src="docs/images/symbio-header.svg" width="100%" alt="共生 Symbio · AI 个人成长系统">
 </p>
 
-<h3 align="center">共生 · 让每次对话，都有下文。</h3>
+<h3 align="center">人与智能，共同进化。</h3>
 
-<p align="center">
-  <a href="#安装与配置"><img src="docs/images/editions.svg" width="405" alt="Apple Silicon · 下载版 4.0.1 · 源码版会话支持 DSH 和 Codex"></a>
-</p>
 <p align="center">
   <strong><a href="#安装与配置">下载</a></strong> · <a href="#从源码运行">源码</a> · <a href="#第一次使用">上手体验</a> · <a href="USER_GUIDE.md">使用手册</a> · <a href="README.en.md">English</a>
 </p>
 
-**Symbio 是 Mac 上的个人 AI 工作台。** 每个场景的对话、任务和记忆都保存在本机。读书时，把判断留在原句旁。写脚本时，只把选好的摘要交给「视频制作」。试读和改稿之后，由你决定哪条经验值得让 AI 下次沿用。
+**Symbio（共生）是一个 AI 个人成长系统，支持多种 AI 后端。** 你可以和 AI 一起设定目标、记录行动、复盘结果。遇到反复出现的问题时，翻看过去的尝试，找出真正有效的调整。经你确认的方法会存入长期记忆，供下次任务使用。
 
-- **[安装版 4.0.1](https://github.com/zcxGGmu/Symbio/releases/download/v4.0.1/Symbio-4.0.1-macOS-arm64.dmg)**　7 个场景，支持 DSH 账号直连、任务版本、跨场景协作和长期记忆。[安装版手册](https://github.com/zcxGGmu/Symbio/blob/v4.0.1/USER_GUIDE.md)
-- **[源码版 main][build]**　[9 个场景][workspaces]，新增阅读工作台、投资终端、[Codex 会话][chat]、AI 每日新闻和本机视频制作工具。
+- **AI 后端**　源码版支持 [DeepSeek Harness 和 Codex][chat]，可在会话中切换。计划接入 Claude Code、OpenClaw、Hermes 等。
+- **平台适配**　Symbio 面向 macOS、Windows 和 Linux，**目前仅适配 macOS**。
 
-[![《小店日记》阅读地图。左边是章节目录，中间用实线标出原文、虚线标出推测，右边可以核对引文和写摘记。](docs/images/reading.png)](docs/images/reading.png)
+[![Symbio 客户端首次启动。左侧是场景导航和个人空间，右侧是新建任务、记录记忆、九个工作场景、任务记录和工作概览。](docs/images/client-home.png)](docs/images/client-home.png)
 
-<p align="center"><sub>源码版 · 《小店日记》离线练习 · 实线连接原文，虚线标出推测 · 点击截图查看原图</sub></p>
+<p align="center"><sub>源码版首次启动 · 按 ⌘0 返回总览</sub></p>
 
 ## 第一次使用
 
+### 从一个想改变的习惯开始
+
+比如，你想在每周复盘时分清“发生了什么”和“我为什么这么想”。在侧栏点「切换到练习区」，就可以用虚构材料试一遍。
+
+1. **记录一次经历。** 在首页点「新建任务 → 个人复盘」。写下“这周计划读书两晚，两晚都在改配音”。把“我总是缺乏自律”留作一种解释，再想想录音计划是否排得太满。
+2. **试一个小改变。** 下周把录音提前半小时，其他安排照旧。到复查日，记录实际读了几晚，把结果写进任务，完成核验后保存为「已验收」。
+3. **找到反复出现的问题。** 如果同一场景的两项已验收任务都标记了“把猜想写成事实”，「成长记录」会列出这两次经历。点「核对并提议」，对照当时的调整和结果。
+4. **让下次复盘用得上。** 把“先写事实，再列出两种可能的解释”提交为记忆候选。在「长期记忆」里批准后，下次复盘就能选用它，并在「预览模型输入」中核对。
+
+<details>
+<summary><strong>跨场景示例 · 从一条读书笔记到一段视频开场</strong></summary>
+
 ### 老客来得更勤，钱箱怎么更空了？
+
+[![《小店日记》阅读地图。实线连接原文，虚线标出推测。右侧可以核对引文、写摘记。](docs/images/reading.png)](docs/images/reading.png)
 
 > 老客来得更勤了，钱箱里却比上个月还空。<br>
 > 卖出去的米和油，有一半还记在纸上。
@@ -34,16 +45,13 @@
 - **安装版**　在「书籍阅读」按 `⌘N`，点「填入虚构练习」。写下你对这家小店的判断和还想查的证据，点「保存到本机」。
 - **源码版**　打开「书籍阅读 → AI 导读 → 用一笔买卖演示」，把回款比例从 60% 拖到 100%。假设卖了 100 元，现在全部收回，你能算出利润吗？点「写下我的判断」，填写「现在的判断」，选好「原文依据」再「保存研读」。下次可从「摘记 → 研读记录」继续修订。
 
-<details>
-<summary><strong>查看回款演示与 EPUB、PDF 样书入口</strong></summary>
+#### 回款演示与样书
 
 [![左侧并排显示练习原文，右侧用一笔假设的 100 元交易演示已收 60 元、未收 40 元。](docs/images/reading-lesson.png)](docs/images/reading-lesson.png)
 
 演示金额另行设定。换个例子，卖价同为 100 元，成本分别是 80 元和 110 元，一笔赚 20 元，另一笔亏 10 元。
 
 试用书库目前**仅限合成材料**。从「本地书库」选「试读图文 EPUB」或「试读 PDF」，可以练习续读、标注、定位引文和修订研读报告。PDF 阅读需要 PyMuPDF。[书库功能说明][reader]
-
-</details>
 
 ### 把这句话交给视频制作
 
@@ -52,6 +60,8 @@
 - **只交出一句话**　点「发起协作」，选择「视频制作」。摘要可以写“假设今天卖了 100 元，钱箱里为什么只有 60 元？”写明用途和期限，点「发到协作箱」。切到「视频制作」，在「协作箱」点「接收并开始」。完整笔记留在阅读场景。
 - **试读后再留下经验**　把开场写进「草稿与成果」，试读并填写核验依据，勾选完成的检查项，保存为「已验收」。点「手动提炼记忆」，写下“讲抽象概念时，先请观众算一笔账”。你在「长期记忆」批准后，下次起草就能选用它。
 - **检查 AI 会看到什么**　在新任务点「查原文与指定记忆」，选好条目后点「应用到本轮 → 预览模型输入」，核对引用的原文和版本。
+
+</details>
 
 <details>
 <summary>如何撤回协作，或者纠正一条记忆？</summary>
@@ -68,7 +78,7 @@
 
 ## 场景与功能
 
-在源码版按 `⌘0` 查看[九个场景](docs/images/workspaces.png)。每个场景有自己的会话、任务和布局。侧栏可以拖动排序，`⌘1` 到 `⌘9` 跟随位置变化。
+源码版有九个场景，每个场景有自己的会话、任务和布局。侧栏可以拖动排序，`⌘1` 到 `⌘9` 跟随位置变化。[查看练习区示例](docs/images/workspaces.png)
 
 | [投资体系 · 对照两期财报][research] | [自媒体工作台与视频制作 · 从母稿到成片](docs/creator-studio/README.md) |
 | :--- | :--- |
@@ -98,9 +108,9 @@
 
 </details>
 
-## AI 会话
+## AI 后端
 
-源码版在「AI 会话」输入框右下角切换 **DeepSeek Harness（DSH）** 和 **Codex**。两边各自保留历史。切换时未发送的草稿留在原会话，退出前请另存。
+在源码版的「AI 会话」组件中，点输入框右下角的后端名称，即可切换 **DeepSeek Harness（DSH）** 和 **Codex**。两边各自保留历史。切换时未发送的草稿留在原会话，退出前请另存。
 
 [![阅读场景的组件画布。左侧是尚未发送的 Codex 问题和会话切换菜单，右侧是三张阅读任务和一张便笺。](docs/images/ai-chat.png)](docs/images/ai-chat.png)
 
@@ -108,11 +118,20 @@
 - **Codex**　安装并登录本机 Codex CLI 或桌面版。目前支持文字会话，按 `Enter` 核对本轮输入，再点「确认发送」。切换会话后端只影响这块面板，任务起草、AI 研读和日报仍调用 DSH。
 
 > [!NOTE]
-> **记录保存在 Mac 上，模型推理会联网。** 提交的消息、相关历史、场景指令和引用材料可能发给所选服务商。练习区同样适用。请先检查敏感内容、服务费用及留存政策。开启[定时日报][news]后，计划任务也会调用远程模型。
+> **记录保存在本机，模型推理会联网。** 提交的消息、相关历史、场景指令和引用材料可能发给所选服务商。练习区同样适用。请先检查敏感内容、服务费用及留存政策。开启[定时日报][news]后，计划任务也会调用远程模型。
 
 ## 安装与配置
 
-**[下载 Symbio 4.0.1](https://github.com/zcxGGmu/Symbio/releases/download/v4.0.1/Symbio-4.0.1-macOS-arm64.dmg)**　·　[SHA-256 校验文件](https://github.com/zcxGGmu/Symbio/releases/download/v4.0.1/Symbio-4.0.1-macOS-arm64.dmg.sha256)　·　[发行说明](docs/releases/v4.0.1.md)
+<p align="center">
+  <a href="https://github.com/zcxGGmu/Symbio/releases"><img src="docs/images/editions.svg" width="405" alt="Apple Silicon · 下载版 4.0.1 · 源码版会话支持 DSH 和 Codex"></a>
+</p>
+
+- **[下载 4.0.1 安装版](https://github.com/zcxGGmu/Symbio/releases/download/v4.0.1/Symbio-4.0.1-macOS-arm64.dmg)**　7 个场景，AI 会话支持 DeepSeek Harness（DSH）账号直连。[安装版手册](https://github.com/zcxGGmu/Symbio/blob/v4.0.1/USER_GUIDE.md)
+- **[源码版 main][build]**　[9 个场景][workspaces]，新增阅读工作台、投资终端、[Codex 会话][chat]、AI 每日新闻和本机视频制作工具。
+
+### 安装 macOS 客户端
+
+[SHA-256 校验文件](https://github.com/zcxGGmu/Symbio/releases/download/v4.0.1/Symbio-4.0.1-macOS-arm64.dmg.sha256)　·　[发行说明](docs/releases/v4.0.1.md)
 
 适用于 **Apple Silicon Mac**，最低系统设为 macOS 13，尚未逐版测试。安装包自带 Python 和 PyYAML。升级前先按 `⇧⌘B` 备份，再按 `⌘Q` 退出旧版。
 
@@ -183,7 +202,7 @@ node app/test_grid.cjs
 
 [build]: #从源码运行
 [workspaces]: #场景与功能
-[chat]: #ai-会话
+[chat]: #ai-后端
 [reader]: app/books/R20.md#已有能力与实际边界
 [memory]: USER_GUIDE.md#资料怎样长期积累
 [handoff]: USER_GUIDE.md#场景之间怎样合作
