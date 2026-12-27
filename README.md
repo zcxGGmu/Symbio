@@ -10,10 +10,10 @@
 </p>
 
 <p align="center">
-  <strong><a href="#九个场景">九个场景</a></strong> · <a href="#安装与配置">下载与安装</a> · <a href="USER_GUIDE.md">使用手册</a> · <a href="README.en.md">English</a>
+  <strong><a href="#九个场景">九个场景</a></strong> · <a href="#知识收集">知识收集演示</a> · <a href="#安装与配置">下载与安装</a> · <a href="USER_GUIDE.md">使用手册</a> · <a href="README.en.md">English</a>
 </p>
 
-**Symbio（共生）是一个支持多种 AI 后端的 AI 个人成长系统。** 你可以和 AI 一起设定目标、记录行动、复盘结果。再遇到相似的问题时，翻出上次的判断和依据，看看哪种做法值得再试。
+**Symbio（共生）是一个支持多种 Agent 后端的 AI 个人成长系统。** 你可以和 AI 一起设定目标、记录行动、复盘结果。再遇到相似的问题时，翻出上次的判断和依据，看看哪种做法值得再试。
 
 [![Symbio 客户端首次启动。左侧是场景导航和个人空间，右侧是新建任务、记录记忆、九个工作场景、任务记录和工作概览。](docs/images/client-home.png)](docs/images/client-home.png)
 
@@ -31,7 +31,38 @@
 
 [![个人复盘笔记库。山水画上的每日一问，下方是 AI 每日新闻、投资复盘、读书笔记和知识收集等九个专题。](docs/images/scenes/review.png)](docs/images/scenes/review.png)
 
-[笔记库][journal]　·　[知识收集][knowledge]　·　[AI 每日新闻][news]
+[笔记库][journal]　·　[AI 每日新闻][news]
+
+#### 知识收集
+
+围绕一个问题，把论文、网页、GitHub 仓库快照和自己的实测记录放进同一个主题。你可以手动收录，也可以请 **DeepSeek Harness（DSH）** 查找公开资料，逐篇核对后再保存。想长期跟进，订阅会把新文章放进候选列表。
+
+读论文时，可以选中一段原文或框出一张图表，请 DSH 解释。读完几篇后，可以让它写一份带引用的报告，逐条回到原文核对。下面用两份虚构的检索记录和一份手工编写的报告演示。
+
+> 给 Agent 一份文件目录，找原文会更准吗？对照两份记录，标出每个数字的出处，看看还缺什么证据。
+
+**先看报告。** 各做 10 道题，A 组没有目录，找对 6 道。B 组有目录，找对 9 道。多找对的 3 道题，能归功于目录吗？
+
+[![知识收集中的研究报告。表格并列两组结果，引用编号 1 和 2 分别指向两份实测记录的第一版。](docs/images/scenes/knowledge-report.png)](docs/images/scenes/knowledge-report.png)
+
+**回到原文。** 在客户端点报告里的 `[2]`，就能读到写报告时引用的版本。并排一看，B 组的每道题里还写了**文章标题**。这轮很难分清是哪种提示起了作用。把判断记为「待验证」，连同两段原文的版本和行号一起保存。
+
+[![从第 2 条引用打开 B 组原文。我的研究对照并排显示两组的题目提示、原文版本、行号和待验证的判断。](docs/images/scenes/knowledge-compare.png)](docs/images/scenes/knowledge-compare.png)
+
+<details>
+<summary><strong>去掉篇名提示，结果怎样？</strong> 展开复测笔记</summary>
+
+这次模拟复测中，两组用同样的题目，只给 B 组目录。两组各找对 6 道，但第 4 题只有 B 组答对，第 8 题只有 A 组答对。下次复盘，就从这两段找错的原文开始。
+
+「实测」把计划、结果和反例保存在「Agent 项目汇总」。从笔记能回到研究原文，从原文也能看到后续结果。
+
+[![Agent 项目汇总中的模拟复测笔记，记录了复现步骤、环境、两道结果不同的题和下一次要核查的问题。](docs/images/scenes/knowledge-retest.png)](docs/images/scenes/knowledge-retest.png)
+
+</details>
+
+**本机对照无需模型。** 知识收集的专属会话目前使用 DSH，研读时会将所读资料发送给远程模型。
+
+[用这两份记录亲手试一次][demo]　·　[收录与订阅][library]　·　[研读图表与核对引用][knowledge]
 
 ### <img src="docs/images/scenes/read.svg" width="28" align="center" alt=""> 书籍阅读 · 区分原文和推断
 
@@ -89,7 +120,7 @@
 
 [试一次周复盘][week]　·　[记忆与反馈][memory]　·　[从读书笔记到视频开场][story]
 
-## AI 后端
+## Agent 后端
 
 源码版的 AI 会话支持 **DeepSeek Harness（DSH）** 和 **Codex**，两者各自保留历史。Codex 目前支持文字会话，任务起草、AI 研读和日报仍由 DSH 提供。后续计划接入 **Claude Code、OpenClaw、Hermes** 等。
 
@@ -130,7 +161,9 @@ Symbio 面向 macOS、Windows 和 Linux，**目前仅适配 macOS**。上面的�
 
 [top]: #top
 [journal]: USER_GUIDE.md#个人复盘--笔记库
-[knowledge]: USER_GUIDE.md#知识收集
+[knowledge]: USER_GUIDE.md#从公开来源做图文研究
+[library]: USER_GUIDE.md#知识收集
+[demo]: USER_GUIDE.md#用两份记录练习对照
 [news]: USER_GUIDE.md#ai-每日新闻
 [story]: USER_GUIDE.md#练习二--从读书笔记到视频开场
 [reader]: app/books/R20.md#已有能力与实际边界
@@ -143,7 +176,7 @@ Symbio 面向 macOS、Windows 和 Linux，**目前仅适配 macOS**。上面的�
 [appearance]: USER_GUIDE.md#外观
 [week]: USER_GUIDE.md#练习一--把周复盘变成一次小实验
 [memory]: USER_GUIDE.md#资料怎样长期积累
-[backend]: USER_GUIDE.md#连接-ai-后端
+[backend]: USER_GUIDE.md#连接-agent-后端
 [restore]: USER_GUIDE.md#本地存储和备份
 [build]: USER_GUIDE.md#从源码运行
 [install]: USER_GUIDE.md#安装客户端

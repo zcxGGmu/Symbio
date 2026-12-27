@@ -10,10 +10,10 @@
 </p>
 
 <p align="center">
-  <strong><a href="#nine-workspaces">Workspaces</a></strong> · <a href="#installation">Install</a> · <a href="docs/quickstart.en.md">Quick start</a> · <a href="README.md">简体中文</a>
+  <strong><a href="#nine-workspaces">Workspaces</a></strong> · <a href="#research-library">Research demo</a> · <a href="#installation">Install</a> · <a href="docs/quickstart.en.md">Quick start</a> · <a href="README.md">简体中文</a>
 </p>
 
-**Symbio is an AI system for personal growth that supports multiple AI backends.** Set goals with AI, record what you try, and review the results. When a familiar problem comes up, revisit the evidence behind your last decision and see what’s worth trying again.
+**Symbio is an AI system for personal growth that supports multiple agent backends.** Set goals with AI, record what you try, and review the results. When a familiar problem comes up, revisit the evidence behind your last decision and see what’s worth trying again.
 
 [![First launch of Symbio. The sidebar lists workspaces and personal tools. The home screen shows nine workspaces, task history, and a summary of upcoming reviews, memories, handoffs, and growth records.](docs/images/client-home.png)](docs/images/client-home.png)
 
@@ -31,7 +31,38 @@ You set aside two evenings for reading and spent both recording voiceovers. Woul
 
 [![Personal review notebook with a daily question and nine topics, including AI news, investment reviews, reading notes, and research.](docs/images/scenes/review.png)](docs/images/scenes/review.png)
 
-[Notebook][journal] · [Research library][knowledge] · [Daily AI news][news]
+[Notebook][journal] · [Daily AI news][news]
+
+#### Research library
+
+Keep papers, web articles, GitHub repository snapshots, and your own test notes together by topic. Add material yourself or ask the dedicated **DeepSeek Harness (DSH)** chat to find public sources. Review each one before saving it. Subscriptions put new articles in a queue for you to consider.
+
+Select a passage or draw a box around a figure to ask DSH about it. Once you have a few sources, ask for a report with citations you can follow back to the originals. This example uses two fictional test logs and a hand-written report.
+
+> Does a file index help an agent find the right passage? Compare the two logs, cite the source of each number, and tell me what evidence is missing.
+
+**Read the report.** The agent found the right passage for 6 of 10 questions without an index and 9 of 10 with one. Can the index take credit for all three extra matches?
+
+[![The report lists 6 and 9 correct matches and links each result to the first version of its test log.](docs/images/scenes/knowledge-report.png)](docs/images/scenes/knowledge-report.png)
+
+**Check the source.** In Symbio, citation `[2]` opens the version of log B used in the report. Read the two logs side by side and a second difference emerges. Every question in B also **gave away the article title**. Save that observation as an open question along with the version and line number of each excerpt.
+
+[![Log B and the saved comparison with log A. Each excerpt has a version, a line number, and a link to the original.](docs/images/scenes/knowledge-compare.png)](docs/images/scenes/knowledge-compare.png)
+
+<details>
+<summary><strong>What happens when you remove the titles?</strong> Open the follow-up note</summary>
+
+In this simulated retest, both groups get the same questions and only B gets the index. Both score 6 out of 10, yet only B gets question 4 right and only A gets question 8 right. Those two passages are a good place to start the next review.
+
+The test note keeps the plan, results, and counterexamples together in Agent 项目汇总. You can return to the source from the note or see the results alongside the source.
+
+[![The follow-up note records the procedure, environment, two mismatches, and questions for the next review.](docs/images/scenes/knowledge-retest.png)](docs/images/scenes/knowledge-retest.png)
+
+</details>
+
+**Local comparisons work without a model.** Asking DSH to analyze material sends what it reads to a remote model.
+
+[Try it with these two logs][demo] · [Sources and subscriptions (中文)][library] · [Figures and citations (中文)][knowledge]
 
 ### <img src="docs/images/scenes/read.svg" width="28" align="center" alt=""> Reading · What did the author say, and what did you infer?
 
@@ -89,7 +120,7 @@ Suppose you flag “treating a guess as a fact” while reviewing two tasks unde
 
 [Try a weekly review][week] · [Memory and feedback][memory] · [From a passage to a video opening][story]
 
-## AI backends
+## Agent backends
 
 The source build supports **DeepSeek Harness (DSH)** and **Codex** in chat. Each keeps its own history. Codex currently handles text chat. Task drafts, AI reading, and news digests still use DSH. Planned integrations include **Claude Code, OpenClaw, and Hermes**.
 
@@ -130,7 +161,9 @@ Thanks to [Luanyujia Workbench](https://github.com/mashanglinyu/luanyujia-workbe
 
 [top]: #top
 [journal]: USER_GUIDE.md#个人复盘--笔记库
-[knowledge]: USER_GUIDE.md#知识收集
+[knowledge]: USER_GUIDE.md#从公开来源做图文研究
+[library]: USER_GUIDE.md#知识收集
+[demo]: docs/quickstart.en.md#compare-two-test-logs
 [news]: USER_GUIDE.md#ai-每日新闻
 [story]: docs/quickstart.en.md#read-a-passage-and-check-your-interpretation
 [reader]: app/books/R20.md#已有能力与实际边界
@@ -143,7 +176,7 @@ Thanks to [Luanyujia Workbench](https://github.com/mashanglinyu/luanyujia-workbe
 [appearance]: USER_GUIDE.md#外观
 [week]: docs/quickstart.en.md#start-with-a-habit-you-want-to-change
 [memory]: docs/quickstart.en.md#revoke-a-handoff-or-correct-a-memory
-[backend]: docs/quickstart.en.md#ai-backends
+[backend]: docs/quickstart.en.md#agent-backends
 [restore]: docs/quickstart.en.md#data-and-backups
 [build]: docs/quickstart.en.md#build-from-source
 [install]: docs/quickstart.en.md#install-the-macos-app

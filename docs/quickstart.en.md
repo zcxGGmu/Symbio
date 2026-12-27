@@ -48,7 +48,7 @@ Run these commands from the repository root. Install missing packages for the Py
 node app/test_grid.cjs
 ```
 
-## AI backends
+## Agent backends
 
 In the source build, switch between **DeepSeek Harness (DSH)** and **Codex** in the lower right of the AI chat component (AI 会话). They keep separate histories. Unsent drafts stay with the original chat when you switch. Save anything important before quitting.
 
@@ -72,6 +72,35 @@ Suppose you want your weekly review to distinguish what happened from your inter
 2. **Make one change.** Next week, start recording half an hour earlier and keep everything else the same. On your review date, record how many evenings you read, complete the checks, and save the task as reviewed (已验收).
 3. **Look for a pattern.** If two reviewed tasks under the same review topic flag “treating a guess as a fact” (把猜想写成事实), Growth Records (成长记录) brings both together. Choose 核对并提议 to compare what you tried and how it went.
 4. **Use the lesson next time.** Propose a memory such as “Write down what happened, then give two possible explanations.” Approve it in Long-term Memory (长期记忆). On your next review, select it and check the model input (预览模型输入).
+
+### Compare two test logs
+
+Switch to 练习区 and open 个人复盘 → 笔记库 → 知识收集. These fictional logs are the ones in the README. You can save, compare, and annotate them without a model.
+
+Choose 收集 for each log. Set 主题 to 原文检索, 类型 to 实测, and 原文范围 to 实测记录. Copy each heading into 标题 and the text below it into 原文, then choose 保存到书架.
+
+**A 组 · 不提供目录**
+
+```text
+The agent searched 10 articles for specific passages. It had no file index and the questions gave no article titles.
+
+It found the correct passage for 6 of 10 questions.
+```
+
+**B 组 · 提供目录**
+
+```text
+The agent searched the same 10 articles. It had a file index and each question also included the article title.
+
+It found the correct passage for 9 of 10 questions.
+```
+
+[![The capture form for log B with log A already in the library.](images/scenes/knowledge-capture.png)](images/scenes/knowledge-capture.png)
+
+1. **Compare the inputs.** Open B and choose 对照. In 研究问题, ask “What explains the three extra matches?” Under 加入对照材料 select A, then choose ＋ 添加选段 → 仅在本机对照.
+2. **Save a judgment.** Choose 待验证 and write “Only B saw the titles. Repeat with identical questions and vary only the index.” Choose 保存本机对照. In the [saved comparison](images/scenes/knowledge-compare.png), 定位原版 takes you to the version and starting line of each passage.
+3. **Optional report.** The library uses DSH even when general chat uses Codex. The remote model receives library listings, titles, and the text it reads, including in practice mode. If you are comfortable sharing this material, ask “Read only A and B in 原文检索. Compare the conditions and results in a table, cite each number, and save a report in that folder.” Preview the draft with 在左侧预览全文 and confirm to save. Follow the citation for B, then choose 返回报告. The [sample report](images/scenes/knowledge-report.png) uses `[2]` for B. Wording and numbering can vary.
+4. **Plan the retest.** From B or the report, choose 实测. Enter the question and plan, then choose 保存到 Agent 项目汇总. Run the test yourself and add the environment, results, and failed examples to the same note. In the [fictional retest](images/scenes/knowledge-retest.png) the scores match, yet questions 4 and 8 have different outcomes. Choose 研究原文 to revisit the source and expand 实测与反例 to see the note there.
 
 ### Read a passage and check your interpretation
 
@@ -137,7 +166,7 @@ Drag workspace names to reorder the sidebar. Shortcuts `⌘1` through `⌘9` fol
 
 [install]: #install-the-macos-app
 [build]: #build-from-source
-[ai]: #ai-backends
+[ai]: #agent-backends
 [practice]: #first-steps
 [backup]: #data-and-backups
 [reader]: ../app/books/R20.md#已有能力与实际边界
