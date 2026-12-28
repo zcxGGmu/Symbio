@@ -99,5 +99,5 @@ const Appearance=(()=>{
  window.addEventListener('storage',e=>{if(e.key===key||e.key===null)apply(parse(e.newValue))})
  system.addEventListener('change',()=>{if(settings.mode==='system')apply(settings)})
  document.addEventListener('DOMContentLoaded',mount)
- return {open:()=>Settings.open('appearance'),current:()=>active}
+ return {toggle:()=>update({mode:active.dark?'light':'dark'}),open:()=>Settings.open('appearance'),current:()=>active}
 })()

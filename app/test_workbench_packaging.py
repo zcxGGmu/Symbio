@@ -10,6 +10,7 @@ class WorkbenchPackaging(unittest.TestCase):
     def test_runtime_files_and_samples_only(self):
         files = runpy.run_path(str(BASE/'packaging/build.py'))['APP_FILES']
         self.assertEqual(len(files), len(set(files)))
+        self.assertTrue({'home.js', 'home.css'} <= set(files))
         for name in files:
             path = BASE/name
             self.assertTrue(path.is_file() and path.resolve() == path, name)

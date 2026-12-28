@@ -19,7 +19,7 @@
 
 **Symbio is an AI system for personal growth that supports multiple agent backends.** Set goals with AI, record what you try, and review the results. When a familiar problem comes up, revisit the evidence behind your last decision and see what’s worth trying again.
 
-[![First launch of Symbio. The sidebar lists workspaces and personal tools. The home screen shows nine workspaces, task history, and a summary of upcoming reviews, memories, handoffs, and growth records.](docs/images/client-home.png)](docs/images/client-home.png)
+[![Symbio home with global search, nine workspaces across the top, recent work, today’s tasks and a review summary. Shown with sample data.](docs/images/client-home.png)](docs/images/client-home.png)
 
 <p align="center"><sub>First launch · Source build · macOS only</sub></p>
 

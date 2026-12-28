@@ -1,0 +1,49 @@
+"""Run explicitly on macOS with python3 -B app/test_home.py. No installed app or personal profile."""
+from pathlib import Path
+import subprocess
+import tempfile
+import threading
+from unittest.mock import patch
+
+import desk
+import native_host
+import server
+
+
+class Host(server.Local):
+    def do_GET(self):
+        if self.path == '/test_home.js':
+            return self.send(Path(__file__).with_suffix('.js').read_text(), 'application/javascript')
+        if self.path == '/':
+            page = (server.BASE / 'index.html').read_text().replace('TOKEN_PLACEHOLDER', server.TOKEN)
+            page = page.replace('<html lang="zh-CN">', '<html lang="zh-CN" class="desktop">')
+            return self.send(page.replace('</body>', '<script src="/test_home.js" defer></script></body>'), 'text/html')
+        super().do_GET()
+
+
+def run(folder):
+    exe = folder / 'check'
+    subprocess.run(['clang', '-fobjc-arc', '-framework', 'Cocoa', '-framework', 'WebKit',
+                    '-mmacosx-version-min=13.0', '-Werror', server.BASE / 'test_sidebar.m', '-o', exe], check=True)
+    desk.action(dict(op='save', scene='read', title='检查 <原文> & 引用', fields=[''] * 4,
+                     due=desk.date.today().isoformat(), state='待处理', step=desk.SCENES['read']['steps'][0]))
+    desk.action(dict(op='reviewSave', scene='review', note=dict(topic='reading', title='合成的复盘笔记',
+                     date=desk.date.today().isoformat(), body='雪山与湖泊', star=False, archived=False, rev=0)))
+    with server.ThreadingHTTPServer(('127.0.0.1', 0), Host) as http:
+        thread = threading.Thread(target=http.serve_forever, daemon=True)
+        thread.start()
+        try:
+            for w,h in [(1390,890), (815,622)]:
+                subprocess.run([exe, str(http.server_port), str(w), str(h)], check=True,
+                               env={'HOME':str(folder), 'TMPDIR':str(folder)}, timeout=70)
+        finally:
+            http.shutdown()
+            thread.join()
+
+
+if __name__ == '__main__':
+    with tempfile.TemporaryDirectory() as tmp, patch.object(desk,'DATA',Path(tmp)/'records'), \
+         patch.object(desk.engine,'STORAGE',Path(tmp)), \
+         patch.object(desk.engine,'status',return_value=dict(configured=False,error='离线测试')), \
+         patch.object(native_host,'open_frame',side_effect=ValueError('离线测试')):
+        run(Path(tmp))

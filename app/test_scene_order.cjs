@@ -14,7 +14,7 @@ const group={
 const inert={insertAdjacentHTML(){},addEventListener(){},classList:{toggle(){}}}
 const document={
  getElementById:()=>inert,querySelector:()=>inert,addEventListener(){},
- querySelectorAll:q=>q.includes('#sceneTiles')?[group]:[]
+ querySelectorAll:q=>q.includes('.routeList')?[group]:[]
 }
 const env=vm.createContext({document,Settings:{get(){},initial:()=>[],orderChanged(){}},window:{},addEventListener(){},icon(){},Chat:{running:()=>false},
  fetch:()=>new Promise(()=>{}),fresh})

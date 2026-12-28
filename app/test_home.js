@@ -1,0 +1,107 @@
+'use strict'
+// Runs against the real frontend and local test records in an offscreen WKWebView.
+;(async()=>{
+ const finish=s=>window.webkit.messageHandlers.check.postMessage(s)
+ window.addEventListener('error',e=>finish(e.message+' at '+e.filename+':'+e.lineno))
+ window.addEventListener('unhandledrejection',e=>finish(String(e.reason)))
+ const q=selector=>document.querySelector(selector)
+ const assert=(ok,label)=>{if(!ok)throw Error(label)}
+ const sleep=()=>new Promise(resolve=>setTimeout(resolve,35))
+ async function until(fn,label){
+   const start=performance.now()
+   while(performance.now()-start<6000){
+     if(fn())return
+     await sleep()
+   }
+   throw Error(label+' '+$('notice').textContent+' '+$('main').textContent.slice(0,100))
+ }
+ async function click(selector){
+   await until(()=>q(selector)&&!busy&&!pending,selector)
+   q(selector).click()
+   await sleep()
+   await until(()=>!pending,selector)
+ }
+ const nav=k=>'#sceneRail [data-key="'+k+'"]'
+ async function go(k){
+   await click(nav(k))
+   await until(()=>q(nav(k)).matches('[aria-current=page]'),'active '+k)
+   assert($('topNavigation').offsetHeight>0,'navigation hidden in '+k)
+ }
+ try{
+   await until(()=>q('#hlake')&&$('hlake').width>500,'dashboard')
+   const ids=Object.keys(S.scenes)
+   assert(ids.length===9&&$('sceneRail').childElementCount===10,'scene count')
+   assert($('sceneRail').scrollWidth<=$('sceneRail').clientWidth+1,'scene rail clipped')
+   assert(q('.htitle').textContent==='检查 <原文> & 引用','task escaping')
+   await click('[data-home="filter"][data-key="2"]')
+   assert(!q('.htask'),'completed filter')
+   await click('[data-home="tasks"]')
+   assert(q('#hresults .htitle'),'all tasks')
+   await click('#hmodal .hopen')
+   assert(view==='edit'&&scene==='read','open task')
+   const input=$('title')
+   input.value='不能丢失的草稿'
+   input.dispatchEvent(new Event('input',{bubbles:true}))
+   await click('#hmanage')
+   await click('[data-home=first][data-key=video]')
+   assert(q('#sceneRail button:nth-child(2)').dataset.key==='video','move to first')
+   assert(q(nav('video')).getAttribute('aria-keyshortcuts')==='Meta+1','digit order')
+   await click('[data-home=down][data-key=video]')
+   assert(q(nav('video')).getAttribute('aria-keyshortcuts')==='Meta+2','move down')
+   await click('[data-home=reset]')
+   await click('#hmodal .hmain')
+   assert($('title')===input&&input.value==='不能丢失的草稿'&&dirty,'draft after reorder')
+   const confirmBefore=window.confirm
+   window.confirm=()=>false
+   await click(nav('invest'))
+   assert($('title')===input&&scene==='read','cancelled navigation')
+   window.confirm=()=>true
+   await go('home')
+   window.confirm=confirmBefore
+   assert(q('#hresume .hentry').dataset.act==='open'&&q('#hresume strong').textContent==='检查 <原文> & 引用','saved task on home')
+   assert(!localStorage.getItem('symbio.recent.v1.personal').includes('原文'),'no task body in browser history')
+   await click('#hresume .hentry')
+   assert($('title').value==='检查 <原文> & 引用','resume last saved task')
+   await go('home')
+   await click('[data-act=allDue]')
+   assert($('pop').open&&q('#content [data-act=open]'),'due review')
+   await click('#cancel')
+   await click('.hfind')
+   $('hquery').value='测试'
+   $('hquery').dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}))
+   assert(!$('hmodal').open,'Escape dismisses non-empty search')
+   await click('.hfind')
+   $('hquery').value='雪山'
+   $('hquery').dispatchEvent(new Event('input'))
+   await click('#hresults [data-act=reviewNote]')
+   assert(Review.active()&&scene==='review','note result')
+   await go('home')
+   await click('#zone')
+   assert(practice&&!q('.htask')&&q('.hsection h2').textContent==='快速开始','isolated practice')
+   await click('#zone')
+   assert(!practice&&q('.htask')&&q('.hsection h2').textContent==='继续工作','restore library')
+   for(const id of ids){
+     await go(id)
+     if(id==='invest'||id==='video'||id==='read'){
+       const host=$(({invest:'investment',video:'production',read:'books'})[id])
+       assert(!host.hidden&&host.getBoundingClientRect().top>=$('topNavigation').offsetHeight-1,'covered '+id)
+     }
+   }
+   await go('home')
+   assert(q('#hresume .hentry').dataset.key===ids[8],'recent order')
+   await click('#hmainbar .havatar')
+   await click('#hmodal [data-key=rules]')
+   assert(view==='rules'&&!scene,'global memory scope')
+   await go('invest')
+   assert(Invest.active(),'scene from memory page')
+   await window.SymbioDesktop.perform('home')
+   assert(!scene&&q('#hlake'),'home shortcut')
+   const before=Appearance.current().dark
+   await click('#htheme')
+   assert(Appearance.current().dark!==before,'theme switch')
+   await click('#openSettings')
+   assert(Settings.isOpen(),'settings')
+   await click('#closeSettings')
+   finish('PASS')
+ }catch(error){finish(String(error)+' '+error.stack)}
+})()

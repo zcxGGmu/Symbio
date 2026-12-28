@@ -1,10 +1,5 @@
-/* The scene strip and conversation stay mounted next to all scene components. */
+/* The conversation stays mounted next to scene components. */
 body:has(#studio.split){--width:min(95%,1600px)}
-#sceneRail{width:var(--width);margin:15px auto 16px;display:grid;grid-template-columns:.72fr repeat(7,minmax(0,1fr));gap:8px}
-#sceneRail button{border:1px solid var(--line);background:var(--base);color:var(--body-text);min-width:0;gap:7px;white-space:nowrap;min-height:51px;padding:7px 2px;border-radius:13px;position:relative}
-#sceneRail button:hover,#sceneRail button[aria-pressed=true]{color:var(--shade,var(--accent));background:var(--tint,var(--pale));border-color:color-mix(in srgb,var(--shade,var(--accent)) 42%,var(--base))}
-#sceneRail button[aria-pressed=true]{font-weight:650;box-shadow:inset 0 0 0 .6px var(--shade)}
-#sceneRail .illustration{width:29px;filter:none}
 #sceneRail i,.chatDot{width:7px;height:7px;border-radius:50%;background:#19ad83;box-shadow:0 0 0 4px #2bce9c17}
 #sceneRail i{position:absolute;top:6px;right:6px;animation:thinking 1.4s infinite}
 #studio.split{width:var(--width);margin:auto;display:grid;gap:18px;grid-template-columns:minmax(0,1.23fr) minmax(420px,1fr);align-items:start}
@@ -13,19 +8,9 @@ body:has(#studio.split){--width:min(95%,1600px)}
 .split .columns{grid-template-columns:minmax(0,1fr);gap:15px}
 .split .dashboard{margin-top:14px}
 .split .panel{padding:18px 20px}.split .panel+.panel{margin-top:14px}
-.split .hero{min-height:158px;margin:0;border-radius:17px}
-.split .hero .visual{width:56%}
-.split .scoped .welcome{padding:16px 22px}
-.split .scoped .welcome h1{font-size:calc(26px + var(--font-delta))}
-.split .scoped .welcome p{max-width:420px;margin-bottom:12px}
-.split .welcome .row button{height:36px;padding:0 13px;font-size:var(--fs-13)}
 .split .focus{margin:13px 0;padding:11px 16px;font-size:var(--fs-13)}
 .split .nothing{min-height:165px;padding:18px 0 0}
 .split .blankArt{height:55px}
-.split .overview{display:grid;grid-template-columns:1fr 1fr;gap:2px 24px}
-.split .overview>.line{grid-column:1/-1}.split .overview .dash{margin:0;padding:9px 0;border-top:1px solid var(--line);gap:7px;font-size:var(--fs-13)}
-.split .overview .dash:nth-child(2),.split .overview .dash:nth-child(3){border-top:none}
-.split .overview .dash small{font-size:var(--fs-12)}
 .split .tasks .tools{flex-wrap:wrap}.split .item{flex-wrap:wrap}
 .split .edit .panel{margin-top:0}.split .stack{min-width:0}
 .split .tasks .tools input{width:145px}
@@ -73,16 +58,12 @@ body:has(#studio.split){--width:min(95%,1600px)}
 .chatChecks{max-height:44vh;overflow:auto}
 .historyRow{justify-content:space-between;text-align:left;gap:12px;overflow-wrap:anywhere}.historyRow small{flex-shrink:0}.historyRow:disabled{opacity:1;cursor:default;border-color:var(--accent-line);background:var(--pale)}
 @media(min-width:1440px){.split .edit{grid-template-columns:1fr 1.1fr}}
-@media(max-width:1120px){#sceneRail .illustration{width:22px}#sceneRail button{gap:4px;font-size:var(--fs-13)}.split .overview{grid-template-columns:1fr}.split .hero .visual{opacity:.4}}
 @media(max-width:959px){
  #studio.split{display:block}#studio.split[data-pane="work"] #chat,#studio.split[data-pane="talk"] main{display:none}
  #paneSwitch{width:var(--width);display:grid;grid-template-columns:1fr 1fr;background:var(--muted-bg);border-radius:11px;padding:3px;margin:0 auto 9px}
  #paneSwitch button{padding:6px 0;border:none;background:none;font-size:var(--fs-13);color:var(--body-text)}
  #paneSwitch button[aria-pressed=true]{color:var(--deep);background:var(--base);box-shadow:var(--shadow);font-weight:600}
- #sceneRail{grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:10px auto}
- #sceneRail button{min-height:36px;padding:6px 0;border-radius:9px}
  #chat{position:relative;top:auto;height:max(425px,calc(100dvh - 262px))}
- .split .scoped .welcome{padding:16px 18px}
  .split .dashboard .nothing{min-height:173px}
  .chatWelcome img{margin-bottom:8px;width:36px;height:36px}.chatWelcome h3{font-size:var(--fs-18)}
  .chatWelcome p{margin:5px 0 14px;font-size:var(--fs-13)}.starters button{padding:7px 10px}
@@ -91,11 +72,9 @@ body:has(#studio.split){--width:min(95%,1600px)}
 }
 @media(max-width:959px) and (max-height:750px){.chatWelcome p{margin-bottom:8px}.chatWelcome img{width:29px;height:29px;margin-bottom:4px}.starters{gap:5px}}
 @media(max-width:499px){
- #sceneRail .illustration,#sceneRail .ic{display:none}
- #sceneRail button{font-size:var(--fs-12);letter-spacing:-.02em}
  .chatFoot{gap:3px;font-size:calc(10px + var(--font-delta))}.chatFoot button{font-size:calc(10px + var(--font-delta))}.chatTools{gap:0}
  .chatGlyph{padding:6px}.chatWelcome p{max-width:240px}
  .split .panel{padding:15px}.split .focus{align-items:flex-start;flex-direction:column}
  .split .tasks .tools input{width:100%}
 }
-@media(max-width:360px){#sceneRail button{font-size:var(--fs-11)}.chatTools .chatGlyph:last-child{display:none}}
+@media(max-width:360px){.chatTools .chatGlyph:last-child{display:none}}

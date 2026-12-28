@@ -8,12 +8,14 @@ function load(desktop=false){
  const localStorage={getItem:()=>raw,setItem:(k,v)=>{raw=v}}
  const classList={contains:()=>desktop,toggle(){}}
  const document={documentElement:{classList},addEventListener(){},querySelectorAll:()=>[]}
- const ctx={document,localStorage,Chat:{initial:()=>'inspiration'},listMode:false,$:()=>({classList}),
+ const ctx={document,localStorage,Chat:{initial:()=>'inspiration'},$:()=>({classList}),
    toast:(text,duration)=>{notice={text,duration}}}
  return runInNewContext(code+'\nSettings',ctx)
 }
 const first=load()
-assert.equal(first.startup(),'inspiration')
+assert.equal(first.startup(),'')
+raw=JSON.stringify({start:'last'})
+assert.equal(load().startup(),'inspiration')
 first.layout('list')
 assert.equal(load().get('layout'),'list')
 raw=JSON.stringify({start:'read',order:['read','invalid','read',7],motion:'wrong'})

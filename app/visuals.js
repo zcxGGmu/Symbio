@@ -94,65 +94,6 @@ function illustration(key){
 }
 
 
-// Two bundles of fine lines cross in a tilted figure eight. All coordinates
-// are deterministic and generated once per page, even after navigation.
-function ecosystem(){
- const {sin,cos,PI}=Math
- let seed=8923
- const random=()=>((seed=seed*16807%2147483647)/2147483647)
- const shape=(n,curve)=>Array.from({length:n+1},(_,i)=>{
-   const [x,y]=curve(i/n)
-   return (i?'L':'M')+x.toFixed(1)+' '+y.toFixed(1)
- }).join('')
- let flecks='',threads='',stars=''
- for(let i=0;i<145;i++){
-   const x=95+random()*750,y=random()*260
-   flecks+=`<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${(.35+random()*1.65).toFixed(1)}" fill="${['#fff','#189b82','#53c6a7','#558ec9'][i%4]}" opacity="${(.14+random()*.52).toFixed(2)}"/>`
- }
- for(const [x,y,r] of [[225,95,4],[348,222,5],[661,48,5],[522,37,7],[742,148,5],[131,211,4],[285,51,3],[611,191,4]]){
-   stars+=`<path transform="translate(${x} ${y}) scale(${r})" d="M0-1Q.07-.08 1 0Q.07.08 0 1Q-.07.08-1 0Q-.07-.08 0-1Z" fill="white"/>`
- }
- for(let j=0;j<19;j++){
-   const u=j/18
-   threads+=`<path d="M0 ${165+u*90}C192 258 233 ${35+u*165} 465 151S756 ${-40+u*93} 870 20" stroke="url(#stream)" opacity="${.17+.23*u}" stroke-width=".8"/>`
- }
- // Foreground at the crossing is drawn last, giving the ribbon a twist.
- let layers=''
- for(const side of [0,1]){
-   for(let i=0;i<56;i++){
-     const u=i/55, w=2*u-1
-     const path=shape(120,p=>{
-       const t=(side+p)*PI
-       const x=(203+32*w)*cos(t)+14*w*sin(3*t+.1)
-       const y=(79+11*w)*sin(2*t)-.135*x+22*w*cos(2*t+.26-.26*sin(t))+7*sin(PI*u)*sin(4*t)
-       return [481+x,129+y]
-     })
-     layers+=`<path d="${path}" stroke="url(#${side?'bright':'deep'})" stroke-opacity="${(.46+.38*Math.abs(w)).toFixed(2)}" stroke-width="${i%9===0?1.35:.85}"/>`
-   }
- }
- const spheres=[[147,156,4,'jade'],[270,80,5,'jade'],[312,188,9,'jade'],[419,43,6,'lime'],[620,82,10,'aqua'],[687,170,6,'aqua'],[553,221,5,'jade'],[781,75,4,'jade'],[389,135,4,'lime']]
- return `<svg class="ecosystem" viewBox="0 0 820 260" preserveAspectRatio="none" aria-hidden="true">
- <defs>
- <linearGradient id="deep"><stop stop-color="#189a76"/><stop offset=".22" stop-color="#1abca3"/><stop offset=".59" stop-color="#138999"/><stop offset="1" stop-color="#57b2ec"/></linearGradient>
- <linearGradient id="bright"><stop stop-color="#39b878"/><stop offset=".19" stop-color="#abdb4d"/><stop offset=".34" stop-color="#32c8a8"/><stop offset=".66" stop-color="#068983"/><stop offset="1" stop-color="#55a5ea"/></linearGradient>
- <linearGradient id="stream"><stop stop-color="white" stop-opacity="0"/><stop offset=".35" stop-color="#49d3a6"/><stop offset=".7" stop-color="#fff"/><stop offset="1" stop-color="#5cafd7"/></linearGradient>
- <radialGradient id="jade" fx=".28" fy=".18"><stop stop-color="white"/><stop offset=".38" stop-color="#75efca"/><stop offset="1" stop-color="#008976"/></radialGradient>
- <radialGradient id="lime" fx=".26" fy=".26"><stop stop-color="white"/><stop offset=".44" stop-color="#eafb9b"/><stop offset="1" stop-color="#99bd44"/></radialGradient>
- <radialGradient id="aqua" fx=".3" fy=".2"><stop stop-color="white"/><stop offset=".37" stop-color="#9be5ff"/><stop offset="1" stop-color="#4f95d4"/></radialGradient>
- <pattern id="speckle" width="14" height="14" patternUnits="userSpaceOnUse"><circle cx="3" cy="3" r=".78" fill="#077d70" opacity=".17"/></pattern>
- </defs>
- <path fill="url(#speckle)" d="M160 0h660v260H160z"/>
- ${flecks}
- <g fill="none">
- <ellipse cx="480" cy="133" rx="313" ry="102" transform="rotate(-9 480 133)" stroke="#48a391" stroke-opacity=".27" stroke-width=".85"/>
- <ellipse cx="482" cy="130" rx="327" ry="73" transform="rotate(14 482 130)" stroke="white" stroke-opacity=".86" stroke-width="1.15"/>
- ${threads}
- <g stroke-linejoin="round">${layers}</g>
- </g>${stars}
- ${spheres.map(([x,y,r,fill])=>`<g transform="translate(${x},${y})"><circle r="${r*1.95}" fill="white" opacity=".23"/><circle r="${r}" fill="url(#${fill})"/></g>`).join('')}
- </svg>`
-}
-const loopArt=ecosystem()
 const blankArt=`<svg viewBox="0 0 152 94" aria-hidden="true" class="blankArt">
   <ellipse cx="75" cy="84" rx="57" ry="5" fill="#edf4f1"/>
   <path d="M15 68C6 38 46 22 60 53s50-50 76-15" fill="none" stroke="#b6d6ca" stroke-width="1.2" stroke-dasharray="3 4"/>

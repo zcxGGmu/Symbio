@@ -1,8 +1,6 @@
 'use strict'
 const $=id=>document.getElementById(id)
 const html=s=>String(s??'').replace(/[&<>"']/g,x=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[x]))
-let listMode=Settings.get('layout')==='list'
-document.querySelectorAll('nav button').forEach(b=>b.insertAdjacentHTML('afterbegin',icon(b.dataset.act,17)))
 $('engine').insertAdjacentHTML('afterbegin',icon('shield',15))
 let practice=false, S,scene='',current=null,dirty=false,busy=false,timer,view='home',filter='',keyword=''
 function toast(text,duration=4600){$('notice').textContent=text;clearTimeout(timer);timer=setTimeout(()=>$('notice').textContent='',duration)}
@@ -28,7 +26,8 @@ async function sync({zone=practice,navigate=false}={}){
  S=state
  sceneOrder??=Settings.initial(Object.keys(S.scenes))
  applySceneOrder()
- $('zone').innerHTML=icon('lab',16)+(practice?'回正式库':'练习区')
+ $('zone').innerHTML='<span class="hdot"></span>'+(practice?'练习区':'正式库')
+ $('zone').title=practice?'返回正式库':'切换到隔离练习区'
  $('zone').classList.toggle('active',practice)
  $('banner').hidden=!practice
  renderMode()
@@ -59,13 +58,8 @@ function item(t){
 function setMain(text,where){
  $('main').oninput=null;view=where;$('main').innerHTML=text
  $('main').dataset.view=where
- document.querySelectorAll('nav button').forEach(b=>{
-  const on=b.dataset.act===(where==='edit'?'home':where)
-  b.classList.toggle('on',on)
-  if(on)b.setAttribute('aria-current','page')
-  else b.removeAttribute('aria-current')
- })
  Board.follow(where)
+ Home.follow(where)
  desktopState()
  window.scrollTo(0,0)
 }
@@ -88,51 +82,12 @@ document.addEventListener('mousedown',e=>{
 addEventListener('beforeunload',e=>{if(dirty||busy){e.preventDefault();e.returnValue=''}})
 function home(){
  dirty=false;current=null;manual=null
- const rows=scoped(S.tasks),due=rows.filter(t=>t.due&&t.due<=S.today&&progress(t))
+ if(!scene){setMain(Home.dashboard(),'home');return}
+ const rows=scoped(S.tasks),sec=S.scenes[scene]
  const todo=rows.filter(progress).length, review=rows.filter(t=>t.state==='待验收').length
- const sec=scene&&S.scenes[scene], ms=scoped(S.memories)
- const tiles=Object.entries(S.scenes).map(([key,s])=>{
-   const n=S.tasks.filter(t=>t.scene===key&&progress(t)).length
-   const count=S.memories.filter(m=>m.scene===key&&m.active).length
-   const [,,shade,tint,caption]=sceneArt[key]
-   return `<button class="tile ${key===scene?'chosen':''}" data-act="scene" data-key="${key}" aria-pressed="${key===scene}" style="--tint:${tint};--shade:${shade}" title="${html(s.scope)}">
-    ${illustration(key)}<span class="tilearrow">${icon(key===scene?'check':'arrow',16)}</span>
-    <span class="tilewords"><b>${html(s.name)}</b><small>${n||count?`${n} 项在办 · ${count} 条记忆`:caption}</small></span>
-    <span class="tilescope">${html(s.scope)}</span>
-   </button>`
- }).join('')
- const date=new Date(S.today+'T12:00:00')
- const today=date.toLocaleDateString('zh-CN',{year:'numeric',month:'long',day:'numeric'})
- const weekday=date.toLocaleDateString('zh-CN',{weekday:'long'})
- const hour=new Date().getHours()
- const greet=hour<5?'夜深了':hour<11?'早上好':hour<14?'中午好':hour<18?'下午好':'晚上好'
- const title=sec?sec.name:practice?'欢迎来到练习区':greet+'，欢迎回来'
- const cards=`<section aria-label="工作场景" class="scenes">
-  <div class="line sectionHead"><div class="row"><h2>工作场景</h2><small>选择场景，继续专属对话</small></div>
-   <div class="row">${scene?button('home','全部场景','','link'):''}
-    <div class="switch" role="group" aria-label="场景显示方式">
-     <button data-act="layout" data-key="cards" aria-label="卡片视图" title="卡片视图" aria-pressed="${!listMode}">${icon('grid',17)}</button>
-     <button data-act="layout" data-key="list" aria-label="列表视图" title="列表视图" aria-pressed="${listMode}">${icon('list',19)}</button>
-    </div>
-   </div>
-  </div>
-  <div id="sceneTiles" class="tiles${listMode?' listview':''}">${tiles}</div>
- </section>`
-
- const intro=`<section class="hero${scene?' scoped':''}"><div class="visual">${loopArt}</div>
-  <div class="welcome">
-   <div class="date">${icon('date',16)}<time datetime="${S.today}">${today}</time><i></i>${weekday}</div>
-   <h1>${html(title)}</h1>
-   ${sec?`<p>${html(sec.scope)}</p>`:''}
-   <div class="row">
-    <button data-act="new" data-key="${scene}" class="primary">${icon('plus',19)}新建任务</button>
-    <button data-act="addmem" class="secondary">${icon('newmem',17)}记录记忆</button>
-   </div>
-  </div>
- </section>`
- setMain((scene?'':intro+cards)+`<div class="columns dashboard">
+ setMain(`<div class="columns dashboard">
  <section class="panel tasks">
-  <div class="line"><div class="row"><h2>${scene?'场景任务':'任务记录'}</h2><span class="total">${rows.length}</span>${scene?button('new','＋ 新建任务',scene,'link'):''}</div>
+  <div class="line"><div class="row"><h2>场景任务</h2><span class="total">${rows.length}</span>${button('new','＋ 新建任务',scene,'link')}</div>
    <div class="tools">
     <label class="search">${icon('search',17)}<input id="query" type="search" aria-label="搜索任务" placeholder="搜索任务…" value="${html(keyword)}"></label>
     <label class="filter"><select id="filter" aria-label="筛选任务状态">${options(['全部状态',...S.states],filter)}</select>${icon('down',16)}</label>
@@ -140,16 +95,14 @@ function home(){
    ${rows.length?`<div class="taskCount">${todo} 项在办　·　${review} 项待验收</div>`:''}
   <div id="rows" aria-live="polite"></div>
  </section>
- <aside ${scene?'hidden':''}>${summaryBar(rows,due)}
- ${sec?`<section class="panel checklist"><h3>验收要点</h3>${sec.checks.map(c=>`<p>${icon('check',16)}${html(c)}</p>`).join('')}</section>`:''}
- </aside></div>`,'home')
+</div>`,'home')
  function paint(){
   keyword=$('query').value;filter=$('filter').value
   const shown=rows.filter(t=>(filter==='全部状态'||t.state===filter)&&[t.title,...t.fields,t.text,t.next,t.proof].join(' ').toLowerCase().includes(keyword.trim().toLowerCase()))
-  const emptyTitle=rows.length?'没有匹配的任务':scene?'还没有'+sec.name+'任务':'还没有任务'
-  const emptyText=rows.length?'试试其他关键词或任务状态。':scene?sec.fields[0]:'选一个场景，开始你的第一项任务。'
+  const emptyTitle=rows.length?'没有匹配的任务':'还没有'+sec.name+'任务'
+  const emptyText=rows.length?'试试其他关键词或任务状态。':sec.fields[0]
   $('rows').innerHTML=shown.length?shown.map(item).join(''):`<div class="nothing">${blankArt}<h3>${html(emptyTitle)}</h3><p>${html(emptyText)}</p>
-  <div class="row">${rows.length?button('clear','清空筛选','','link'):button('new','＋ 新建任务',scene,'link')+(scene?button('example',practice?'填入练习':'去隔离区练习',scene,'link'):'')}</div></div>`
+  <div class="row">${rows.length?button('clear','清空筛选','','link'):button('new','＋ 新建任务',scene,'link')+button('example',practice?'填入练习':'去隔离区练习',scene,'link')}</div></div>`
  }
  $('query').oninput=paint;$('filter').onchange=paint;paint()
 }
@@ -224,25 +177,9 @@ const scopeBar=()=>scene?'':`<div class="scope row">${['',...Object.keys(S.scene
 const sceneInput=(id,chosen,except='')=>`<label>场景<select id="${id}">${Object.keys(S.scenes).filter(k=>k!==except).map(k=>`<option value="${k}" ${k===chosen?'selected':''}>${sc(k)}</option>`).join('')}</select></label>`
 const waiting=m=>['自动暂停','来源待核','已到期','候选'].includes(m.effective)
 const ready=t=>t.state==='已验收'&&!t.blocked
-function summaryBar(rows,due){
- const ms=scoped(S.memories), active=ms.filter(m=>m.active)
- const inbox=mailList().filter(h=>['待接收','已接收'].includes(h.effective))
- const score=scoped(S.patterns).length+ms.filter(m=>m.effective==='自动暂停').length
- const unit=(a,title,note,needed)=>`<button class="dash ${a}" data-act="${a}">
-  <span class="badge">${icon(a,19)}</span><b>${title}</b><small class="${needed?'attention':''}">${note}</small>${icon('right',16)}</button>`
- const waitingCount=ms.filter(waiting).length
- const pendingCount=inbox.filter(h=>h.effective==='待接收').length, receipt=inbox.length-pendingCount
- return `<section class="panel overview">
-  <div class="line"><h2>${scene?'场景概览':'工作概览'}</h2>${scene?tag(sc(scene),'quiet'):''}</div>
-  ${unit('due','到期复查',due.length+' 项待复查',due.length)}
-  ${unit('rules','长期记忆',active.length+' 条生效'+(waitingCount?' · '+waitingCount+' 待审阅':''),waitingCount)}
-  ${unit('mail','跨场景协作',pendingCount+' 项待接收'+(receipt?' · '+receipt+' 待回执':''),inbox.length)}
-  ${unit('grow','成长记录',rows.filter(ready).length+' 项已验收'+(score?' · '+score+' 待复盘':''),score)}
- </section>`+(due.length?`<section class="panel upcoming"><div class="line"><h3>到期复查</h3>${button('due','查看全部','','link')}</div>${due.slice().sort((a,b)=>a.due.localeCompare(b.due)).slice(0,3).map(item).join('')}</section>`:'')
-}
-function showDue(){
- const tasks=scoped(S.tasks).filter(t=>t.due&&t.due<=S.today&&progress(t)).sort((a,b)=>a.due.localeCompare(b.due))
- modal(`<h2>到期复查</h2><p class="info">${sc(scene)}　·　${S.today}</p>${tasks.length?tasks.map(item).join(''):empty('没有到期任务。在任务卡设置复查日，到期后就会显示在这里。')}`)
+function showDue(all=false){
+ const tasks=(all?S.tasks:scoped(S.tasks)).filter(t=>t.due&&t.due<=S.today&&progress(t)).sort((a,b)=>a.due.localeCompare(b.due))
+ modal(`<h2>到期复查</h2><p class="info">${sc(all?'':scene)}　·　${S.today}</p>${tasks.length?tasks.map(item).join(''):empty('没有到期任务。在任务卡设置复查日，到期后就会显示在这里。')}`)
 }
 
 function choose(){
@@ -548,12 +485,12 @@ function help(){
  <h3>自媒体与视频制作</h3><p>在「自媒体工作台」建立选题与母稿，再到「视频制作」接收。预览 DSH 请求后拆分镜头。选择 ComfyUI 时，可先「仅生成首帧」。在「素材」导入已获授权的图片、视频或录音，也可导出配音单，在对话中用 Sound 配音后接收 WAV。在制作计划选择 WhisperX 对齐中文口播。审看横竖两版样片，再精渲、验收、回传并关联平台稿。导出发布包后仍需手动发布。本机已有示例时，在练习区点「光影示例」或「载入示例」。</p>
  <h3>原生 DSH 与工作区</h3><p>点「组件」或「DSH 会话」进入组件工作台，使用 DeepSeek Harness 自带的输入框、会话侧栏和模型选择。点「引用」核对任务或记忆，只会放进输入框。点「摘取」可取选中文字或最后可见的答复，转为任务、记忆候选或追加到第一张便笺。原生会话中已经发送的内容无法跟随授权撤回。带授权摘要的资料仍使用「经典对话」。</p>
  <h3>按场景摆放组件</h3><p>通过「添加组件」选择需要的面板。拖住标题栏移动，拖右下角缩放。点面板的「⋯」可以填入精确位置和大小，或移除组件。移除只隐藏组件。点「布局」可锁定、撤销、重新排列或恢复默认。窄屏单列有独立的顺序和高度。布局与便笺自动保存在本机。退出前请等保存结束。</p>
- <h3>01　先试再用</h3><p>在侧栏切换到练习区，在任一场景新建任务并填入练习。正式库与练习区的数据和统计分开。退出客户端重新打开，默认回到正式库。</p>
+ <h3>01　先试再用</h3><p>点击顶部资料区名称切换到练习区，在任一场景新建任务并填入练习。正式库与练习区的数据和统计分开。退出客户端重新打开，默认回到正式库。</p>
  <h3>02　留下一条长期记忆</h3><p>可以先写一个领域目标，也可以在验收后由模型提炼。填写内容、例外和依据，在长期记忆页批准。清空复查日可长期使用。常驻优先参与匹配，其他条目按主题和内容匹配。预览输入可以核对实际采用的版本。在任务中点「查原文与指定记忆」可直接核实原文，手动指定本轮仅可用的条目。</p>
  <h3>03　核对、验收、改进</h3><p>写好材料后先保存。勾选真正核对过的检查项并写明依据。若有提示，先存成待验收，核实再确认。已验收记录可评价起草所用记忆。两次独立任务标记同一个问题后，在成长记录查看建议，也可主动选择同一场景的一至五张卡复盘。问题名称可自定义，填入同一名称能看见重复出现的改动。</p>
  <h3>04　把工作交给另一场景</h3><p>从任务发起协作，只传手写摘要与用途。目标场景在协作箱接收，验收后返回脱敏回执。修改来源或撤回会冻结关联使用。已保存文件、历史和手工复制仍会留存。</p>
  <h3>05　保护资料</h3><p>本地备份 ZIP 未加密，包含当前资料区已保存的原书、私人批注、研读记录、投资资料、布局、便笺、清单、会话、任务、记忆、评价、导出文稿、创作记录和内容视频工程的历史版本。恢复后选题日程保持关闭。原始素材、口播、成片和发布包需另行备份。请定期复制到其他可信本地磁盘。原生 DSH 会把你发送的消息、相关历史和主动附上的材料交给远程模型。请先核对内容。模型输出可能有误，需要人工核验。</p></section>
- <aside><section class="panel"><h2>当前资料区</h2><p class="info">${S.tasks.length} 项任务 · ${S.memories.length} 条记忆 · ${S.letters.length} 次协作</p><div class="tip">对话、起草与复盘通过 DSH 远程处理。侧栏可查看模型和服务商。断网时仍可手工整理、查阅和备份。</div><hr><div class="research"><a href="/study" target="_blank" rel="noreferrer">系统研究与搭建蓝图 ↗</a><a href="/projects" target="_blank" rel="noreferrer">GitHub 项目对照研究 ↗</a></div></section></aside></div>`,'help')
+ <aside><section class="panel"><h2>当前资料区</h2><p class="info">${S.tasks.length} 项任务 · ${S.memories.length} 条记忆 · ${S.letters.length} 次协作</p><div class="tip">对话、起草与复盘通过 DSH 远程处理。点右上角头像可查看模型和服务商。断网时仍可手工整理、查阅和备份。</div><hr><div class="research"><a href="/study" target="_blank" rel="noreferrer">系统研究与搭建蓝图 ↗</a><a href="/projects" target="_blank" rel="noreferrer">GitHub 项目对照研究 ↗</a></div></section></aside></div>`,'help')
 }
 let backingUp=false
 async function flushWorkspace(){
@@ -584,7 +521,7 @@ async function switchZone(next){
 async function doAction(a,k){
  if(busy)return
  const m=getMemory(k)
- if(['home','back','scene','rules','mail','grow'].includes(a)){
+ if(['home','back','scene','workspace','global','rules','mail','grow'].includes(a)){
    if(!leave()||!await sync({navigate:true}))return
    dirty=false
  }else if(['help','open','new'].includes(a)){
@@ -598,15 +535,19 @@ async function doAction(a,k){
  case 'zone':if(leave())await switchZone(!practice);break
  case 'home':scene=''
  case 'back':filter='';keyword='';home();break
+ case 'global':{
+   const show={rules,mail,grow}[k]
+   if(show){scene='';filter='';keyword='';show()}
+   break
+ }
+ case 'workspace':scene=k;filter='';keyword='';home();break
  case 'scene':
    scene=k;keyword='';filter=''
    if(['rules','mail','grow'].includes(view))({rules,mail,grow})[view]()
    else home()
    break
- case 'layout':
-   Settings.layout(k)
-   break
  case 'clear':$('query').value='';$('filter').value='全部状态';$('query').oninput();break
+ case 'allDue':showDue(true);break
  case 'due':showDue();break
  case 'open':if($('pop').open)$('pop').close();edit(getTask(k));break
  case 'new':if(k)edit({scene:k});else choose();break
@@ -625,6 +566,7 @@ async function doAction(a,k){
    if(view==='edit'){const t=await save();edit(t);if(!ready(t))throw Error('请重新验收后再回执。')}
    handleMail(a,k);break
  case 'addmem':memoryForm({kind:k||'经验'});break
+ case 'reviewNote':if(leave()&&leaveWorkspace())await Review.locate({kind:'note',id:k});break
  case 'revise':memoryForm(m,'revise');break
  case 'sourceView':if(leave()&&leaveWorkspace())await Review.locate(m.basis);break
  case 'history':await historyOf(m);break
@@ -721,13 +663,13 @@ document.addEventListener('click',async e=>{
 function desktopState(){
  if(!S||!document.documentElement.classList.contains('desktop'))return
  window.webkit?.messageHandlers?.symbio?.postMessage({
-   scene,view,practice,sceneOrder:Object.keys(S.scenes),readingFocus:Knowledge.focus(),investmentFocus:Invest.active(),
-   settings:Settings.isOpen(),hideHints:!Settings.get('hints'),appearance:Appearance.current(),configured:S.available===true,running:!!(Chat.running()||S.busy)
+   scene,view,practice,sceneOrder:Object.keys(S.scenes),readingFocus:Knowledge.focus(),
+   settings:Settings.isOpen(),appearance:Appearance.current()
  })
 }
 addEventListener('symbio-appearance',desktopState)
 window.SymbioDesktop={
- setSidebar:Settings.setSidebar,
+ toggleNavigation(){$('topNavigation').hidden=!$('topNavigation').hidden},
  setSceneOrder(order){
    if(!S)return
    const before=Object.keys(S.scenes).join()
@@ -735,7 +677,7 @@ window.SymbioDesktop={
    applySceneOrder()
    if(Object.keys(S.scenes).join()!==before)Settings.orderChanged()
    // Move only navigation buttons. Rebuilding the page would discard draft fields.
-   for(const group of document.querySelectorAll('#sceneTiles, #sceneRail, .routeList, .scope')){
+   for(const group of document.querySelectorAll('.routeList, .scope')){
      const buttons=new Map([...group.children].map(b=>[b.dataset.key,b]))
      for(const key of Object.keys(S.scenes))if(buttons.has(key))group.append(buttons.get(key))
    }
@@ -753,6 +695,7 @@ window.SymbioDesktop={
    return 'ready'
  },
  async perform(name){
+   if($('hmodal').open)$('hmodal').close()
    if(name==='settings'){Settings.open();return}
    if(Settings.isOpen())return
    if(!S||busy||pending)return
@@ -783,6 +726,7 @@ window.SymbioDesktop={
  }
 }
 sync().then(()=>{
+ Home.mount()
  scene=Settings.startup()
  home()
  const due=S.tasks.filter(t=>t.due&&t.due<=S.today&&progress(t)).length

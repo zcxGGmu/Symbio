@@ -1,6 +1,6 @@
 'use strict'
 // Browser preferences are separate from the two libraries. AppKit owns the Mac
-// sidebar order and visibility so changes from its menu and drag handles agree.
+// scene order so the menu and navigation shortcuts stay in sync.
 const Settings=(()=>{
  const key='symbio.settings.v1'
  const desktop=document.documentElement.classList.contains('desktop')
@@ -13,10 +13,10 @@ const Settings=(()=>{
    chat:['对话与模型','messages',conversation],
    storage:['数据与备份','database',storage]
  }
- const defaults={start:'last',layout:'cards',motion:false,hints:true,order:[],
+ const defaults={start:'overview',layout:'cards',motion:false,hints:true,order:[],
    replies:true,taskSaved:true,due:false,duration:'5',sendKey:'enter',preview:false,backupDays:'0'}
  const choices={duration:['3','5','8'],sendKey:['enter','command'],layout:['cards','list'],backupDays:['0','7','14','30']}
- let values={...defaults},page='general',panel,sidebar=true,original=[]
+ let values={...defaults},page='general',panel,original=[]
  try{
    const saved=JSON.parse(localStorage.getItem(key))
    for(const k of Object.keys(defaults)){
@@ -63,7 +63,6 @@ const Settings=(()=>{
    const start=[['last','上次使用的场景'],['overview','工作台总览'],...Object.entries(S.scenes).map(([k,s])=>[k,s.name])]
    return group('启动与窗口',
      row('启动时打开','启动后进入正式库。',select('start','启动时打开',start))+
-     (desktop?row('显示主侧栏','也可以按 ⌘\\ 切换。',toggle('sidebar','显示主侧栏',sidebar)):'')+
      row('减少动态效果','减少工作台的动画与过渡效果。',toggle('motion','减少动态效果')))+
      group('关于','<div class="pref-row pref-brand"><img src="/symbio.svg" alt="" width="42" height="42">'+
        '<div><b>共生 · Symbio</b><small>人与智能，共同进化。</small></div><span>版本 '+html(S.version)+'</span></div>')
@@ -73,11 +72,11 @@ const Settings=(()=>{
      ['常用操作',[['打开设置','⌘,'],['返回工作台','Esc'],['新建任务','⌘N'],['保存当前编辑','⌘S'],
        ['记录记忆','⇧⌘N'],['创建本地备份','⇧⌘B'],['DSH 核心','⌥⌘,']]],
      ['工作台与场景',[['工作台总览','⌘0'],...Object.values(S.scenes).map((s,i)=>[s.name,'⌘'+(i+1)]),
-       ['添加组件','⇧⌘K'],['场景布局','⇧⌘L'],['搜索知识书架','⌘K']]],
-     ['窗口',[['显示或隐藏侧栏','⌘\\'],['放大','⌘='],['缩小','⌘-'],['最小化','⌘M'],['关闭窗口','⌘W'],['退出共生','⌘Q']]]
+       ['添加组件','⇧⌘K'],['场景布局','⇧⌘L'],['全局搜索（投资与知识收集内优先搜索本场景）','⌘K']]],
+     ['窗口',[['显示或隐藏顶部导航','⌘\\'],['放大','⌘='],['缩小','⌘-'],['最小化','⌘M'],['关闭窗口','⌘W'],['退出共生','⌘Q']]]
    ]
    return '<div class="pref-search">'+icon('search',16)+'<input id="shortcutSearch" type="search" aria-label="搜索快捷键" placeholder="搜索操作或快捷键"></div>'+
-     (desktop?group('',row('侧栏快捷键提示','只影响快捷键的显示。',toggle('hints','侧栏快捷键提示'))):'')+
+     (desktop?group('',row('顶部导航快捷键提示','只影响快捷键的显示。',toggle('hints','顶部导航快捷键提示'))):'')+
      '<div id="shortcutList">'+commands.map(([label,keys])=>group(label,keys.map(([name,key])=>
        row(name,'','<kbd>'+html(key)+'</kbd>')).join(''))).join('')+'</div><p id="shortcutEmpty" hidden>没有匹配的快捷键。</p>'
  }
@@ -212,12 +211,13 @@ const Settings=(()=>{
      return '<div class="pref-row pref-scene">'+illustration(k)+'<span>'+name+'</span><kbd>⌘'+(i+1)+'</kbd>'+
        arrow(-1,'上移',!i)+arrow(1,'下移',i===keys.length-1)+'</div>'
    }).join('')
-   return group('',row('总览中的场景','切换工作台首页的显示方式。',select('layout','场景显示方式',[['cards','卡片视图'],['list','列表视图']])))+
+   return group('',row('继续工作','切换首页最近场景的显示方式。',select('layout','场景显示方式',[['cards','卡片视图'],['list','列表视图']])))+
      '<section class="pref-section"><div class="ap-row"><h2>场景顺序</h2><button class="pref-link" id="resetOrder"'+
      (keys.join()===original.join()?' disabled':'')+'>恢复默认顺序</button></div>'+
-     '<p>侧栏、工作台和数字快捷键会同步更新。各场景的组件布局保持不变。</p><div class="pref-group">'+order+'</div></section>'
+     '<p>顶部导航、场景菜单和数字快捷键会同步更新。各场景的组件布局保持不变。</p><div class="pref-group">'+order+'</div></section>'
  }
  function orderChanged(){
+   Home.navigation()
    if(panel?.open&&['scenes','shortcuts','general'].includes(page))render()
  }
  function reorder(keys){
@@ -227,20 +227,13 @@ const Settings=(()=>{
  }
  function layout(value){
    save('layout',value)
-   listMode=value==='list'
-   $('sceneTiles')?.classList.toggle('listview',listMode)
-   document.querySelectorAll('[data-act="layout"]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.key===value))
+   $('hresume')?.classList.toggle('hlist',value==='list')
  }
  function change(name,value){
    if(name==='layout')return layout(value)
-   if(name==='sidebar'){
-     sidebar=value
-     native('sidebar',value)
-     return
-   }
    save(name,value)
    if(name==='motion')motion()
-   if(name==='hints')desktopState()
+   if(name==='hints')Home.navigation()
  }
  function filter(input){
    const normalize=s=>s.toLowerCase().replace(/\s/g,'').replace(/command|cmd/g,'⌘').replace(/shift/g,'⇧').replace(/option|alt/g,'⌥')
@@ -278,7 +271,6 @@ const Settings=(()=>{
  }
  function mount(){
    panel=$('appearance')
-   $('openSettings').insertAdjacentHTML('afterbegin',icon('settings',17))
    $('openSettings').onclick=()=>open()
    $('closeSettings').onclick=()=>panel.close()
    panel.addEventListener('close',()=>{
@@ -330,9 +322,6 @@ const Settings=(()=>{
    },true)
  }
  document.addEventListener('DOMContentLoaded',mount)
- return {open,initial,startup,orderChanged,layout,notify,sendKey,remind,get:name=>values[name],isOpen:()=>!!panel?.open,
-   setSidebar(on){
-     sidebar=!!on
-     panel?.querySelector('[data-pref=sidebar]')?.setAttribute('aria-checked',sidebar)
-   }}
+ return {open,initial,startup,orderChanged,reorder,resetOrder:()=>reorder(original),layout,notify,sendKey,remind,
+   get:name=>values[name],isOpen:()=>!!panel?.open}
 })()

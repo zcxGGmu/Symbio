@@ -2,13 +2,6 @@
 body:not(.arranged) #p-work{display:contents}
 body:not(.arranged) .widgetHead,body:not(.arranged) .sizer{display:none}
 body.arranged{--width:min(96%,1850px);background:var(--bg)}
-.arranged .bar{min-height:62px}
-.arranged .logo{font-size:var(--fs-20)}
-.arranged .logo img{width:35px;height:35px}
-.arranged .logo b{font-size:calc(21px + var(--font-delta))}
-.arranged #sceneRail{margin:12px auto 0;gap:7px}
-.arranged #sceneRail button{min-height:44px;border-radius:11px;font-size:var(--fs-14)}
-.arranged #sceneRail .illustration{width:25px}
 #boardbar{width:var(--width);margin:11px auto;min-height:34px;display:flex;align-items:center;justify-content:space-between;gap:10px}
 .boardName,.boardActions,.widgetHead,.moveZone,.panelTools,.todo,.todo label{display:flex;align-items:center;gap:8px;min-width:0}
 .boardName{gap:14px}.boardName b{font-size:var(--fs-18);white-space:nowrap}
@@ -74,7 +67,6 @@ body.enlarged #studio:before{content:'';position:fixed;inset:0;z-index:30;backgr
 .canvas .item{flex-wrap:wrap}
 .canvas .item>div{min-width:120px}
 .canvas .item strong{overflow-wrap:anywhere}
-.canvas .hero,.canvas .scenes{display:none}
 .canvas .miniEntry,.todo{padding:10px 0;border-bottom:1px solid var(--line);font-size:var(--fs-14)}
 .miniEntry p{font-size:var(--fs-13);color:var(--sub);margin:4px 0}
 .todo{justify-content:space-between}
@@ -98,13 +90,9 @@ body.enlarged #studio:before{content:'';position:fixed;inset:0;z-index:30;backgr
  .widget .side,.widget .filters,.widget .listline{flex-wrap:wrap}
 }
 @container (max-width:385px){.widgetHead .grip,.widgetHead .moveZone svg,.widgetHead .noteLength{display:none}.widgetHead{padding-left:10px}.widgetHead .panelTools .bc{padding:4px}.widgetHead .moveZone b{font-size:var(--fs-13)}}
-@media(max-width:1120px){.arranged #sceneRail button{font-size:calc(12.5px + var(--font-delta))}.arranged #sceneRail .illustration{width:20px}}
+
 @media(max-width:899px){
  .arranged{--width:95%}
- .arranged .bar{min-height:54px}
- .arranged #sceneRail{margin-top:8px;gap:5px}
- .arranged #sceneRail button{min-height:35px;padding:5px 2px}
- .arranged #sceneRail .illustration{width:21px}
  #boardbar{margin:8px auto}
  #boardStatus{display:none}
  .boardName b{font-size:var(--fs-16)}
@@ -119,10 +107,6 @@ body.enlarged #studio:before{content:'';position:fixed;inset:0;z-index:30;backgr
 }
 @media(max-width:510px){
  .shelf{grid-template-columns:1fr}
- .arranged #sceneRail button{font-size:calc(11.5px + var(--font-delta))}
- .arranged .logo b{font-size:var(--fs-17)}
- .arranged .logo{font-size:var(--fs-17)}
- .arranged .logo img{width:29px;height:29px}
  .boardActions .bc svg{display:none}
  .boardActions .bc{padding:6px 7px}
  .boardName b{font-size:var(--fs-14)}
@@ -131,33 +115,31 @@ body.enlarged #studio:before{content:'';position:fixed;inset:0;z-index:30;backgr
 }
 @media(max-width:369px){.boardActions [data-board="jump"]{display:none}}
 
-/* AppKit owns the sidebar, toolbar, menus and the window frame. */
-.desktop body>header,.desktop #sceneRail,.desktop body>footer{display:none!important}
+/* AppKit keeps the window frame and system menus. */
+.desktop body>footer{display:none!important}
 .desktop body{--width:min(calc(100% - 44px),1530px);background:var(--bg)}
 .desktop body.arranged{--width:calc(100% - 32px);background:var(--bg)}
 .desktop main:not(.canvas main){padding-bottom:24px}
-.desktop .hero{margin-top:20px;min-height:182px;border-radius:17px}
-.desktop .welcome{padding:22px 3.2%}
 .desktop #boardbar{margin:12px auto}
 .desktop .boardName b{font-size:var(--fs-19);letter-spacing:.01em}
 .desktop .canvas .widget{border-radius:12px}
-.desktop #studio.canvas{grid-auto-rows:max(42px,calc((100dvh - 183px) / 10));padding-bottom:14px}
-.desktop body:has(#banner:not([hidden])) #studio.canvas{grid-auto-rows:max(42px,calc((100dvh - 225px) / 10))}
+.desktop #studio.canvas{grid-auto-rows:max(42px,calc((100dvh - var(--nav-height) - 183px) / 10));padding-bottom:14px}
+.desktop body:has(#banner:not([hidden])) #studio.canvas{grid-auto-rows:max(42px,calc((100dvh - var(--nav-height) - 225px) / 10))}
 .desktop .moveZone,.desktop button{-webkit-user-select:none}
 .desktop .canvas .sheetNote,.desktop .canvas input,.desktop textarea{-webkit-user-select:text}
 .desktop .canvas main {min-height:0}
 @media(max-width:899px){
- .desktop #studio.canvas{grid-auto-rows:max(43px,calc((100dvh - 211px) / 9))}
+ .desktop #studio.canvas{grid-auto-rows:max(43px,calc((100dvh - var(--nav-height) - 211px) / 9))}
  .desktop body.arranged{--width:calc(100% - 24px)}
  .desktop body{--width:calc(100% - 32px)}
 }
 
 #studio[hidden],#production[hidden],#boardbar[hidden]{display:none!important}
 #production{width:100%;margin:0 auto}
-body.invest-mode>header,body.invest-mode>footer,body.invest-mode>#sceneRail,body.invest-mode>#banner{display:none!important}
+body.invest-mode>footer,body.invest-mode>#banner{display:none!important}
 body.arranged.invest-mode{background:#0d0f12}
-body.invest-mode #investment{height:100dvh;min-height:630px;min-width:840px}
-body.invest-mode #studio.canvas:not([hidden]){position:fixed;inset:clamp(48px,5.8vh,60px) 0 clamp(31px,4.3vh,45px) auto;width:clamp(400px,32vw,620px);margin:0;padding:0;display:flex;z-index:15;box-shadow:-18px 0 44px #0005}
+body.invest-mode #investment{height:calc(100dvh - var(--nav-height));min-height:630px;min-width:840px}
+body.invest-mode #studio.canvas:not([hidden]){position:fixed;inset:calc(var(--nav-height) + clamp(48px,5.8vh,60px)) 0 clamp(31px,4.3vh,45px) auto;width:clamp(400px,32vw,620px);margin:0;padding:0;display:flex;z-index:15;box-shadow:-18px 0 44px #0005}
 body.invest-mode #studio #p-native{width:100%;border-radius:0;border:0;border-left:1px solid #343740}
 body.invest-mode #p-native .widgetHead{background:#15171c;color:#eef0f6;border-color:#343740;padding:0 14px}
 body.invest-mode #p-native .widgetHead button{color:#eef0f6;background:#22252d;border:0}

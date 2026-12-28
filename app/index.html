@@ -49,26 +49,34 @@
 <script src="/invest_filings.js" defer></script>
 <script src="/invest_brief.js" defer></script>
 <script src="/books/entry.js" defer></script>
+<script src="/home.js" defer></script>
 <script src="/app.js" defer></script>
 <link rel="stylesheet" href="/appearance.css">
 <link rel="stylesheet" href="/settings.css">
+<link rel="stylesheet" href="/home.css">
 </head>
-<body>
-<header>
- <div class="bar">
-  <button class="logo" data-act="home" aria-label="共生 · Symbio，返回工作台"><img alt="" src="/symbio.svg" width="41" height="41"><span>共生 <i>·</i> <b>Symbio</b></span></button>
-  <nav aria-label="主导航">
-   <button data-act="home">工作台</button>
-   <button data-act="rules">长期记忆</button>
-   <button data-act="mail">协作箱</button>
-   <button data-act="grow">成长记录</button>
-   <button data-act="help">指南与备份</button>
-  </nav>
-  <div class="system"><button id="mode" data-act="runtime" aria-haspopup="dialog">DSH 核心</button><button data-act="zone" id="zone">练习区</button><button id="openSettings" aria-haspopup="dialog" aria-controls="appearance" title="设置 (⌘,)">设置</button></div>
+<body id="shome">
+<header id="topNavigation" class="happ hchrome">
+ <div id="hmainbar">
+  <button class="hbrand" data-act="home" aria-label="共生 · 返回工作台"></button>
+  <span class="hsp"></span>
+  <button class="hfind" data-home="search" aria-label="全局搜索" aria-haspopup="dialog"></button>
+  <div class="hglobal">
+   <button id="zone" data-act="zone" class="hdemo"></button>
+   <span class="hsep"></span>
+   <button class="hi" id="htheme" data-home="theme"></button>
+   <button class="hi" id="hinbox" data-act="global" data-key="mail" aria-label="协作箱"></button>
+   <button class="hi" id="openSettings" aria-haspopup="dialog" aria-controls="appearance" title="设置 (⌘,)" aria-label="设置"></button>
+   <button class="havatar" data-home="personal" title="个人空间" aria-label="个人空间" aria-haspopup="dialog"></button>
+  </div>
  </div>
+ <nav id="hscenes" aria-label="工作场景">
+  <div id="sceneRail" class="htabs"></div>
+  <button class="hi" id="hmanage" data-home="order" title="管理顶部场景" aria-label="管理顶部场景" aria-haspopup="dialog"></button>
+ </nav>
 </header>
+<dialog id="hmodal" class="happ" aria-labelledby="hcaption"></dialog>
 <div id="banner" hidden>当前是隔离练习区。会话、任务、记忆、反馈和导出与正式库分开保存。</div>
-<section id="sceneRail" aria-label="场景切换" hidden></section>
 <div id="boardbar" hidden></div>
 <section id="investment" hidden aria-label="投资体系"></section>
 <section id="books" hidden aria-label="书籍阅读"></section>
@@ -133,6 +141,6 @@
  <div id="prefNotice" role="status"></div>
 </dialog>
 <div id="notice" role="status" aria-live="polite"></div>
-<footer><span><img src="/symbio.svg" width="19" height="19" alt="">共生 · Symbio <span id="version"></span><i></i> 人与智能，共同进化</span><span id="engine">资料本地保存　·　DSH 远程推理</span></footer>
+<footer><span><img src="/symbio.svg" width="19" height="19" alt="">共生 · Symbio <span id="version"></span><i></i> 人与智能，共同进化</span><button id="mode" data-act="runtime" aria-haspopup="dialog">DSH 核心</button><span id="engine">资料本地保存　·　DSH 远程推理</span></footer>
 </body>
 </html>

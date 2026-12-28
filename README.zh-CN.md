@@ -19,7 +19,7 @@
 
 **Symbio（共生）是一个支持多种 Agent 后端的 AI 个人成长系统。** 你可以和 AI 一起设定目标、记录行动、复盘结果。再遇到相似的问题时，翻出上次的判断和依据，看看哪种做法值得再试。
 
-[![Symbio 客户端首次启动。左侧是场景导航和个人空间，右侧是新建任务、记录记忆、九个工作场景、任务记录和工作概览。](docs/images/client-home.png)](docs/images/client-home.png)
+[![Symbio 源码版首页，使用示例资料展示顶部九个工作场景、全局搜索、继续工作、今日任务与工作概览。](docs/images/client-home.png)](docs/images/client-home.png)
 
 <p align="center"><sub>首次打开 Symbio · 源码版首页 · 目前仅适配 macOS</sub></p>
 

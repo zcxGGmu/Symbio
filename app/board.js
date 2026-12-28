@@ -72,14 +72,12 @@ const Board=(()=>{
    if(drag)endDrag(null,true)
    if(full)expand('')
    if(!on||rec?.key!==next){rec=null;editing=false}
-   $('sceneRail').hidden=$('boardbar').hidden=!on
+   $('boardbar').hidden=!on
    document.body.classList.toggle('arranged',on)
    $('studio').className=on?'canvas':''
    $('studio').querySelectorAll('.widget').forEach(el=>el.hidden=on||el.id!=='p-work')
    hidePanel()
    if(!on){Chat.follow(where,false);return}
-   $('sceneRail').innerHTML='<button data-act="home" aria-label="全部场景">'+icon('grid',17)+'<span>全部</span></button>'+
-    Object.entries(S.scenes).map(([k,s])=>'<button data-act="scene" data-key="'+k+'" aria-pressed="'+(k===scene)+'" style="--shade:'+sceneArt[k][2]+';--tint:'+sceneArt[k][3]+'">'+illustration(k)+'<span>'+html(s.name)+'</span></button>').join('')
    const workbench=[Invest,Maker,BookDesk].find(module=>module.active())
    if(workbench){
      rec=null;editing=false;Chat.follow(where,false)

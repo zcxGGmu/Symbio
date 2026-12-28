@@ -21,15 +21,6 @@
  --gold:#efbd7f;--cream:#382d20;--rust:#ffa997;--rose:#402b2b;--on-accent:#101d1e;
  --pale:color-mix(in srgb,var(--accent) 14%,var(--base));--shadow:0 3px 12px #0001
 }
-[data-theme=dark] .hero{background:radial-gradient(ellipse at 70% 80%,#203d43,transparent 60%),linear-gradient(105deg,#173332,#203035 56%,#1b3246)}
-[data-theme=dark] .visual{opacity:.76}
-[data-theme=dark] .welcome .secondary{background:var(--muted-bg)}
-[data-theme=dark] .welcome .secondary:hover{background:var(--base)}
-[data-theme=dark] .mail .badge{color:#98beff;background:#233449}
-[data-theme=dark] .grow .badge{color:#c8baff;background:#332b46}
-[data-theme=dark] .tile:is(:hover,.chosen),[data-theme=dark] #sceneRail button:is(:hover,[aria-pressed=true]){
- color:var(--ink);background:var(--pale);border-color:var(--accent-line)
-}
 [data-theme=dark] .rv-cover{background:#1d3331}
 [data-theme=dark] .rv-land{opacity:.53;mask-image:linear-gradient(90deg,transparent 10%,#000 83%)}
 [data-theme=dark] .rv-copy{background:linear-gradient(90deg,#1d3331 0%,#1d3331a6 74%,transparent)}
