@@ -1,5 +1,6 @@
 """Run explicitly on macOS with python3 -B app/test_home.py. No installed app or personal profile."""
 from pathlib import Path
+import os
 import subprocess
 import tempfile
 import threading
@@ -33,9 +34,15 @@ def run(folder):
         thread = threading.Thread(target=http.serve_forever, daemon=True)
         thread.start()
         try:
-            for w,h in [(1390,890), (815,622)]:
+            env = {'HOME':str(folder), 'TMPDIR':str(folder)}
+            if os.getenv('SYMBIO_TEST_SHOTS'):
+                output = Path(os.environ['SYMBIO_TEST_SHOTS']).resolve()
+                output.mkdir(parents=True, exist_ok=True)
+                env['SYMBIO_TEST_SHOTS'] = str(output)
+            for w,h in [(1390,890), (1280,720), (815,622)]:
+                print(f'WebKit {w}×{h}', flush=True)
                 subprocess.run([exe, str(http.server_port), str(w), str(h)], check=True,
-                               env={'HOME':str(folder), 'TMPDIR':str(folder)}, timeout=70)
+                               env=env, timeout=100)
         finally:
             http.shutdown()
             thread.join()

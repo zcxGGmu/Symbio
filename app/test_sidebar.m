@@ -11,6 +11,30 @@
 - (void)userContentController:(WKUserContentController *)controller didReceiveScriptMessage:(WKScriptMessage *)m {
     if(!m.frameInfo.isMainFrame)return;
     if([m.name isEqual:@"check"]){
+        // Offscreen WebKit can throttle JS timers to one tick per second.
+        if([m.body isEqual:@"tick"]){
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 35*NSEC_PER_MSEC),dispatch_get_main_queue(),^{
+                [self.board evaluateJavaScript:@"window.testTick()" completionHandler:nil];
+            });
+            return;
+        }
+        if([m.body isKindOfClass:NSDictionary.class]){
+            NSString *name=m.body[@"snapshot"];
+            if(![@[@"home",@"inspiration"] containsObject:name])exit(2);
+            NSString *folder=NSProcessInfo.processInfo.environment[@"SYMBIO_TEST_SHOTS"];
+            void (^done)(void)=^{
+                [self.board evaluateJavaScript:@"window.snapshotDone()" completionHandler:nil];
+            };
+            if(!folder){done();return;}
+            NSString *file=[NSString stringWithFormat:@"%@-%.0f.png",name,self.board.bounds.size.width];
+            [self.board takeSnapshotWithConfiguration:nil completionHandler:^(NSImage *image,NSError *error){
+                NSBitmapImageRep *bitmap=[NSBitmapImageRep imageRepWithData:image.TIFFRepresentation];
+                NSData *png=[bitmap representationUsingType:NSBitmapImageFileTypePNG properties:@{}];
+                if(![png writeToFile:[folder stringByAppendingPathComponent:file] atomically:YES])exit(3);
+                done();
+            }];
+            return;
+        }
         printf("%s\n",[m.body UTF8String]);
         exit([m.body isEqual:@"PASS"] ? 0 : 1);
     }

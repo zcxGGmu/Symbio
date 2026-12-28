@@ -6,7 +6,7 @@
  window.addEventListener('unhandledrejection',e=>finish(String(e.reason)))
  const q=selector=>document.querySelector(selector)
  const assert=(ok,label)=>{if(!ok)throw Error(label)}
- const sleep=()=>new Promise(resolve=>setTimeout(resolve,35))
+ const sleep=()=>new Promise(resolve=>{window.testTick=resolve;finish('tick')})
  async function until(fn,label){
    const start=performance.now()
    while(performance.now()-start<6000){
@@ -15,9 +15,25 @@
    }
    throw Error(label+' '+$('notice').textContent+' '+$('main').textContent.slice(0,100))
  }
+ const snapshot=name=>new Promise(resolve=>{
+   window.snapshotDone=resolve
+   finish({snapshot:name})
+ })
+ function hit(el,label){
+   const {left,top,width,height}=el.getBoundingClientRect()
+   const target=document.elementFromPoint(left+width/2,top+height/2)
+   assert(width>0&&height>0&&!el.closest('[inert]')&&el.contains(target),'hidden or covered '+label+' by '+target?.id)
+ }
+ function key(el,key,options={}){
+   el.dispatchEvent(new KeyboardEvent('keydown',{key,bubbles:true,cancelable:true,...options}))
+ }
  async function click(selector){
    await until(()=>q(selector)&&!busy&&!pending,selector)
-   q(selector).click()
+   const el=q(selector)
+   el.scrollIntoView({block:'nearest',inline:'nearest'})
+   await sleep()
+   hit(el,selector)
+   el.click()
    await sleep()
    await until(()=>!pending,selector)
  }
@@ -32,6 +48,15 @@
    const ids=Object.keys(S.scenes)
    assert(ids.length===9&&$('sceneRail').childElementCount===10,'scene count')
    assert($('sceneRail').scrollWidth<=$('sceneRail').clientWidth+1,'scene rail clipped')
+   for(const b of $('topNavigation').querySelectorAll('button'))hit(b,b.getAttribute('aria-label')||b.id)
+   const first=q(nav('home'))
+   first.focus()
+   key(first,'ArrowLeft')
+   assert(document.activeElement===q(nav(ids[8])),'wrap to last scene')
+   key(document.activeElement,'ArrowRight')
+   key(first,'ArrowRight',{isComposing:true,metaKey:true})
+   assert(document.activeElement===first,'wrap to home')
+   await snapshot('home')
    assert(q('.htitle').textContent==='检查 <原文> & 引用','task escaping')
    await click('[data-home="filter"][data-key="2"]')
    assert(!q('.htask'),'completed filter')
@@ -82,6 +107,16 @@
    assert(!practice&&q('.htask')&&q('.hsection h2').textContent==='继续工作','restore library')
    for(const id of ids){
      await go(id)
+     if(id==='inspiration'){
+       await until(()=>$('boardStatus'),'board ready')
+       for(const k of ['native','work','note']){
+         const panel=$('p-'+k)
+         assert(!panel.hidden&&panel.offsetWidth>0,'missing '+k)
+         if(innerWidth>=900)hit(panel.querySelector('.moveZone'),k)
+       }
+       hit(q('[data-board=catalog]'),'catalog')
+       await snapshot(id)
+     }
      if(id==='invest'||id==='video'||id==='read'){
        const host=$(({invest:'investment',video:'production',read:'books'})[id])
        assert(!host.hidden&&host.getBoundingClientRect().top>=$('topNavigation').offsetHeight-1,'covered '+id)
