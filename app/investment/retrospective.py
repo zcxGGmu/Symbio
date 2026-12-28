@@ -10,7 +10,7 @@ from desk import check
 import engine
 import invest_filings as filings
 import invest_store as store
-from . import CN, alerts, fingerprint, ledger, portfolio, statements, theses, thesis_review, vault
+from . import CN, alerts, fingerprint, model_json, ledger, portfolio, statements, theses, thesis_review, vault
 from . import personal_daily as daily
 
 # Title, counter-hypothesis, two concrete tests. Only these controlled labels can leave the vault.
@@ -40,12 +40,15 @@ CLOSED = ('结束跟踪','驳回')
 
 def period(d,now):
     unit = d.get('unit','week')
-    check(unit in ('week','month'),'请选择周报或月报。')
+    check(unit in ('week','month','year'),'请选择周报、月报或年报。')
     today = now.date()
     day = date.fromisoformat(portfolio.day_of(d.get('day',str(today))))
     if unit=='week':
         begin = day-timedelta(days=day.weekday())
         end = begin+6*DAY
+    elif unit=='year':
+        begin = day.replace(day=1,month=1)
+        end = day.replace(day=31,month=12)
     else:
         begin = day.replace(day=1)
         end = (begin+32*DAY).replace(day=1)-DAY
@@ -235,8 +238,37 @@ def inventory(db,book,p,cut,checks):
     return items,chains,facts,gaps
 
 
+def personalized(book):
+    # Existing books already use confirmed feedback. Only a local switch may turn it off.
+    return book.get('retroPersonalized',True) is True
+
+
+def principles(book):
+    if not personalized(book):
+        return []
+    return [versions[-1] for versions in book.get('retroPrinciples',{}).values() if versions[-1]['text']]
+
+
+def change_principle(book,d):
+    """Manual, local-only versions. A revoked principle cannot be overwritten or reactivated by id."""
+    ident=d.get('target','')
+    revoke=d['mode']=='revoke'
+    active={x['id']:x for x in principles(book)}
+    check(type(ident) is str and (ident in active or (not ident and not revoke)),'请重新选择当前研究原则。')
+    text='' if revoke else desk.clean(d.get('note'),300)
+    check(revoke or text,'请输入本人确认的研究原则。')
+    if ident and active[ident]['text']==text:
+        return
+    check(revoke or all(x['text']!=text for x in active.values()),'此原则已在使用。')
+    key=ident or desk.uid()
+    versions=book.setdefault('retroPrinciples',{}).setdefault(key,[])
+    versions.append(dict(id=key,version=len(versions)+1,text=text,at=store.clock().isoformat()))
+
+
 def preferences(book):
     labels,options = {},{}
+    if not personalized(book):
+        return labels,options
     for record in book.get('retroFeedback',[]):
         tag = record['tag']
         if tag in FEEDBACK:
@@ -292,6 +324,81 @@ def classify(items,p,facts,book,held):
     return patterns(items,p,labels,options,held)
 
 
+def quality(period,chains,groups):
+    """Assess versions active in this period independently of holdings and profits."""
+    by_version=defaultdict(list)
+    for g in groups:
+        for x in g['rows']:
+            if x.get('idea') and x['current'] and x['feedback'] not in ('重复','误报','证据不足'):
+                by_version[x['idea'],x['version']].append(x)
+    counts=dict.fromkeys(('支持','削弱','分歧','未验证','逾期','修订'),0)
+    rows=[]
+    for ident,chain in chains.items():
+        for i,item in enumerate(chain):
+            successor=chain[i+1] if i+1<len(chain) else None
+            if item['decision'] in CLOSED or successor and successor['at'][:10]<period['start']:
+                continue
+            refs=by_version[ident,item['version']]
+            kinds={x['kind'] for x in refs}
+            state=('分歧' if 'conflict' in kinds or {'weak','support'}<=kinds else '支持' if 'support' in kinds
+                   else '削弱' if 'weak' in kinds else '未验证')
+            late='late' in kinds
+            revised=bool(successor and successor['decision']=='修订')
+            counts[state]+=1
+            counts['逾期']+=int(late)
+            counts['修订']+=int(revised)
+            rows.append(dict(idea=ident,version=item['version'],state=state,late=late,revised=revised,
+                             refs=[x['id'] for x in refs],facts=list(dict.fromkeys(x['fact'] for x in refs if x.get('fact')))))
+    return dict(counts=counts,rows=rows)
+
+
+def activity(db,book,p,cut,practice):
+    """Private index of versioned public outputs. Text and amounts stay local."""
+    from . import research_archive, validation, experiment_archive, experiment_review
+    rows=[]
+    for row in db.execute("""SELECT id,code,kind,created,
+                              CASE WHEN kind=? THEN payload END AS payload,
+                              json_extract(payload,'$.snapshot.plan.code') AS symbol
+                              FROM notes WHERE kind IN (?,?) AND created>=? AND created<=?
+                              ORDER BY created DESC,id""",
+                          (research_archive.KIND,research_archive.KIND,validation.KIND,p['start'],cut.isoformat())):
+        if not p['start']<=datetime.fromisoformat(row['created']).astimezone(CN).date().isoformat()<=p['end']:
+            continue
+        if row['kind']==research_archive.KIND:
+            x=research_archive.unpack(row)
+            check(x['practice'] is practice,'报告资料区不符。')
+            chapters=(x.get('book') or {}).get('sections',[])
+            gaps=sum(len(s['gaps']) for s in chapters)
+            summary=f"{len(chapters)} 章 · 待补 {gaps} 项" if chapters else '早期研判，未保存章节'
+            rows.append(dict(kind='报告',code=x['code'],at=x['created'],title=x['question'],ref=x['id'],
+                             summary=f"v{x['number']} · {summary}"))
+        else:
+            doc=validation.load(db,dict(id=row['id'],practice=practice,code=row['symbol']))
+            s,res=doc['snapshot'],doc['result']
+            plan=s['plan']
+            mode='portfolio' if s.get('tape') else plan['settings']['mode']
+            summary=experiment_archive.TITLES[mode]+(' · 重复留出，仅探索' if doc.get('exploratory') else '')
+            if mode=='portfolio':
+                summary+=' · 全期费后 '+experiment_review.pct(res['simulation']['stats']['all']['trial']['net'])
+            elif mode=='event':
+                summary+=' · 窗口末相对基准 '+f"{res['path'][-1]['spread']*100:+.2f} 个百分点"
+            elif mode=='factor':
+                summary+=' · '+str(len(res['periods']))+' 期信号，未验证收益'
+            elif res.get('groups'):
+                summary+=' · 留出达标 '+' 对 '.join(f"{v['hits']}/{v['count']}" if v['count'] else '无样本' for v in res['groups'][-1])
+            if mode=='portfolio':
+                score=res.get('stability',{}).get('holdout')
+                summary+=' · 训练选参后留出 '+(experiment_review.pct(score['metric']) if score else '未验证')
+            rows.append(dict(kind='实验',code=plan['code'],at=row['created'],title=plan['question'],
+                             ref=row['id'],summary=summary))
+    for code,edits in book.get('researchCalendar',{}).items():
+        for ref,x in edits.items():
+            if datetime.fromisoformat(x['updated'])<=cut and not x['done']:
+                rows.append(dict(kind='待办',code=code,at=x['updated'],title=x['source']['title'],
+                                 ref=ref,summary='复查日 '+(x.get('due') or '待定')))
+    return rows
+
+
 def build(db,book,d,checks=None):
     now = store.clock()
     p,cut = period(d,now)
@@ -310,21 +417,32 @@ def build(db,book,d,checks=None):
         pos['state'] = ('分歧' if 'conflict' in states or len(states)>1 else '支持' if 'support' in states
                         else '削弱' if 'weak' in states else '未知')
         pos['late'] = any(r['kind']=='late' and r['code']==code and r.get('current') for r in items)
-    result = dict(period=p,groups=groups,chains=chains,facts=facts,gaps=gaps,**balances)
+    result = dict(period=p,groups=groups,chains=chains,facts=facts,gaps=gaps,quality=quality(p,chains,groups),**balances)
+    result['activity']=activity(db,book,p,cut,d['practice'])
+    if not personalized(book):
+        result['personalized']=False
     result['snapshot'] = fingerprint(result)
     return result
 
 
-def archive(book,report,answers=None,model=''):
+def archive(book,report,answers=None,model='',opinion=None):
     records = book.setdefault('retrospectives',{})
     key = report['snapshot']
-    previous = next((v for v in records.values() if v['report']['snapshot']==key and
-                     (not answers or v.get('answers'))),None)
-    if previous:
+    period=report['period']
+    editions=[v for v in records.values() if all(v['report']['period'][k]==period[k] for k in ('unit','start'))]
+    previous=editions[-1] if editions else {}
+    same=previous.get('report',{}).get('snapshot')==key
+    if opinion is None:
+        opinion=previous.get('opinion','')
+    if same and opinion==previous.get('opinion','') and (not answers or previous.get('answers')):
         return previous['id']
-    check(report['accounts'] or report['chains'],'此期没有可保存的记录。')
+    check(report['accounts'] or report['chains'] or report['activity'],'此期没有可保存的记录。')
     ident = desk.uid()
-    value = dict(id=ident,at=store.clock().isoformat(),report=report,answers=answers or [],model=model)
+    if not answers:
+        prior=next((x for x in reversed(editions) if x['report']['snapshot']==key and x['answers']),{})
+        answers,model=prior.get('answers'),prior.get('model','')
+    value = dict(id=ident,at=store.clock().isoformat(),report=report,answers=answers or [],model=model,
+                 opinion=opinion,edition=len(editions)+1,previous=previous.get('id'))
     value['digest'] = fingerprint(value)
     records[ident] = value
     return ident
@@ -338,11 +456,21 @@ def read_archive(book,ident):
 
 
 def note(book,d,report):
+    check(d.get('confirm') is True,'请确认本次反馈。')
+    mode=d.get('mode','feedback')
+    if mode=='personalize':
+        check(type(d.get('enabled')) is bool,'请选择是否开启个性化。')
+        book['retroPersonalized']=d['enabled']
+        return
+    check(personalized(book),'个性化已停用。')
+    if mode in ('principle','revoke'):
+        return change_principle(book,d)
+    check(mode=='feedback','请重新选择反馈类型。')
     tag = d.get('tag')
     target = desk.clean(d.get('target'),64)
-    check(d.get('confirm') is True,'请确认本次反馈。')
     if tag in FEEDBACK:
         check(any(x['id']==target for g in report['groups'] for x in g['rows']),'未找到对应案例。')
+        check(tag!='撤销反馈' or preferences(book)[0].get(target),'当前案例没有生效的反馈。')
     else:
         check(tag in PREFERENCES and target in RULES and
               (any(g['kind']==target for g in report['groups']) or target in preferences(book)[1]),
@@ -414,6 +542,13 @@ def material(report):
 
 
 def compose(d,report):
+    if 'selected' in d:
+        selected=d['selected']
+        allowed={g['kind'] for g in report['groups'] if g['active']}
+        check(type(selected) is list and 0<len(selected)<=len(allowed)
+              and all(type(k) is str and k in allowed for k in selected)
+              and len(set(selected))==len(selected),'请重新选择有效的研读范围。')
+        report=dict(report,groups=[g for g in report['groups'] if g['kind'] in selected])
     cases,mapping = material(report)
     check(cases,'没有可供匿名核验的复盘案例。')
     prompt = PROMPT+json.dumps(cases,ensure_ascii=False,separators=(',',':'))
@@ -426,7 +561,7 @@ def interpret(raw,mapping):
     try:
         chosen = set()
         result = []
-        rows = json.loads(raw)
+        rows = model_json(raw)
         check(isinstance(rows,list) and 1<=len(rows)<=min(len(mapping),3),'')
         for x in rows:
             check(set(x)=={'group','refs','test','question','counter'} and x['test'] in ('A','B'),'')
@@ -452,13 +587,19 @@ def budget(book):
 
 
 def view(book,report):
-    history = [dict(id=r['id'],at=r['at'],period=r['report']['period'],ai=bool(r['answers']))
+    history = [dict(id=r['id'],at=r['at'],period=r['report']['period'],edition=r.get('edition'),ai=bool(r['answers']))
                for r in reversed(list(book.get('retrospectives',{}).values()))]
-    saved = next((r for r in reversed(list(book.get('retrospectives',{}).values()))
-                  if r['report']['snapshot']==report['snapshot']),{})
+    editions=[x for x in history if all(x['period'][k]==report['period'][k] for k in ('unit','start'))]
+    last=read_archive(book,editions[0]['id']) if editions else {}
+    saved=next((book['retrospectives'][x['id']] for x in editions
+                if book['retrospectives'][x['id']]['report']['snapshot']==report['snapshot']),{})
+    if saved:
+        saved=read_archive(book,saved['id'])
     return dict(report=report,rev=book['rev'],history=history,plans=plans(book),answers=saved.get('answers',[]),
-                model=saved.get('model',''),saved=saved.get('id'),usage=budget(book),
-                feedback=book.get('retroFeedback',[])[-50:][::-1],
+                model=saved.get('model',''),saved=saved.get('id') if saved is last else None,usage=budget(book),
+                opinion=last.get('opinion',''),edition=last.get('edition'),latest=last.get('id'),
+                personalized=personalized(book),principles=principles(book),
+                feedback=book.get('retroFeedback',[])[-50:][::-1] if personalized(book) else [],
                 runs=list(book.get('retroRuns',{}).values())[-10:][::-1])
 
 
@@ -517,7 +658,8 @@ def generate(d):
                 item['archive'] = archive(book,report,answers,trace.get('model',''))
                 item['state'] = '已核验引用'
             write(db,d,book)
-            return dict(view(book,latest),outcome=item['state'])
+            return dict(view(book,latest),outcome=item['state'],
+                        opinionDraft=vault.opinion_draft(d,latest['period']))
     finally:
         daily.LOCK.release()
 
@@ -541,7 +683,11 @@ def action(d):
             else:
                 if op=='investLedgerRetroSave':
                     check(d.get('confirm') is True,'请本人确认保存此版。')
-                    archive(book,report)
+                    opinion=d.get('opinion')
+                    if opinion is not None:
+                        check(type(opinion) is str and len(opinion)<=800,'本人意见最多 800 字。')
+                        opinion=opinion.strip()
+                    archive(book,report,opinion=opinion)
                 else:
                     note(book,d,report)
                 write(db,d,book)
@@ -552,4 +698,8 @@ def action(d):
         vault.session(d['token'])['retroOffer'] = (preview.get('ticket'),ctx['snapshot'])
         return dict(preview,prompt=prompt,mapping=mapping)
     vault.session(d['token'])
+    if op!='investLedgerRetroHistory':
+        discard = (op=='investLedgerRetroSave' and d.get('opinion') is not None or
+                   op=='investLedgerRetro' and d.get('discardDraft') is True)
+        result['opinionDraft'] = vault.opinion_draft(d,result['report']['period'],discard)
     return result

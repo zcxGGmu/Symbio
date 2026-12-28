@@ -142,7 +142,7 @@ def parse(reply, items, maximum=4, daily=False):
     lookup = {x['id']: x for x in items}
     desk.check(len(lookup)==len(items), '证据编号重复，请重新预览。')
     try:
-        rows = json.loads(re.sub(r'^```(?:json)?\s*|\s*```$', '', reply.strip(), flags=re.I))['findings']
+        rows = investment.model_json(re.sub(r'^```(?:json)?\s*|\s*```$', '', reply.strip(), flags=re.I))['findings']
         desk.check(isinstance(rows,list) and len(rows)<=maximum, '发现数量无效。')
         findings = []
         for row in rows:

@@ -17,7 +17,7 @@ HEADER = 'kind,date,code,value,published,source'
 DAY = timedelta(days=1)
 CHOICES = {'calendar':('open','half','closed'), 'member':('in','out'),
            'status':('trading','halted','delisted')}
-SCOPED = ('member','count')
+SCOPED = ('member','count','exits')
 ERRORS = (TypeError,KeyError,IndexError,ValueError,AttributeError,OverflowError,ArithmeticError)
 
 
@@ -55,7 +55,7 @@ def validate(item,seen):
     check((kind in SCOPED or pool=='') and isinstance(value,str) and isinstance(source,str)
           and 1<=len(source)<=180 and source.isprintable() and source.strip()==source,'须注明来源与可定位的文号。')
     effective = day(dt)
-    if kind in ('calendar','count'):
+    if kind in ('calendar','count','exits'):
         check(code=='','日历和成分总数不填代码。')
     else:
         store.symbol(code)
@@ -63,6 +63,8 @@ def validate(item,seen):
               '样本代码与市场不符。')
     if kind in CHOICES:
         check(value in CHOICES[kind] and (value!='half' or market=='HK'),'日历、成分或交易状态无效。')
+    elif kind=='exits':
+        check(re.fullmatch('0|[1-9][0-9]{0,4}',value),'请填信号日样本池累计退市数，无退市也需提供来源。')
     elif kind=='count':
         check(re.fullmatch('[1-9][0-9]{0,4}',value),'请填当天应有的成分总数。')
     elif kind=='action':

@@ -239,7 +239,7 @@ def action(d):
         from . import portfolio
         return portfolio.review(d)
     if op=='investLedgerLock':
-        vault.expire(desk.root(), d.get('token'))
+        vault.lock(d.get('token'), d['practice'], d.get('opinionDraft'))
         return {}
     with store.connect() as db:
         db.execute('BEGIN IMMEDIATE')
@@ -252,7 +252,7 @@ def action(d):
         if op in ('investLedgerIdeas','investLedgerIdeaDraft','investLedgerIdeaSave'):
             from . import theses
             if op=='investLedgerIdeas':
-                return theses.library(book)
+                return theses.history(book,d) if 'history' in d else theses.library(book)
             value = theses.edit(db,book,d)
             if op=='investLedgerIdeaDraft':
                 return value
@@ -260,6 +260,9 @@ def action(d):
             s = vault.session(d['token'])
             vault.save(db,d['practice'],s['key'],s['salt'],book)
             return dict(theses.library(book),rev=book['rev'],idea=value)
+        if op=='investLedgerValue' and d.get('view')=='risk':
+            from . import portfolio_risk
+            return portfolio_risk.build(db,book,d)
         if op=='investLedgerValue':
             return valuation(db,book,d.get('day'))
         if op in ('investLedgerRules','investLedgerMark'):

@@ -13,7 +13,7 @@ from desk import check
 import engine
 import invest_reading as reading
 import invest_store as store
-from . import as_of, fingerprint, matching, samples, statements, strategy, valuation
+from . import as_of, fingerprint, model_json, matching, samples, statements, strategy, valuation
 
 KIND = 'hypothesis-v1'
 REVIEW = 'hypothesis-review-v1'
@@ -72,14 +72,9 @@ def question(text):
 
 
 def strict_json(text):
-    def unique(pairs):
-        check(len(dict(pairs))==len(pairs),'模型回复包含重复字段。')
-        return dict(pairs)
-    def invalid(_):
-        raise ValueError('模型回复包含非法常量。')
     try:
         check(type(text) is str and 0<len(text)<=3000,'模型回复长度异常。')
-        item = json.loads(text,object_pairs_hook=unique,parse_constant=invalid)
+        item = model_json(text)
         check(isinstance(item,dict),'需要单个 JSON 对象。')
         return item
     except (ValueError,RecursionError,TypeError) as exc:

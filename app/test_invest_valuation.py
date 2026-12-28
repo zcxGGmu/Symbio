@@ -54,6 +54,21 @@ def hk_inputs():
             dict(kind='fx',date='2026-05-18',published='2026-05-18',value=.92,source=val.ECB,unit='CNY')]
 
 
+def hk_valuation(test,unit):
+    """Exercise the same HKD quote before and after the first usable USD fixing."""
+    tables=hongkong(unit)
+    for table in tables:
+        for row in table:
+            row.update(REPORT_DATE='2026-03-31',START_DATE='2025-04-01')
+    test.ingest(tables,H)
+    quotes(H,'2026-05-18','2026-05-19')
+    capital,announcement,fx=hk_inputs()
+    val.save(H,[capital,announcement,fx])  # CNY must never serve as a USD conversion.
+    before=call('investValuation',code=H)
+    val.save(H,[dict(fx,unit='USD',value=.128)])
+    return before,call('investValuation',code=H)
+
+
 class Valuation(Local):
     def test_release_day_and_first_observation(self):
         packet=seed(self)
@@ -206,6 +221,33 @@ class Valuation(Local):
         with self.assertRaises(ValueError):
             val.save(H,[dict(inputs[0],digest='b'*64)])
         self.assertEqual(call('investValuation',code=H)['spot'],d)
+
+    def test_hkd_same_currency_preserves_native_denominator(self):
+        for packet in hk_valuation(self,'HKD'):
+            spot=packet['spot']
+            line=spot['ratios']['ps']
+            self.assertEqual((spot['trade'],line['unit'],line['denominator']),('HKD','HKD',345))
+            self.assertEqual(line['cap'],15000)
+            self.assertAlmostEqual(line['value'],15000/345)
+            self.assertEqual(spot['rates'],{})
+
+    def test_usd_needs_matching_rate_available_at_the_cutoff(self):
+        before,after=hk_valuation(self,'USD')
+        missing=before['spot']['ratios']['ps']
+        current=after['spot']
+        line=current['ratios']['ps']
+        self.assertEqual((current['trade'],line['unit']),('HKD','USD'))
+        self.assertEqual((missing['cap'],missing['value']),(None,None))
+        self.assertIn('汇率',missing['reason'])
+        self.assertEqual(missing['refs'],line['refs'])
+        self.assertEqual(missing['denominator'],345)
+        self.assertEqual(line['denominator'],345)
+        self.assertEqual(after['terms'][line['refs'][0]]['unit'],'USD')
+        self.assertIsNone(after['points'][0]['ratios']['ps']['value'])
+        rate=current['rates']['USD']
+        self.assertEqual((rate['unit'],rate['source'],rate['date'],rate['value']),('USD',val.ECB,'2026-05-18',.128))
+        self.assertAlmostEqual(line['cap'],15000*.128)
+        self.assertAlmostEqual(line['value'],15000*.128/345)
 
     def test_fx_scope_and_stale_inputs(self):
         sample=dict(base='HKD',quote='CNY',date='2026-05-15',rate=.92)

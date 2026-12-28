@@ -52,6 +52,8 @@ COLUMNS = {
     'updates':'id code at provider count warning',
     'notes':'id code asof created kind payload',
 }
+PRIMARY_KEYS = {'instruments':['code'], 'prices':['code','day'], 'events':['code','ident'],
+                'updates':['id'], 'notes':['id']}
 gate = threading.BoundedSemaphore(2)
 locks = [threading.Lock() for _ in range(32)]
 
@@ -97,20 +99,22 @@ def migration_one(db):
 
 def check_schema(db):
     for name in TABLES:
-        actual = [r[1] for r in db.execute('PRAGMA table_info('+name+')')]
-        desk.check(actual==COLUMNS[name].split(),'投资库结构不兼容，已停止写入。')
+        columns = db.execute('PRAGMA table_info('+name+')').fetchall()
+        keys = [r[1] for r in sorted(columns,key=lambda r:r[5]) if r[5]]
+        desk.check([r[1] for r in columns]==COLUMNS[name].split() and keys==PRIMARY_KEYS[name],
+                   '投资库结构不兼容，已停止写入。')
 
 
 def migrate(db,path):
     version = db.execute('PRAGMA user_version').fetchone()[0]
     desk.check(0<=version<=VERSION,'投资库版本过新，请升级应用后再打开。')
     if version==VERSION:
-        return
+        return check_schema(db)
     with db:
         db.execute('BEGIN IMMEDIATE')
         version = db.execute('PRAGMA user_version').fetchone()[0]
         if version==VERSION:
-            return
+            return check_schema(db)
         desk.check(version==0,'未知的投资库版本。')
         if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' LIMIT 1").fetchone():
             check_schema(db)
@@ -137,6 +141,10 @@ def connect(root=None):
         db.execute('PRAGMA foreign_keys=ON')
         db.execute('PRAGMA trusted_schema=OFF')
         migrate(db,path)
+        if root is None:
+            # A staged ZIP may be opened under a different root. Never expose the
+            # archived review history through the live snapshot in the wrong zone.
+            study_zone(db,getattr(desk.ZONE,'practice',False))
         with db:
             yield db
     except sqlite3.Error as exc:
@@ -163,13 +171,51 @@ def export_chunks(db):
 def capacity(_):
     import invest_filings
     base = desk.root()
-    with connect(base) as db:
+    with connect() as db:
         db.execute('BEGIN')
         check_schema(db)
         size = sum(map(len,export_chunks(db)))
+        from investment import research_archive, research_runs
+        counts = {r[0]:r[1] for r in db.execute(
+            'SELECT kind,count(*) FROM notes WHERE kind IN (?,?) GROUP BY kind',
+            (research_runs.KIND,research_archive.KIND))}
+        research_bytes=sum(len(encoded(list(r))) for r in db.execute(
+            "SELECT * FROM notes WHERE kind IN (?,?) OR (kind='review' AND json_extract(payload,'$.run') IS NOT NULL)",
+            (research_runs.KIND,research_archive.KIND)))
         digests = {json.loads(r[0])['digest'] for r in db.execute("SELECT payload FROM notes WHERE kind='filing'")}
     attachments = sum(len(invest_filings.original(base,digest)) for digest in digests)
-    return dict(version=VERSION,size=size,limit=LIMIT,files=len(digests),attachments=attachments)
+    return dict(version=VERSION,size=size,limit=LIMIT,files=len(digests),attachments=attachments,
+                researchBytes=research_bytes,runs=counts.get(research_runs.KIND,0),
+                reports=counts.get(research_archive.KIND,0),remaining=max(0,LIMIT-size))
+
+
+def study_zone(db, practice):
+    """Check every scoped note before returning live totals or opening a staged copy."""
+    for row in db.execute("""SELECT DISTINCT CASE kind
+            WHEN 'research-run-v1' THEN json_type(payload,'$.record.practice')
+            WHEN 'research-report-v1' THEN json_type(payload,'$.report.practice')
+            WHEN 'discovery-state-v1' THEN json_type(payload,'$.item.practice')
+            WHEN 'industry-v1' THEN json_type(payload,'$.topic.practice')
+            WHEN 'experiment-frozen-v1' THEN json_type(payload,'$.snapshot.plan.practice')
+            END FROM notes WHERE kind IN ('research-run-v1','research-report-v1',
+                'discovery-state-v1','industry-v1','experiment-frozen-v1')"""):
+        desk.check(row[0] in ('true','false') and (practice is None or practice is (row[0]=='true')),
+                   '研究档案与资料区不符。')
+        practice=row[0]=='true'
+    return practice
+
+
+def check_studies(db, practice=None, *, restoring=False):
+    # The host may send an older unlabelled ZIP. All scoped records must still agree.
+    from investment import discovery, experiment_archive, industry, research_archive
+    try:
+        practice=study_zone(db,practice)
+        research_archive.validate_archive(db,restoring=restoring,practice=practice)
+        discovery.validate_archive(db,practice)
+        industry.validate_archive(db,practice)
+        experiment_archive.validate_archive(db,practice)
+    except (KeyError,IndexError,TypeError,AttributeError,ArithmeticError,RecursionError):
+        raise ValueError('无法核对研究档案或关联资料。') from None
 
 
 def archive(base):
@@ -179,6 +225,10 @@ def archive(base):
     with connect(base) as db:
         db.execute('BEGIN')
         check_schema(db)
+        # The public backup writer supplies the live root explicitly. Bind that
+        # export to the active zone, leaving independent staging copies unassigned.
+        practice=getattr(desk.ZONE,'practice',False) if base==desk.root() else None
+        check_studies(db,practice)
         raw = bytearray()
         for chunk in export_chunks(db):
             desk.check(len(raw)+len(chunk)<=LIMIT,'投资数据超出单次备份容量，未截断记录。')
@@ -186,9 +236,31 @@ def archive(base):
     return bytes(raw)
 
 
-def restore(base, raw):
+def archive_json(raw):
+    def unique(pairs):
+        obj=dict(pairs)
+        desk.check(len(obj)==len(pairs),'投资备份包含重复字段。')
+        return obj
+
+    def finite(number):
+        value=float(number)
+        desk.check(math.isfinite(value),'投资备份包含无效数值。')
+        return value
+
+    return json.loads(raw,object_pairs_hook=unique,parse_constant=finite,parse_float=finite)
+
+
+def restore(base, raw, *, practice=None):
+    desk.check(practice is None or type(practice) is bool,'请核对投资恢复资料区。')
+    desk.check(isinstance(raw,(bytes,bytearray,str)),'投资备份类型不正确。')
     desk.check(len(raw.encode() if isinstance(raw,str) else raw)<=LIMIT,'投资备份超出容量。')
-    rows = json.loads(raw)
+    try:
+        _restore_rows(base,archive_json(raw),practice)
+    except (KeyError,IndexError,TypeError,AttributeError,ArithmeticError,RecursionError):
+        raise ValueError('投资备份记录损坏，未恢复。') from None
+
+
+def _restore_rows(base, rows, practice):
     desk.check(isinstance(rows,dict),'投资备份无效。')
     if 'version' in rows or 'format' in rows:
         desk.check(rows.pop('format',None)==FORMAT and type(rows.get('version')) is int
@@ -211,7 +283,7 @@ def restore(base, raw):
         for row in db.execute('SELECT * FROM prices'):
             validate(row['day'], row['open'], row['high'], row['low'], row['close'], row['volume'])
         for row in db.execute('SELECT payload FROM events UNION ALL SELECT payload FROM notes'):
-            desk.check(isinstance(json.loads(row[0]), dict), '投资材料无效。')
+            desk.check(isinstance(archive_json(row[0]), dict), '投资材料无效。')
         for row in db.execute('SELECT * FROM events'):
             event_versions(row['code'], row['ident'], json.loads(row['payload']))
         for row in db.execute("SELECT * FROM notes WHERE kind='price-revision'"):
@@ -251,6 +323,7 @@ def restore(base, raw):
             doc = json.loads(row['payload'])
             desk.check(doc.get('code')==row['code'] and re.fullmatch('[a-f0-9]{64}',doc.get('digest','')),
                        '投资原件引用无效。')
+        check_studies(db,practice,restoring=True)
         desk.check(not db.execute('PRAGMA foreign_key_check').fetchone(),'投资备份存在失效引用。')
 
 
@@ -454,33 +527,40 @@ def save_watch(d):
     return item
 
 
-def snapshot():
+def research_pool(db):
+    """Use the caller's transaction so a discovery and its evidence agree."""
     stocks, indices = [], []
+    for row in db.execute('SELECT * FROM instruments WHERE active=1 ORDER BY rowid'):
+        code = row['code']
+        size = 65 if code in INDEX else 1500
+        bars = [dict(x) for x in db.execute("""SELECT day AS date,open,high,low,close,volume,provider,fetched AS acquired
+                FROM prices WHERE code=? ORDER BY day DESC LIMIT ?""", (code, size))][::-1]
+        if not bars:
+            continue
+        by_day = {b['date']:b for b in bars}
+        for past in db.execute("""SELECT * FROM notes WHERE kind='price-revision'
+                               AND code=? AND asof>=? ORDER BY rowid""", (code,bars[0]['date'])):
+            if past['asof'] in by_day:
+                by_day[past['asof']].setdefault('earlier',[]).append(price_revision(past))
+        item = dict(row, bars=bars, adjust='不复权')
+        if code in INDEX:
+            indices.append(item)
+        else:
+            import invest_filings
+            item['events'] = materials(db, code)
+            item['filings'] = invest_filings.catalogue(db, code)
+            item['library'] = list(invest_filings.listings(item))
+            stocks.append(item)
+    import invest_ai
+    invest_ai.scan(stocks, indices, db)
+    return stocks, indices
+
+
+def snapshot():
     with connect() as db:
         db.execute('BEGIN')
-        for row in db.execute('SELECT * FROM instruments WHERE active=1 ORDER BY rowid'):
-            code = row['code']
-            size = 65 if code in INDEX else 1500
-            bars = [dict(x) for x in db.execute("""SELECT day AS date,open,high,low,close,volume,provider,fetched AS acquired
-                    FROM prices WHERE code=? ORDER BY day DESC LIMIT ?""", (code, size))][::-1]
-            if not bars:
-                continue
-            by_day = {b['date']:b for b in bars}
-            for past in db.execute("""SELECT * FROM notes WHERE kind='price-revision'
-                                   AND code=? AND asof>=? ORDER BY rowid""", (code,bars[0]['date'])):
-                if past['asof'] in by_day:
-                    by_day[past['asof']].setdefault('earlier',[]).append(price_revision(past))
-            item = dict(row, bars=bars, adjust='不复权')
-            if code in INDEX:
-                indices.append(item)
-            else:
-                import invest_filings
-                item['events'] = materials(db, code)
-                item['filings'] = invest_filings.catalogue(db, code)
-                item['library'] = list(invest_filings.listings(item))
-                stocks.append(item)
+        stocks, indices = research_pool(db)
         import invest_ai
-        invest_ai.scan(stocks, indices, db)
         agenda=invest_ai.agenda_snapshot(db,stocks)
         import invest_brief
         daily=invest_brief.overview(db,stocks)

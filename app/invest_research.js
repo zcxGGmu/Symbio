@@ -66,9 +66,25 @@ const InvestResearch=(()=>{
     (e.data&&!e.start?'\n单季 · 亿 '+e.unit+' · '+money.map((label,i)=>label+' '+fmt(e.data[i])).join('，'):'')
  }
  function memo(c){
-   if(live(c)&&study(c).mode==='估值分析')return {}
-   if(live(c)&&study(c).mode==='财务透视'){
-     const z=study(c),x=selected(z),a=x?.alerts[z.issue]
+   if(live(c)&&['管理层','同行比较','反证研究','估值分析'].includes(study(c).mode))return {}
+   if(live(c)&&study(c).mode==='多期分析'){
+     const z=study(c),x=selected(z),key=z.trendKey||'conversion',mode=z.single?'quarter':'metrics'
+     const m=x?.[mode][key]
+     if(!m||m.value==null||z.missing)return {}
+     const prev=m.yoy!=null?where(z,x.prior)?.[mode][key]:null
+     const refs=[...m.refs,...(prev?.refs||[])]
+     const lines=refs.map(([t,k])=>{
+       const doc=where(z,t),pin=doc.pins[k]
+       return t+' '+z.packet.fields[k].label+' '+doc.values[k]+' '+doc.unit+' · '+doc.version.slice(0,10)+
+         (pin?' · 第 '+pin.page+' 页 '+pin.digest.slice(0,12):' · 原页待核')
+     })
+     return {title:[x.term,m.instant?'期末':z.single?'单季':'累计',m.label].join(' '),
+       question:'口径是否可比？哪些附注能核对这项变化？',source:'东方财富 F10 · 原币合并报表',
+       evidence:[m.formula,...lines].join('\n')}
+   }
+   if(live(c)&&['财务核查','财务透视'].includes(study(c).mode)){
+     const z=study(c),x=selected(z),a=z.mode==='财务核查'?
+       x?.alerts.find(r=>r.key===(z.qualityKey||'conversion')):x?.alerts[z.issue]
      if(!a)return {}
      const lines=a.refs.map(([t,k])=>{
        const doc=where(z,t),pin=doc.pins[k]
@@ -189,21 +205,25 @@ const InvestResearch=(()=>{
    `<span class="${r.yoy>0?'up':r.yoy<0?'down':''}">${r.yoy>0?'+':''}${fixed(r.yoy,1)}${r.unit==='%'?' pp':'%'}</span>`
  function reportView(c){
    if(!live(c))return summaryView(c)
-   const z=study(c),x=selected(z),{btn}=c
+   const z=study(c),{btn}=c
+   applyTarget(c,z)
+   const x=selected(z)
+   if(z.missing)return '<main class="empty"><h2>原报告期或版本已不可用</h2><p>'+html(z.missing)+' · 未自动切到其他报告。可返回原研究或重新选择现有资料。</p>'+btn('finCurrent','查看现有资料','','primary')+'</main>'
    if(z.mode==='披露摘要')return summaryView(c)
    const busy=z.busy?'正在处理…':'↻　同步三表'
-   const menu=`<div>${c.tabs('finMode',['财务透视','财报对照','估值分析','披露摘要'],z.mode)}</div>`
+   const menu=`<div>${c.tabs('finMode',['财务透视','多期分析','财务核查','财报对照','管理层','同行比较','反证研究','估值分析','披露摘要'],z.mode)}</div>`
    if(z.mode==='估值分析')return valPage(c,z,menu)
-   const bar=`<header class="finBar">${menu}
-     ${x?`<select aria-label="报告期" id="finTerm">${z.packet.periods.map(r=>`<option ${r===x?'selected':''} value="${r.term}">${r.term}　${html(r.report)}</option>`).join('')}</select>
+   const historical=z.mode==='反证研究'&&z.until&&z.until!=='current'
+   const bar=historical?`<header class="finBar">${menu}<i></i>${btn('finCounterTime','退出历史回看','current','active')}</header>`:`<header class="finBar">${menu}
+     ${x&&z.mode!=='管理层'?`<select aria-label="报告期" id="finTerm">${z.packet.periods.map(r=>`<option ${r===x?'selected':''} value="${r.term}">${r.term}　${html(r.report)}</option>`).join('')}</select>
      <small>${html(x.start)} 至 ${x.term}　·　亿 ${x.unit}　·　${html(x.standard)}</small>`:''}
-     <i></i>${x?btn('finSources','原始财报 ↗'):''}${btn('finSync',busy,'','active')}</header>`
+     <i></i>${x?btn('finJoint','联合研读','','accent')+btn('finSources','原始财报 ↗'):''}${btn('finSync',busy,'','active')}</header>`
    const empty=`<div class="finStart"><div><small>01　/　财务研究</small><h2>${z.busy?'正在核对报告期与币种…':'利润有多少变成了现金？'}</h2>
       <p>同步 ${html(c.s.name)} 的三张合并报表，比较同一报告期的盈利、营运资金和现金流。可逐份收录原文，核对异常。</p>
       <p>仅向公开数据源查询当前证券。AI 复核需要另行预览确认。</p>
       ${z.busy?'':btn('finSync','同步三表','','primary')} ${btn('finMode','查看已有摘要','披露摘要')}</div></div>`
-   return `<main class="finDesk">${c.quote()}${bar}${z.error?`<div role="alert">${html(z.error)} ${btn('finReload','重读本机数据')}</div>`:''}
-     ${x?z.mode==='财报对照'?comparison(c,z,x):`<div class="finSplit"><div class="finCore">${tiles(c,x)}<div class="finPlots">${trend(c,z,x)}${flows(c,x)}</div>${matrix(c,z,x)}</div>${radar(c,z,x)}</div>`:empty}</main>`
+   return `<main class="finDesk">${historical?'':c.quote()}${bar}${z.error?`<div role="alert">${html(z.error)} ${btn('finReload','重读本机数据')}</div>`:''}
+     ${x?z.mode==='反证研究'?counterView(c,z,x):z.mode==='同行比较'?peerView(c,z,x):z.mode==='管理层'?tracker(c,z,x):z.mode==='财务核查'?qualityView(c,z,x):z.mode==='多期分析'?periodView(c,z,x):z.mode==='财报对照'?comparison(c,z,x):`<div class="finSplit"><div class="finCore">${tiles(c,x)}<div class="finPlots">${trend(c,z,x)}${flows(c,x)}</div>${matrix(c,z,x)}</div>${radar(c,z,x)}</div>`:empty}</main>`
  }
 
 
@@ -386,14 +406,22 @@ const InvestResearch=(()=>{
    }).join('')
    const evidence=capital?`<p>股本　${capital.value.toLocaleString('en-US')} 股　·　${html(capital.reason)}<br><small>${capital.source}　${capital.date} 生效　${capital.published} 披露　·　取得 ${capital.seen.slice(0,10)}　v${capital.revision}</small>
      ${capital.document?c.btn('finValMonthly','月报第 '+capital.page+' 页 ↗','','accent'):''}</p>`:'<p>缺少已披露股本</p>'
+   // 依据页保留基础单位，避免较小的原数换成亿元后显示为零。
+   const raw=n=>Number.isFinite(n)?n.toLocaleString('en-US',{maximumSignificantDigits:16}):'—'
+   const rate=fx?.value??(r.unit===trade?1:null)
+   const conversion=fx?`1 ${trade} = ${fx.value} ${fx.unit}　·　${html(fx.source)}　${fx.date}　v${fx.revision}　取得 ${fx.seen.slice(0,10)}`:
+     rate===1?'同币种 × 1':r.unit?`${trade} → ${r.unit} · 缺少可用汇率`:'列报币种待核'
+   const expression=r.value==null?'':`<small>${raw(price.close)} × ${raw(capital.value)} × ${raw(rate)} ÷ ${raw(r.denominator)} ≈ ${multiple(r.value)}</small>`
    z.valProof={capital,selection}
    c.dialog(html(paper.code+'　/　'+field.title+'　·　'+point.date),`<div class="finProof valProof">
-     <strong class="accent">${multiple(r.value)}　${html(r.reason)}</strong>
+     <section class="val-formula"><small>${r.unit?'交易 '+trade+'　/　列报 '+r.unit:'交易 '+trade}</small>
+       <strong>${r.value==null?html(r.reason||'暂不可比'):multiple(r.value)}</strong>${expression}</section>
      <p>未复权收盘 × 已披露股数 × 汇率 ÷ ${field.label}。${r.refs.length===3?'滚动十二月采用本期累计 + 上年年度 − 上年同期。':''}</p>
-     ${price?`<p>收盘　${fixed(price.close,3)} ${trade}　·　${price.date}　${html(price.source)}<br><small>本机取得 ${price.seen.slice(0,19).replace('T',' ')}</small></p>`:'<p>当日缺价</p>'}
+     ${price?`<p>收盘　${raw(price.close)} ${trade}　·　${price.date}　${html(price.source)}<br><small>本机取得 ${price.seen.slice(0,19).replace('T',' ')}</small></p>`:'<p>当日缺价</p>'}
      ${evidence}
-     <p>换汇　${fx?`1 HKD = ${fx.value} ${fx.unit}　·　${fx.source}　${fx.date}　v${fx.revision}　取得 ${fx.seen.slice(0,10)}`:r.unit===trade?'同币种 × 1':'缺少可用汇率或分母'}
-      <br>市值　${amount(r.cap)} 亿　/　${field.label}　${amount(r.denominator)} 亿 ${r.unit||''}</p>
+     <p>换汇　${conversion}</p>
+     <section class="val-originals"><span>市值<b>${raw(r.cap)} ${r.unit||''}</b></span>
+       <span>${field.label}<b>${raw(r.denominator)} ${r.unit||''}</b></span></section>
      <small>${d.mode==='observed'?'按本机实际取得日期':'按首次归档版本及公开披露重建，已知更新取较晚日，无法排除历史修订'}。股本以最近披露为准，期间变动可能尚未反映。${capital?.multi?'多类别股票按当前股价统一折算，市值为近似值。':''}</small>
      <div>${rows}</div></div>`)
    c.pop.scrollTop=0
@@ -484,7 +512,7 @@ const InvestResearch=(()=>{
    const qa=z.coAnswer
    const ai=qa?.empty?'<p>AI 未发现依据充分的差异。</p>':qa&&qa.focus===a?.id?`<p>核查　${html(qa.question)}</p><p>反证　${html(qa.counter)}</p>`:''
    return `<div class="coLayout">
-     <aside class="scroll"><header><strong>承诺追踪</strong><i></i><small>${plans.length} 条线索</small></header>
+     <aside class="scroll"><header><strong>承诺追踪</strong><i></i><small>${plans.length} 条线索</small></header>${btn('finMode','管理层承诺追踪 ↗','管理层','active')}
        ${list||'<p>收录前期财报后，将自动扫描目标和经营计划。未提取到目标不能说明公司没有作出承诺。</p>'}
        <header><b>科目变化</b><i></i><small>选择对照项目</small></header>${raw}</aside>
      <div class="coBody scroll"><header><strong>${subject}</strong>${a?`<small>${a.status}　·　${a.kind}</small>`:''}<i></i>
@@ -546,7 +574,7 @@ const InvestResearch=(()=>{
      return btn(r.pdf?'finProof':'finLocate',`<b>${t}</b>　${r.pdf?`原页 ${count}/${keys.length}　↗`:'收录原文　↓'}`,t)
    }).join(''):''
    return `<aside class="finRadar scroll"><header><strong>财务雷达</strong><span>${alerts.length}</span><i></i><small>本机筛查</small></header>
-   ${z.packet.comparisons?.length?btn('finMode',`管理层目标 ${z.packet.comparisons.length} 条　·　${z.packet.comparisons[0].label}　${z.packet.comparisons[0].status} ↗`,'财报对照','active'):''}
+   ${z.packet.comparisons?.length?btn('finMode',`管理层目标 ${z.packet.comparisons.length} 条　·　${z.packet.comparisons[0].label}　${z.packet.comparisons[0].status} ↗`,'管理层','active'):''}
    ${[...x.gaps,x.comparison].filter(Boolean).map(g=>`<p class="finWarn">${html(g)}</p>`).join('')}
    <div class="finList">${options||`<p>${x.sector!==(x.code.endsWith('.HK')?'004':'通用')?'行业专用报表，暂停通用筛查。':'可比数据未触发筛查线。请核对缺失科目与来源。'}</p>`}</div>
    ${focus?`<div class="finInspect"><small>核验问题　/　0${z.issue+1}</small><h3>${html(focus.question)}</h3>
@@ -570,11 +598,546 @@ const InvestResearch=(()=>{
        ${r.pdf&&r.results?.uid===r.pdf.uid?'<small>　使用发行人全年业绩公告</small>':''}</div>`
    }).join('')
  }
- function proof(c,z,key,ai=false){
-   const x=selected(z),r=x.metrics[key],y=where(z,x.prior)
+ function loadCounter(c,z){
+   const kind=z.claim||'collection',x=selected(z)
+   const args={term:x.term,claim:kind,until:z.until||'current'}
+   if(kind==='shared')Object.assign(args,{metric:peerMetric(z),peers:z.peerCodes||[]})
+   if(kind==='goal')args.track=z.trackId
+   z.board=null;z.counterAnswer=null
+   labRequest(c,z,'investCounterStudy',args,p=>{
+     if(p.scope.code!==c.s.code||p.scope.term!==args.term||p.scope.claim!==kind||p.scope.until!==args.until||
+        kind==='goal'&&(p.scope.track||null)!==(args.track||null)||
+        kind==='shared'&&(p.scope.metric!==args.metric||JSON.stringify(p.scope.peers)!==JSON.stringify(args.peers)))
+       throw Error('核查范围已变化，请重新读取。')
+     z.board=p
+   })
+ }
+ function firstDisclosure(x){
+   return [x.pdf?.date,x.results?.date,x.listing?.date,...(x.dates||[]).map(pair=>pair?.[0])].filter(Boolean).sort()[0]
+ }
+ function counterView(c,z,x){
+   const p=z.board,qa=z.counterAnswer,{btn}=c
+   if(!p)return `<div class="empty">${z.labError?html(z.labError)+btn('finCounterReload','重读')+btn('finCounterTime','恢复当前','current'):'正在筛选已披露且已收录的证据…'}</div>`
+   const live=p.scope.until==='current',kind=p.scope.claim
+   const before=firstDisclosure(x)
+   const previous=before&&new Date(Date.parse(before)-86400000).toISOString().slice(0,10)+'T23:59:59+08:00'
+   const chips=[['collection','回款假设'],['payment','支付节奏'],['trend','净现比趋势'],['goal','目标兑现'],['shared','同行共性']]
+   const evidence=side=>p.evidence.filter(e=>e.side===side)
+   const support=evidence('支持'),against=evidence('反向'),context=evidence('背景')
+   const sources=Object.values(p.sources)
+   const copies=sources.reduce((sum,r)=>sum+r.copies,0)
+   const ready=support.length+against.length>0
+   const status=!ready?'证据不足':support.length&&against.length?'线索存在分歧':against.length?'存在反向证据':'仅有支持线索'
+   const show=e=>btn('finCounterProof',`<div><small>${e.id}　${html(e.label)}</small><b>${html(e.detail)}</b></div><span>↗</span>`,e.id,'ref-entry')
+   function column(title,list,cls){
+     return `<section class="lab-card ref-side ${cls}"><div class="mist-row"><b>${title}</b><i></i><small>${list.length} 条</small></div>
+      ${list.map(show).join('')||'<p>当前未找到可核对的依据。</p>'}</section>`
+   }
+   const showTime=p.at.slice(0,16).replace('T',' ')
+   const original=live&&z.fromAnswer&&z.fromAnswer.code===c.s.code?z.fromAnswer:null
+   const earlier=live&&z.since&&z.since.at<p.at?z.since:null
+   const changed=earlier?Object.entries(p.sources).filter(([key,s])=>{
+     const old=earlier.sources[key]
+     return old?.version!==s.version||old?.file?.digest!==s.file?.digest||old?.corrected!==s.corrected
+   }):[]
+   const removed=earlier?Object.keys(earlier.sources).filter(key=>!p.sources[key]):[]
+   const tally=rows=>['支持','反向'].map(side=>side+' '+rows.filter(r=>r.side===side).length).join(' · ')
+   return `<div class="period-space scroll"><div class="period-wrap lab ref-lab">
+    <div class="mist-row"><h2>反证研究</h2><small>${x.term} · 仅核对本机可见的公开材料</small><i></i>
+     ${live?btn('finMode','管理层 ↗','管理层','accent')+btn('finMode','同行比较 ↗','同行比较','accent'):''}
+     ${btn('finCounterDate','证据时点 · '+showTime,'','active')}</div>
+    <section class="lab-card ref-lead"><div class="mist-row"><div class="lab-chips">
+      ${chips.map(([id,label])=>btn('finCounterSelect',label,id,id===kind?'active':'')).join('')}</div>
+      <i></i><div class="lab-chips">${before?btn('finCounterTime','披露前','before',p.scope.until===previous?'active':''):''}
+      ${btn('finCounterTime','当前','current',live?'active':'')}</div></div>
+      <div class="mist-row"><small class="ref-label">待核假设</small><h3>${html(p.title)}</h3><span class="lab-tag">${status}</span></div>
+      <small>${live?'当前核查':'历史回看 · 其他页面仍为当前资料'}　·　${sources.length} 组公司与报告期　·　合并 ${copies} 条转载　·　同源引文不重复计数</small>
+      ${original?`<details ${original.experiment?'open':''}><summary>${original.experiment?'实验诊断 · 仅作线索，需用本公司材料独立核实':'来自原研判 · 仅本机显示，另选下列方向核查'}</summary><p>${html(original.text)}</p></details>`:''}
+      ${earlier?`<div class="ref-delta"><b>相较 ${html(earlier.at.slice(0,16).replace('T',' '))}</b>
+        <span>${tally(earlier.evidence)}　→　${tally(p.evidence)}</span>
+        ${changed.length?`<span>新增或换版　${changed.map(([key])=>html(key)).join('、')}</span>`:''}
+        ${removed.length?`<span>已不再采用　${removed.map(key=>html(key)).join('、')}</span>`:''}
+       </div>`:''}
+      ${context.map(show).join('')}
+      ${kind==='goal'&&!z.trackId&&live?btn('finMode','去选择管理层目标','管理层','active'):''}
+      ${kind==='shared'&&!z.peerCodes?.length&&live?btn('finMode','去选择同行对象','同行比较','active'):''}
+    </section>
+    <div class="ref-sides">${column('支持线索',support,'ref-for')}${column('反向线索',against,'ref-against')}</div>
+    <section class="lab-card lab-ai"><div class="mist-row"><b>✦　AI 竞争解释</b><small role="status">${z.labBusy?html(z.labBusy.label):qa?html(qa.model)+' · 本机已核对方向引用':'本机先归类 · AI 排查其他解释'}</small><i></i>
+      ${ready&&!z.labBusy?btn('finCounterReview',qa?'重新核对':'预览核查材料','','primary'):''}</div>
+      ${qa?`<div class="ref-tasks">${qa.reviews.map((r,i)=>`<article><b>0${i+1}　${html(r.title)}</b><p>${html(r.question)}</p>
+        ${r.refs.map(id=>btn('finCounterProof',id+' ↗',id,'active')).join(' ')}</article>`).join('')}</div>`:
+       `<p>${ready?'授权后，AI 根据可见材料选择两项优先核查任务并提出问题。不同解释引用同一原件时仍只算一份。':'尚无方向性证据，暂不调用模型。请调整证据时点或补齐可比材料。'}</p>`}
+      <details class="lab-audit"><summary>查看本轮 AI 参与过程</summary>
+       <p>本机核查　以 ${html(showTime)} 为界，筛选披露版本和三表原值，识别转载，得到 ${p.evidence.length} 项依据。</p>
+       <p>模型研读　${qa?'一次调用，选择两项竞争解释及其核查顺序，提出问题并引用编号。':z.labBusy?html(z.labBusy.label):'本轮尚无通过校验的回复。预览时可检查全部发送内容。'}</p>
+       <p>结果核对　${qa?'已重新读取本轮快照，核对问题结构、支持与反向引文编号。':'仅接受与当前版本相符、引用齐全的回复。'} 问题是否合理仍需人工复核。</p>
+      </details>
+    </section>
+    <section class="lab-card ref-gaps"><div><b>仍需核实</b>${p.missing.map(t=>`<p>${html(t)}</p>`).join('')||
+       '<p>核对业务结构、披露范围和统计口径，避免从共变直接归因。</p>'}</div>
+       ${live?btn('finCounterPrivate','单独解锁并复核原判断 ↗','','active'):''}</section>
+    ${z.labError?`<p role="alert">${html(z.labError)}</p>`:''}</div></div>`
+ }
+ function counterProof(c,z,id){
+   const p=z.board,e=p.evidence.find(row=>row.id===id)
+   if(!e)return
+   const cards=e.inputs.map((r,i)=>{
+     const s=p.sources[r.source],doc=s.file
+     return `<div class="finRef"><small>${html(r.source)} · ${html(r.label)}</small>
+       <small>${html(s.start)} 起 · ${html(s.report)} · ${html(s.standard)}</small>
+       ${r.value!=null?`<b>${fixed(r.value)} ${s.unit}</b><small>${html(r.field)}</small>`:''}
+       <small>三表版本 ${html(s.version.slice(0,12))}　·　收录 ${html(s.seen.slice(0,16).replace('T',' '))}</small>
+       ${r.quote&&doc?`<p>${html(r.quote)}</p><small>${html(doc.title)} · ${html(doc.digest.slice(0,10))}</small>
+         <small>披露 ${html(s.published||doc.date)}　·　原件收录 ${html(doc.created.slice(0,16))}</small>
+         ${c.btn('finCounterImage','第 '+r.page+' 页 ↗',e.id+'|'+i,'active')}`:'<small>三表来源 · 未定位原页</small>'}</div>`
+   }).join('')
+   c.dialog(html(e.id+' · '+e.label),`<div class="finProof"><strong>${html(e.detail)}</strong><p>${html(e.formula)}</p>
+      <small>东八区　${html(p.at.slice(0,16).replace('T',' '))} 截止　·　${e.side}线索</small><div>${cards}</div></div>`)
+ }
+ function counterAction(c,z,a,k){
+   if(a==='finCounterProof')return counterProof(c,z,k)
+   if(a==='finCounterImage'){
+     const [id,i]=k.split('|'),e=z.board.evidence.find(t=>t.id===id),r=e.inputs[i]
+     return labPage(c,z,z.board.sources[r.source].file,r.page,()=>counterProof(c,z,id))
+   }
+   if(a==='finCounterPrivate'){
+     if(z.board.scope.until!=='current')return
+     c.dialog('前往加密账本',`<p>解锁后只筛选 ${html(c.s.name)} 的待复核判断。不会自动改写判断，也不会将私人材料传给 AI。</p>
+       ${c.btn('close','取消')} ${c.btn('bkFromCounter','进入账本并解锁','','primary')}`)
+     return
+   }
+   if(a==='finCounterReview'){
+     const p=z.board
+     z.counterAnswer=null
+     return labReview(c,z,'investCounter',{...p.scope,snapshot:p.snapshot},'反证研究',r=>{z.counterAnswer=r})
+   }
+   if(a==='finCounterDate'){
+     const at=z.board.at.slice(0,16)
+     c.dialog('证据时点 · 东八区',`<div class="lab"><p>按披露和实际收录时间中较晚者筛选。日期精度的披露按次日处理。历史回看会清除上次 AI 解释。</p>
+       <div class="lab-inputs"><label>截止时间<input type="datetime-local" id="counterCut" required value="${at}"></label></div>
+       ${c.btn('finCounterTime','恢复当前','current')} ${c.btn('finCounterTime','重查证据','custom','primary')}</div>`)
+     return
+   }
+   if(a==='finCounterTime'){
+     z.since=k==='current'&&z.board?.scope.until!=='current'?z.board:null
+     if(k==='custom'){
+       const input=c.q('#counterCut')
+       if(!input.value||!input.checkValidity()){toast('请填写有效的截止时间。');return}
+       z.until=input.value+':00+08:00'
+     }else if(k==='before'){
+       const day=firstDisclosure(selected(z))
+       if(!day){toast('尚无可核查的披露日期。');return}
+       z.until=new Date(Date.parse(day)-86400000).toISOString().slice(0,10)+'T23:59:59+08:00'
+     }else z.until='current'
+     if(c.pop.open)c.pop.close()
+   }
+   if(a==='finCounterStart'){
+     z.mode='反证研究';z.until='current';z.since=null;z.fromAnswer=null
+     const r=managementCase(z)
+     if(k==='goal'&&r){
+       z.term=r.end||z.packet.periods[0].term
+       z.answer=null
+     }
+   }
+   if(a==='finCounterStart'||a==='finCounterSelect'){z.claim=k;z.since=null}
+   loadCounter(c,z)
+ }
+ const peerMetric=z=>z.peerMetric||'conversion'
+ const peerCoins=(row,cell)=>[...new Set([row.currency,cell.unit].filter(u=>u!=='CNY'))]
+ function peerValue(z,cell,k){
+   if(!cell)return {text:'—'}
+   const m=cell.metrics[k],v=m.value
+   if(v==null)return {text:'—',reason:m.reason}
+   const fx=z.fx?.[cell.term+cell.unit]
+   const unit=k==='conversion'?'%':cell.unit==='CNY'||fx?'CNY':cell.unit
+   const number=k==='conversion'?v:v/1e8*(fx?.rate||1)
+   return {number:cell.gap||unit!=='CNY'&&unit!=='%'?null:number,
+     text:fixed(number)+(unit==='%'?'%':unit==='CNY'?(fx?' *':''):' '+unit),reason:cell.gap||m.reason}
+ }
+ function peerView(c,z,x){
+   const p=z.peer,{btn}=c,k=peerMetric(z)
+   if(!p)return `<div class="empty">${z.labError?html(z.labError)+btn('finPeerReload','重读主公司'): '正在核对本机三表…'}</div>`
+   const m=p.metrics[k],ratio=k==='conversion',unit=ratio?'%':'亿 CNY'
+   const series=p.rows.map(r=>r.cells.map(cell=>peerValue(z,cell,k)))
+   const max=Math.max(.01,...series.flat().map(d=>Math.abs(d.number||0)))
+   const palettes=['var(--series,var(--a))','var(--teal,#38a599)','var(--blue,#568ede)','#ce9752']
+   const line=(row,i)=>{
+     const cell=row.cells[2],notes=[cell?.gap,cell?.standardNote].filter(Boolean)
+     const chips=cell?peerCoins(row,cell).map(coin=>{
+       const fx=z.fx?.[cell.term+coin]
+       return btn('finPeerRate',coin+' → CNY '+(fx?fx.rate:'· 补汇率'),i+'|2|'+coin,fx?'active':'accent')
+     }).join(''):''
+     return `<div class="peer-row" style="--tone:${palettes[i]}"><div><b>${html(row.name)}</b><small>${row.code}　·　${cell?row.currency+' 报价 / '+cell.unit+' 列报':'缺同期报告'}</small></div>
+       ${series[i].map((d,j)=>row.cells[j]?btn('finPeerCell',d.text,i+'|'+j,j===2?'accent':'',row.name+' '+p.years[j]+' '+m+' '+d.text+' '+(d.reason||'查原值')):'<small>—</small>').join('')}
+       <div>${cell?`<small>${cell.start} 至 ${cell.term}</small><small>${html(notes.join(' · ')||cell.standard)}</small>`:''}${chips}</div></div>`
+   }
+   const graph=p.rows.map((row,i)=>`<div class="peer-barset" style="--tone:${palettes[i]}"><div class="mist-row"><b>${html(row.name)}</b><i></i>
+     <small>${series[i][2].number==null?'缺少可比值':series[i][2].text}</small></div>
+     ${series[i].map((d,j)=>`<div><small>${p.years[j]}</small><div class="peer-track">
+     ${d.number==null?'<small>未对齐</small>':`<i style="width:${Math.abs(d.number)/max*100}%;${d.number<0?'background:var(--pending,#be8730)':''}"></i>`}</div>
+     <span>${d.number==null?'—':d.text}</span></div>`).join('')}</div>`).join('')
+   const codes=new Set(p.rows.map(r=>r.code)),qa=z.peerAnswer,selected=managementCase(z)
+   const one=p.rows[0].cells[2]
+   const can=one&&!one.gap&&one.metrics[k].value!=null&&p.rows.slice(1).some(r=>{
+     const t=r.cells[2];return t&&!t.gap&&t.metrics[k].value!=null&&(ratio||t.unit===one.unit)})
+   const involved=p.rows.filter(r=>{const t=r.cells[2];return t&&!t.gap&&t.metrics[k].value!=null})
+   const available=can&&(ratio||involved.every(r=>r.cells[2].unit===one.unit))
+   const busy=z.labBusy,main=`<section class="lab-card peer-panel">
+     <div class="mist-row"><div class="lab-chips">${Object.entries(p.metrics).map(([id,name])=>btn('finPeerMetric',name,id,id===k?'active':'')).join('')}</div>
+     <i></i><small>${html(x.report)}　/　${unit}　·　点击数字查原表</small></div>
+     <div class="peer-table scroll"><div><div class="peer-row peer-head"><span>公司与币种</span>${p.years.map(y=>`<span>${y}</span>`).join('')}<span>期间与口径</span></div>
+     ${p.rows.map(line).join('')}</div></div>
+     <small>${ratio?'经营现金流 ÷ 合并净利润。比率使用原币输入，不受汇率影响。':'非人民币金额标原币，* 代表按自填期末汇率试算。缺汇率的外币金额不绘图。'}错期不入图，不跨准则排名。</small>
+    </section>
+    <section class="lab-card"><div class="mist-row"><b>${m}　·　同期趋势</b><i></i><small>统一尺度 · ${unit}　${series.flat().some(d=>d.number<0)?'条长取绝对值，负值标负号':''}</small></div>
+      <div class="peer-bars">${graph}</div></section>
+    <section class="lab-card lab-ai"><div class="mist-row"><b>✦　AI 差异核查</b>
+     <small role="status">${busy?html(busy.label):qa?html(qa.model)+' · 引用已核对':'选中指标 · 仅取本期可比原值'}</small><i></i>
+     ${available&&!busy?btn('finPeerReview','预览对照材料','','primary'):''}</div>
+     ${qa?`<p>${html(qa.question)}</p><p>${html(qa.limit)}</p>${qa.citations.map(r=>btn('finPeerCell',r.id+' · '+r.code+' ↗',p.rows.findIndex(t=>t.code===r.code)+'|2','active')).join(' ')}`:
+       `<p>${available?'比较经营差异与会计口径，AI 只提出待核问题。不会发送自选分组、手填汇率或情景假设。':'请添加至少一家同期可比公司。金额对照需同一列报币种。'}</p>`}</section>`
+   return `<div class="period-space scroll"><div class="period-wrap lab peer-lab">
+     <div class="mist-row"><h2>同行比较</h2><small>跨市场经营对照　·　${codes.size} 家</small><i></i>
+      ${selected?btn('finMode','管理层 · '+selected.label+' ↗','管理层','accent'):''}
+      ${btn('finCounterStart','反证研究 ↗','shared','accent')}${btn('finPeerPick','＋ 选择公司','','active')+btn('finPeerReload','刷新')}</div>
+     <div class="mist-row peer-nav"><div class="lab-chips">${['财务比较','估值情景'].map(n=>btn('finPeerTab',n,n,(z.peerTab||'财务比较')===n?'active':'')).join('')}</div>
+       <i></i>${btn('finPeerVal','历史估值与分布 ↗','','accent')}</div>
+     ${z.labError?`<p role="alert">${html(z.labError)}</p>`:''}
+     ${z.peerTab==='估值情景'?scenarioView(c,z,p):main}</div></div>`
+ }
+ function scenarioView(c,z,p){
+   const i=Math.max(0,p.rows.findIndex(r=>r.code===z.scenarioCode)),row=p.rows[i],cell=row.cells[2]
+   const sales=cell?.evidence.sales.value,coins=cell?peerCoins(row,cell):[]
+   const input=(label,id,value,min,max)=>`<label>${label}<input type="number" id="lab${id}" value="${value}" min="${min}" max="${max}" step="any" required></label>`
+   const preset=z.assumptions?.[row.code]||[0,10,15]
+   const rates=coins.map(u=>c.btn('finPeerRate',u+' → CNY '+(z.fx?.[cell.term+u]?.rate||'· 补汇率'),i+'|2|'+u,'active')).join(' ')
+   return `<section class="lab-card"><div class="mist-row"><b>估值敏感性　·　假设情景</b><i></i><div class="lab-chips">
+      ${p.rows.map(r=>c.btn('finPeerScenario',html(r.name),r.code,row===r?'active':'')).join('')}</div></div>
+      ${!cell||cell.gap||cell.report!=='年报'||!(sales>0)?'<p>需要同期完整年报与正营业收入。</p>':`
+      <p>${c.btn('finPeerCell','基础营业收入 '+amount(sales)+' 亿 '+cell.unit+' ↗',i+'|2|sales','accent')}　${cell.term}　${rates}</p>
+      <div class="lab-inputs">${input('收入增长率 %','Growth',preset[0],-99,500)+input('假设归母净利率 %','Margin',preset[1],0.1,100)+input('假设市盈率 ×','PE',preset[2],0.1,500)}</div>
+      <div id="labScenario" aria-live="polite"></div>
+      <p>营业收入 ×（1 ＋ 增长率）× 假设归母净利率 × 假设市盈率 × 列报币种兑报价币种汇率。</p>
+      <small>初始为演算参数。按报告期末日试算，按公司分别保留本次参数。仅演算总值，不涉及每股价格。</small>`}</section>`
+ }
+ function bindScenario(c,z){
+   const p=z.peer,row=p.rows.find(r=>r.code===z.scenarioCode)||p.rows[0],cell=row.cells[2]
+   const inputs=['Growth','Margin','PE'].map(k=>c.q('#lab'+k))
+   if(!inputs[0])return
+   const run=()=>{
+     const box=c.q('#labScenario')
+     if(!inputs.every(el=>el.checkValidity()&&Number.isFinite(el.valueAsNumber))){box.textContent='请检查假设参数。';return}
+     const [g,m,pe]=inputs.map(el=>el.valueAsNumber)
+     ;(z.assumptions||={})[row.code]=[g,m,pe]
+     const rate=u=>u==='CNY'?1:z.fx?.[cell.term+u]?.rate
+     const fx=cell.unit===row.currency?1:rate(cell.unit)/rate(row.currency)
+     if(!Number.isFinite(fx)){box.textContent='缺少同日汇率，跨币种估值暂停。可补入上方汇率。';return}
+     const base=cell.evidence.sales.value/1e8*(1+g/100)*m/100*fx
+     const original=cell.evidence.sales.value/1e8*.10*15*fx
+     const source=peerCoins(row,cell).map(u=>z.fx?.[cell.term+u]?.source).filter(Boolean).join('、')
+     box.innerHTML=`<div class="mg-numbers">${[.9,1,1.1].map(v=>`<div><small>${v===1?'当前假设':v<1?'倍数 −10%':'倍数 +10%'}　·　${fixed(v*pe)} ×</small><b>${fixed(base*pe*v)} 亿 ${row.currency}</b></div>`).join('')}</div>
+       <small>汇率因子　1 ${cell.unit} = ${fixed(fx,6)} ${row.currency}　·　${html(source||'同币种')}　·　仅用于此情景</small><p>初始假设（0% / 10% / 15 ×）　${fixed(original)} 亿 ${row.currency}　${c.btn('finPeerReset','恢复初始参数',row.code,'accent')}</p>`
+   }
+   inputs.forEach(el=>el.oninput=run);run()
+ }
+ async function labRequest(c,z,op,data,done){
+   if(z.labBusy)return
+   const mode=z.mode,term=selected(z)?.version
+   const token={label:op.endsWith('Generate')?'已授权 · AI 研读中，返回后核对引用…':op.endsWith('Preview')?'重读并核对材料…':'读取本机资料…'}
+   z.labBusy=token;z.labError='';redraw(c)
+   const valid=()=>z.labBusy===token&&visible(c,z)&&z.mode===mode&&selected(z)?.version===term
+   try{
+     const answer=await api(op,{...data,scene:'invest',code:c.s.code},c.zone)
+     if(valid())done(answer)
+   }catch(e){if(valid())z.labError=e.message}
+   finally{
+     if(z.labBusy===token){z.labBusy=null;if(visible(c,z))redraw(c)}
+   }
+ }
+ function labReview(c,z,op,body,title,done){
+   labRequest(c,z,op+'Preview',body,p=>{
+     const rt=p.runtime
+     const ctx=z.labGrant={op,body,done,mode:z.mode}
+     c.dialog('核对授权 · '+title,`<div class="mist-panel"><div class="mist-inner scroll">
+       <div class="mist-context"><b>${html(c.s.name)}</b>${c.zone?'练习区':'正式区'}<i></i>仅一次 · 可能产生费用</div>
+       <div class="daily-note"><b>${html(rt.model||rt.error||'模型不可用')}</b>　${html(rt.host||rt.provider)}</div>
+       <h3>发送范围　·　${p.refs.length} 组依据</h3>
+       <p>仅发送下方材料与指令。返回后重新核对版本和引用，失效时丢弃。</p>
+       <div class="lab-preview">${(p.summary||p.refs).map(t=>`<p>${html(t)}</p>`).join('')}</div>
+       <details><summary>查看完整指令与实际材料</summary><pre>${html(p.instructions||'')}\n${html(p.prompt)}</pre></details></div>
+       <div class="mist-end">${c.btn('close','取消')}${p.ticket?c.btn('finLabSend','确认生成一次','','primary'):''}</div></div>`)
+     ctx.ticket=p.ticket;ctx.node=c.q('[data-i="finLabSend"]')
+   })
+ }
+ function loadPeers(c,z){
+   const body={version:selected(z).version,peers:z.peerCodes||[]}
+   z.peer=null;z.peerAnswer=null
+   labRequest(c,z,'investPeerMatrix',body,p=>{
+     if(p.code!==c.s.code||p.rows[0].cells[2]?.version!==body.version)throw Error('报告版本不一致。')
+     z.peer=p
+   })
+ }
+ function peerProof(c,z,k){
+   const [i,j,key=peerMetric(z)]=k.split('|'),row=z.peer.rows[i],cell=row.cells[j]
+   if(!cell)return
+   const m=cell.metrics[key],doc=cell.origin
+   const refs=m?m.refs:[['',key]]
+   const proof=refs.map(([,name])=>{
+     const e=cell.evidence[name],pin=e.pin
+     return `<div class="finRef"><small>${html(e.label+' · '+e.column)}</small>
+       <b>${e.value==null?'缺少原值':fixed(e.value)+' '+cell.unit}</b>
+       ${pin?`<small>${html(pin.headers.join('　'))}</small><p>${html(pin.quote)}</p>
+       ${c.btn('finPeerImage','第 '+pin.page+' 页 · 行 '+pin.line+' ↗',k+'#'+pin.page,'active')}`:'<small>原件行待核</small>'}</div>`
+   }).join('')
+   const fx=z.fx?.[cell.term+cell.unit]
+   c.dialog(html(row.name+' · '+(z.peer.metrics[key]||'营业收入')),`<div class="finProof">
+     <b>${row.code}　${cell.start} 至 ${cell.term}　${html(cell.standard)}</b>
+     <p>${html(cell.gap||cell.standardNote||'合并口径')} · ${html(cell.version.slice(0,12))}</p>
+     <p>${html(m?.formula||cell.evidence.sales.column)}　${html(m?.reason||'')}</p>
+     <div>${proof}</div>
+     <p>${doc?html(doc.title+' · '+doc.date+' · '+doc.digest.slice(0,12)):'未收录匹配原件，暂用三表来源。'}
+     ${doc?c.btn('finPeerImage','查看原件首页',k+'#1','accent'):''}</p>
+     ${key==='conversion'?'':cell.unit==='CNY'?'<small>原币人民币 · 原值 ÷ 一亿</small>':
+       `<p>${fx?html('原值 × '+fx.rate+' ÷ 一亿 · '+cell.term+' · '+fx.source):'缺期末汇率，保留原币。'}</p>
+       ${c.btn('finPeerRate',cell.unit+' → CNY 汇率',i+'|'+j+'|'+cell.unit,'active')}`}</div>`)
+ }
+ async function labPage(c,z,doc,n,back){
+   if(!doc||!Number.isInteger(n)||n<1||n>doc.pages)return
+   const mode=z.mode
+   z.labBack=back
+   c.dialog(html(doc.title),`<div class="finOriginal"><header>${c.btn('finLabBack','‹ 返回依据','','accent')} 第 ${n} 页 / ${doc.pages}　·　${html(doc.digest.slice(0,12))}</header>
+     <p>请核对原始列头和单位。</p><div>读取本机页图…</div></div>`)
+   const box=c.q('.finOriginal>div')
+   try{
+     const result=await api('investFilingImage',{scene:'invest',id:doc.id,expectedDigest:doc.digest,page:n},c.zone)
+     if(visible(c,z)&&z.mode===mode&&c.pop.open&&box.isConnected)box.innerHTML=`<img alt="第 ${n} 页" src="${html(result.image)}">`
+   }catch(e){if(visible(c,z)&&box.isConnected)box.textContent=e.message}
+ }
+ function peerAction(c,z,a,k){
+   const p=z.peer,{btn}=c
+   if(a==='finPeerReload'){if(!p)z.peerCodes=[];loadPeers(c,z);return}
+   if(!p)return
+   if(a==='finPeerPick'){
+     const groups=code=>c.v.db?.watch?.[code]?.groups||[]
+     const related=code=>groups(code).some(g=>groups(c.s.code).includes(g))
+     const all=Object.values(p.pool).filter(r=>r.code!==c.s.code).sort((a,b)=>Number(related(b.code))-Number(related(a.code)))
+     c.dialog('选择对照企业',`<p>从当前资料区选取至多三家公司。同组只作提示，请自行核对主营业务。</p>
+       <div class="valPeers">${all.map(r=>`<label><input type="checkbox" value="${html(r.code)}" ${z.peerCodes?.includes(r.code)?'checked':''}> ${html(r.name)}　${r.code}　<small>${related(r.code)?'同一自选分组':''}</small></label>`).join('')||'暂无其他已收录企业'}</div>${btn('finPeerApply','应用对照','','primary')}`)
+     return
+   }
+   if(a==='finPeerApply'){
+     const list=Array.from(c.q('.valPeers').querySelectorAll(':checked'),e=>e.value)
+     if(list.length>3){toast('最多再选三家');return}
+     c.pop.close();z.peerCodes=list;loadPeers(c,z);return
+   }
+   if(a==='finPeerCell')return peerProof(c,z,k)
+   if(a==='finPeerImage'){
+     const [path,page]=k.split('#'),[i,j]=path.split('|')
+     return labPage(c,z,p.rows[i].cells[j].origin,+page,()=>peerProof(c,z,path))
+   }
+   if(a==='finPeerRate'){
+     const [i,j,unit]=k.split('|'),cell=p.rows[i].cells[j]
+     const key=cell.term+unit,fx=z.fx?.[key]
+     c.dialog('手动核对汇率',`<div class="lab"><p>${cell.term}　·　1 ${unit} 等于多少 CNY</p>
+       <div class="lab-inputs"><label>同日汇率<input type="number" id="peerRate" min="0.000001" max="100000" step="any" required value="${fx?.rate||''}"></label>
+       <label>来源<input id="peerSource" maxlength="64" value="${html(fx?.source||'')}"></label></div>
+       <p>仅按此期末日试算，不改原始金额、比率或行情。</p>
+       ${btn('finPeerSaveRate','应用试算',key,'primary')} ${fx?btn('finPeerClear','移除',key):''}</div>`)
+     return
+   }
+   if(a==='finPeerSaveRate'){
+     const field=c.q('#peerRate'),source=c.q('#peerSource').value.trim()
+     if(!field.checkValidity()||!Number.isFinite(field.valueAsNumber)||!source){toast('请核对汇率并填写来源。');return}
+     ;(z.fx||={})[k]={rate:field.valueAsNumber,source};c.pop.close()
+   }
+   if(a==='finPeerClear'){delete z.fx[k];c.pop.close()}
+   if(a==='finPeerReset'&&z.assumptions)delete z.assumptions[k]
+   if(a==='finPeerTab')z.peerTab=k
+   if(a==='finPeerScenario')z.scenarioCode=k
+   if(a==='finPeerMetric'){z.peerMetric=k;z.peerAnswer=null}
+   if(a==='finPeerReview'){
+     z.peerAnswer=null
+     return labReview(c,z,'investPeer',{version:selected(z).version,peers:z.peerCodes||[],metric:peerMetric(z),snapshot:p.snapshot},
+       '同行比较',r=>{z.peerAnswer=r})
+   }
+   if(a==='finPeerVal'){z.mode='估值分析';z.val=null;loadVal(c,z,{peers:z.peerCodes||[]});return}
+   redraw(c)
+ }
+ const managementCase=z=>(z.packet?.comparisons||[]).find(r=>r.id===z.trackId)
+ function tracker(c,z,x){
+   const {btn}=c,all=z.packet.comparisons||[],filter=z.trackFilter||'全部'
+   const plans=all.filter(r=>filter==='全部'||(filter==='量化目标'?!!r.target:filter==='调整线索'?r.stage==='调整待核':!r.target))
+   const a=plans.find(r=>r.id===z.trackId)||plans[0]
+   z.trackId=a?.id
+   const panel=`<aside class="lab-card mg-list"><div class="mist-row"><b>历史表述</b><i></i><small>${plans.length} 项</small></div>
+     <div class="lab-chips">${['全部','量化目标','调整线索','定性'].map(f=>btn('finTrackFilter',f,f,f===filter?'active':'')).join('')}</div>
+     ${plans.map(r=>btn('finTrack',`<small>${r.plan.term.slice(0,4)} 年　·　${r.kind}</small>
+       <b>${r.label}　${html(r.target?.display||'')}</b><span>${r.due?r.due+' 年':'期限待核'}　·　${r.stage}</span>`,r.id,r===a?'active':'')).join('')||
+       '<p>未找到相应原话。请核对其他类别和报告覆盖。</p>'}</aside>`
+   const shell=body=>`<div class="period-space scroll"><div class="period-wrap lab">
+     <div class="mist-row"><h2>管理层承诺追踪</h2><small>全期检索　·　${z.packet.periods.filter(r=>r.pdf).length} 份已匹配原件</small>
+      <i></i>${btn('finMode','财报对照 ↗','财报对照','accent')}</div>
+      <div class="mg-wrap">${panel}<div class="mg-main">${body}</div></div></div></div>`
+   if(!a)return shell(`<section class="lab-card"><h3>等待可核对的经营目标</h3>
+     <p>先收录含管理层讨论的财报。未检出原话不代表公司没有作出承诺，扫描页需要人工核对。</p>
+     ${btn('finSources','查看原始财报','','active')}</section>`)
+   const seen=new Set(),steps=[]
+   function event(tag,ev){
+     if(!ev||seen.has([ev.term,ev.page,ev.quote].join('|')))return
+     seen.add([ev.term,ev.page,ev.quote].join('|'))
+     const p=where(z,ev.term),doc=p?.pdf
+     if(!doc||doc.digest!==ev.digest)return
+     steps.push(`<article><div class="mist-row"><b>${tag}</b><small>${html(doc.date||ev.term)} · ${html(doc.title)}</small><i></i>
+        ${btn('finPage','第 '+ev.page+' 页 ↗',ev.term+'||'+ev.page,'accent')}</div>
+        <p>${html(ev.quote)}</p></article>`)
+   }
+   event('原话',a.plan)
+   event('对照基数',a.baseline)
+   event('结果原值',a.result)
+   event('同主题线索',a.explanation?.evidence)
+   for(const ev of a.delays||[])event('延期措辞 · 待核',ev)
+   for(const u of a.updates||[])event('后续表述 · '+u.kind,u.evidence)
+   const qa=z.coAnswer?.focus===a.id?z.coAnswer:null
+   const eligible=(a.end&&(a.result||a.explanation)||a.updates?.length)&&!(a.status==='待核对'&&a.target)
+   const running=z.busy&&z.finOp==='investCommitmentGenerate'
+   const label=a.target?.display||'未量化'
+   return shell(`<section class="lab-card mg-lead">
+    <div class="mist-row"><h3>${a.label}　·　${a.kind}</h3><span class="lab-tag">${a.stage}</span><i></i>
+     ${btn('finCounterStart','核查反证','goal','active')}${btn('finMode','对比同行 ↗','同行比较','accent')}${btn('finTrackCompare','双期对照 ↗',a.id,'accent')}</div>
+    <div class="mg-numbers">${[[a.due?a.due+' 年目标':'期限待核',label],['同口径结果',a.actual==null?'待核对':fixed(a.actual)+a.target.unit],
+       ['目标差异',a.delta==null?'—':(a.delta>0?'+':'')+fixed(a.delta)+' '+a.deltaUnit]].map(([k,v])=>`<div><small>${k}</small><b>${html(v)}</b></div>`).join('')}</div>
+    <small>${html(a.reason)}${a.delays?.length?' 发现延期措辞，需核实项目身份，不能直接认定延期。':''}</small>
+    </section>
+    <section class="lab-card mg-events"><div class="mist-row"><b>原话与后续披露</b><i></i><small>同主题关联 · 需确认是否同一项目</small></div>
+     ${steps.join('')}${a.omitted?`<small>另有 ${a.omitted} 条较早线索，请查原件。</small>`:''}
+     ${steps.length===1?'<small>尚缺同主题后续原文，不能判断是否兑现。</small>':''}</section>
+    <section class="lab-card lab-ai"><div class="mist-row"><b>✦　AI 核查</b><small>${running?'已授权 · 正在对照原文…':qa?html(qa.model)+' · 引用校验通过':'仅本项 · 单次授权'}</small><i></i>
+      ${eligible&&!z.busy?btn('finTrackReview',qa?'重新核对':'预览研读材料',a.id,'primary'):''}</div>
+     ${qa?`<p>待核　${html(qa.question)}</p><p>反证　${html(qa.counter)}</p>`:
+       `<p>${z.emptyTrack===a.id?'AI 未找到充分依据。':eligible?'AI 对照管理层原话和后续披露，提出核验问题与反证。达标状态由本机按原值计算。':'缺少可核验的双期材料，暂不提交 AI。'}</p>`}
+    </section>`)
+ }
+ function qualityView(c,z,x){
+   const {btn}=c,d=x.diagnostics,v=d.changes
+   const delta=n=>n==null?'—':(n>0?'+':'')+amount(n)
+   const net=v.cfo,ar=v.receivable,sales=v.salesCash
+   const signal=x.alerts.find(a=>a.key==='conversion')
+   const title=signal?.title||(net==null?'等待同口径报表':'核对经营现金流的变化')
+   const cell=(key,name)=>btn('finCell',`<small>${name}　↗</small><b>${delta(v[key])}</b>`,x.term+'|'+key,'quality-cell')
+   const changeLine=(key,name,description)=>`<div class="quality-line">
+      ${x.metrics[key]?cell(key,name):'<small>'+name+' · 未映射</small>'}<span>${html(description)}</span></div>`
+   const selected=d.rules.find(r=>r.key===z.qualityKey)||d.rules[0],a=x.alerts.find(r=>r.key===selected.key)
+   const list=d.rules.map(r=>btn('finRule',`<span>${r.label}</span><small>${r.hit?'需复核':r.why?'资料不足':'未触发'}</small>`,
+      r.key,(r.key===selected.key?'active ':'')+(r.hit?'trigger':''),r.label+' · '+(r.why||r.rule))).join('')
+   const all=x.alerts.concat(x.topics),ready=all.filter(s=>s.ready)
+   const ai=z.answer,chosen=ai&&!ai.empty&&ready.find(s=>s.key===ai.focus)
+   const running=z.busy&&z.finOp==='investFinancialGenerate'
+   const card=chosen?`<div class="quality-questions"><b>${html(chosen.title)}</b>
+     ${['hypothesis','counter','test'].map((k,i)=>`<p><small>${['假设','反证','待查'][i]}</small>${html(ai[k])}</p>`).join('')}
+     ${btn('finAIProof','核对 '+chosen.refs.length+' 个原值与原页 ↗','','active')}</div>`:ai?.empty?'<p>AI 未找到足以提出问题的原文。</p>':''
+   return `<div class="period-space scroll"><div class="period-wrap">
+     <div class="mist-row"><h2>财务核查</h2><small>${x.prior||'缺上年同期'}　→　${x.term}　·　原币累计与期末余额　·　亿 ${x.unit}</small><i></i>
+       ${btn('finCounterStart','查找反证 ↗','collection','active')}${btn('finMode','回看多期趋势 ↗','多期分析','accent')}</div>
+     <div class="quality-grid"><div>
+      <section class="quality-hero">
+        <div class="mist-row"><small>01　经营现金流　/　同比增减额</small><i></i><small>${d.gap?'待核对':'两期收支已核平'}</small></div>
+        <h3>${html(title)}</h3>
+        ${d.gap?`<p>${html(d.gap)}</p>`:''}
+        <div class="quality-math">${d.gap?'':cell('cashIn','经营流入')+'<span>−</span>'+cell('cashOut','经营流出')+'<span>＝</span>'}
+          ${cell('cfo','经营净额')+cell('net','合并净利润')}</div>
+        <small>两期分别核对流入减流出，再计算增减额。展示值按亿元舍入。</small>
+      </section>
+      <section><div class="mist-row"><small>02　交叉核对　/　回款假设</small><i></i>${btn('finJoint','查找应收附注 ↗','receivable','accent')}</div>
+        ${changeLine('receivable','应收账款',ar==null?'缺少可比余额，需核对范围。':ar>0?'期末余额上升，需核对账龄、信用期及客户结构。':'期末余额未增加，仍需核对账龄构成。')}
+        ${changeLine('salesCash','销售收现',d.receiptGap||(sales>0?'收现仍有增长。仅凭期末应收余额，无法判断回款是否放慢。':sales===0?'销售收现持平，需核对收入和结算节奏。':'收现下降，需核对销售规模、预收和结算节奏。'))}
+        <div class="quality-note"><b>待补证</b>　本次计算未包含期后回款明细。余额与流量口径不同，尚不能判定回款是主因。</div>
+      </section>
+     </div><div>
+      <section class="quality-ai"><div class="mist-row"><b>✦　AI 财务复核</b><i></i><small>${running?'正在生成…':chosen?html(ai.model||'已返回'):ready.length+' 组原文可核对'}</small></div>
+        ${card||`<p>${running?'已提交确认过的原文。返回后逐项核对引用。':ready.length?
+        '由 AI 从已定位原页的材料中选择一个优先问题，列出竞争解释和下一步要查的附注。':'本机规则可以先查。补齐两期原文定位后，再请 AI 复核。'}</p>`}
+        ${z.busy?'':ready.length?btn('finPreview',ai?'重新预览材料':'预览原文与授权 ↗','','primary'):btn('finSources','核对原始财报','','active')}
+      </section>
+      <section><div class="mist-row"><b>本机筛查</b><i></i><small>六项规则　·　选择看依据</small></div>
+        <div class="quality-rules">${list}</div>
+        <p>${html(selected.rule)}</p>
+        <small>${html(a?.detail||selected.why||'可比数据未触发本条规则，仍需核对附注。')}</small>
+        <div class="mist-row">${a?btn('finRuleProof','核对计算和原文 ↗',selected.key,'accent'):
+          x.metrics[selected.key]?btn('finCell','查看输入 ↗',x.term+'|'+selected.key,'accent'):''}</div>
+      </section>
+     </div></div></div></div>`
+ }
+ function periodView(c,z,x){
+   const {btn}=c,mode=z.single?'quarter':'metrics',rows=x[mode],key=z.trendKey||'conversion'
+   const current=rows[key]||rows.conversion,chosen=rows[key]?key:'conversion'
+   const year=Number(x.term.slice(0,4))
+   const depth=Math.min(5,Math.max(3,...z.packet.periods.filter(r=>r.report===x.report)
+     .map(r=>year-Number(r.term.slice(0,4))+1)))
+   const periods=Array.from({length:depth},(_,i)=>{
+     const y=String(year-depth+1+i),r=where(z,y+x.term.slice(4))
+     let gap=!r?'缺少该期报告':''
+     if(r&&r!==x){
+       if(['unit','report','sector','standard','fiscal','code'].some(k=>r[k]!==x[k])||
+         (r.issuer&&x.issuer&&r.issuer!==x.issuer)||r.start.slice(4)!==x.start.slice(4)||
+         year-Number(y)!==Number(x.start.slice(0,4))-Number(r.start.slice(0,4)))gap='报告期或会计口径不同'
+       else if(r.revised||x.revised)gap='需核对重述'
+     }
+     return {y,r,gap}
+   })
+   const cells=k=>periods.map(({y,r,gap})=>{
+     const m=gap?null:r[mode][k],v=m?.value,description=gap||m?.reason||''
+     const label=v==null?'—':amount(v,m.unit),name=rows[k].label
+     return {v,label,y,button:gap?`<small title="${html(gap)}">${gap==='缺少该期报告'?'—':'待核'}</small>`:
+       btn('finCell',label,r.term+'|'+k,'',y+' · '+name+' · '+(description||label)+' · 查看输入')}
+   })
+   const delta=m=>m.yoy==null?`<small title="${html(m.why)}">—</small>`:
+     `<span>${m.yoy>0?'+':''}${fixed(m.yoy)}${m.unit==='%'?' pp':'%'}</span>`
+   const line=(k,group)=>{
+     const m=rows[k]
+     if(!m)return ''
+     return `<div class="period-row ${chosen===k?'picked':''}">
+       ${btn('finTrend',`<small>${group}</small>${html(m.label)}`,k,'',m.label+' · 查看走势')}
+       ${cells(k).map(d=>d.button).join('')}${delta(m)}</div>`
+   }
+   const groups=[['衍生',['conversion']],['利润',['sales','net','parent','recurring']],
+                 ['现金',['cfo','salesCash','cashIn','cashOut','cfi','cff']],['期末',['receivable','stock','assets','liabilities','endCash']]]
+   const chart=cells(chosen),values=chart.map(d=>d.v).filter(Number.isFinite)
+   const ceiling=Math.max(0,...values),floor=Math.min(0,...values),span=ceiling-floor||1
+   const bars=chart.map(d=>`<div><b>${d.label}</b><div class="period-bar">
+     ${d.v==null?'<small>缺项</small>':`<i style="height:${Math.abs(d.v)/span*100}%;bottom:${(Math.min(0,d.v)-floor)/span*100}%;"></i>`}
+     </div><small>${d.y}</small></div>`).join('')
+   return `<div class="period-space scroll"><div class="period-wrap">
+     <div class="mist-row"><h2>三表联读</h2><small>${html(x.report)} · 截至 ${x.term}　金额单位 · 亿 ${x.unit}</small><i></i>
+       <div class="period-switch">${['期间累计','单季拆分'].map((t,i)=>btn('finBasis',t,t,!!z.single===!!i?'active':'')).join('')}</div></div>
+     <div class="period-grid"><section class="period-sheet scroll">
+       <div style="--count:${depth};min-width:${270+depth*90}px">
+         <div class="period-row period-head"><span>科目　/　选择看趋势</span>${periods.map(d=>`<span>${d.y}</span>`).join('')}<span>本期同比</span></div>
+         ${groups.map(([g,keys])=>keys.map(k=>line(k,g)).join('')).join('')}
+       </div></section>
+       <aside><div class="mist-row"><small>趋势　/　${current.instant?'期末':z.single?'单季度':'期间累计'}</small><i></i>${btn('finCell','查看计算 ↗',x.term+'|'+chosen,'accent')}</div>
+       <h3>${html(current.label)}</h3><strong>${amount(current.value,current.unit)}</strong>
+       <div class="period-delta">同比　${current.yoy==null?html(current.why):delta(current)}</div>
+       <div class="period-chart" style="--zero:${-floor/span*100}%">${bars}</div>
+       <p>${html(current.reason||current.formula)}${current.unit==='%'?'　·　同比单位为百分点':''}</p>
+       <small>${z.single?'相邻累计期相减，首季直接取值。期末余额不作差。':'选择数字核对原值与页码。缺项留空，口径不同或换版时暂停比较。'}</small></aside>
+     </div></div></div>`
+ }
+ function signalFormula(x,a){
+   const yoy='同比 =（本期值 ÷ 上年同期值 − 1）× 100%。'
+   if(a.key==='impairment')return '使用带符号的信用减值损益。若本期为负且低于上年同期，复核减值损失。'
+   if(['debt','grossRate'].includes(a.key))return x.metrics[a.key].formula+'。用本期比率减上年同期比率，以百分点表示。'
+   if(a.key==='exception')return '|归母 − 扣非归母| ÷ 归母 × 100%'
+   if(a.key==='stock'||a.key==='receivable')return (a.key==='stock'?'存货同比':'应收同比')+' − 营收同比，差值单位为百分点。'+yoy
+   if(a.refs.some(([term])=>term===x.prior))return '分别计算两项指标的同比，'+yoy
+   return x.metrics[a.key]?.formula||''
+ }
+ function proof(c,z,key,ai=false,cell=null){
+   const mode=cell?.mode||'metrics',single=mode==='quarter'
+   const x=cell?where(z,cell.term):selected(z),r=x[mode][key],y=where(z,x.prior)
    const a=ai?x.alerts.concat(x.topics).find(signal=>signal.key===z.answer.focus):x.alerts[z.issue]
    if(!r&&!a)return
-   const refs=r?[...r.refs,...(y?.metrics[key].refs||[])]:a.refs
+   const refs=r?[...r.refs,...(cell&&x.comparison?[]:y?.[mode][key]?.refs||[])]:a.refs
    const terms=[...new Set(refs.map(([t])=>t))]
    const cards=refs.map(([t,k])=>{
      const row=where(z,t),f=z.packet.fields[k],pin=row?.pins[k],v=row?.values[k]
@@ -586,27 +1149,31 @@ const InvestResearch=(()=>{
      ${row?`<small>v${row.revision} · ${row.version.slice(0,10)} · ${dates?'公告 '+dates[0]+' 更新 '+dates[1]:'披露时间未知'} · 本机 ${row.seen.slice(0,16).replace('T',' ')}</small>`:''}
      ${quote}${row?.earlier.length?`<details><summary>以前版本</summary>${row.earlier.map(old=>`<p>v${old.revision} · ${old.seen.slice(0,10)}　${html(String(old.values[k]??'缺失'))} ${old.unit}</p>`).join('')}</details>`:''}</div>`
    }).join('')
-   const lead=r?`<strong>${amount(r.value,r.unit)} ${r.unit==='元'?'亿 '+x.unit:''}　${change(r)}</strong>
-     <p>${html(r.formula)}　·　${r.instant?'期末存量':'期间累计，未年化'}</p>
-     <p>${html(r.why|| (r.unit==='%'?'同比为本期比率减同期比率，单位为百分点（pp）':'同比 =（本期值 ÷ 同期值 − 1）× 100%'))}</p>`:
-     `<strong>${html(a.detail)}</strong><p>${html(a.question)}</p><p>${html(({stock:'存货同比 − 营收同比',receivable:'应收同比 − 营收同比',exception:'|归母 − 扣非归母| ÷ 归母 × 100%'})[a.key]||x.metrics[a.key]?.formula||'')}
-      ${x.prior&&a.refs.some(([t])=>t===x.prior)?'　同比 =（本期值 ÷ 上年同期值 − 1）× 100%，增速差取两项同比之差。':''}</p>`
-   z.proof={key,ai}
+   const lead=r?`<strong>${cell?x.term+'　':''}${amount(r.value,r.unit)} ${r.unit==='元'?'亿 '+x.unit:''}　${cell&&r.yoy!=null?'同比 '+fixed(r.yoy)+(r.unit==='%'?' pp':'%'):change(r)}</strong>
+     <p>${html(r.formula)}　·　${r.instant?'期末存量':single?'单季值，首季直接取值，其余按相邻累计期相减':'期间累计，未年化'}</p>
+     <p>${html(r.reason||r.why|| (r.unit==='%'?'同比为本期比率减同期比率，单位为百分点（pp）':'同比 =（本期值 ÷ 同期值 − 1）× 100%'))}</p>`:
+     `<strong>${html(a.detail)}</strong><p>${html(a.question)}</p><p>${html(signalFormula(x,a))}</p>`
+   z.proof={key,ai,cell}
    c.dialog(html((r?r.label:a.title)+' · '+x.code),`<div class="finProof">${lead}
      <small>东方财富 F10 · 表内原值以元计。原文按项目、年份顺序、币种、单位与金额定位，需人工复核列头和附注。</small>
-     <div>${cards}</div>${files(c,z,terms)}</div>`)
+     <div>${cards}</div>${[...new Set(refs.map(([,id])=>id))].filter(id=>z.packet.fields[id]).map(id=>c.btn('finJoint','跨年查找 · '+z.packet.fields[id].label,id,'active')).join(' ')}${files(c,z,terms)}</div>`)
  }
  function bind(c){
    if(!live(c))return
    const z=study(c),field=c.q('#finTerm')
    if(z.mode==='估值分析'){bindVal(c,z);return}
    if(field)field.onchange=()=>financeAction(c,'finTerm',field.value)
+   if(z.mode==='反证研究'&&selected(z)&&!z.board&&!z.busy&&!z.labBusy&&!z.labError)loadCounter(c,z)
+   if(z.mode==='同行比较'&&selected(z)&&!z.busy&&!z.labBusy){
+     if(!z.peer&&!z.labError)loadPeers(c,z)
+     if(z.peer&&z.peerTab==='估值情景')bindScenario(c,z)
+   }
    const before=c.q('#finBefore')
    if(before)before.onchange=()=>financeAction(c,'finBefore',before.value)
    if(!z.packet&&!z.busy&&!z.error&&z.mode!=='披露摘要')request(c,z,'investStatements')
  }
  function redraw(c,focus){
-   const offsets=['.finSplit','.finCore','.finRadar','.finMatrix .scroll'].map(s=>[s,c.q(s)?.scrollTop])
+   const offsets=['.period-space','.finSplit','.finCore','.finRadar','.finMatrix .scroll'].map(s=>[s,c.q(s)?.scrollTop])
    c.render()
    for(const [s,top] of offsets){
      const node=c.q(s)
@@ -617,7 +1184,8 @@ const InvestResearch=(()=>{
  async function request(c,z,op,extra={}){
    if(z.busy||!visible(c,z))return
    const token={},term=selected(z)?.term
-   z.busy=token;z.error='';redraw(c)
+   if(op==='investFinancialGenerate')z.answer=null
+   z.busy=token;z.finOp=op;z.error='';redraw(c)
    const ok=()=>visible(c,z)&&z.busy===token&&term===selected(z)?.term
    try{
      const result=await api(op,{scene:'invest',code:c.s.code,...extra},c.zone)
@@ -627,17 +1195,19 @@ const InvestResearch=(()=>{
        z.coPreview=op==='investCommitmentPreview'
        z.ticket=result.ticket
        c.dialog('预览 · AI 财务复核',`<div class="finPreview"><b>${html(rt.configured?rt.provider+' / '+rt.model:rt.error||'请配置模型')}</b>
+        <p>${html(rt.host||'')}　·　单次请求，可能产生费用。${z.coPreview?'':'仅核对已定位的原文。'}</p>
         <p>仅提交当前标的的公开报表数据与匹配原文。不会发送账户、持仓或买入理由。此次回复仅在当前视图保留。</p>
         <details><summary>查看完整指令与材料</summary><pre>${html((result.instructions||'')+'\n'+result.prompt)}</pre></details>
         ${z.ticket?c.btn('finSend','确认并复核','','primary'):''}</div>`)
      }else if(op==='investCommitmentGenerate'){
        z.coAnswer=result
-       if(!result.empty)chooseComparison(z,result.focus)
+       if(z.mode==='管理层')z.emptyTrack=result.empty?z.trackId:null
+       else if(!result.empty)chooseComparison(z,result.focus)
      }else if(op==='investFinancialGenerate'){
        z.answer=result
        if(!result.empty)z.issue=Math.max(0,selected(z).alerts.findIndex(a=>a.key===result.focus))
      }else if(result.code===c.s.code){
-       z.packet=result;z.answer=null;z.coAnswer=null;z.ticket=null;z.val=null
+       z.board=null;z.peer=null;z.labError='';z.packet=result;z.answer=null;z.coAnswer=null;z.ticket=null;z.val=null
        if(op==='investStatementLocate'){
          const {s}=c
          for(const r of result.periods){
@@ -670,7 +1240,7 @@ const InvestResearch=(()=>{
      }
    }finally{
      if(z.busy===token)z.busy=null
-     if(visible(c,z))redraw(c,op==='investFinancialGenerate'?'.finAI':op==='investCommitmentGenerate'?'.coAI':null)
+     if(visible(c,z))redraw(c,op==='investFinancialGenerate'?(z.mode==='财务核查'?'.quality-ai':'.finAI'):op==='investCommitmentGenerate'?'.coAI':null)
    }
  }
  async function originalPage(c,z,k){
@@ -678,10 +1248,10 @@ const InvestResearch=(()=>{
    if(!pdf||!Number.isInteger(page)||page<1||page>pdf.pages){toast('页码超出原件范围');return}
    if(c.q('.valProof'))z.back={valuation:z.valProof.selection}
    else if(c.q('.finProof'))z.back=z.proof
-   else if(!c.q('.finOriginal'))z.back=null
+   else if(!c.q('.finOriginal')&&!c.q('.joint-panel'))z.back=null
    const path=t+'|'+(id||'')+'|'
    c.dialog(html(pdf.title),`<div class="finOriginal"><header>
-     ${z.back?c.btn('finBack','‹ 证据','','accent'):''}
+     ${z.back?c.btn('finBack',z.back.joint?'‹ 返回选段':'‹ 证据','','accent'):''}
      ${page>1?c.btn('finPage','上一页',path+(page-1)):''}
      <input id="finPageNum" type="number" min="1" max="${pdf.pages}" value="${page}" aria-label="原件页码"> / ${pdf.pages}
      ${c.btn('finJump','跳转',path)} ${page<pdf.pages?c.btn('finPage','下一页',path+(page+1)):''}
@@ -694,21 +1264,178 @@ const InvestResearch=(()=>{
      if(visible(c,z)&&c.pop.open&&box.isConnected)box.innerHTML=`<img src="${html(data.image)}" alt="财报原页 ${page}">`
    }catch(e){if(visible(c,z)&&box.isConnected)box.textContent=e.message}
  }
+ function jointPanel(c,z,j){
+   const {btn}=c,rows=z.packet.periods,p=j.preview,r=j.answer
+   const hits=j.data?.hits||[],selected=hits.filter(x=>j.picks.includes(x.id))
+   const location=h=>h.term+' · 第 '+h.parts.map(x=>x.page).join('–')+' 页'
+   const keyFor=(h,page)=>h.term+'||'+(page||h.parts[0].page)
+   const cite=id=>{
+     const h=selected[Number(id.slice(1))-1]
+     return h?btn('finJointPage',id+' · '+location(h),keyFor(h),'active'):''
+   }
+   const old=c.q('.joint-hits')?.scrollTop??j.scroll??0
+   const entries=hits.map(h=>`<article class="${j.picks.includes(h.id)?'chosen':''}">
+    <div class="mist-row"><b>${html(location(h))}</b><i></i>
+      ${btn('finJointPick',j.picks.includes(h.id)?'已选 ✓':'选用',h.id,j.picks.includes(h.id)?'active':'accent')}</div>
+    <small>${html(h.title)} · ${html(h.digest.slice(0,10))}</small>
+    ${h.parts.map(part=>`<blockquote>${html(part.text)}</blockquote>
+     ${btn('finJointPage','第 '+part.page+' 页 ↗',keyFor(h,part.page),'accent')}${part.ocr?'<small>OCR · 需核原页</small>':''}`).join('')}
+    </article>`).join('')
+   const final=r?`<div class="joint-output"><h3>联合研读 · ${html(r.model)}</h3>
+     ${r.findings.map(x=>`<article><b>${html(x.fact)}</b><p>${html(x.why)}</p><p class="accent">待核　${html(x.question)}</p>
+       ${x.refs.map(cite).join(' ')}</article>`).join('')||'<p>本轮未取得可核对的发现。</p>'}
+     <small>仅本次阅读。${r.rejected?'有 '+r.rejected+' 项未通过核对。':''}请核对列头、单位及原页。</small></div>`:''
+   const prepared=p?`<div class="daily-note"><b>${html(p.runtime?.model||'模型不可用')} · 单次研读</b>
+    <p>${html(p.runtime?.host||p.runtime?.provider||p.runtime?.error||'')}　只发送下列公开选段，可能产生费用。</p></div>
+    ${selected.map((h,i)=>`<article><b>J${i+1}　${html(location(h))}</b><p>${html(h.parts.map(x=>x.text).join(' / '))}</p></article>`).join('')}
+    <details><summary>指令与实际请求</summary><pre>${html(p.instructions||'')}\n${html(p.prompt)}</pre></details>`:''
+   c.dialog(p?'核对联合研读授权':'多财报联合研读',`<div class="mist-panel joint-panel" data-panel="joint"><div class="mist-inner scroll">
+    <div class="mist-context"><b>${html(c.s.name)}　${html(c.s.code)}</b>${c.zone?'练习区':'正式区'}<i></i>本机原件 · 按版本定位</div>
+    ${prepared||`<div class="joint-search"><input aria-label="跨报告检索" id="jointQuery" maxlength="48" value="${html(j.query)}">
+      ${btn('finJointFind','检索原文','','primary')}</div>
+     <div class="joint-years">${rows.map(x=>btn('finJointTerm',x.term+(x.pdf?'':' · 缺原件'),x.version,j.versions.includes(x.version)?'active':'')).join('')}</div>
+     <div class="joint-grid"><div class="joint-hits scroll">${entries||'<p>暂无匹配片段。可切换报告期、调整关键词，或从原始财报入口补充文件。</p>'}</div>
+     <aside class="scroll">${final||`<h3>选段与覆盖</h3>
+     ${(j.data?.coverage||[]).map(x=>`<p>${html(x.term)}<br><small>${html(x.reason||x.pages+' 页中取 '+x.count+' 段')}</small></p>`).join('')}
+     <small>每份取前 5 个命中页，每页首处。跨页分别标明页码。</small>
+     <h3>本次选用 · ${selected.length} / 8</h3>${selected.map((x,i)=>btn('finJointPick','J'+(i+1)+'　'+location(x)+' ×',x.id,'active')).join('')||
+       '<p>勾选需要对照的原文。未选片段不会发送。</p>'}`}</aside></div>`}
+     <p role="status" class="accent" id="jointStatus">${html(j.message||'')}</p></div>
+     <div class="mist-end">${btn('finJointExit',j.from?'返回科目':'关闭')}
+     ${j.busy?'':p?btn('finJointEdit','返回选段')+(p.ticket?btn('finJointSend','确认生成一次','','primary'):''):
+       selected.length?btn('finJointPreview','核对发送范围 · '+selected.length,'','primary'):''}</div></div>`)
+   const field=c.q('#jointQuery'),box=c.q('.joint-hits')
+   if(box)box.scrollTop=j.scroll=old
+   if(field){
+     field.oninput=()=>{
+       j.query=field.value;j.dirty=true
+       c.q('#jointStatus').textContent='关键词已更改，请重新检索。'
+     }
+     field.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing)financeAction(c,'finJointFind','')}
+   }
+ }
+ async function jointRequest(c,z,j,op){
+   if(j.busy)return
+   const body={scene:'invest',code:c.s.code,query:j.query,versions:j.versions}
+   if(op!=='investReportSearch')Object.assign(body,{snapshot:j.data.snapshot,picks:j.picks})
+   if(op==='investJointGenerate'){
+     if(!j.preview?.ticket)return
+     body.ticket=j.preview.ticket;delete j.preview
+   }
+   j.busy=true;j.message=op==='investJointGenerate'?'AI 研读中，返回后核对引用…':'正在核对本机原件…'
+   jointPanel(c,z,j)
+   const node=c.q('#jointStatus'),field=c.q('#jointQuery')
+   if(field)field.disabled=true
+   const ok=()=>visible(c,z)&&z.joint===j&&c.pop.open&&node.isConnected
+   try{
+     const data=await api(op,body,c.zone)
+     if(!ok())return
+     j.message=''
+     if(op==='investReportSearch'){
+       if(data.code!==c.s.code||data.coverage.some(x=>!where(z,x.term)||where(z,x.term).version!==x.version||
+         x.digest&&where(z,x.term).pdf?.digest!==x.digest))throw Error('本机原件已更新，请重新读取三表。')
+       j.data=data;j.dirty=false
+     }else if(op==='investJointPreview')j.preview=data
+     else j.answer=data
+   }catch(e){j.message=e.message}
+   finally{j.busy=false;if(ok())jointPanel(c,z,j)}
+ }
+ function jointAction(c,z,a,k){
+   if(a==='finJoint'){
+     const from=c.pop.open&&c.q('.finProof')?z.proof:null
+     const x=from?.cell?where(z,from.cell.term):selected(z)
+     const key=z.packet.fields[k]
+     const query=({net:'净利润',cfo:'经营活动产生的现金流量净额',conversion:'净利润',salesCash:'销售商品、提供劳务收到的现金',cashIn:'经营活动现金流入小计',cashOut:'经营活动现金流出小计',impairment:'信用减值损失'})[k]||key?.label||'应收账款'
+     const periods=[x,...z.packet.periods.filter(p=>p!==x&&p.report===x.report)].slice(0,3)
+     z.joint={query,from,versions:periods.map(p=>p.version),picks:[]}
+     return jointRequest(c,z,z.joint,'investReportSearch')
+   }
+   const j=z.joint
+   if(!j||!c.pop.open)return
+   if(a==='finJointExit'){
+     delete z.joint
+     if(j.from)proof(c,z,j.from.key,j.from.ai,j.from.cell)
+     else c.pop.close()
+     return
+   }
+   if(j.busy)return
+   j.message=''
+   if(a==='finJointPage'){
+     j.scroll=c.q('.joint-hits')?.scrollTop
+     z.back={joint:true}
+     return originalPage(c,z,k)
+   }
+   if(a==='finJointTerm'||a==='finJointFind'){
+     if(a==='finJointTerm'){
+       const next=j.versions.includes(k)?j.versions.filter(x=>x!==k):[...j.versions,k]
+       if(!next.length||next.length>6){toast('请选择一至六份报告。');return}
+       j.versions=next
+     }
+     j.picks=[];j.answer=null;j.preview=null;j.data=null;j.scroll=0
+     return jointRequest(c,z,j,'investReportSearch')
+   }
+   if(j.dirty){toast('关键词已改变，请先重新检索。');return}
+   if(a==='finJointPick'){
+     if(j.picks.length>=8&&!j.picks.includes(k)){toast('最多选择八条原文。');return}
+     j.picks=j.data.hits.filter(x=>j.picks.includes(x.id)!==(x.id===k)).map(x=>x.id)
+     j.answer=null;j.preview=null
+   }
+   if(a==='finJointPreview'&&j.picks.length)return jointRequest(c,z,j,'investJointPreview')
+   if(a==='finJointSend')return jointRequest(c,z,j,'investJointGenerate')
+   if(a==='finJointEdit')delete j.preview
+   jointPanel(c,z,j)
+ }
  function financeAction(c,a,k){
    if(!live(c))return false
    const z=study(c),x=selected(z)
    if(z.busy){toast('正在读取财报，请稍候。');return true}
+   if(z.labBusy){toast('正在核验资料，请稍候。');return true}
+   if(a==='finLabSend'){
+     const grant=z.labGrant
+     z.labGrant=null
+     if(c.pop.open&&grant?.mode===z.mode&&grant.ticket&&grant.node?.isConnected){
+       c.pop.close()
+       labRequest(c,z,grant.op+'Generate',{...grant.body,ticket:grant.ticket},grant.done)
+     }
+     return true
+   }
+   if(a==='finLabBack'){z.labBack?.();return true}
+   if(a.startsWith('finCounter')){counterAction(c,z,a,k);return true}
+   if(a.startsWith('finPeer')){peerAction(c,z,a,k);return true}
+   if(a.startsWith('finJoint')){jointAction(c,z,a,k);return true}
    if(a.startsWith('finVal'))return valAction(c,z,a,k)
    switch(a){
+   case 'finCurrent':z.missing=null;z.term='';z.mode='财务透视';break
    case 'finMode':
-     z.mode=k;z.issue=0
+     z.mode=k;z.issue=0;z.labError=''
+     if(k==='同行比较')z.peer=null
+     if(k==='反证研究'){z.board=null;z.until='current';z.since=null;z.fromAnswer=null}
+     if(k==='管理层'&&z.caseId&&!z.trackId)z.trackId=z.caseId
      if(k==='估值分析')z.error=''
      if(k==='财报对照'&&z.packet?.comparisons?.length)chooseComparison(z,z.caseId||z.packet.comparisons[0].id)
      break
+   case 'finRule':z.qualityKey=k;redraw(c);return true
+   case 'finRuleProof':{
+     const index=x.alerts.findIndex(a=>a.key===k)
+     if(index>=0){z.issue=index;proof(c,z,'')}
+     return true
+   }
+   case 'finTrend':z.trendKey=k;redraw(c);return true
+   case 'finBasis':z.single=k==='单季拆分';redraw(c);return true
+   case 'finCell':{
+     const [term,key]=k.split('|')
+     proof(c,z,key,false,{term,mode:z.mode==='多期分析'&&z.single?'quarter':'metrics'})
+     return true
+   }
+   case 'finTrackFilter':z.trackFilter=k;z.trackId=null;break
+   case 'finTrack':z.trackId=k;break
+   case 'finTrackCompare':z.mode='财报对照';chooseComparison(z,k);break
+   case 'finTrackReview':z.trackId=k;z.coAnswer=null;z.emptyTrack=null
+     request(c,z,'investCommitmentPreview',{snapshot:z.packet.snapshot,focus:k});return true
    case 'finCase':chooseComparison(z,k);break
    case 'finCompareKey':if(z.caseId)z.before=x.prior;z.caseId=null;z.compareKey=k;break
    case 'finBefore':z.before=k;break
-   case 'finTerm':z.term=k;z.issue=0;z.answer=null;z.caseId=null;z.before=null;z.ticket=null;break
+   case 'finTerm':z.since=null;z.board=null;z.peer=null;z.labError='';z.term=k;z.issue=0;z.answer=null;z.caseId=null;z.before=null;z.ticket=null;break
    case 'finCoPreview':request(c,z,'investCommitmentPreview',{snapshot:z.packet.snapshot});return true
    case 'finGroup':z.group=k;break
    case 'finIssue':z.issue=+k;break
@@ -722,15 +1449,16 @@ const InvestResearch=(()=>{
    case 'finAIProof':proof(c,z,'',true);return true
    case 'finMetric':case 'finProof':proof(c,z,a==='finMetric'?k:'');return true
    case 'finBack':
-     if(z.back.valuation)valProof(c,z,z.back.valuation)
-     else proof(c,z,z.back.key,z.back.ai)
+     if(z.back.joint&&z.joint)jointPanel(c,z,z.joint)
+     else if(z.back.valuation)valProof(c,z,z.back.valuation)
+     else proof(c,z,z.back.key,z.back.ai,z.back.cell)
      return true
    case 'finJump':originalPage(c,z,k+c.q('#finPageNum').value);return true
    case 'finPage':originalPage(c,z,k);return true
    case 'finPreview':request(c,z,'investFinancialPreview',{version:x.version,snapshot:z.packet.snapshot});return true
    case 'finSend':
      c.pop.close()
-     request(c,z,z.coPreview?'investCommitmentGenerate':'investFinancialGenerate',{version:x.version,snapshot:z.packet.snapshot,ticket:z.ticket})
+     request(c,z,z.coPreview?'investCommitmentGenerate':'investFinancialGenerate',{version:x.version,snapshot:z.packet.snapshot,ticket:z.ticket,...(z.mode==='管理层'?{focus:z.trackId}:{})})
      z.ticket=null;return true
    default:return false
    }
@@ -799,6 +1527,8 @@ const InvestResearch=(()=>{
    }
    if(c.v.work.event){
      z.id=c.v.work.event.uid;z.filter='全部';z.query=''
+     z.expected=c.v.work.event.expected||c.v.work.event.evidence?.version
+     if(z.expected&&!z.packet?.groups.some(g=>g.members.some(m=>m.evidence.version===z.expected)))z.packet=null
      z.timeline=null;z.job=null;z.timeBusy=false
      z.pending=c.v.work.event.windowVersion
      if(z.pending)z.packet=null
@@ -825,6 +1555,10 @@ const InvestResearch=(()=>{
      const packet=await api(op,{...request,...extra},c.zone)
      if(wireCurrent(c,z)){
        z.packet=packet
+       if(z.returnTime){
+         if(wireList(z).e)z.timeline=z.returnTime
+         delete z.returnTime
+       }
        if(z.pending){
          const version=z.pending;z.pending=null
          openTime(c,z,version,'then')
@@ -855,8 +1589,9 @@ const InvestResearch=(()=>{
    const list=(z.packet?.groups||[]).filter(g=>
      (filter==='全部'||filter==='本股'&&g.related||filter==='更正'&&g.updated||g.members.some(m=>m.channel===filter))&&
      (!z.query||g.members.some(m=>(m.title+m.source+m.text).toLowerCase().includes(z.query.toLowerCase()))))
-   const group=list.find(g=>g.members.some(x=>x.uid===z.id))||list[0]
+   const group=list.find(g=>g.members.some(x=>x.uid===z.id))||(z.expected?null:list[0])
    const e=group?.members.find(x=>x.uid===z.id)||group?.members.find(x=>x.uid===group.id)
+   if(z.expected&&e?.evidence?.version!==z.expected)return {list}
    return {group,e,list}
  }
  function wireAction(c,a,k){
@@ -884,9 +1619,10 @@ const InvestResearch=(()=>{
      c.v.work.wireAuto=!c.v.work.wireAuto
      if(c.v.work.wireAuto&&!c.v.work.wireNext)c.v.work.wireNext=Date.now()+601000
      break
-   case 'wireFilter':z.filter=k;break
-   case 'wirePick':z.id=k;break
-   case 'wireFind':z.query=c.q('#wireQuery').value.trim();break
+   case 'wireStudy':studyEvent(c,wireList(z).e);return true
+   case 'wireFilter':z.expected=null;z.filter=k;break
+   case 'wirePick':z.expected=null;z.id=k;break
+   case 'wireFind':z.expected=null;z.query=c.q('#wireQuery').value.trim();break
    case 'wireClear':z.query='';break
    case 'wireLink':{
      const {e}=wireList(z)
@@ -996,6 +1732,7 @@ const InvestResearch=(()=>{
        ${z.cut?'':(e.uid.startsWith('wire-')?btn('wireLink',e.linked?'解除关联':'关联至 '+s.code,'','active'):'')+
         (s.library?.some(x=>x.uid===e.uid)?btn('pdfCollect','读取 PDF',e.uid,'active'):'')+
         (e.uid.startsWith('manual-')?btn('removeEvent','移除材料'):'')}
+       ${matched(c,e)?btn('wireStudy','带入 AI 研究','','active'):''}
        ${g.related?btn('draft','建立跟踪任务','','accent'):''}
        ${e.data?btn('quarter','查看财报 ↗',e.term):btn('page','个股研究 ↗','研究')}</div></div>
       <div class="wirePath"><header><strong>来源与更正</strong><i></i><small>${versions.length} 条记录　·　同题转载待核</small></header>
@@ -1005,6 +1742,7 @@ const InvestResearch=(()=>{
           <details><summary>${html(x.title)}</summary><p>${html(x.text||'仅有标题')}<br>${html(release(x))}　·　${html(provenance(x))}　${wireUrl(x)}</p></details></div></div>`).join('')}
       </div>
       <div class="wireBlank">${g.related?'在事件时间线查看同期披露、基准与原始收盘。':'市场资讯尚未关联本股，不推断公司影响。'}</div>`:
+      z.expected&&z.packet?'<div class="empty" role="status">原披露已换版或不在当前范围，未自动替换。请从左侧重新选择。</div>':
       '<div class="empty">选择一条材料查看来源。公开资讯需要单独刷新。</div>'}</section></main>`
  }
  function wireUrl(e){
@@ -1095,10 +1833,77 @@ const InvestResearch=(()=>{
    const {e}=active(c)
    return e?{title:'事件跟踪',question:'这条披露是否改变原判断？还需要核验哪些材料？',evidence:evidence(c,e),source:e.url||e.source}:{}
  }
- return {reportView,bind,memo,news,newsBind,eventMemo,feed,action,events,flags,select,windowData,financials,distribution}
+ function captureNews(c){
+   const z=wireState(c),e=z.timeline?.target||wireList(z).e
+   return {id:e?.uid,expected:e?.evidence?.version,filter:z.filter,query:z.query,label:e?.title||'资讯与事件',
+     timeline:z.timeline||null,short:'资讯'}
+ }
+ function restoreNews(c,p){
+   wires.delete(c.v)
+   const z=wireState(c)
+   Object.assign(z,{id:p.id,expected:p.expected,filter:p.filter,query:p.query,returnTime:p.timeline})
+ }
+ function captureFinance(c){
+   const z=study(c),r=selected(z),period=c.v.work.period
+   return {label:[z.mode,r?.term,r?.unit].filter(Boolean).join(' · '),mode:z.mode,term:r?.term,
+     version:r?.version,before:z.before,caseId:z.caseId,compareKey:z.compareKey,group:z.group,issue:z.issue,
+     fromAnswer:z.fromAnswer,claim:z.claim,until:z.until,peerCodes:z.peerCodes,peerMetric:z.peerMetric,peerTab:z.peerTab,scenarioCode:z.scenarioCode,
+     trackId:z.trackId,trackFilter:z.trackFilter,qualityKey:z.qualityKey,single:z.single,trendKey:z.trendKey,metric:z.metric,range:z.range,period:period?.uid,stamp:period?.evidence?.version}
+ }
+ function restoreFinance(c,p){
+   const z=study(c)
+   Object.assign(z,{mode:p.mode,group:p.group,before:p.before,compareKey:p.compareKey,caseId:p.caseId,
+     board:null,since:null,fromAnswer:p.fromAnswer,claim:p.claim,until:p.until,peer:null,labError:'',peerCodes:p.peerCodes,peerMetric:p.peerMetric,peerTab:p.peerTab,scenarioCode:p.scenarioCode,
+     trackId:p.trackId,trackFilter:p.trackFilter,qualityKey:p.qualityKey,single:p.single,trendKey:p.trendKey,metric:p.metric,range:p.range,issue:p.issue,ticket:null})
+   c.v.work.period=events(c).find(x=>p.period&&x.uid===p.period&&x.evidence?.version===p.stamp)
+   z.missing=p.mode==='披露摘要'&&p.period&&!c.v.work.period?p.label:null
+   z.target=p.mode!=='披露摘要'&&p.term?p:null
+ }
+ function applyTarget(c,z){
+   if(c.v.work.finTarget){
+     const t=c.v.work.finTarget
+     delete c.v.work.finTarget
+     z.target=null;z.missing=null
+     if(t.reportPeers)z.peerCodes=t.reportPeers
+     if(t.summary){
+       z.mode='披露摘要'
+       c.v.work.period=events(c).find(x=>x.term===t.term&&x.evidence?.version===t.version)
+       if(!c.v.work.period)z.missing=t.term
+       return
+     }
+     z.board=null;z.until='current';z.claim=t.claim||'collection';z.fromAnswer=t.fromAnswer;z.since=null
+     z.labError='';z.peer=null;z.mode=t.mode||'财务透视';z.target=t.term?t:null
+   }
+   if(!z.target||!z.packet)return
+   const t=z.target
+   delete z.target
+   const row=z.packet.periods.find(x=>x.term===t.term&&(!t.version||x.version===t.version))
+   if(!row||t.trackId&&z.mode==='管理层'&&!managementCase(z)){
+     z.missing=t.term;z.answer=null
+     return
+   }
+   z.missing=null
+   if(z.term!==row.term){z.answer=null;z.ticket=null}
+   z.term=row.term
+   z.issue=t.issue||0
+ }
+ function matched(c,e){
+   if(!e||c.v.cut||!e.evidence?.version||!e.uid)return
+   const doc=c.s.events?.find(x=>x.uid===e.uid&&x.evidence?.version===e.evidence.version)
+   return doc&&c.s.research?.items.find(x=>x.uid===doc.uid&&x.version)
+ }
+ function studyEvent(c,e){
+   const ref=matched(c,e)
+   if(!ref)return toast('原始材料已变化，请重新核对。')
+   const financial=!!e.data
+   InvestAI.discover(c,{code:c.s.code,refs:[ref],title:e.title,kind:financial?'财务变化':'公司公告',from:'资讯',
+     question:financial?'这期财报发生了哪些变化？哪些科目需要回到原文核对？':'这份披露可能改变哪项判断？请区分已披露事实与仍需补查的证据。'})
+ }
+ return {reportPeers:c=>study(c).peerCodes||[],captureNews,restoreNews,captureFinance,restoreFinance,newsPending:c=>!wireState(c).packet&&!wireState(c).error,
+   financePending:c=>!!study(c).target&&!study(c).error,reportView,bind,memo,news,newsBind,eventMemo,feed,action,events,flags,select,windowData,financials,distribution}
 })()
 if(typeof module!=='undefined')module.exports=InvestResearch
 else{
- Invest.register('研究',{view:InvestResearch.reportView,bind:InvestResearch.bind,memo:InvestResearch.memo,action:InvestResearch.action,feed:InvestResearch.feed})
- Invest.register('资讯',{view:InvestResearch.news,bind:InvestResearch.newsBind,memo:InvestResearch.eventMemo,events:InvestResearch.flags,select:(c,flag)=>InvestResearch.select(c,flag.item)})
+ Invest.register('研究',{capture:InvestResearch.captureFinance,restore:InvestResearch.restoreFinance,waiting:InvestResearch.financePending,view:InvestResearch.reportView,bind:InvestResearch.bind,memo:InvestResearch.memo,action:InvestResearch.action,feed:InvestResearch.feed})
+ Invest.register('资讯',{capture:InvestResearch.captureNews,restore:InvestResearch.restoreNews,waiting:InvestResearch.newsPending,view:InvestResearch.news,bind:InvestResearch.newsBind,memo:InvestResearch.eventMemo,events:InvestResearch.flags,select:(c,flag)=>InvestResearch.select(c,flag.item)})
 }

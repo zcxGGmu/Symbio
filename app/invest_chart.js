@@ -1,11 +1,14 @@
 'use strict'
 const InvestChart=(()=>{
- const up='#ff6876',down='#20c6a2',ref='#94a6ff',dim='#9ba3b1'
- const color=n=>n>=0?up:down
  function mount(el,{bars,count,offset,ma,volume,macd,line,zoom,move,events=[],select,intraday=false}){
    const canvas=el.querySelector('canvas'),ctx=canvas.getContext('2d')
    const data=InvestMarket.indicators(bars)
-   const accent=getComputedStyle(el).getPropertyValue('--a').trim()||'#ebc67e'
+   const style=getComputedStyle(el)
+   const ink=(key,fallback)=>style.getPropertyValue(key).trim()||fallback
+   const accent=ink('--a','#ebc67e'),fg=ink('--fg','#ecf1ff'),dim=ink('--dim','#9ba3b1')
+   const up=ink('--up','#ff6876'),down=ink('--down','#20c6a2'),ref=ink('--ref','#94a6ff')
+   const grid=ink('--line','#22262d'),axis=ink('--edge','#32373e'),onPrice=ink('--on-accent','#101115')
+   const color=n=>n>=0?up:down
    let cursor,drag,step,flags=[],hover
    const num=v=>v==null?'—':v.toFixed(intraday?3:2)
    const text=(s,x,y,c=dim,align='left',size=12)=>{
@@ -38,7 +41,7 @@ const InvestChart=(()=>{
      const min=Math.min(...vals),max=Math.max(...vals),span=max-min||max*.04
      const lo=min-span*.09,hi=max+span*.05
      const y=n=>top+(hi-n)/(hi-lo)*(base-top)
-     const grid='#22262d',raw=(hi-lo)/Math.max(2,Math.round((base-top)/33))
+     const raw=(hi-lo)/Math.max(2,Math.round((base-top)/33))
      const unit=10**Math.floor(Math.log10(raw))
      const tick=unit*[1,1.5,2,2.5,3,4,5,7.5,10].find(t=>unit*t>=raw)
      for(let value=Math.ceil(lo/tick)*tick;value<=hi;value+=tick){
@@ -78,7 +81,7 @@ const InvestChart=(()=>{
        })
        path(points,c,width)
      }
-     if(line)curve(b=>b.close,'#ecf1ff',y,1.8)
+     if(line)curve(b=>b.close,fg,y,1.8)
      if(line&&intraday)curve(b=>b.average,accent)
      if(ma){curve(b=>b.ma[0],accent);curve(b=>b.ma[1],ref)}
      if(macd){
@@ -90,11 +93,11 @@ const InvestChart=(()=>{
        path([[0,base],[right,base]],grid)
        text('VOL',right+10,base+12)
      }
-     path([[right,0],[right,bottom],[0,bottom]],'#32373e')
+     path([[right,0],[right,bottom],[0,bottom]],axis)
      const c=color(tail.close-tail.open),current=y(tail.close)
      path([[0,current],[right,current]],c+'b0',1,true)
      rect(right,current-10,w-right-2,20,c)
-     text(num(tail.close),(w+right)/2,current,'#101115','center')
+     text(num(tail.close),(w+right)/2,current,onPrice,'center')
      flags=[]
      for(const event of events){
        const i=series.findIndex(b=>b.date>=event.date)
@@ -111,14 +114,14 @@ const InvestChart=(()=>{
        rect(right,yy-10,w-right,20,'#474f60');text(num(hi-(yy-top)/(base-top)*(hi-lo)),(w+right)/2,yy,'white','center')
        const at=Math.min(right-42,Math.max(xx,43))
        rect(at-42,bottom,84,25,'#404858');text(b.date,at,bottom+13,'white','center')
-       if(!intraday)text('开 '+num(b.open)+'   高 '+num(b.high)+'   低 '+num(b.low)+'   收 '+num(b.close)+'   量 '+b.volume.toLocaleString(),10,15,'#e9edf7')
+       if(!intraday)text('开 '+num(b.open)+'   高 '+num(b.high)+'   低 '+num(b.low)+'   收 '+num(b.close)+'   量 '+b.volume.toLocaleString(),10,15,fg)
      }else if(ma){
-       text('MA',12,16,'#ddd');text('20   '+num(b.ma[0]),48,16,accent);text('60   '+num(b.ma[1]),159,16,ref)
+       text('MA',12,16,fg);text('20   '+num(b.ma[0]),48,16,accent);text('60   '+num(b.ma[1]),159,16,ref)
      }
      if(intraday){
        const values=line?'价格 '+num(b.close)+'   均价 '+num(b.average)+'   累计 '+b.cumulative.toLocaleString():
          '开 '+num(b.open)+'   高 '+num(b.high)+'   低 '+num(b.low)+'   收 '+num(b.close)
-       text(b.date+'   '+values+'   量 '+(b.volume?.toLocaleString()??'—'),10,15,'#e9edf7')
+       text(b.date+'   '+values+'   量 '+(b.volume?.toLocaleString()??'—'),10,15,fg)
      }
    }
    const observer=new ResizeObserver(draw)

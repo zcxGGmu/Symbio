@@ -16,7 +16,7 @@ function node(id){
 const document={
  activeElement:caret,documentElement:{classList:{contains:()=>false}},
  getElementById:node,querySelectorAll:()=>[],
- querySelector:()=>({click(){clicks++}}),addEventListener:(name,handler)=>listeners[name]=handler
+ querySelector:()=>null,addEventListener:(name,handler)=>listeners[name]=handler
 }
 const snapshot=practice=>({practice,scenes:{read:{name:'阅读'},invest:{name:'投资'}},memories:[],
  runtime:{},tasks:[],kinds:['经验'],today:'2026-12-27'})
@@ -27,8 +27,11 @@ const env=vm.createContext({
  Settings:{get(){},initial:()=>[],isOpen:()=>false,open(){settings++}},
  Chat:{initial:()=>'read',running:()=>false,hasDraft:()=>false},
  KnowledgeEditor:{flush:()=>true,atRisk:()=>false},KnowledgeOrganize:{flush:()=>true},
- Review:{...idle,prepareExit:()=>true,scopeInput:()=>''},Maker:idle,Invest:idle,
- Board:{prepareExit:()=>flush?flush():board},fetch:()=>new Promise(()=>{}),
+ Review:{...idle,prepareExit:()=>true,scopeInput:()=>''},Maker:idle,Invest:{...idle,closeState:()=>'ready'},
+ Board:{prepareExit:()=>flush?flush():board,shortcut(name){
+   assert.equal(name,clicks?'layout':'catalog')
+   clicks++
+ }},fetch:()=>new Promise(()=>{}),
  snapshot,request:async(op,body,zone)=>{
    calls.push([op,zone])
    if(op==='state'){if(delay)await delay;return snapshot(zone)}
@@ -160,6 +163,36 @@ async function test(){
  run('dirty=false')
  await desktop.perform('invest')
  assert(run("scene==='invest'"))
- console.log('OK: reading drafts, writes, navigation, zone changes, settings, backups, component canvas and desktop close')
+ let here='draft',other='ready',on=true
+ env.Invest.active=()=>on
+ env.Invest.closeState=scope=>scope==='window'&&other!=='ready'?other:here
+ env.Invest.components=()=>{if(run('leaveWorkspace()'))on=false}
+ state='ready'
+ for(const action of ['home','zone','catalog','layout','read','backup']){
+   prompts.length=0
+   await desktop.perform(action)
+   assert.equal(prompts.length,1,action)
+   assert(run("practice&&scene==='invest'")&&on)
+   assert.equal(clicks,1)
+ }
+ assert.equal(await desktop.closeState(),'draft')
+ here='ready';other='busy'
+ assert.equal(await desktop.closeState(),'busy')
+ other='draft'
+ assert.equal(await desktop.closeState(),'draft')
+ other='ready'
+ flush=()=>{here='busy';return 'ready'}
+ await assert.rejects(run('createBackup()'),/投资/)
+ here='ready'
+ assert.equal(await desktop.closeState(),'busy')
+ here='ready';flush=null
+ delay=new Promise(resolve=>release=resolve)
+ const late=desktop.perform('zone')
+ here='draft';release();await late
+ assert(run("practice&&scene==='invest'"))
+ allow=true;delay=null
+ await desktop.perform('layout')
+ assert(!on);assert.equal(clicks,2)
+ console.log('OK: investment, reading drafts, writes, navigation, zone changes, settings, backups, component canvas and desktop close')
 }
 test().catch(error=>{console.error(error);process.exitCode=1})

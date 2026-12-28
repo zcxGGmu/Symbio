@@ -29,6 +29,9 @@ FIELDS = {
     'receivable': ('应收账款',1,'ACCOUNTS_RECE','应收帐款'),
     'stock': ('存货',1,'INVENTORY','存货'),
     'payable': ('应付账款',1,'ACCOUNTS_PAYABLE','应付帐款'),
+    'salesCash': ('销售收现',2,'SALES_SERVICES',None),
+    'cashIn': ('经营现金流入小计',2,'TOTAL_OPERATE_INFLOW',None),
+    'cashOut': ('经营现金流出小计',2,'TOTAL_OPERATE_OUTFLOW',None),
     'cfo': ('经营现金流',2,'NETCASH_OPERATE','经营业务现金净额'),
     'cfi': ('投资现金流',2,'NETCASH_INVEST','投资业务现金净额'),
     'cff': ('筹资现金流',2,'NETCASH_FINANCE','融资业务现金净额'),
@@ -132,7 +135,9 @@ def normalize(code, tables, today):
             dates.append(list(next(iter(stamps))) if stamps else None)
         if not values.keys() & {'sales','parent','net'}:
             continue
-        result.append(dict(code=code, term=term, start=start, unit=unit, values=values,
+        issuer=base.get('ORG_CODE')
+        binding={'issuer':str(issuer)} if issuer and len(str(issuer))<=60 else {}
+        result.append(dict(code=code, term=term, start=start, unit=unit, values=values, **binding,
                            standard=base['ACCOUNT_STANDARD'] if hk else '企业会计准则',
                            sector=base['ORG_TYPE'], fiscal=base['FISCAL_YEAR'] if hk else '12-31',
                            report=base['REPORT_TYPE'], dates=dates, ids=ids, gaps=gaps))
@@ -205,7 +210,7 @@ def sync(code):
                 prev = old.get(core['term'])
                 if prev:
                     desk.check(now.isoformat()>=prev['seen'],'本机时间早于已有版本。')
-                    if all(prev[k]==v for k,v in core.items()):
+                    if all(prev.get(k)==v for k,v in core.items()) and prev.get('issuer')==core.get('issuer'):
                         continue
                     desk.check(core['values'].keys()>=prev['values'].keys(),'已有字段丢失，保留本机版本。')
                 rev = prev['revision']+1 if prev else 1
@@ -219,6 +224,8 @@ def sync(code):
 def comparable(current, prior):
     if not prior:
         return '缺少上年同期'
+    if current.get('issuer') and prior.get('issuer') and current['issuer']!=prior['issuer']:
+        return '发行人标识不同'
     for key,title in [('code','主体'),('unit','报告币种'),('standard','会计准则'),
                       ('fiscal','财年末'),('sector','报表类型'),('report','报告类型')]:
         if current[key]!=prior[key]:
@@ -233,9 +240,10 @@ def comparable(current, prior):
 
 
 def revised(item):
-    # Adding the new total revenue field alone leaves the earlier measurements intact.
+    additions = {'totalSales','salesCash','cashIn','cashOut'}
     return any(any(old.get(key)!=item[key] for key in ('start','unit','standard','sector','report','dates','fiscal'))
-               or set(item['values'])-set(old['values'])!={'totalSales'}
+               or old.get('issuer')!=item.get('issuer')
+               or not (set(old['values']) < set(item['values']) <= set(old['values'])|additions)
                or any(item['values'].get(k)!=v for k,v in old['values'].items())
                for old in item.get('earlier',[])) if item.get('earlier') else item['revision']>1
 
@@ -310,6 +318,33 @@ def locate(item,supplement=False):
     return dict(uid=uid,url=pdf,title=event['title'])
 
 
+def bind_originals(item,library,originals):
+    for field,matcher in (('listing',matches),('results',results)):
+        rows=[x for x in library if x['code']==item['code'] and matcher(item,x['title'],x['date'])]
+        item[field]=rows[0] if len(rows)==1 else None
+    item['pdf']=next((doc for link in (item['listing'],item['results']) if link
+                      for doc in originals if all(doc.get(k)==v for k,v in link.items())),None)
+
+
+def profile(db,stock):
+    code=stock['code']
+    periods=history(db,code,store.clock())
+    if not periods:
+        return None
+    item=periods[0]
+    bind_originals(item,stock['library'],stock['filings'])
+    doc=item['pdf']
+    link=(doc or item['listing'] or item['results'])
+    info={k:item[k] for k in ('code','start','term','fiscal','unit','standard','report','seen','version')}
+    info.update(issuer=item.get('issuer'),source='合并三表 · 本机快照',
+                previousUnit=item['earlier'][-1]['unit'] if item['earlier'] else None)
+    if link:
+        info.update(publication={k:link[k] for k in ('uid','source','date','title')},
+                    kind='业绩公告' if item['results'] and link['uid']==item['results']['uid'] else '报告全文',
+                    digest=doc['digest'] if doc else None)
+    return info
+
+
 def snapshot(code):
     with store.connect() as db:
         db.execute('BEGIN')
@@ -321,12 +356,7 @@ def snapshot(code):
         library = list(filings.listings(dict(code=code,events=entries)))
         originals = filings.catalogue(db,code)
     for item in docs:
-        candidates = [r for r in library if matches(item,r['title'],r['date'])]
-        item['listing'] = candidates[0] if len(candidates)==1 else None
-        extras = [r for r in library if results(item,r['title'],r['date'])]
-        item['results'] = extras[0] if len(extras)==1 else None
-        item['pdf'] = next((r for link in (item['listing'],item['results']) if link
-                            for r in originals if all(r.get(k)==v for k,v in link.items())),None)
+        bind_originals(item,library,originals)
     return dict(code=code,fields=schema(code),periods=docs)
 
 

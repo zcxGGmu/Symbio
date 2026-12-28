@@ -7,7 +7,7 @@ import re
 from desk import check
 import engine
 import invest_store as store
-from . import fingerprint, ledger
+from . import fingerprint, model_json, ledger
 from .ledger import ZERO, money
 
 RULES = {'cap':'单股上限','floor':'现金下限','loss':'浮亏警戒线'}
@@ -210,7 +210,7 @@ PROMPT = """你负责安排匿名组合的核验顺序。只根据下列类别�
 
 def interpret(raw,cases):
     try:
-        items = json.loads(raw)
+        items = model_json(raw)
         check(isinstance(items,list) and len(items)<=3,'')
         seen = set()
         for item in items:

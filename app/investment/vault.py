@@ -17,6 +17,7 @@ TTL = 300
 ERROR = '无法解锁，请核对口令、资料区与备份完整性。'
 LIMIT = 16_000_000
 _sessions = {}
+_drafts = {}  # Only sealed review edits survive a lock. Never serialize or back them up.
 _guard = threading.RLock()
 
 
@@ -97,6 +98,39 @@ def expire(root, token):
     with _guard:
         if _sessions.get(root, {}).get('token')==token:
             del _sessions[root]
+
+
+def _draft_scope(active, practice, unit, start):
+    binding = context(practice) + b'/opinion/' + active['salt'] + encoded([unit, start])
+    return desk.root(), binding
+
+
+def lock(token, practice, draft=None):
+    with _guard:
+        try:
+            if draft is None:
+                return
+            active = session(token)
+            check(isinstance(draft, dict), '无法暂存复盘意见。')
+            unit, start, text = (draft.get(k) for k in ('unit', 'start', 'text'))
+            check(unit in ('week','month','year') and isinstance(start,str) and len(start)==10
+                  and isinstance(text,str) and len(text)<=800, '无法暂存复盘意见。')
+            scope = _draft_scope(active, practice, unit, start)
+            nonce = secrets.token_bytes(12)
+            _drafts[scope] = (nonce, *aes(active['key'], nonce, scope[1], encoded(text)))
+        finally:
+            expire(desk.root(), token)
+
+
+def opinion_draft(d, period, discard=False):
+    with _guard:
+        active = session(d['token'])
+        scope = _draft_scope(active, d['practice'], period['unit'], period['start'])
+        if discard:
+            _drafts.pop(scope, None)
+        if scope in _drafts:
+            nonce, data, tag = _drafts[scope]
+            return json.loads(aes(active['key'], nonce, scope[1], data, tag))
 
 
 def start(key, salt):

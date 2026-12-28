@@ -73,6 +73,20 @@ class Statements(Local):
             with self.assertRaises(ValueError):
                 call(**args)
 
+    def test_security_profile_and_corrected_currency(self):
+        self.ingest(hongkong('HKD'),H)
+        self.ingest(hongkong(),H)
+        self.ingest()
+        same=dict(name='同名',library=[dict(code=A,title='2025年年度报告',date='2025-04-01')],filings=[])
+        with store.connect() as db:
+            x=st.profile(db,dict(same,code=H))
+            self.assertEqual((x['code'],x['previousUnit'],x['unit'],x['fiscal']),(H,'HKD','CNY','03-31'))
+            self.assertNotIn('publication',x)
+            y=st.profile(db,dict(same,code=A))
+            self.assertEqual(y['fiscal'],'12-31')
+            self.assertNotEqual(x['version'],y['version'])
+        self.assertTrue(st.comparable(dict(x,issuer='A'),dict(x,issuer='B')))
+
     def test_converted_flow_omitted_and_conflicts(self):
         rows = hongkong('HKD')
         rows[1][0]['ACCOUNT_STANDARD']='香港会计准则'

@@ -74,9 +74,15 @@ def original(base, digest):
 
 
 def attachments(base, data):
-    digests = {json.loads(row[-1])['digest'] for row in json.loads(data)['notes'] if row[4]=='filing'}
+    notes = json.loads(data)['notes']
+    digests = {json.loads(row[-1])['digest'] for row in notes if row[4]=='filing'}
     for digest in sorted(digests):
-        yield '投资/原件/'+digest+'.pdf', original(base, digest)
+        try:
+            blob = original(base,digest)
+        except (ValueError,OSError) as exc:
+            from investment.research_archive import affected
+            raise ValueError('投资原件缺失或损坏 '+digest[:12]+affected(notes,digest)) from exc
+        yield '投资/原件/'+digest+'.pdf', blob
 
 
 def verify_attachments(base, entries):
@@ -88,7 +94,10 @@ def verify_attachments(base, entries):
             for row in db.execute("SELECT payload FROM notes WHERE kind='filing'"):
                 doc = json.loads(row[0])
                 name = '投资/原件/'+doc['digest']+'.pdf'
-                desk.check(name in present, '备份缺少投资原件。')
+                if name not in present or not (base/name).is_file():
+                    from investment.research_archive import affected
+                    refs=db.execute("SELECT * FROM notes WHERE kind LIKE 'research-%' ORDER BY rowid")
+                    raise ValueError('备份缺少投资原件 '+doc['digest'][:12]+affected(refs,doc['digest']))
                 if 'size' in doc:
                     desk.check(type(doc['size']) is int and doc['size']==(base/name).stat().st_size,
                                '投资原件大小与入库记录不一致。')

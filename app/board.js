@@ -30,7 +30,7 @@ const Board=(()=>{
  let mounted=null
  const isCodex=()=>!!(mounted?.codex&&mounted.key===nativeKey()&&!research())
  const backendName=()=>isCodex()?'Codex':'DSH'
- let rec=null,serial=0,full='',drag=null,editing=false
+ let rec=null,serial=0,opening=null,full='',drag=null,editing=false
  function mark(r){
    if(r!==rec||!$('boardStatus'))return
    const el=$('boardStatus')
@@ -63,6 +63,7 @@ const Board=(()=>{
  }
  function follow(where){
    const id=++serial,next=scope(),on=!!scene&&where!=='help'
+   opening=null
    Review.route(where)
    Maker.route(where)
    Invest.route(where)
@@ -99,11 +100,19 @@ const Board=(()=>{
    else{
      Chat.follow(where,false)
      $('boardbar').innerHTML='<small>正在打开'+html(sc(scene))+'…</small>'
-     api('boardOpen',{scene}).then(b=>show({key:next,b,history:[]})).catch(e=>{
+     opening=api('boardOpen',{scene}).then(b=>show({key:next,b,history:[]})).catch(e=>{
        if(id!==serial)return
+       rec=null
        $('boardbar').textContent=e.message;panel('work').hidden=false
      })
    }
+ }
+ async function shortcut(name){
+   if(!['catalog','layout'].includes(name))return
+   const id=serial
+   if(opening)await opening
+   if(id!==serial||rec?.key!==scope()||$('boardbar').hidden||$('pop').open||busy)return
+   return action(name,'')
  }
  function toolbar(){
    if(Review.active()){Review.toolbar();return}
@@ -696,7 +705,7 @@ const Board=(()=>{
    if(!Review.active()||!Review.chatOpen()||rec?.key!==scope())throw Error('请先打开复盘会话。')
    insertText(text,true)
  }
- return {follow,jump,investChat,insertInvest,modelsChanged,reconnect,prepareExit,showReviewChat,insertReview,
+ return {follow,shortcut,jump,investChat,insertInvest,modelsChanged,reconnect,prepareExit,showReviewChat,insertReview,
    knowledgeLive:()=>!!(research()&&Review.chatOpen()&&frames.get(nativeKey())?.online),
    knowledgeSession:()=>research()?frames.get(nativeKey())?.id||'':''}
 })()

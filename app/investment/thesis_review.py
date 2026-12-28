@@ -22,7 +22,7 @@ ACTIONS = {
 TRANSLATE = str.maketrans('購實施畢劃終權益紅現發項產擴遲', '购实施毕划终权益红现发项产扩迟')
 POSITIVE = {'同比增长','本期为正','由负转正','已有落实原话'}
 NEGATIVE = {'同比下降','本期为负','由正转负','低于管理层下限','低于管理层目标',
-            '经营现金流同比回落','已有终止或延期原话'}
+            '经营现金流同比回落','已有终止或延期原话','净现比同比回落'}
 CHANGES = POSITIVE|NEGATIVE|{'同比持平','本期为零'}
 UNKNOWN = '未知'
 
@@ -116,7 +116,55 @@ def direction(idea,a,b):
     return ('削弱' if trigger in signs else '支持' if support in signs else UNKNOWN),signs,growth
 
 
+def conversion(idea,current,prior,items):
+    """An opt-in alert. Use full precision and independently pinned consolidated rows."""
+    code=idea['code']
+    item=items[current['term']]
+    refs=[]
+    def point(doc):
+        if not doc or doc['term'] not in items or any(k not in doc['pins'] for k in ('cfo','net')):
+            return
+        cash,net=(Decimal(str(doc['values'][k])) for k in ('cfo','net'))
+        if net<=0:
+            return
+        for key in ('cfo','net'):
+            refs.append(citation(code,items[doc['term']],doc['pins'][key],doc))
+        return cash,net
+
+    now=point(current)
+    if not now:
+        return finding(code,item,'净现比待核。需同一期经营现金流与正的合并净利润原页。')
+    cash,net=now
+    gap=st.comparable(current,prior)
+    old=point(prior) if not gap else None
+    if old and any(Decimal(current['pins'][key]['comparison'])!=v for key,v in zip(('cfo','net'),old)):
+        return finding(code,item,'比较列与前版原值不一致，先核实重述。',refs=refs)
+    if prior and gap:
+        return finding(code,item,gap+'，暂停方向判断。',refs=refs)
+    sign,obs,_=direction(idea,cash,old[0] if old else None)
+    if old and cash*old[1]<old[0]*net:
+        obs.append('净现比同比回落')
+    low=cash*100<net*80
+    if not low and sign!='支持':
+        return
+    state=('分歧' if sign=='支持' else '削弱') if low else sign
+    def entry(doc,values):
+        a,b=values
+        return dict(term=doc['term'],cash=str(a),net=str(b),value=f'{a*100/b:.2f}',unit=doc['unit'])
+    why='低于本人复核线 80%' if low else '达到本人选择的现金流支持条件'
+    if not old:
+        why+='。上期缺少同口径原页'
+    if state=='分歧':
+        why+='。现金流支持条件同时触发'
+    fact=finding(code,item,why+'。仅提示复查，不自动改变判断。',state=state,obs=obs,refs=refs,
+                 counter='核对客户账龄、信用条款及采购支出，区分结算时差与持续性变化。')
+    fact['conversion']=([entry(prior,old)] if old else [])+[entry(current,now)]
+    return fact
+
+
 def compare(idea,current,prior,items,goals):
+    if idea['trigger']==theses.CONVERSION:
+        return conversion(idea,current,prior,items)
     key,code = FIELDS[idea['topic']],idea['code']
     item = items[current['term']]
     pin = current['pins'].get(key)
@@ -273,7 +321,7 @@ def evidence(idea,items,financials,pages,scope):
                 continue
             older = reports.get(str(int(term[:4])-1)+term[4:])
             fact = compare(idea,doc,older,linked,goals)
-            if not candidate.get('upgrade') or fact['refs'][0].get('page'):
+            if fact and (not candidate.get('upgrade') or fact['refs'][0].get('page')):
                 yield fact
             taken.add(item['file']['digest'])
             periods.add(term)
@@ -362,7 +410,7 @@ def queue(db,book,now,active,watched,held,weights,muted):
                      (min(25,int(Decimal(weight))) if weight else 0)+(65 if due else 0)+
                      (15 if idea['topic'] in prefs['topics'] else 0)+(35 if any(x['counter'] for x in facts) else 0))
             core = {k:idea[k] for k in ('id','version','digest','topic','trigger','at','logic','alternative',
-                                         'measure','failure','due','decision','support','weakBelow','strongAt','subject') if k in idea}
+                                         'measure','failure','holds','due','decision','support','weakBelow','strongAt','subject') if k in idea}
             ident = fingerprint([idea['digest'],sorted(x['id'] for x in facts),due])
             rows.append(dict(id=ident,code=code,name=watched.get(code,''),idea=core,initial=chain[0]['logic'],
                              held=code in held,holdings=held.get(code,[]),weight=weight,state=state,due=due,
@@ -407,7 +455,10 @@ def attach(checks,records):
                     if not key:
                         continue
                     label = labels[key]['change']
-                    if label=='经营现金流同比回落':
+                    if fact.get('conversion'):
+                        refs = fact['refs'] if label=='净现比同比回落' else (
+                            fact['refs'][:1] if label.startswith('本期') else fact['refs'][::2])
+                    elif label=='经营现金流同比回落':
                         refs = fact['refs'][-2:]
                     elif label.startswith('低于管理层'):
                         refs = fact['refs'][:3]
@@ -432,7 +483,7 @@ def decide(d):
         current = book['theses'][base['id']][-1]
         check(base['digest']==current['digest'],'原判断版本已变化。')
         choice = d.get('decision')
-        check(choice in ('维持','修订','结束跟踪','驳回'),'请选择本人决定。')
+        check(choice in ('维持','修订','暂缓','结束跟踪','驳回'),'请选择本人决定。')
         closed = choice in ('结束跟踪','驳回')
         due = '' if closed else desk.valid_date(desk.clean(d.get('due'),10))
         check(closed or due>plan['day'],'继续跟踪时请指定未来的复查日。')
@@ -443,7 +494,7 @@ def decide(d):
         frozen = dict(row,day=plan['day'])
         frozen['stamp'] = fingerprint(frozen)
         ref = dict(kind='previous',id=current['id'],version=current['version'])
-        ident = theses.edit(db,book,dict(op=d['op'],ref=ref,base=current['version'],idea=current['id'],values=values,
+        ident = theses.edit(db,book,dict(op=d['op'],ref=ref,base=current['version'],idea=current['id'],values=values,confirm=d['confirm'],
                                         stamp=fingerprint(current['source'])),review=frozen)
         book['rev'] = desk.uid()
         daily.save(db,d,book)

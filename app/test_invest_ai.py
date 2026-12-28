@@ -157,6 +157,134 @@ class ResearchSession(unittest.TestCase):
         self.assertIn('130亿元',values[0])
         self.assertIn('100亿元',values[1])
 
+    def accounts(self, code='600519.SH'):
+        from test_invest_statements import mainland
+        tables=mainland()
+        for i,(year,net,cfo,parent) in enumerate([(2025,61.75,32.21,58),(2024,46.26,53.70,43),(2023,41.20,44,39)]):
+            for table in tables:
+                table[i]['SECUCODE']=code
+            tables[0][i].update(NETPROFIT=round(net*1e8),PARENT_NETPROFIT=parent*10**8)
+            tables[1][i].update(ACCOUNTS_RECE=round((88.20 if not i else 61.40)*1e8))
+            tables[2][i].update(NETCASH_OPERATE=round(cfo*1e8))
+            if year==2023:
+                continue
+            day=f'{year}-12-31'
+            doc=dict(kind='财报',term=day,start=f'{year}-01-01',source='合成财报',
+                     title='累计业绩',date=f'{year+1}-04-28',time='19:36',unit='CNY',
+                     data=[483.93 if not i else 448.26,parent,cfo],
+                     text=f'{year} 年归母净利润 {parent}，经营现金流 {cfo}。')
+            with m.connect() as db:
+                m.write_event(db,code,'period-'+day,doc,'date')
+        self.args.update(question='利润增长，为什么经营现金流下降？',items=self.research()['items'])
+        return tables
+
+    def test_consolidated_chart_frozen_at_generation_and_bound_to_audit(self):
+        from investment import statements as st
+        tables=self.accounts()
+        with patch.object(st.feed,'reports',side_effect=tables):
+            st.sync(self.args['code'])
+        ref=self.args['items'][-1]['id']
+        reply=dict(json.loads(answer(ref)),figure={'kind':'fake','ratio':900})
+        with mock_text(json.dumps(reply)):
+            preview=self.preview()
+            self.assertNotIn('61.75',preview['prompt'])
+            saved=self.generate(preview)
+        figure=saved['result']['figure']
+        self.assertEqual((figure['kind'],figure['ref'],figure['unit']),('consolidated',ref,'CNY'))
+        self.assertEqual([round(x['ratio'],2) for x in figure['points']],[106.80,116.08,52.16])
+        self.assertEqual(figure['points'][-1]['profit'],6175000000)
+        self.assertEqual(figure['pins'],{})
+        tables[0][0]['NETPROFIT']=100
+        with patch.object(st.feed,'reports',side_effect=tables):
+            st.sync(self.args['code'])
+        self.assertEqual(self.research()['history'][0]['result']['figure'],figure)
+        with mock_text(answer(ref)):
+            new=self.generate(self.preview())['result']['figure']
+        self.assertEqual(new['kind'],'summary')
+        self.assertEqual(new['points'][-1]['profit'],58)
+        self.assertNotIn('ratio',new['points'][-1])
+        figure['points'][0]['profit']=0
+        self.assertFalse(reading.audited(saved))
+
+    def test_figure_never_guesses_basis_or_matches_unrelated_material(self):
+        from investment import statements as st
+        tables=self.accounts()
+        tables[2][0]['NETCASH_OPERATE']+=100000
+        with patch.object(st.feed,'reports',side_effect=tables):
+            st.sync(self.args['code'])
+        with mock_text(answer('E3')) as send:
+            figure=self.generate(self.preview())['result']['figure']
+            self.assertEqual(figure['kind'],'summary')
+            self.assertEqual(figure['growth'],ai.change(32.21,53.70))
+            send.return_value=answer('E1')
+            price=self.generate(self.preview())['result']['figure']
+            self.assertEqual(price['kind'],'price')
+            self.assertEqual([p['close'] for p in price['points']],[11,12])
+            self.assertEqual(price['growth'],ai.change(12,11))
+        s=m.snapshot()['stocks'][0]
+        s['research']['items'][2]['version']='wrong'
+        self.assertIsNone(ai._figure(s,json.loads(answer('E3')),NOW))
+
+    def pinned(self):
+        from investment import statements as st
+        tables=self.accounts(self.args['code'])
+        with patch.object(st.feed,'reports',side_effect=tables):
+            st.sync(self.args['code'])
+        packet=st.snapshot(self.args['code'])
+        packet['periods'][0]['pdf']=dict(id='annual',code=self.args['code'],digest='a'*64,
+                                        created=NOW.isoformat())
+        pages=[dict(page=page,ocr=False,text='单位：人民币亿元\n2025 年    2024 年\n'+line)
+               for page,line in [(82,'应收账款  88.20  61.40'),(86,'净利润  61.75  46.26'),
+                                 (90,'经营活动产生的现金流量净额  32.21  53.70')]]
+        reply=json.loads(answer('E3'))
+        reply['finding']=dict(text='归母净利润增长，经营现金流却在下降。',refs=['E2','E3'])
+        reply['hypothesis']['text']='回款变慢是一种可能，采购付款提前也会压低当期现金净额。'
+        reply['counter']['text']='如果销售收现仍在增长，就需要进一步检查采购支出和结算时点。'
+        reply['test']['text']='核对应收账龄与期后回款明细，判断收款周期是否真的变长。'
+        reply['ask']='如何区分回款变慢和付款提前？'
+        with patch.object(st,'snapshot',return_value=packet), \
+                patch.object(st.filings,'verified_pages',return_value=pages),mock_text(json.dumps(reply)):
+            return self.generate(self.preview())
+
+    def test_latest_page_pins_have_same_version_and_original_values(self):
+        figure=self.pinned()['result']['figure']
+        self.assertEqual({k:p['page'] for k,p in figure['pins'].items()},
+                         dict(net=86,cfo=90,receivable=82))
+        self.assertTrue(all(p['scale']==10**8 and p['id']=='annual' and p['digest']=='a'*64
+                            for p in figure['pins'].values()))
+
+    def test_selected_materials_revalidate_scope_ticket_and_follow_up(self):
+        self.accounts()
+        all_items=self.args['items']
+        with mock_text(answer('E2')) as send:
+            first=self.generate(self.preview())
+            self.args.update(task='跟踪假设',previous=first['id'],selection=['E2'],items=all_items[1:2])
+            p=self.preview()
+            material=json.loads(p['prompt'].split('研究材料\n')[-1])
+            self.assertEqual([x['id'] for x in material['evidence']],['E2'])
+            self.assertEqual(material['priorHypothesis']['evidence'],[])
+            self.assertNotIn(all_items[0]['text'],p['prompt'])
+            self.args.update(selection=['E1','E2'],items=all_items[:2])
+            with self.assertRaisesRegex(ValueError,'预览'):
+                self.generate(p)
+            self.assertEqual(send.call_count,1)
+            self.args.update(selection=['E2'],items=all_items[1:2])
+            doc=self.generate(self.preview())
+            self.assertEqual(doc['items'],all_items[1:2])
+            self.assertTrue(reading.audited(doc))
+            self.assertFalse(self.research()['changed'])
+            for selection in ([],None,'E2',['E2','E2'],['E7'],['E2','E1']):
+                self.args['selection']=selection
+                with self.assertRaises(ValueError):
+                    self.preview()
+            self.args.update(selection=['E2'],items=[dict(all_items[1],text='伪造正文')])
+            with self.assertRaisesRegex(ValueError,'更新'):
+                self.preview()
+            self.args['items']=all_items[1:2]
+            send.return_value=answer('E1')
+            with self.assertRaisesRegex(ValueError,'引用'):
+                self.generate(self.preview())
+
     def test_pool_agenda(self):
         row=dict(code='600519.SH',reason='原因',question='追问',refs=['E1'])
         p=desk.action(dict(op='investAgendaPreview'))

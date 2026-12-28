@@ -1,8 +1,24 @@
 # 制作引擎与生产工具
 
-## 要验证的第一件事
+## R01 核对结果 · 2026-12-27
 
-用户说的 Codex 指正在使用的 **Codex 桌面客户端**。在客户端里能编辑 Symbio 工程，并不能证明 Symbio 可以从外部创建或续接当前客户端的会话。首轮 R01 需核对官方文档、当前安装版本、可见的连接入口和可重复的小型实测。此处记录预期与待查项。
+本机安装的 ChatGPT 桌面版为 26.1218.51550（48034），内含 codex-cli 0.180.0-alpha.5.1，声明处理 codex 协议。DeepSeek Harness 桌面和 CLI 均为 0.4.0-alpha.1。复核方式与限制见[研究记录](research.md)。下表的「协议」仅表示有公开说明或本机定义。
+
+| 路线及一手依据 | 谁发起、谁保管会话 | 本机与代码证据 | 适用范围和缺口 |
+| --- | --- | --- | --- |
+| [DSH Headless](https://github.com/deepseek-ai/deepseek-harness/blob/master/packages/bundle/headless/README.md) | Symbio 通过 DSH CLI 提交，DSH 使用所选服务身份 | 本机帮助列出 JSON 事件、续接、权限和审批。单轮见 [engine.py](../../app/engine.py)，场景对话见 [dialogue.py](../../app/dialogue.py) | 单轮预览票据绑定内容、上下文及路由，临时工作目录禁文件和网页工具。场景对话另存原生会话，按 ID 续接并处理文本和结束事件。单轮给模型的网络请求仍须授权，未验证视频会话取消或计费。 |
+| [桌面深链](https://learn.chatgpt.com/docs/reference/commands) | Symbio 可请求打开本地聊天或新草稿，用户在桌面确认 | 安装包声明了协议。新建可带初始文本和工作目录，已有会话按技术 ID 定位 | 标为「打开桌面草稿」。不能凭打开链接断言消息已发或读取结果。不得把私人稿件、凭据写到 URL。没有在真实桌面发起测试。 |
+| [CLI 排队](https://learn.chatgpt.com/docs/developer-commands)与[共享服务](https://github.com/openai/codex/blob/main/codex-rs/app-server-daemon/README.md) | CLI 向已有会话排队，沿用该会话的模型。续接依赖本机守护进程或指定服务器 | 本机 queue 帮助有 --thread 和 --resume。官方说明续接失败也可能返回成功退出码 | 尚未确认当前桌面与外部进程共用目标服务器和可见性。需单独授权后检查明确 ID、结果事件及取消，不能按同名标题匹配，不能自动启动共享服务。 |
+| [App Server 协议](https://learn.chatgpt.com/docs/app-server) | Symbio 可作为客户端运行独立 stdio 子进程。身份由该进程处理 | 本机含实验项的 schema 有 thread/start、resume、read、turn/start、interrupt、completed、文本增量、命令审批及用量事件。现有 [Codex 面板](../../app/ai_providers/codex.py)每轮开临时只读线程，拒绝工具、回退及未验证的隔离结果 | 首选可验证的独立文本路线。面板取消通过终止本次子进程组。面板历史由应用管理，未接入视频、未验证当前桌面原会话、真实费用或持久续接。 |
+| [CLI exec](https://learn.chatgpt.com/docs/non-interactive-mode) 与 [SDK](https://learn.chatgpt.com/docs/codex-sdk) | 外部程序驱动独立任务或按 ID 续接 | 本机 exec 支持 JSON 和 resume。SDK 仅核对文档 | 用于独立批处理。审批、沙箱及软取消取决于宿主与版本。未安装新 SDK、未请求任务。 |
+| [MCP](https://learn.chatgpt.com/docs/extend/mcp)、[插件](https://learn.chatgpt.com/docs/plugins)、[计划任务](https://learn.chatgpt.com/docs/automations) | Codex 可按许可调用工具，插件可提供技能及工具，调度由启用该任务的宿主管理 | 仅核对文档。客户端内部能操作侧栏不等于 Symbio 获得相同接口 | 可选的反向交接。需专门的授权和回执设计，不能将计划任务当成外部控制协议或默认启用。 |
+| [OpenAI API 会话](https://developers.openai.com/api/docs/guides/conversation-state)与[计费](https://developers.openai.com/api/docs/pricing) | Symbio 使用另行配置的 API 身份，保管服务侧引用 | 仅核对文档，未配置或调用 | 单列网络与费用。不可沿用桌面登录状态或静默切换到 API。 |
+
+**实现约束**　仅调用现有公共预览与执行入口。视频侧不自行打开第二个 AI 通道。由主控提供视频操作与受控会话的绑定、实际执行方式、能力和终态回执。进度只展示允许公开的事件。工具产物按工程、修订、授权、内容摘要重新验收。费用从实际服务回执获取，未提供时标为未知。以上路径均未获准自动调度。
+
+## 原型候选与后续验证
+
+用户说的 Codex 指正在使用的 **Codex 桌面客户端**。在客户端里能编辑 Symbio 工程，并不能证明 Symbio 可以从外部创建或续接当前客户端的会话。首轮 R01 需核对官方文档、当前安装版本、可见的连接入口和可重复的小型实测。以下保留早期候选，实际状态以上方核对结果为准。
 
 | 候选 | 当前可表述的情况 | 待验证和如何展示 |
 | --- | --- | --- |
@@ -14,6 +30,21 @@
 | Claude Code、OpenClaw、Hermes Agent、自定义本地或远程 Agent | 后续扩展 | 预留注册和连接测试。无适配器时禁用运行，说明缺失能力。 |
 
 禁止读取其他客户端的私人会话数据库、提取凭据或依赖未公开接口。受支持路线确实不可用时写明具体证据、最近可行路线与还缺的能力。独立路线不能直接关闭「当前桌面直连」的验收项。
+
+## 应用内写作请求 · E02 第一版
+
+[studio_writer.py](../../app/studio_writer.py) 经已有 maker 分发，使用 [工作台 AI 契约](../ai-provider-interface.md) 的 engine.preview / generate。操作为 makerContentWriterPreview、makerContentWriterGenerate，参数限 video、资料区、工程 ID、rev、epoch、模式，生成时另带一次性票据。每次只接受一项任务，用户可在预览时核对模型、服务、指令和材料，关闭不生成。
+
+| 模式 | 发给引擎的材料 | 如何处理回复 |
+| --- | --- | --- |
+| interview | 已确认选题及已经保存的本片访谈 | 每次一个问题。用户回答、修订并保存后才进入下一轮。 |
+| brief | 选题和访谈 | 返回受众、观点与风格，允许修改。也可独立手填简报。 |
+| copy | 选题、已存简报、可用访谈 | 对照后另存草稿。确认动作独立。 |
+| script | 选题、简报和逐段编号的已确认文案 | 逐段校验序号和数量。只从回复读章节和视觉设计。台词、本机 ID 和帧数由工程确定。 |
+
+- 访谈由应用在工程中保存，多轮上下文逐次组装。没有创建或续接外部桌面会话。改变访谈会使简报及其下游失效。现阶段最多 32 轮，单次模型输入上限 17,000 字，超限时保留手工编辑。
+- 调用时释放工程锁，返回后复查授权、资料区、工程和版本。模型只给未落库的建议，拒绝未知字段、重复字段及越权写入。另存的快速分镜暂未获得跨工作台模型使用权限，保留本地编辑。
+- 离线验证替换引擎的路由解析和最终文本生成，实际走票据、材料校验、应用保存和确认。真实服务质量、费用、计划执行与引擎切换未验证。研究库接入后再扩展证据授权清单。
 
 ## Provider 契约草案
 

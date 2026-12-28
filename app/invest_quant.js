@@ -139,7 +139,7 @@ const InvestQuant=(()=>{
  // of the fixed-pool simulator and never overwrites its positions or estimated returns.
  const label={open:'交易日',half:'半日市',closed:'休市',missing:'待核',in:'在池',out:'调出',
    trading:'交易',halted:'停牌',delisted:'退市',unknown:'待核'}
- const kinds={notice:'除权提示',terms:'当日交易参数',auction:'竞价成交',member:'成分',status:'状态',calendar:'日历',action:'公司行动',count:'应有总数',bar:'原价'}
+ const kinds={notice:'除权提示',terms:'当日交易参数',auction:'竞价成交',member:'成分',status:'状态',calendar:'日历',action:'公司行动',count:'应有总数',exits:'累计退市核对数',bar:'原价'}
  const marketName=m=>m==='HK'?'港股':'A 股'
  const stamp=t=>html(t?.replace('T',' ').replace('+08:00','')||'—')
  const button=(key,title,cls='')=>`<button type="button" data-sample="${html(key)}" class="${cls}">${html(title)}</button>`
@@ -195,10 +195,10 @@ const InvestQuant=(()=>{
  }
  function sampleImport(year){
    return `<div class="sampleImport"><b>导入历史记录 · UTF-8 CSV</b>
-     <p>成分和应有总数归当前样本池，其余记录由同市场各池共用。更正时填同一类型、日期和代码。仅在本机追加版本，不能回填过去的收录时间。</p>
+     <p>成分、应有总数与退市核对数归当前样本池，其余记录由同市场各池共用。更正时填同一类型、日期和代码。仅在本机追加版本，不能回填过去的收录时间。</p>
      <details><summary>列名与取值说明</summary><p>kind,date,code,value,published,source<br>
      date 为生效日。published 可填 YYYY-MM-DD 或带秒和 +08:00 的时刻，只有日期时最早次日可见。source 填来源和文号。<br>
-     member 为 in / out，status 为 trading / halted / delisted。状态持续至下一次变化。count 填信号日成分总数，代码留空。<br>
+     member 为 in / out，status 为 trading / halted / delisted。状态持续至下一次变化。count 填信号日成分总数。严格实验另填 exits，按信号日核对该池历次成分中累计退市家数，含零并注明来源，两项代码均留空。<br>
      calendar 逐日填 open / closed / half，代码留空。action 填 split:0.5 等除权日前价格乘数，支持 cash、rights、combined、unknown 或 none。bar 填未复权的 开:高:低:收:股数。<br>
      模拟下一开盘需要两个执行日记录。terms 填 normal:参考价 或 risk:参考价（沪深主板风险警示），港元普通股填 pos:参考价:每手股数。特殊安排填 special。须在模拟申报前收录。<br>
      auction 填开盘集合竞价成交价:成交股数，发布时间填当日实际撮合时刻，须在 09:30:00 或之前收录。不使用日线代替。</p></details>
@@ -596,14 +596,14 @@ const InvestQuant=(()=>{
        ${x.offset?logPage(Math.max(0,x.offset-10)):''}${x.offset+10<x.count?logPage(x.offset+10):''}</div>
      ${x.history.map(paperLog).join('')||'<div class="sampleHint">账户已开立，尚无委托。</div>'}</div>`
  }
- function sampleOpen(c,initial='build'){
+ function sampleOpen(c,initial='build',origin=null){
    const {v,pop}=c,par=c.q('#params')?.elements,work=v.work,page=v.page,stock=v.code
    const opt=work.quant?.opt||defaults('CNY')
    const num=k=>Number(par?.[k]?.value||opt[k])
-   const hk=(par?.unit?.value||opt.unit)==='HKD'
+   const hk=origin?origin.market==='HK':(par?.unit?.value||opt.unit)==='HKD'
    c.dialog('历史样本与交易日历　·　'+(c.zone?'练习区':'本机行情库'),`<div class="sampleDesk">
      <div class="sampleControls"><label>市场<select name="market"><option value="CN">A 股</option><option value="HK" ${hk?'selected':''}>港股</option></select></label>
-     <label>样本池<input name="pool" maxlength="32" required value="研究池"></label>
+     <label>样本池<input name="pool" maxlength="32" required value="${html(origin?.pool||'研究池')}"></label>
      <label>信号时点 · 北京时间，留空取当前<input type="datetime-local" name="at" step="1"></label>
      <label>回看期<input name="span" type="number" min="2" max="250" value="${num('span')}" required></label>
      <label>动量 %<input name="weight" type="number" min="0" max="100" value="${num('weight')}" required></label>
@@ -853,6 +853,10 @@ const InvestQuant=(()=>{
          const entry=key==='freeze'?await apiCall('Freeze',{market:sample.market,pool:sample.pool,until:sample.until,
            span:sample.span,weight:sample.weight,expected:sample.digest,confirm:true}):await apiCall('Read',{id:key.slice(5)})
          if(!active())return
+         if(origin&&key.startsWith('read:')){
+           for(const k of ['pool','market','span','weight'])get('[name="'+k+'"]').value=entry.sample[k]
+           get('[name="at"]').value=entry.sample.until.slice(0,19)
+         }
          sample=entry.sample;saved=entry.saved;body.innerHTML=showSample('rows')
        }else if(key==='list'){
          const {items}=await apiCall('List')
@@ -899,7 +903,9 @@ const InvestQuant=(()=>{
    <div class="scroll">${q.panel==='月度收益'?heatmap(c,r,q.month):trades(c,q)}</div>`}</section></main>`
  }
  function bind(c){
-   const form=c.q('#params'),input=form.elements.weight
+   const form=c.q('#params'),input=form.elements.weight,q=state(c)
+   for(const [key,value] of q.fields||[])if(form.elements[key])form.elements[key].value=value
+   delete q.fields
    form.oninput=()=>c.q('.weights').textContent='动量 '+input.value+'%　/　低波 '+(100-input.value)+'%'
    form.oninput()
    form.onsubmit=e=>{e.preventDefault();action(c,'run')}
@@ -923,7 +929,17 @@ const InvestQuant=(()=>{
    else q.panel=k
    c.render();return true
  }
- return {run,rank,defaults,state,view,bind,action,chart,recalculate}
+ function capture(c){
+   const q=state(c),fields=Array.from(c.q('#params')?.elements||[]).filter(x=>x.name)
+   return {label:[q.panel,q.month||'全期',q.opt.unit].join(' · '),panel:q.panel,month:q.month,version:q.version,
+     inputs:fields.map(x=>[x.name,x.value])}
+ }
+ function restore(c,p){
+   const q=state(c)
+   if(q.version!==p.version){toast('实验参数或样本已变化，请核对当前结果。');return}
+   q.month=p.month;q.panel=p.panel;q.fields=p.inputs
+ }
+ return {run,rank,defaults,state,view,bind,action,chart,recalculate,capture,restore,sampleOpen}
 })()
 if(typeof module!=='undefined')module.exports=InvestQuant
 else Invest.register('量化',InvestQuant)

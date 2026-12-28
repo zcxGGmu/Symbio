@@ -5,6 +5,7 @@ from datetime import datetime
 if __name__=='__main__' and sys.flags.isolated:
     sys.path.insert(0,str(Path(__file__).resolve().parent))
 import invest_filings,invest_store,boards,native_host,engine,daily,production,knowledge,knowledge_repository,knowledge_assets
+import studio_archive
 from scenes import SCENES
 from books import archive as book_archive
 
@@ -34,6 +35,12 @@ def restore(file,output,*,practice=None):
         if not isinstance(entries,dict) or set(entries)!=set(names)-{'清单.json'}:
             raise ValueError('备份文件列表与清单不匹配。')
         for name in entries:
+            if name==studio_archive.ARCHIVE:
+                if practice is None:
+                    raise ValueError('备份含内容视频工程。请选择对应资料区，正式库用 --formal，练习区用 --practice。')
+                if not 0<archive.getinfo(name).file_size<=studio_archive.LIMIT:
+                    raise ValueError('内容视频工程备份大小不正确。')
+                continue
             if name.startswith('书籍/'):
                 if practice is None:
                     raise ValueError('备份含书库，请指定正式库 --formal 或练习区 --practice。')
@@ -55,12 +62,12 @@ def restore(file,output,*,practice=None):
         folder.mkdir(mode=0o700,exist_ok=False,parents=True)
         try:
             for name,digest in entries.items():
-                if name in members:continue
+                if name in members or name==studio_archive.ARCHIVE:continue
                 data=archive.read(name)
                 if hashlib.sha256(data).hexdigest()!=digest:
                     raise ValueError('文件内容与清单不匹配。')
                 if name==invest_store.ARCHIVE:
-                    invest_store.restore(folder,data)
+                    invest_store.restore(folder,data,practice=practice)
                     continue
                 if knowledge_assets.ARCHIVE.fullmatch(name) and name.endswith('.img'):knowledge_assets.verify(data,Path(name).stem)
                 if knowledge_repository.ARCHIVE.fullmatch(name):knowledge_repository.verify(data,Path(name).stem)
@@ -113,6 +120,8 @@ def restore(file,output,*,practice=None):
                 with p.open('xb') as out:out.write(data)
             invest_filings.verify_attachments(folder,entries)
             book_archive.restore(folder,members,practice=practice)
+            # Imported projects refer to the original archived task versions.
+            studio_archive.restore(folder,archive,entries,practice=practice)
         except Exception:
             # Only discard this run's newly created, incomplete staging area.
             shutil.rmtree(folder)
@@ -128,7 +137,10 @@ def main(argv):
     parser.add_argument('file',type=Path,help='本地资料备份 ZIP 路径')
     args=parser.parse_args(argv)
     try:
-        print('已核对并另存到',restore(args.file,engine.STORAGE/'本地备份',practice=args.practice))
+        saved=restore(args.file,engine.STORAGE/'本地备份',practice=args.practice)
+        print('已核对并另存到',saved)
+        if args.practice is None:
+            print('未指定目标资料区，未核对投资研究的资料区归属。请核实后再使用副本。')
     except (OSError,KeyError,TypeError,ValueError,zipfile.BadZipFile) as e:
         raise SystemExit('未完成恢复。请核对压缩包，原资料未修改。'+str(e))
 

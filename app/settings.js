@@ -161,7 +161,7 @@ const Settings=(()=>{
      row('备份'+zone,'仅包含已经保存的记录，创建后自动校验。','<button id="createBackup" class="pref-action primary">立即备份</button>')+
      row('备份提醒','启动时检查正式库最近一次备份的时间。',select('backupDays','备份提醒',choices.backupDays.map(n=>[n,n==='0'?'不提醒':n+' 天未备份'])))+
      '</div><p id="backupResult" role="status"></p>'+
-     '<p>备份 ZIP 存放在同一磁盘，未加密，包含本区已保存的原书和私人批注。请另存至可信磁盘，并单独备份「视频工程」与「发布包」。</p></section>'+
+     '<p>备份 ZIP 存放在同一磁盘，未加密，包含本区已保存的原书和私人批注。视频仅备份工程记录和版本。请将「内容视频」下的「样片」「成片」子目录（含字幕和封面）、原始素材、口播和发布包另存至可信磁盘。</p></section>'+
      '<section class="pref-section"><div class="ap-row"><h2>最近备份</h2>'+
      '<button class="pref-link" id="refreshBackups">刷新</button></div><div id="backupList">正在读取…</div></section>'
  }

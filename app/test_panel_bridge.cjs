@@ -230,6 +230,33 @@ async function verify(){
  assert.equal(posts.at(-1).scene,'knowledge')
  assert.equal(posts.at(-1).text,'知识')
  assert.equal(drafts.length,3)
+ // A desktop shortcut can arrive in the same turn that starts the first boardOpen.
+ let finishOpen,fail
+ env.api=op=>{
+   assert.equal(op,'boardOpen')
+   return new Promise((resolve,reject)=>{finishOpen=resolve;fail=reject})
+ }
+ popup=null
+ env.scene='video';board.follow('home')
+ const firstOpen=board.shortcut('catalog')
+ assert.equal(popup,null)
+ finishOpen({wide:[]});await firstOpen
+ assert.match(popup.body,/添加组件 · video/)
+ popup=null
+ board.follow('home')
+ await board.shortcut('layout')
+ assert.match(popup.body,/场景布局 · video/)
+ popup=null
+ env.practice=false;board.follow('home')
+ const stale=board.shortcut('layout')
+ env.practice=true;board.follow('home')
+ finishOpen({wide:[]});await stale
+ assert.equal(popup,null)
+ env.practice=false;board.follow('home')
+ const rejected=board.shortcut('catalog')
+ fail(Error('合成读取失败'));await rejected
+ assert.equal(popup,null)
+ assert.equal($('boardbar').textContent,'合成读取失败')
  console.log('OK: DSH reuse, switching, drafts, quotes, zones, investment, review and knowledge')
 }
 verify().catch(e=>{console.error(e);process.exitCode=1})

@@ -7,7 +7,7 @@ import desk
 import engine
 import invest_reading as reading
 import invest_store as store
-from . import fingerprint, statements as st
+from . import fingerprint, model_json, statements as st
 
 TOPICS = {
     'totalSales':('营业总收入',r'营业总收入'),
@@ -17,6 +17,7 @@ TOPICS = {
     'cfo':('经营现金流',r'经营活动产生的现金流量净额|经营现金流(?:量)?净额'),
     'stock':('存货',r'存货|库存'),
     'receivable':('应收账款',r'应收[账帐]款'),
+    'receipts':('销售回款',r'回款|回笼|回籠'),
     'plantPlan':('项目与产能',r'投产|扩产|产能|交付|建设项目'),
     'spending':('投资计划',r'固定资产投资|资本开支|资本支出'),
     'distribution':('分红与回购',r'派息|分红|回购|股息'),
@@ -34,7 +35,7 @@ VALUE = re.compile(r'(?P<qual>至少|不低于|不少于|不超过|至多|约为
                    r'(?:(?:至|到|[-~—～])(?P<high>'+NUMBER+r')(?P<u2>%|亿元|万元|百万元|元))?'
                    r'(?P<post>左右|上下|以上|以下)?')
 RANK = {'低于下限':0,'高于上限':0,'低于目标':0,'有调整线索':1,'参考差异':2,'待核对':3,
-        '区间内':4,'达到目标':4,'尚未到期':5,'缺少结果':6,'科目对照':7}
+        '区间内':4,'达到目标':4,'尚未到期':5,'缺少结果':6,'科目对照':7,'未验证':8}
 
 
 def normal(text):
@@ -96,6 +97,8 @@ def extract(item,pages):
                 continue
             body = normal(raw)
             keys = terms(body)
+            if 'receipts' in keys and 'plantPlan' in keys and not re.search('投产|扩产|产能|建设项目',body):
+                keys.remove('plantPlan')
             if not keys or re.search('风险提示|不代表|并非承诺|不构成.{0,10}承诺|分析师|控股股东承诺|关联方承诺',body):
                 continue
             intent,update,cause = INTENT.search(body),UPDATE.search(body),CAUSE.search(body)
@@ -103,13 +106,19 @@ def extract(item,pages):
                 continue
             for key in keys:
                 due,target = goal(body,key,year) if intent else (None,None)
-                plan = bool(intent and (due or re.search('将于|承诺|未来|力争|下一财年',body)))
+                outlook = bool(not update and not cause and not due and re.search(
+                    r'展望|预计|预期|有望|将(?:会|逐步|持续)?改善|未来|力争|下一财年',body))
+                plan = outlook or bool(intent and (due or re.search('将于|承诺|未来|力争|下一财年',body)))
+                if update and not due:
+                    plan = False
                 if plan and due and due<=year:
                     continue
                 if not plan and not (update or cause or OUTCOME.search(body)):
                     continue
                 kind = ('承诺' if '承诺' in body else '经营目标' if '目标' in body else '计划或预期') if plan else (
                     '调整线索' if update else '管理层解释线索' if cause else '经营进展')
+                if (outlook or re.search('预计|预期|有望|展望',body)) and '承诺' not in body and '目标' not in body:
+                    kind = '经营展望'
                 if (key,body) in seen:
                     continue
                 seen.add((key,body))
@@ -148,6 +157,10 @@ def assess(plan,old,new,previous):
         return stop('请收录对应年度原件，尚未披露时等待正式结果。','尚未到期' if future else '缺少结果')
     if due!=int(new['term'][:4]) or new['report']!='年报':
         return stop('期限不明确或当前报告并非目标年度年报。')
+    if old.get('issuer') and new.get('issuer') and old['issuer']!=new['issuer']:
+        return stop('发行人标识不同，不关联目标与结果。')
+    if not old['pdf'].get('date') or not new['pdf'].get('date'):
+        return stop('披露顺序待核。')
     related = [r for r in new.get('passages',{}).get('remarks',[]) if r['key']==key]
     if related:
         record['explanation'] = related[0]
@@ -158,6 +171,9 @@ def assess(plan,old,new,previous):
         return stop('定性计划或口径不明，请对照管理层原话。')
     if not record['result']:
         return stop('未定位到结果原值、单位和年份列，不判断是否达标。')
+    if (old['start']!=old['term'][:4]+'-01-01' or new['start']!=new['term'][:4]+'-01-01'
+        or old['term'][4:]!='-12-31' or new['term'][4:]!='-12-31'):
+        return stop('非完整自然年度，需核对期限。')
     if old['code']!=new['code'] or any(old[k]!=new[k] for k in ('unit','standard','sector','fiscal')) or st.revised(new) or st.revised(old):
         return stop('报告口径不同或发生换版。')
     if old['pdf']['date']>=new['pdf']['date'] or old['term']>=new['term']:
@@ -170,7 +186,7 @@ def assess(plan,old,new,previous):
         record['baseline'] = cell(previous,key)
         if not record['baseline'] or record['baseline']['value']<=0:
             return stop('缺少有原页的正基数，无法核对增速。')
-        if previous['pdf']['date']>=new['pdf']['date']:
+        if not previous['pdf'].get('date') or previous['pdf']['date']>=new['pdf']['date']:
             return stop('基期披露顺序异常。')
         base = Decimal(str(record['baseline']['value']))
         if Decimal(record['result']['comparison'])!=base:
@@ -198,6 +214,35 @@ def assess(plan,old,new,previous):
                 reason=rule+'。区间按最近边界计算偏差，约数仅列参照差异。')
 
 
+def trace_plan(row,old,periods):
+    """Link later statements as leads only. Shared keywords do not prove project identity."""
+    key = row['key']
+    later = []
+    for item in sorted(periods.values(),key=lambda r:r['term']):
+        pdf = item.get('pdf')
+        if (not pdf or item['term']<=old['term'] or item['code']!=old['code']
+            or (item.get('issuer') and old.get('issuer') and item['issuer']!=old['issuer'])
+            or not old['pdf'].get('date') or (pdf.get('date') or '')<=old['pdf']['date']):
+            continue
+        info = item.get('passages',{})
+        for r in info.get('remarks',[])+info.get('plans',[]):
+            ev = r['evidence']
+            if r['key']==key and not any(p['evidence']['digest']==ev['digest'] and
+                                        p['evidence']['quote']==ev['quote'] for p in later):
+                later.append(dict(kind=r['kind'],evidence=ev))
+    row['updates'] = later[-6:]
+    row['omitted'] = max(0,len(later)-6)
+    row['delays'] = [r['evidence'] for r in later if re.search(
+        r'延[期迟后]|推迟|推延|暂缓',normal(r['evidence']['quote']))][-3:]
+    row['stage'] = ('调整待核' if row['delays'] or row['status']=='有调整线索' else
+                    '未验证' if not row['target'] or not row['due'] else
+                    '达标' if row['status'] in ('达到目标','区间内') else
+                    '未达标' if row['status'] in ('低于下限','低于目标','高于上限') else
+                    '待到期' if row['status']=='尚未到期' else '未验证')
+    if row['kind']=='经营展望':
+        row.update(status='未验证',stage='未验证',reason='经营展望只作参照，不据此判定兑现。' if row['target'] else '未披露可复算的期限或量化标准，仅记录原话。')
+
+
 def compare(periods):
     annual = {int(x['term'][:4]):x for x in periods.values() if x['report']=='年报'}
     results = []
@@ -207,6 +252,7 @@ def compare(periods):
             row = assess(plan,old,annual.get(due),annual.get(due-1) if due else None)
             row['id'] = fingerprint([old['code'],plan])
             row['end'] = annual[due]['term'] if due in annual else ''
+            trace_plan(row,old,periods)
             results.append(row)
     for x in periods.values():
         # Keep the cards and their exact evidence. Avoid returning unrelated PDF text.
@@ -232,7 +278,9 @@ def compose(d):
     desk.check(packet['snapshot']==d.get('snapshot'),'报告已换版或原件变化，请重读本机数据。')
     candidates = []
     for row in packet['comparisons']:
-        if not row['end'] or not (row['result'] or row['explanation']):
+        if 'focus' in d and row['id']!=d['focus']:
+            continue
+        if not (row['end'] and (row['result'] or row['explanation'])) and not ('focus' in d and row['updates']):
             continue
         if row['status']=='待核对' and row['target']:
             continue
@@ -243,6 +291,12 @@ def compose(d):
                 evidence.append(dict(id=f'E{len(candidates)+1}-{len(evidence)+1}',role=tag,
                                      term=ev['term'],page=ev['page'],text=ev['quote'],
                                      header=ev.get('headers',[])))
+        if 'focus' in d:
+            for entry in row['updates']:
+                ev = entry['evidence']
+                if not any(x['term']==ev['term'] and x['text']==ev['quote'] for x in evidence):
+                    evidence.append(dict(id=f'E1-{len(evidence)+1}',role='同主题待核 · '+entry['kind'],
+                                         term=ev['term'],page=ev['page'],text=ev['quote']))
         candidates.append(dict(id=row['id'],topic=row['label'],kind=row['kind'],check=row['status'],
                                evidence=evidence))
         if len(candidates)==8:
@@ -251,6 +305,8 @@ def compose(d):
     prompt = PROMPT+json.dumps(dict(code=code,candidates=candidates),ensure_ascii=False)
     ctx = dict(op='investReading',task='management',code=code,practice=d['practice'],scene='invest',
                snapshot=packet['snapshot'])
+    if 'focus' in d:
+        ctx['focus'] = d['focus']
     return prompt,ctx,candidates
 
 
@@ -259,10 +315,11 @@ def action(d):
     if d['op']=='investCommitmentPreview':
         return dict(engine.preview(prompt,ctx),prompt=prompt)
     desk.check(isinstance(d.get('ticket'),str) and d['ticket'],'需要预览和本次确认。')
-    raw = engine.generate(prompt,context=ctx,ticket=d['ticket'],trace={})
+    trace = {}
+    raw = engine.generate(prompt,context=ctx,ticket=d['ticket'],trace=trace)
     desk.check(compose(d)==(prompt,ctx,items),'原件或目标已变化，重新预览。')
     try:
-        result = json.loads(raw)
+        result = model_json(raw)
         if result=={'empty':True}:
             return result
         item = next(r for r in items if r['id']==result['focus'])
@@ -275,6 +332,6 @@ def action(d):
                    and any(item['topic'] in t for t in texts) and
                    reading.supported(texts,[dict(r,code=ctx['code']) for r in refs],code=ctx['code']),
                    '双期证据不完整。')
-        return result
+        return dict(result,model=trace.get('model','未报告型号')) if 'focus' in d else result
     except (ValueError,StopIteration,TypeError,KeyError) as exc:
         raise ValueError('AI 问题缺少同一项目的双期依据或超出核验范围，已丢弃。') from exc

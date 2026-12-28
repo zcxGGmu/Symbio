@@ -77,8 +77,8 @@ const InvestData=(()=>{
    const {v,btn}=c
    if(!v.empty)return loading
    return `<main class="empty onboard"><small>SYMBIO　 /　 MARKETS</small><h2>${c.zone?'练习区 · ':''}建立你的投资数据库</h2>
-    <p>${html(v.dbError||'将 A 股、港股日线和市场指数保存到本机。可从默认股票池开始，也可以按代码添加。')}</p>
-    <div>${v.ready?btn('directory','搜索证券','','primary')+btn('database','打开行情库')+btn('sampleOpen','历史样本')+btn('bkEnter','个人账户'):btn('retryStore','重新读取','','primary')} ${btn('demo','浏览模拟终端')} ${btn('import','导入临时 CSV')} ${btn('desktop','返回主工作台','home')}</div></main>`
+    <p>${html(v.dbError||'先将一只 A 股或港股同步到本机，即可进入 AI 投研。模拟行情和临时 CSV 仅供本地浏览与分析。')}</p>
+    <div>${v.ready?btn('researchStart','如何开始 AI 投研','','primary')+btn('directory','搜索证券')+btn('database','打开行情库')+btn('sampleOpen','历史样本')+btn('bkEnter','个人账户'):btn('retryStore','重新读取','','primary')} ${btn('demo','浏览模拟终端')} ${btn('import','导入临时 CSV')} ${btn('desktop','返回主工作台','home')}</div></main>`
  }
  // The newest-first log covers all symbols. A missing row proves nothing.
  function freshness(db,s,cut=''){
@@ -121,7 +121,7 @@ const InvestData=(()=>{
        <td>${btn(x.failed?'dataRetry':'dataFull',x.failed?'重试':'回补',s.code,'accent')}${s.kind==='stock'?btn('archive','归档',s.code):''}</td></tr>`
    }).join('')
    dialog('行情库　·　'+(c.zone?'练习区':'正式库'),`<div class="db">
-    <div class="dbinfo"><strong>${d.stocks.length} 只股票　${d.indices.length} 个指数</strong><i></i>${btn('marketSources','来源与时段','','accent')}${v.live?'':btn('useStore','使用本机行情','','accent')}</div>
+    <div class="dbinfo"><strong>${d.stocks.length} 只股票　${d.indices.length} 个指数</strong><i></i>${btn('marketSources','来源与时段','','accent')}${v.live||!d.stocks.length?'':btn('useStore','使用本机行情','','accent')+btn('useStore','进入 AI 投研','research','primary')}</div>
     <div id="sourceInfo" role="status"></div>
     <p>入库日线采用不复权收盘数据，成交量按股。按 UTC+8 对当日数据做延时处理，沪深京 16 时后、港股 17 时后纳入。期间收益可能受分红、拆股影响。</p>
     <div class="dbadd"><input id="ticker" placeholder="00700.HK / 600519.SH" aria-label="添加证券代码">${btn('dataAdd','＋ 添加并同步')}${v.live||v.empty?btn('directory','搜索证券','','accent'):''}${btn('dataSync',first?'同步默认股票池':'更新全部','','primary')}</div>
@@ -164,7 +164,7 @@ const InvestData=(()=>{
      <div class="dbinfo">${btn('database','管理行情库','','accent')}<i></i>${btn('import','导入 CSV')}${btn('close','完成')}</div></div>`)
    const input=q('#marketQuery')
    input.oninput=()=>lookup(c,false)
-   input.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing)q('.results button')?.click()}
+   input.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing&&e.keyCode!==229&&!e.repeat)q('.results button')?.click()}
    input.focus()
    lookup(c,false)
  }

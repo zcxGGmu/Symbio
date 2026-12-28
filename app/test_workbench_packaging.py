@@ -1,4 +1,4 @@
-"""Keep the explicit runtime manifest in sync with the two workbenches."""
+"""Keep the explicit runtime manifest in sync with the desktop workbenches."""
 from pathlib import Path
 import runpy
 import unittest
@@ -18,3 +18,10 @@ class WorkbenchPackaging(unittest.TestCase):
             expected.update(str(p.relative_to(BASE)) for p in (BASE/package).glob('*.py')
                             if not p.name.startswith(('test_', '.')))
         self.assertSetEqual({f for f in files if f.startswith(('investment/', 'books/'))}, expected)
+
+    def test_studio_runtime_excludes_separate_hosts(self):
+        files = runpy.run_path(str(BASE/'packaging/build.py'))['APP_FILES']
+        runtime = {f.name for f in BASE.glob('studio_*.py')}
+        runtime -= {'studio_workbench.py', 'studio_daily_agent.py'}
+        self.assertSetEqual({f for f in files if f.startswith('studio_')}, runtime)
+        self.assertTrue({'maker.js', 'maker.css', 'production.py'} <= set(files))

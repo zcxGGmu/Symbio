@@ -24,6 +24,7 @@ FEEDS = {
     'radio': ('香港电台','快讯','news.rthk.hk','https://rthk9.rthk.hk/rthk/news/rss/c_expressnews_cfinance.xml'),
 }
 INDUSTRY = re.compile('制造|製造|工业|工業|房地产|房地產|销售|銷售|产量|產量|汽车|汽車|能源|钢铁|半导体|农业|銀行|银行|医药|保险|保險')
+REPRINT = re.compile(r'^(?:【|\[)?(?:转载|轉載|转发)(?:】|\]|：|:|\s)+')
 FIX = re.compile(r'更正|修订|修訂|勘误|勘誤|修正')
 LOCKS = [threading.Lock(),threading.Lock()]
 NOTE = 'wire-v1'
@@ -259,11 +260,11 @@ def groups(docs):
         except ValueError:
             link = x['url']
         group = urls.get(link) if link else None
-        if group is None and len(key)>=10 and not x.get('data'):
+        if group is None and (len(key)>=10 or len(key)>=6 and re.search(r'\d{4}',key)) and not x.get('data'):
             other = titles.get((scope,key))
             if other and (date.fromisoformat(x['date'])-date.fromisoformat(other[0]['date'])).days<=7:
                 # Do not collapse separate regular company notices just because titles repeat.
-                official = lambda y:y['uid'].startswith(('cn-','hk-'))
+                official = lambda y:y['uid'].startswith(('cn-','hk-')) and not REPRINT.search(y['title'])
                 if not official(x) or not any(official(y) for y in other) or FIX.search(x['title']):
                     group = other
         if group is None:
@@ -276,7 +277,7 @@ def groups(docs):
             titles[scope,key] = group
     out = []
     for members in buckets:
-        first = next((x for x in members if x['uid'].startswith(('cn-','hk-'))),members[0])
+        first = next((x for x in members if x['uid'].startswith(('cn-','hk-')) and not REPRINT.search(x['title'])),members[0])
         latest = max(members,key=lambda x: max(x['date']+'T'+x['time'],
                      x['evidence']['acquired'] if x['earlier'] else ''))
         corrected = any(x['earlier'] or FIX.search(x['title']) for x in members)

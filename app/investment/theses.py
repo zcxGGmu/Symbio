@@ -11,14 +11,16 @@ from . import fingerprint, ledger, relevance
 FIELDS = {'logic':'买入逻辑','alternative':'竞争解释','measure':'观测指标','failure':'失效条件','reason':'决定理由'}
 METRICS = ('营业收入','归母净利润','经营现金流')
 TOPICS = METRICS+('分红','回购','股权变动','债务','诉讼','价格与成交量','项目投产','其他')
-DECISIONS = ('待核实','维持','修订','驳回','结束跟踪')
-TRIGGERS = ('仅人工判断','同比下降','由正转负','本期为负')
+DECISIONS = ('待核实','维持','修订','暂缓','驳回','结束跟踪')
+CONVERSION = '净现比低于 80%'
+TRIGGERS = ('仅人工判断','同比下降','由正转负','本期为负',CONVERSION)
 SUPPORT = ('仅人工判断','同比增长','由负转正','本期为正','增速双阈值','公告落实与终止')
 
 
 def criteria(topic,trigger,values):
     support = values.get('support',SUPPORT[0])
     check(support in SUPPORT,'请选择支持条件。')
+    check(trigger!=CONVERSION or topic=='经营现金流','净现比复核请选经营现金流主题。')
     if support==SUPPORT[-1]:
         check(topic in ('分红','回购','项目投产'),'公告落实仅适用于分红、回购和项目投产。')
     elif support!=SUPPORT[0]:
@@ -47,6 +49,30 @@ def library(book):
              for t in desk.records('任务') if t['scene']=='invest']
     return dict(tasks=sorted(tasks,key=lambda t:(t['due'] or '9999',t['id'])),
                 chains=book.get('theses',{}),topics=TOPICS,decisions=DECISIONS,triggers=TRIGGERS,support=SUPPORT)
+
+
+def history(book,d):
+    """Only return matching, already recorded versions to the unlocked reader."""
+    from . import company_archive, research_runs
+    query=d['history']
+    check(type(query) is dict and set(query)=={'subject','until','code'},'请核对判断筛选条件。')
+    code=query['code']
+    if code:
+        research_runs.scope(dict(d,code=code))
+    else:
+        check(code=='','请核对证券代码。')
+    keyword=desk.clean(query['subject'],80).casefold()
+    _,cut=company_archive.bounds(dict(start='',until=query['until']))
+    chains={}
+    for key,versions in book.get('theses',{}).items():
+        for item in versions:
+            if code and code!=item['code'] or company_archive.instant(item['at'])>cut:
+                continue
+            fields=[item.get(k,'') for k in (*FIELDS,'holds','topic','trigger','code','decision')]
+            fields.append(item['source'].get('title',''))
+            if keyword in ' '.join(fields).casefold():
+                chains.setdefault(key,[]).append(item)
+    return dict(chains=chains,history=query)
 
 
 def brief(db,ident,index=None,question=None):
@@ -88,6 +114,9 @@ def task_source(db,ref):
 def source(db,book,ref):
     check(isinstance(ref,dict),'请选择原始依据。')
     kind,ident = ref.get('kind'),ref.get('id')
+    if kind=='report':
+        from . import report_ideas
+        return report_ideas.source(db,ref)
     if kind=='brief':
         return brief(db,ident,ref.get('index'))
     if kind=='task':
@@ -129,6 +158,15 @@ def edit(db,book,d,*,review=None):
     check(choice in DECISIONS and topic in TOPICS and trigger in TRIGGERS and
           (trigger==TRIGGERS[0] or topic in METRICS),'请核对决定、主题与财务触发条件。')
     check(due or choice in ('驳回','结束跟踪'),'追踪中的判断需要复查日。')
+    if src['kind']=='report':
+        check(d.get('confirm') is True,'请本人确认后再保存判断。')
+        data['holds']=desk.clean(values.get('holds'),800)
+        roles=values.get('roles')
+        check(data['holds'] and data['holds']!=data['failure'],'请分开填写成立与失效条件。')
+        check(isinstance(roles,dict) and set(roles)=={x['id'] for x in src['evidence']} and
+              all(x in ('支持','反向','待核') for x in roles.values()),'请核对每条证据的方向。')
+        data['roles']=roles
+        check(not due or due>store.clock().date().isoformat(),'请指定未来的复查日。')
     chains = book.setdefault('theses',{})
     ident = d.get('idea')
     if ident:

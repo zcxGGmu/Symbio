@@ -145,6 +145,12 @@ def stream(token,name):
         old=getattr(desk.ZONE,'practice',False)
         try:
             desk.ZONE.practice,video,run=key
+            if run.startswith('film:'):
+                import studio_delivery
+                return studio_delivery.stream(video,run[5:],name)
+            if run.startswith('content:'):
+                import studio_demo
+                return studio_demo.stream(video,run[8:],name)
             t=desk.read('任务',video)
             v=load(video)
             check_task(t,v)
@@ -613,6 +619,17 @@ def auto_film(d):
             if ACTIVE.get(slot) is threading.current_thread():ACTIVE.pop(slot)
 
 def action(d):
+    if d['op'].startswith('makerContentPitch'):
+        import studio_pitch
+        check(d['op'] in studio_pitch.OPS, '未知的选题编审操作。')
+        return studio_pitch.action(d)
+    if d['op'] in ('makerContentWriterPreview', 'makerContentWriterGenerate'):
+        import studio_writer
+        return studio_writer.action(d)
+    if d['op'].startswith('makerContent'):
+        import studio_content
+        with desk.LOCK:
+            return studio_content.action(d)
     if d['op'] in ('makerAutoPreview','makerAuto'):return auto_film(d)
     if d['op']=='makerArt':return thumbnail(d)
     if d['op'] in ('makerVoiceOrder','makerReceive'):return voice_order(d)

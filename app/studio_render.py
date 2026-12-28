@@ -1,5 +1,6 @@
 """Bounded local tools. No shell strings, input URLs or executable model output."""
 from array import array
+from functools import lru_cache
 import hashlib
 import json
 import os
@@ -97,6 +98,15 @@ def digest(path):
     with path.open('rb') as f:
         for data in iter(lambda:f.read(1048576),b''):h.update(data)
     return h.hexdigest()
+
+@lru_cache(maxsize=32)
+def _digest(path, device, inode, size, modified, changed):
+    return digest(path)
+
+def preview_digest(path):
+    # Project views and range requests can share a read until the file changes.
+    stat = path.stat()
+    return _digest(path, stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns)
 
 def write(path,data):
     path.write_text(json.dumps(data,ensure_ascii=False,indent=2),encoding='utf-8')

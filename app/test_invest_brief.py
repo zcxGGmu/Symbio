@@ -44,6 +44,13 @@ class Brief(unittest.TestCase):
             lead=research['lead']
             cited=[x for x in research['items'] if x['id'] in lead['refs']]
             self.assertEqual(lead['question'],out['findings'][0]['question'])
+            feed=desk.action(dict(op='investDiscover',scene='invest',practice=False))
+            self.assertEqual(feed['items'][0]['brief'],out['id']+'/1')
+            self.assertEqual(feed['items'][0]['sources'][0]['text'],cited[0]['text'])
+            self.assertNotIn('私人',str(feed))
+            self.assertEqual(feed['items'][0]['summary']['why'],'原因还需核对')
+            self.assertNotIn('原因还需核对',str(feed['items'][0]['sources']))
+            self.assertEqual(model.call_count,1)
             self.assertEqual(cited[0]['file'],out['items'][0]['file'])
             self.assertEqual(cited[0]['text'],out['items'][0]['text'])
             review=desk.action(dict(op='investReviewPreview',code=CODE,question=lead['question'],
@@ -120,6 +127,12 @@ class Brief(unittest.TestCase):
         self.assertEqual((len(out['findings']),out['rejected']),(1,1))
         self.assertEqual(out['items'][0]['file'],out['files'][0]['id'])
 
+    def authorize(self, **kw):
+        fields = dict(time='18:15',scope=dict(codes=[CODE],limit=5),days=7,budget=5)
+        fields.update(kw)
+        link = desk.action(dict(op='investClockPreview',**fields))
+        return dict(op='investClockSet',enabled=True,ticket=link['ticket'],route=link['route'],**fields)
+
     def test_opt_in_once_and_skip_unchanged(self):
         from datetime import timedelta
         import invest_schedule as clock
@@ -132,12 +145,11 @@ class Brief(unittest.TestCase):
             self.assertFalse(clock.status()['enabled'])
             clock.check_due()
             refresh.assert_not_called()
-            link=desk.action(dict(op='investClockPreview'))
-            enable=dict(op='investClockSet',time='18:15',enabled=True,route=link['route'])
+            enable=self.authorize()
             for invalid in (dict(enable,practice=True),dict(enable,time='12:00'),dict(enable,route='other')):
                 with self.assertRaises(ValueError):
                     desk.action(invalid)
-            desk.action(enable)
+            desk.action(self.authorize())
             clock.check_due()
             refresh.assert_not_called()
             m.clock.return_value=NOW.replace(hour=19)
@@ -164,11 +176,11 @@ class Brief(unittest.TestCase):
         with patch.object(engine,'scoped_profile',return_value=(route,'')),patch.object(
                 engine,'run') as run,patch.object(m,'refresh',return_value=dict(ok=False)),patch.object(
                 clock.disclosure,'sync',return_value=dict(notices=None,accounts=None)):
-            enable=dict(op='investClockSet',time='17:30',enabled=True,route=clock.model()['route'])
+            enable=self.authorize(time='17:30')
             desk.action(enable)
             clock.check_due()
             self.assertIn('跳过',clock.status()['message'])
-            desk.action(enable)
+            desk.action(self.authorize(time='17:30'))
             def disable(*a,**kw):
                 desk.action(dict(op='investClockSet',enabled=False))
                 return dict(ok=True)
@@ -176,6 +188,126 @@ class Brief(unittest.TestCase):
                 clock.check_due()
             self.assertFalse(clock.status()['enabled'])
             run.assert_not_called()
+
+    @staticmethod
+    def market_reply():
+        obj=json.loads(reply('M1'))
+        obj['findings'][0]['fact']='收盘变化'
+        return json.dumps(obj)
+
+    def test_manual_scope_duplicate_and_replay(self):
+        import invest_schedule as clock
+        with patch.object(m,'fetch',return_value=tx('sh600000')):
+            m.refresh('600000.SH')
+        scope = dict(codes=[CODE],limit=0)
+        with mock_text(self.market_reply()):
+            def preview(s):
+                return desk.action(dict(op='investBriefPreview',scope=s))
+            for invalid in (dict(scope,codes=[]),dict(scope,codes=[CODE,CODE]),dict(scope,limit=True),
+                            dict(scope,limit=6),dict(scope,codes=['99999.HK'])):
+                with self.assertRaises(ValueError):
+                    preview(invalid)
+            desk.action(dict(op='investBriefPrepare',scope=scope))
+            self.download.assert_not_called()
+            p = preview(scope)
+            self.assertNotIn('600000.SH',p['prompt'])
+            self.assertFalse(p['files'] or p['missing'])
+            def send(s):
+                return desk.action(dict(op='investBriefGenerate',ticket=p['ticket'],scope=s))
+            with self.assertRaises(ValueError):
+                send(dict(scope,limit=1))
+            p = preview(scope)
+            doc = send(scope)
+            self.assertEqual(doc['scope'],scope)
+            self.assertEqual(preview(scope)['existing'],doc['id'])
+            self.assertNotIn('ticket',preview(scope))
+            other=dict(scope,codes=['600000.SH'])
+            p=preview(other)
+            second=send(other)
+            self.assertEqual({s['code']:s['research']['lead']['id'] for s in m.snapshot()['stocks']},
+                             {CODE:doc['id'],'600000.SH':second['id']})
+            self.assertFalse(clock.status()['enabled'])
+
+    def test_automatic_preview_revoke_limit_and_expiry(self):
+        import invest_schedule as clock
+        from datetime import timedelta
+        with patch.object(engine,'scoped_profile',return_value=({'info':{'model':'test'}},'')), patch.object(
+                engine,'run',return_value=self.market_reply()) as model, patch.object(
+                clock.disclosure,'sync') as sync, patch.object(m,'refresh',return_value=dict(ok=True)) as refresh:
+            for key, other in [('days',9), ('budget',1), ('time','19:00'), ('scope',dict(codes=[CODE],limit=1))]:
+                with self.assertRaises(ValueError):
+                    desk.action(dict(self.authorize(),**{key:other}))
+            stale=self.authorize()
+            desk.action(dict(op='investClockSet',enabled=False))
+            with self.assertRaises(ValueError):
+                desk.action(stale)
+            clock.check_due()
+            refresh.assert_not_called()
+            desk.action(self.authorize(days=1,budget=1))
+            m.clock.return_value+=timedelta(days=1,hours=1)
+            clock.check_due()
+            self.assertFalse(clock.status()['enabled'])
+            refresh.assert_not_called()
+            desk.action(self.authorize(scope=dict(codes=[CODE],limit=0),budget=1))
+            clock.check_due()
+            sync.assert_not_called()
+            self.assertEqual(clock.status()['spent'],1)
+            self.assertIn('已生成',clock.status()['message'])
+            m.clock.return_value+=timedelta(days=1)
+            clock.check_due()
+            refresh.assert_called_once_with(CODE,tracked=True)
+            model.assert_called_once()
+            self.assertFalse(clock.status()['enabled'])
+
+    def test_legacy_or_changed_grant_and_new_symbols(self):
+        import invest_schedule as clock
+        with patch.object(engine,'scoped_profile',return_value=({'info':{'model':'test'}},'')), patch.object(
+                engine,'run',return_value=self.market_reply()) as model:
+            enabled = self.authorize(time='17:30',scope=dict(codes=[CODE],limit=0))
+            desk.action(enabled)
+            with self.assertRaises(ValueError):
+                desk.action(enabled)
+            with patch.object(m,'fetch',return_value=tx('sh600000')):
+                m.refresh('600000.SH')
+            with patch.object(m,'refresh',return_value=dict(ok=True)) as refresh:
+                settings = clock.config()
+                settings['scope']['codes'].append('600000.SH')
+                clock.save(settings)
+                self.assertTrue(clock.status()['review'])
+                clock.check_due()
+                refresh.assert_not_called()
+                model.assert_not_called()
+                desk.action(self.authorize(time='17:30',scope=dict(codes=[CODE],limit=0)))
+                settings = clock.config()
+                del settings['scope']
+                del settings['consent']
+                clock.save(settings)
+                clock.check_due()
+                refresh.assert_not_called()
+                model.assert_not_called()
+                desk.action(self.authorize(time='17:30',scope=dict(codes=[CODE],limit=0)))
+                clock.check_due()
+                refresh.assert_called_once_with(CODE,tracked=True)
+                model.assert_called_once()
+                self.assertNotIn('600000.SH',str(model.call_args))
+
+    def test_revoked_while_previewing_or_route_swapped(self):
+        import invest_schedule as clock
+        route={'info':{'model':'test'}}
+        with patch.object(engine,'scoped_profile',return_value=(route,'')),patch.object(
+                engine,'run') as model,patch.object(m,'refresh',return_value=dict(ok=True)):
+            enable=self.authorize(scope=dict(codes=[CODE],limit=0),time='17:30')
+            route['info']['model']='other'
+            with self.assertRaises(ValueError):
+                desk.action(enable)
+            desk.action(self.authorize(scope=dict(codes=[CODE],limit=0),time='17:30'))
+            def cancel(*args):
+                desk.action(dict(op='investClockSet',enabled=False))
+                return dict(ticket='old',runtime={})
+            with patch.object(engine,'preview',side_effect=cancel):
+                clock.check_due()
+            self.assertFalse(clock.status()['enabled'])
+            model.assert_not_called()
 
     def test_route_bound_even_after_preview(self):
         import invest_schedule as clock

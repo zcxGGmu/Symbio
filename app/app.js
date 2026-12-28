@@ -20,10 +20,10 @@ async function sync({zone=practice,navigate=false}={}){
  if(navigate&&BookDesk.closeState()==='saving')return waitForReader()
  const state=await api('state',{},zone)
  if(practice!==from||state.practice!==zone)throw Error('资料区已切换，请重新操作。')
- // The reader remains editable during the request. Check once more before
+ // Workspaces remain editable during the request. Check once more before
  // committing the new zone and unmounting it, and ask about drafts only here.
  if(zone!==from&&backingUp)throw Error('备份完成后再切换资料区。')
- if(navigate&&!leaveReader())return false
+ if(navigate&&!leaveWorkspace())return false
  practice=zone
  S=state
  sceneOrder??=Settings.initial(Object.keys(S.scenes))
@@ -74,14 +74,16 @@ function waitForReader(){
  toast('阅读记录正在保存，请稍后重试。')
  return false
 }
-function leaveReader(){
+function leaveWorkspace(){
  const state=BookDesk.closeState()
  if(state==='saving')return waitForReader()
- return state!=='draft'||confirm('阅读中还有未保存的内容，离开后可能丢失。确定继续吗？')
+ const investing=Invest.active()?Invest.closeState():'ready'
+ if(investing==='busy'){toast('投资工作台正在处理请求，请稍后再切换。');return false}
+ return (state!=='draft'&&investing!=='draft')||confirm('当前工作台还有未保存的内容，离开后可能丢失。确定继续吗？')
 }
-// A cancelled navigation should leave the caret in the reader's shadow tree.
+// Preserve the active shadow editor when a navigation is cancelled.
 document.addEventListener('mousedown',e=>{
- if(e.button===0&&e.target.closest('[data-act]')&&$('books').contains(document.activeElement))e.preventDefault()
+ if(e.button===0&&e.target.closest('[data-act]')&&($('books').contains(document.activeElement)||document.activeElement===$('investment')))e.preventDefault()
 })
 addEventListener('beforeunload',e=>{if(dirty||busy){e.preventDefault();e.returnValue=''}})
 function home(){
@@ -550,7 +552,7 @@ function help(){
  <h3>02　留下一条长期记忆</h3><p>可以先写一个领域目标，也可以在验收后由模型提炼。填写内容、例外和依据，在长期记忆页批准。清空复查日可长期使用。常驻优先参与匹配，其他条目按主题和内容匹配。预览输入可以核对实际采用的版本。在任务中点「查原文与指定记忆」可直接核实原文，手动指定本轮仅可用的条目。</p>
  <h3>03　核对、验收、改进</h3><p>写好材料后先保存。勾选真正核对过的检查项并写明依据。若有提示，先存成待验收，核实再确认。已验收记录可评价起草所用记忆。两次独立任务标记同一个问题后，在成长记录查看建议，也可主动选择同一场景的一至五张卡复盘。问题名称可自定义，填入同一名称能看见重复出现的改动。</p>
  <h3>04　把工作交给另一场景</h3><p>从任务发起协作，只传手写摘要与用途。目标场景在协作箱接收，验收后返回脱敏回执。修改来源或撤回会冻结关联使用。已保存文件、历史和手工复制仍会留存。</p>
- <h3>05　保护资料</h3><p>本地备份 ZIP 未加密，包含当前资料区已保存的原书、私人批注、研读记录、投资资料、布局、便笺、清单、会话、任务、记忆、评价、导出文稿和创作记录。请单独备份「视频工程」和「发布包」文件夹，包含原始素材、口播和成片。请定期复制到其他可信本地磁盘。原生 DSH 会把你发送的消息、相关历史和主动附上的材料交给远程模型。请先核对内容。模型输出可能有误，需要人工核验。</p></section>
+ <h3>05　保护资料</h3><p>本地备份 ZIP 未加密，包含当前资料区已保存的原书、私人批注、研读记录、投资资料、布局、便笺、清单、会话、任务、记忆、评价、导出文稿、创作记录和内容视频工程的历史版本。恢复后选题日程保持关闭。原始素材、口播、成片和发布包需另行备份。请定期复制到其他可信本地磁盘。原生 DSH 会把你发送的消息、相关历史和主动附上的材料交给远程模型。请先核对内容。模型输出可能有误，需要人工核验。</p></section>
  <aside><section class="panel"><h2>当前资料区</h2><p class="info">${S.tasks.length} 项任务 · ${S.memories.length} 条记忆 · ${S.letters.length} 次协作</p><div class="tip">对话、起草与复盘通过 DSH 远程处理。侧栏可查看模型和服务商。断网时仍可手工整理、查阅和备份。</div><hr><div class="research"><a href="/study" target="_blank" rel="noreferrer">系统研究与搭建蓝图 ↗</a><a href="/projects" target="_blank" rel="noreferrer">GitHub 项目对照研究 ↗</a></div></section></aside></div>`,'help')
 }
 let backingUp=false
@@ -563,10 +565,13 @@ async function createBackup(){
  const zone=practice
  backingUp=true
  try{
+   if(Invest.closeState()==='busy')throw Error('投资工作台正在处理请求，请稍后再备份。')
    if(BookDesk.closeState()==='saving'||await flushWorkspace()==='saving')throw Error('请等阅读记录、笔记和布局保存成功后再备份。')
    const reading=BookDesk.closeState()
    if(reading==='saving')throw Error('请等阅读记录保存成功后再备份。')
-   if(reading==='draft'&&!confirm('备份 ZIP 未加密，包含本区已保存的原书和私人批注。阅读草稿会留在当前页面，不会写入备份。继续吗？'))return null
+   const investing=Invest.closeState()
+   if(zone!==practice||investing==='busy')throw Error('资料区已变更或投资请求尚未完成，请稍后再备份。')
+   if((reading==='draft'||investing==='draft')&&!confirm('备份 ZIP 未加密，包含本区已保存的原书、私人批注和投资研究。未保存的草稿不会写入备份。继续吗？'))return null
    return await api('backup',{},zone)
  }finally{backingUp=false}
 }
@@ -583,12 +588,12 @@ async function doAction(a,k){
    if(!leave()||!await sync({navigate:true}))return
    dirty=false
  }else if(['help','open','new'].includes(a)){
-   if(!leave()||!leaveReader())return
+   if(!leave()||!leaveWorkspace())return
    dirty=false
  }
  switch(a){
  case 'runtime':await sync();await runtimePanel();break
- case 'toScene':if(leave()&&leaveReader()){$('pop').close();scene=k;filter='';keyword='';home()}break
+ case 'toScene':if(leave()&&leaveWorkspace()){$('pop').close();scene=k;filter='';keyword='';home()}break
  case 'help':help();break
  case 'zone':if(leave())await switchZone(!practice);break
  case 'home':scene=''
@@ -608,7 +613,7 @@ async function doAction(a,k){
  case 'fill':case 'example':{
    const code=k||scene,s=S.scenes[code]
    if(!leave())return
-   if(practice){if(!leaveReader())return}
+   if(practice){if(!leaveWorkspace())return}
    else if(!await switchZone(true))return
    edit({scene:code,title:'虚构练习 · '+s.name,fields:[s.example,'','','']});dirty=true;break
  }
@@ -621,7 +626,7 @@ async function doAction(a,k){
    handleMail(a,k);break
  case 'addmem':memoryForm({kind:k||'经验'});break
  case 'revise':memoryForm(m,'revise');break
- case 'sourceView':if(leave()&&leaveReader())await Review.locate(m.basis);break
+ case 'sourceView':if(leave()&&leaveWorkspace())await Review.locate(m.basis);break
  case 'history':await historyOf(m);break
  case 'approve':case 'reject':case 'retire':decide(m,a);break
  case 'pattern':{
@@ -641,7 +646,7 @@ async function doAction(a,k){
  case 'backup':{
   const r=await createBackup()
   if(!r)break
-  modal('<h2>本地备份与校验完成</h2><p>共 '+r.count+' 份文件。此 ZIP 仍在同一磁盘，未加密。若有原书和私人批注，也会一并保存，请妥善保管。</p><pre>'+html(r.path)+'</pre>');break
+  modal('<h2>本地备份与校验完成</h2><p>共 '+r.count+' 份文件。此 ZIP 仍在同一磁盘，未加密。若有原书和私人批注，也会一并保存，请妥善保管。</p><p>视频仅备份工程记录和版本。请另存「内容视频」下的「样片」「成片」子目录（含字幕和封面），以及原始素材、口播和发布包。</p><pre>'+html(r.path)+'</pre>');break
  }
 
  case 'save':{const t=await save();edit(t)
@@ -735,14 +740,16 @@ window.SymbioDesktop={
      for(const key of Object.keys(S.scenes))if(buttons.has(key))group.append(buttons.get(key))
    }
  },
+ hide(){Invest.hide()},
  async closeState(){
-   if(busy||pending||backingUp||Chat.running())return 'busy'
+   if(busy||pending||backingUp||Chat.running()||Invest.closeState('window')==='busy')return 'busy'
    if(BookDesk.closeState()==='saving')return 'saving'
    const board=await flushWorkspace()
-   if(busy||pending||backingUp||Chat.running())return 'busy'
+   const investing=Invest.closeState('window')
+   if(busy||pending||backingUp||Chat.running()||investing==='busy')return 'busy'
    const reading=BookDesk.closeState()
    if(board==='saving'||reading==='saving')return 'saving'
-   if(reading==='draft'||KnowledgeEditor.atRisk()||dirty||Chat.hasDraft()||board==='draft'||($('pop').open&&$('content').querySelector('input,textarea,select')))return 'draft'
+   if(reading==='draft'||investing==='draft'||KnowledgeEditor.atRisk()||dirty||Chat.hasDraft()||board==='draft'||($('pop').open&&$('content').querySelector('input,textarea,select')))return 'draft'
    return 'ready'
  },
  async perform(name){
@@ -762,15 +769,14 @@ window.SymbioDesktop={
      else if(name==='catalog'||name==='layout'){
        if(Review.active())Review.board()
        if(Maker.active())Maker.components()
-       if(Invest.active())Invest.components()
+       if(Invest.active()){Invest.components();if(Invest.active())return}
        if(BookDesk.active()){
          if(BookDesk.closeState()==='saving')return waitForReader()
          BookDesk.components()
          if(BookDesk.active())return
        }
-       const button=document.querySelector('#boardbar [data-board="'+name+'"]')
-       if(!scene||view==='help'||!button)toast('请先进入一个场景。')
-       else button.click()
+       if(!scene||view==='help')toast('请先进入一个场景。')
+       else await Board.shortcut(name)
      }else if(['home','mail','grow','rules','zone','runtime','help','addmem','backup'].includes(name))await doAction(name,'')
    }catch(err){toast(err.message)}
    finally{pending=false;desktopState()}

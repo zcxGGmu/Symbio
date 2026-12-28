@@ -99,6 +99,43 @@ class InvestmentStore(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,'版本过新'):
             m.archive(desk.DATA)
 
+    def test_wal_migration_keeps_committed_changes_and_only_one_copy(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from contextlib import closing
+        path=desk.DATA/m.PATH
+        path.parent.mkdir()
+        with closing(sqlite3.connect(path)) as writer:
+            writer.execute('PRAGMA journal_mode=WAL')
+            writer.executescript(m.SCHEMA)
+            writer.execute("INSERT INTO instruments VALUES('00700.HK','合成','HKD','stock','旧库','2026-05-18',0)")
+            writer.commit()
+            def open_once(_):
+                with m.connect(desk.DATA) as db:
+                    return tuple(db.execute('SELECT code,active FROM instruments').fetchone())
+            with ThreadPoolExecutor(max_workers=4) as workers:
+                self.assertEqual(list(workers.map(open_once,range(4))),[('00700.HK',0)]*4)
+        copy,=path.parent.glob('market.pre-v1-*.sqlite3')
+        with closing(sqlite3.connect(copy)) as db:
+            self.assertEqual(db.execute('PRAGMA user_version').fetchone()[0],0)
+            self.assertEqual(db.execute('SELECT code,active FROM instruments').fetchone(),('00700.HK',0))
+
+    def test_check_schema_and_keys_even_when_version_matches(self):
+        for version in (0,1):
+            for altered in ('missing_column','missing_key'):
+                base=desk.DATA/(altered+str(version))
+                path=base/m.PATH
+                path.parent.mkdir(parents=True)
+                sql=m.SCHEMA.replace('active INTEGER','hidden INTEGER') if altered=='missing_column' else (
+                    m.SCHEMA.replace('id TEXT PRIMARY KEY','id TEXT'))
+                with sqlite3.connect(path) as db:
+                    db.executescript(sql)
+                    db.execute('PRAGMA user_version='+str(version))
+                before=path.read_bytes()
+                with self.subTest(version=version,altered=altered), self.assertRaisesRegex(ValueError,'结构不兼容'):
+                    with m.connect(base):
+                        self.fail('unexpected write access')
+                self.assertEqual(path.read_bytes(),before)
+
     def test_archive_versions_capacity_and_rollback(self):
         with patch.object(m,'fetch',return_value=tx()):
             m.refresh('600519.SH')
@@ -122,6 +159,24 @@ class InvestmentStore(unittest.TestCase):
             m.restore(dest,json.dumps(dict(legacy,notes=[['broken']])))
         m.restore(dest,json.dumps(legacy))
         self.assertEqual(m.archive(dest),raw)
+
+    def test_reject_ambiguous_nonfinite_and_damaged_rows_then_restore_again(self):
+        with patch.object(m,'fetch',return_value=tx()):
+            m.refresh('600519.SH')
+        original=m.archive(desk.DATA)
+        rows=json.loads(original)
+        dest=desk.DATA/'copy'
+        invalid=[original[:-1],b'{"notes":[], '+original[1:],b'['*1200+b']'*1200]
+        for number in ('NaN','1e999','123456789123456789123456789'):
+            invalid.append(original.replace(b'52100',number.encode()))
+        for payload in ('{"value":1,"value":2}', '{"value":NaN}', None):
+            invalid.append(m.encoded(dict(rows,notes=[['row',None,None,None,'legacy',payload]])))
+        for i,bad in enumerate(invalid):
+            with self.subTest(i=i),self.assertRaises(ValueError):
+                m.restore(dest,bad)
+        self.assertEqual(m.archive(desk.DATA),original)
+        m.restore(dest,original)
+        self.assertEqual(m.archive(dest),original)
 
     def test_cumulative_revision_cutoffs_and_archived_lineage(self):
         code='600519.SH'

@@ -6,6 +6,24 @@ import json
 CN = timezone(timedelta(hours=8))
 
 
+def model_json(text):
+    """Decode a model reply before the per-task shape, evidence and scope checks."""
+    def unique(pairs):
+        obj=dict(pairs)
+        if len(obj)!=len(pairs):
+            raise ValueError('模型回复包含重复字段。')
+        return obj
+    try:
+        if type(text) is not str:
+            raise ValueError()
+        value=json.loads(text,object_pairs_hook=unique)
+        # Escaped lone surrogates and non-finite numbers must never reach a snapshot.
+        json.dumps(value,ensure_ascii=False,allow_nan=False).encode('utf-8')
+        return value
+    except (ValueError,RecursionError,TypeError):
+        raise ValueError('模型没有返回可核验的结构，未保存本轮。') from None
+
+
 def fingerprint(value):
     raw = json.dumps(value, ensure_ascii=False, sort_keys=True, allow_nan=False, separators=(',', ':'))
     return hashlib.sha256(raw.encode()).hexdigest()
@@ -63,6 +81,11 @@ def market(d):
     return sources.capabilities(d)
 
 
+def calendar_action(d):
+    from . import research_calendar
+    return research_calendar.action(d)
+
+
 def focus(d):
     if d['op']=='investLedgerReviewDecision':
         from . import thesis_review
@@ -76,9 +99,17 @@ def focus(d):
 
 def statement(d):
     from . import statements, financial_review
+    if d['op'] in ('investCounterStudy','investCounterPreview','investCounterGenerate'):
+        from . import counter_review
+        return counter_review.action(d)
+    if d['op'] in ('investPeerMatrix','investPeerPreview','investPeerGenerate'):
+        from . import comparisons
+        return comparisons.action(d)
     if d['op'] in ('investCommitmentPreview','investCommitmentGenerate'):
         from . import commitments
         return commitments.action(d)
+    if d['op'] in ('investReportSearch','investJointPreview','investJointGenerate'):
+        return financial_review.joint(d)
     if d['op'] in ('investFinancialPreview','investFinancialGenerate'):
         return financial_review.review(d)
     return financial_review.enrich(statements.action(d))
@@ -105,6 +136,47 @@ def paper_action(d):
 def hypothesis_action(d):
     from . import hypothesis as module
     return module.action(d)
+
+
+def experiment_action(d):
+    from . import experiments
+    return experiments.action(d)
+
+
+def industry_action(d):
+    from . import industry
+    return industry.action(d)
+
+
+def company_index(d):
+    from . import company_archive as index
+    return index.action(d)
+
+
+def research_report(d):
+    if d['op'] in ('investReportIdeaPreview','investReportIdeaGenerate'):
+        from . import report_ideas
+        return report_ideas.action(d)
+    if d['op'] not in ('investReportSave','investReportDraft','investReportList','investReportRead'):
+        from . import research_versions
+        return research_versions.action(d)
+    from . import research_archive
+    return research_archive.action(d)
+
+
+def research_step(d):
+    from . import research_ai
+    return research_ai.action(d)
+
+
+def research_evidence_read(d):
+    from . import research_evidence
+    return research_evidence.action(d)
+
+
+def research_run(d):
+    from . import research_runs
+    return research_runs.action(d)
 
 
 def strategy_run(d):
@@ -145,7 +217,41 @@ def alert(d):
             'investAlertAuto':alerts.review}[d['op']](d)
 
 
-ACTIONS = {'investCapacity':capacity,'investSources':market,'investDirectory':market,'investQuotes':market,
+def discovery_action(d):
+    from . import discovery
+    return discovery.action(d)
+
+
+ACTIONS = {'investExperimentPreview':experiment_action,'investExperimentGenerate':experiment_action,
+           'investExperimentCheck':experiment_action,'investExperimentRun':experiment_action,
+           'investExperimentList':experiment_action,'investExperimentRead':experiment_action,
+           'investExperimentReplay':experiment_action,'investExperimentCatalog':experiment_action,
+           'investExperimentPlan':experiment_action,'investExperimentConfirm':experiment_action,
+           'investIndustryRead':industry_action,'investIndustrySave':industry_action,
+           'investRelationRead':industry_action,'investRelationSave':industry_action,'investRelationRemove':industry_action,
+           'investIndustryImpact':industry_action,'investLedgerIndustry':industry_action,
+           'investIndustryMatrix':industry_action,
+           'investIndustryMaterials':industry_action,'investIndustryPage':industry_action,
+           'investIndustryPin':industry_action,'investIndustryUnpin':industry_action,
+           'investIndustryPreview':industry_action,'investIndustryGenerate':industry_action,
+           'investCompanyArchive':company_index,'investResearchLibrary':company_index,
+           'investCapacity':capacity,'investDiscover':discovery_action,
+           'investDiscoveryFeedback':discovery_action,'investSources':market,'investDirectory':market,'investQuotes':market,
+           'investReportIdeaPreview':research_report,'investReportIdeaGenerate':research_report,
+           'investReportSources':research_report,
+           'investReportExcerpts':research_report,
+           'investReportUpdate':research_report,
+           'investReportAppend':research_report,
+           'investReportCompare':research_report,
+           'investReportAskPreview':research_report,
+           'investReportAskGenerate':research_report,
+           'investReportSave':research_report,'investReportList':research_report,
+           'investReportRead':research_report,'investReportDraft':research_report,
+           'investStepPreview':research_step,'investStepGenerate':research_step,
+           'investEvidenceRead':research_evidence_read,'investCalculationRead':research_evidence_read,
+           'investRunStart':research_run,'investRunRead':research_run,'investRunList':research_run,
+           'investRunCancel':research_run,'investRunPause':research_run,
+           'investRunResume':research_run,'investRunRevoke':research_run,
            'investPaperList':paper_action,'investPaperRead':paper_action,'investPaperCreate':paper_action,
            'investPaperPlan':paper_action,'investPaperSubmit':paper_action,'investPaperCancel':paper_action,
            'investPaperMatch':paper_action,'investPaperAdvance':paper_action,
@@ -162,6 +268,9 @@ ACTIONS = {'investCapacity':capacity,'investSources':market,'investDirectory':ma
            'investWire':news,'investWireSync':news,'investWireLink':news,
            'investEventWindow':news,
            'investStatements':statement,'investStatementSync':statement,'investStatementLocate':statement,
+           'investCounterStudy':statement,'investCounterPreview':statement,'investCounterGenerate':statement,
+           'investPeerMatrix':statement,'investPeerPreview':statement,'investPeerGenerate':statement,
+           'investReportSearch':statement,'investJointPreview':statement,'investJointGenerate':statement,
            'investFinancialPreview':statement,'investFinancialGenerate':statement,
            'investCommitmentPreview':statement,'investCommitmentGenerate':statement,
            'investValuation':multiples,'investValuationSync':multiples,
@@ -174,6 +283,7 @@ ACTIONS = {'investCapacity':capacity,'investSources':market,'investDirectory':ma
            'investLedgerMark':personal,'investLedgerRules':personal,'investLedgerValue':personal,
            'investLedgerAIPreview':personal,'investLedgerAIGenerate':personal,
            'investLedgerFocus':focus,'investLedgerIdeas':personal,'investLedgerIdeaDraft':personal,
+           'investLedgerCalendar':calendar_action,'investLedgerCalendarEdit':calendar_action,
            'investLedgerReviewDecision':focus,
            'investLedgerRetro':periodic,'investLedgerRetroSave':periodic,
            'investLedgerRetroFeedback':periodic,'investLedgerRetroHistory':periodic,

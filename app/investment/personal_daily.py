@@ -9,7 +9,7 @@ from desk import check
 import engine
 import invest_reading as reading
 import invest_store as store
-from . import as_of, fingerprint, impact, ledger, relevance, theses, thesis_review, vault
+from . import as_of, fingerprint, model_json, impact, ledger, relevance, theses, thesis_review, vault
 
 SOURCES = ('event','report','signal','news')
 DEFAULT = dict(limit=3,sources=list(SOURCES),topics=[])
@@ -305,7 +305,7 @@ def compose(d,plan):
 
 def interpret(raw,cases,selected):
     try:
-        rows = json.loads(raw)
+        rows = model_json(raw)
         check(isinstance(rows,list) and len(rows)==len(cases),'')
         answers = {}
         for rank,x in enumerate(rows,1):

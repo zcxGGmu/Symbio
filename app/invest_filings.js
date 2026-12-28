@@ -30,7 +30,7 @@ const InvestFilings=(()=>{
  }
  function marked(p,item){
    if(!p.text)return '本页无可提取文字，请切换至原页图。'
-   if(item?.page!==p.page)return html(p.text)
+   if(item?.page!==p.page||!item?.text)return html(p.text)
    const a=item.offset,b=a+item.text.length
    if(p.text.slice(a,b)!==item.text)return '提取文字已变化，请核对原页。原引用如下\n'+html(item.text)
    return html(p.text.slice(0,a))+'<mark>'+html(item.text)+'</mark>'+html(p.text.slice(b))
@@ -117,6 +117,8 @@ const InvestFilings=(()=>{
      }
      const data=await api('investFilingOpen',{id},c.zone)
      if(!c.active()||!c.pop.open||!loading.isConnected||s.code!==v.code)return
+     if(focus&&(data.doc.code!==focus.code||data.doc.id!==focus.file||data.doc.digest!==focus.digest||
+       page!==focus.page||!data.pages.some(p=>p.page===page)))throw Error('原简报引用的文件或页码已变化，请重新核对。')
      v.filing={...data,page,image:false,focus}
      reader(c)
    }catch(e){loading.innerHTML=`<p>${html(e.message)}</p>${c.btn('pdfList','返回原文库',v.pdfFilter,'accent')}`}

@@ -1,5 +1,6 @@
 #import <Cocoa/Cocoa.h>
 #import <WebKit/WebKit.h>
+#import <stdio.h>
 
 // The window and the navigation model belong to the Mac application.
 // WebKit renders only the board, local documents and the installed DSH UI.
@@ -315,6 +316,97 @@ static NSTextField *label(NSString *s,CGFloat size,NSFontWeight weight,int color
 }
 @end
 
+// Only a real click inside the video desk or its delivery dialog can request a save.
+// Use a separate script world so that the page and embedded agents cannot post requests.
+static void installVideoDownloads(WKUserContentController *controller,id<WKScriptMessageHandler> owner) {
+    WKContentWorld *world=WKContentWorld.defaultClientWorld;
+    [controller addScriptMessageHandler:owner contentWorld:world name:@"videoSave"];
+    NSString *script=
+        @"document.addEventListener('click',e=>{"
+         "const a=e.composedPath().find(n=>n instanceof HTMLAnchorElement&&n.hasAttribute('download'));"
+         "const desk=document.getElementById('production');"
+         "if(!a||!desk||desk.hidden)return;"
+         "const path=a.getAttribute('href')||'';"
+         "if(path.endsWith('/delivery.zip')?!a.closest('#pop[open] #content'):a.getRootNode()!==desk.shadowRoot)return;"
+         "e.preventDefault();"
+         "if(e.isTrusted&&e.button===0)window.webkit.messageHandlers.videoSave.postMessage({path,name:a.download});"
+         "},true)";
+    [controller addUserScript:[[WKUserScript alloc] initWithSource:script
+        injectionTime:WKUserScriptInjectionTimeAtDocumentStart forMainFrameOnly:YES inContentWorld:world]];
+}
+
+static NSURL *videoDownloadURL(NSString *path) {
+    if(![path isKindOfClass:NSString.class]||path.length<60||path.length>80)return nil;
+    NSString *allowed=@"/production/[0-9a-f]{48}/(film\\.mp4|captions\\.srt|delivery\\.zip|[123](standard|wide)\\.jpg)";
+    if([path rangeOfString:allowed options:NSRegularExpressionSearch].length!=path.length)return nil;
+    return [NSURL URLWithString:[rootURL stringByAppendingString:path]];
+}
+
+// Write serially beside the destination. Only a complete response replaces a file
+// approved in the save panel. Neither the one-hour URL nor the desktop key is saved.
+@interface VideoTransfer : NSObject<NSURLSessionDataDelegate>
+@property(strong) NSURL *source,*staged;
+@property(strong) NSFileHandle *file;
+@property(strong) NSURLSessionDataTask *task;
+@property(copy) void (^finished)(BOOL);
+@property unsigned long long received,expected;
+@property BOOL cancelled;
+@end
+@implementation VideoTransfer
+- (void)start:(NSURL *)source destination:(NSURL *)dest finished:(void (^)(BOOL))finished {
+    NSFileManager *manager=NSFileManager.defaultManager;
+    NSURL *dir=[manager URLForDirectory:NSItemReplacementDirectory inDomain:NSUserDomainMask
+                       appropriateForURL:dest create:YES error:NULL];
+    NSURL *staged=self.staged=[dir URLByAppendingPathComponent:@"video.part"];
+    if(!dir||![manager createFileAtPath:staged.path contents:nil attributes:@{NSFilePosixPermissions:@0600}]||
+       !(self.file=[NSFileHandle fileHandleForWritingToURL:staged error:NULL])){
+        if(dir)[manager removeItemAtURL:dir error:NULL];
+        finished(NO);return;
+    }
+    self.source=source;
+    NSURLSessionConfiguration *cfg=NSURLSessionConfiguration.ephemeralSessionConfiguration;
+    cfg.URLCache=nil;cfg.HTTPCookieStorage=nil;cfg.URLCredentialStorage=nil;cfg.connectionProxyDictionary=@{};
+    cfg.timeoutIntervalForRequest=90;
+    NSURLSession *session=[NSURLSession sessionWithConfiguration:cfg delegate:self delegateQueue:nil];
+    self.task=[session dataTaskWithURL:source];
+    self.finished=^(BOOL ok){
+        if(ok)ok=rename(staged.fileSystemRepresentation,dest.fileSystemRepresentation)==0;
+        [manager removeItemAtURL:dir error:NULL];
+        finished(ok);
+    };
+    [self.task resume];
+    [session finishTasksAndInvalidate];
+}
+- (void)URLSession:(NSURLSession *)s task:(NSURLSessionTask *)t willPerformHTTPRedirection:(NSHTTPURLResponse *)response
+        newRequest:(NSURLRequest *)request completionHandler:(void (^)(NSURLRequest *))done {done(nil);}
+- (void)URLSession:(NSURLSession *)s task:(NSURLSessionTask *)t didReceiveChallenge:(NSURLAuthenticationChallenge *)challenge
+        completionHandler:(void (^)(NSURLSessionAuthChallengeDisposition,NSURLCredential *))done {
+    done(NSURLSessionAuthChallengeCancelAuthenticationChallenge,nil);
+}
+- (void)URLSession:(NSURLSession *)s dataTask:(NSURLSessionDataTask *)task didReceiveResponse:(NSURLResponse *)response
+        completionHandler:(void (^)(NSURLSessionResponseDisposition))done {
+    NSDictionary *types=@{@"jpg":@[@"image/jpeg"],@"mp4":@[@"video/mp4"],@"zip":@[@"application/zip"],
+                          @"srt":@[@"application/x-subrip",@"application/octet-stream",@"text/plain",@"text/srt"]};
+    BOOL ok=[response isKindOfClass:NSHTTPURLResponse.class]&&[(NSHTTPURLResponse *)response statusCode]==200&&
+        [response.URL isEqual:self.source]&&[types[self.source.pathExtension] containsObject:response.MIMEType.lowercaseString]&&
+        response.expectedContentLength>0;
+    if(ok)self.expected=response.expectedContentLength;
+    done(ok?NSURLSessionResponseAllow:NSURLSessionResponseCancel);
+}
+- (void)URLSession:(NSURLSession *)s dataTask:(NSURLSessionDataTask *)task didReceiveData:(NSData *)data {
+    if(data.length>self.expected-self.received||![self.file writeData:data error:NULL]){[task cancel];return;}
+    self.received+=data.length;
+}
+- (void)URLSession:(NSURLSession *)s task:(NSURLSessionTask *)task didCompleteWithError:(NSError *)error {
+    BOOL ok=!error&&self.expected>0&&self.received==self.expected&&[self.file synchronizeAndReturnError:NULL];
+    ok=[self.file closeAndReturnError:NULL]&&ok;
+    dispatch_async(dispatch_get_main_queue(),^{
+        self.finished(ok&&!self.cancelled);
+        self.finished=nil;self.task=nil;
+    });
+}
+@end
+
 @interface Symbio : NSObject<NSApplicationDelegate,NSWindowDelegate,NSToolbarDelegate,WKUIDelegate,WKNavigationDelegate,WKScriptMessageHandler,SceneNavigation>
 @property(strong) NSWindow *window;
 @property(strong) Sidebar *sidebar;
@@ -322,6 +414,7 @@ static NSTextField *label(NSString *s,CGFloat size,NSFontWeight weight,int color
 @property BOOL readingFocus,investmentFocus,settingsOpen;
 @property(copy) NSDictionary *appearance;
 @property(strong) WKWebView *board;
+@property(strong) VideoTransfer *videoTransfer;
 @property(strong) NSView *cover;
 @property(strong) NSTextField *message;
 @property(strong) NSProgressIndicator *spinner;
@@ -502,10 +595,49 @@ static NSTextField *label(NSString *s,CGFloat size,NSFontWeight weight,int color
     self.message.font=[NSFont systemFontOfSize:size+1 weight:NSFontWeightMedium];
     [self fit];
 }
+- (void)saveVideo:(NSDictionary *)body {
+    NSURL *source=videoDownloadURL(body[@"path"]);
+    if(!source||!self.loaded||self.quitting||!self.server.isRunning||self.videoTransfer||
+       self.window.attachedSheet||self.settingsOpen||!self.sidebar.rows[@"video"].chosen)return;
+    NSSavePanel *panel=NSSavePanel.savePanel;
+    NSString *name=body[@"name"];
+    panel.nameFieldStringValue=[source.lastPathComponent isEqual:@"delivery.zip"]&&
+        [name isKindOfClass:NSString.class]&&name.length<32&&name.length&&
+        [name rangeOfString:@"交付-v[1-9][0-9]*\\.zip" options:NSRegularExpressionSearch].length==name.length?
+        name:source.lastPathComponent;
+    VideoTransfer *transfer=self.videoTransfer=[VideoTransfer new];
+    NSTask *server=self.server;
+    [panel beginSheetModalForWindow:self.window completionHandler:^(NSModalResponse result){
+        if(result!=NSModalResponseOK){self.videoTransfer=nil;return;}
+        if(self.server!=server||!server.isRunning){
+            self.videoTransfer=nil;[self notify:@"本机服务已断开，请重新打开工程后再试。"];return;
+        }
+        NSURL *target=panel.URL;
+        if(!target.isFileURL||![target.pathExtension.lowercaseString isEqual:source.pathExtension]){
+            self.videoTransfer=nil;[self notify:@"请保留原文件的扩展名。"];return;
+        }
+        NSAlert *progress=[NSAlert new];
+        progress.messageText=@"正在保存视频交付文件…";
+        progress.informativeText=target.lastPathComponent;
+        [progress addButtonWithTitle:@"取消"];
+        [progress beginSheetModalForWindow:self.window completionHandler:^(NSModalResponse code){
+            if(code==NSAlertFirstButtonReturn){transfer.cancelled=YES;[transfer.task cancel];}
+        }];
+        [transfer start:source destination:target finished:^(BOOL ok){
+            self.videoTransfer=nil;
+            if(progress.window.sheetParent)[self.window endSheet:progress.window returnCode:NSModalResponseStop];
+            if(!ok&&!transfer.cancelled)[self notify:@"未能保存。请检查磁盘空间，重新打开工程或导出交付包后再试。"];
+        }];
+    }];
+}
 - (void)userContentController:(WKUserContentController *)c didReceiveScriptMessage:(WKScriptMessage *)m {
     if(m.webView!=self.board||!m.frameInfo.isMainFrame||![m.body isKindOfClass:NSDictionary.class])return;
     WKSecurityOrigin *origin=m.frameInfo.securityOrigin;
     if(![origin.host isEqual:@"127.0.0.1"]||origin.port!=18761||![origin.protocol isEqual:@"http"])return;
+    if([m.name isEqual:@"videoSave"]){
+        if([m.world isEqual:WKContentWorld.defaultClientWorld])[self saveVideo:m.body];
+        return;
+    }
     if([m.body[@"settingsAction"] isKindOfClass:NSString.class]){
         [self settingsAction:m.body[@"settingsAction"] value:m.body[@"value"]];
         return;
@@ -548,6 +680,11 @@ static NSTextField *label(NSString *s,CGFloat size,NSFontWeight weight,int color
     self.board.frame=NSMakeRect(side,0,bounds.size.width-side,bounds.size.height);
     self.cover.frame=self.board.frame;
 }
+- (void)protectHiddenWorkspace {
+    if(self.loaded)[self.board evaluateJavaScript:@"window.SymbioDesktop?.hide()" completionHandler:nil];
+}
+- (void)applicationDidHide:(NSNotification *)n {[self protectHiddenWorkspace];}
+- (void)windowDidMiniaturize:(NSNotification *)n {if(n.object==self.window)[self protectHiddenWorkspace];}
 - (void)windowDidResize:(NSNotification *)n {if(n.object==self.window)[self fit];}
 - (void)buildWindow {
     NSRect screen=NSScreen.mainScreen.visibleFrame;
@@ -567,6 +704,7 @@ static NSTextField *label(NSString *s,CGFloat size,NSFontWeight weight,int color
     [w.contentView addSubview:self.sidebar];
     WKWebViewConfiguration *cfg=[WKWebViewConfiguration new];
     [cfg.userContentController addScriptMessageHandler:self name:@"symbio"];
+    installVideoDownloads(cfg.userContentController,self);
     self.board=[[WKWebView alloc] initWithFrame:NSZeroRect configuration:cfg];
     self.board.navigationDelegate=self;self.board.UIDelegate=self;
     [w.contentView addSubview:self.board];
@@ -740,6 +878,7 @@ static NSTextField *label(NSString *s,CGFloat size,NSFontWeight weight,int color
         [self cancelQuit:@"本机服务暂时没有响应，请重试。"];
 }
 - (NSApplicationTerminateReply)applicationShouldTerminate:(NSApplication *)sender {
+    if(self.videoTransfer)return NSTerminateCancel;
     if(!self.server.isRunning)return NSTerminateNow;
     if(self.quitting)return NSTerminateLater;
     self.quitting=YES;
@@ -753,7 +892,7 @@ static NSTextField *label(NSString *s,CGFloat size,NSFontWeight weight,int color
             if(error||![value isEqual:@"ready"]){
                 NSAlert *a=[NSAlert new];
                 a.messageText=@"要放弃尚未保存的内容并退出吗？";
-                a.informativeText=@"未保存的阅读内容、未发送的消息或正在编辑的表单可能丢失。";
+                a.informativeText=@"未保存的阅读内容、投资研究草稿、未发送的消息或正在编辑的表单可能丢失。";
                 [a addButtonWithTitle:@"继续编辑"];[a addButtonWithTitle:@"放弃并退出"];
                 if([a runModal]!=NSAlertSecondButtonReturn){[self cancelQuit:nil];return;}
             }

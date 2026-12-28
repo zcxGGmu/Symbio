@@ -531,9 +531,17 @@ def _write_backup(base,tmp):
         for rel,content in book_archive.snapshot(base,practice=getattr(ZONE,'practice',False)).items():
             entries[rel]=hashlib.sha256(content).hexdigest()
             z.writestr(rel,content)
+        import studio_archive
+        studio_archive.add_to_zip(base,z,entries,practice=getattr(ZONE,'practice',False))
         z.writestr('清单.json',json.dumps(entries,ensure_ascii=False,indent=2))
     with zipfile.ZipFile(tmp) as z:
-        check(z.testzip() is None and all(hashlib.sha256(z.read(n)).hexdigest()==h for n,h in entries.items()),'备份校验失败。')
+        check(len(z.infolist())==len(entries)+1 and json.loads(z.read('清单.json'))==entries,'备份清单校验失败。')
+        for name,expected in entries.items():
+            digest=hashlib.sha256()
+            with z.open(name) as src:
+                for block in iter(lambda:src.read(1024*1024),b''):
+                    digest.update(block)
+            check(digest.hexdigest()==expected,'备份校验失败。')
     return len(entries)
 
 

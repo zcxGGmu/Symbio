@@ -3,6 +3,7 @@ from datetime import date
 import hashlib
 import json
 import re
+import threading
 
 import desk
 import engine
@@ -17,6 +18,7 @@ PROMPT = """为 A 股、港股投资者做收盘研究简报。主动挑出最�
 IMPACT = re.compile(r'更正|修[订訂]|[违違][约約]|重大|[诉訴][讼訟]|[亏虧][损損]|[减減]持|'
                     r'回[购購]|收[购購]|[关關][联連]|[担擔]保|[风風][险險]|[减減]值|盈利警告|[预預]告')
 CAP = 5
+GENERATING = threading.Lock()
 
 
 def fingerprint(obj):
@@ -39,7 +41,7 @@ def market(stock):
                 title='收盘日线', date=end['date'], text=text, move=move, ratio=ratio, bars=rows)
 
 
-def plan(stocks, day, used):
+def plan(stocks, day, used, cap=CAP):
     candidates = []
     for s in stocks:
         for x in s['library']:
@@ -58,7 +60,7 @@ def plan(stocks, day, used):
     chosen = {}
     for _,x in ordered:
         chosen.setdefault((x['code'],x['report']), x)
-    return list(chosen.values())[:CAP]
+    return list(chosen.values())[:cap]
 
 
 def overview(db, stocks):
@@ -67,16 +69,44 @@ def overview(db, stocks):
     for r in db.execute("SELECT * FROM notes WHERE kind='brief' ORDER BY rowid DESC LIMIT 60"):
         doc = json.loads(r['payload'])
         history.append(dict(id=r['id'], day=r['asof'], created=r['created'], count=len(doc['findings']),
-                            files=len(doc['files']), model=doc['model'],marketKey=doc.get('marketKey')))
+                            files=len(doc['files']), model=doc['model'], marketKey=doc.get('marketKey'),
+                            scope=doc.get('scope'), automatic=doc.get('automatic',False),
+                            snapshot=doc.get('snapshot')))
         used.update(x['id'] for x in doc['files'])
     import invest_schedule
-    return dict(day=day, picks=plan(stocks,day,used), history=history, clock=invest_schedule.status())
+    candidates = plan(stocks,day,used,None)
+    return dict(day=day, picks=candidates[:CAP], candidates=candidates, history=history, clock=invest_schedule.status())
 
 
-def prepare():
-    picks = store.snapshot()['daily']['picks']
+def selection(data, scope=None):
+    available = {s['code']: s for s in data['stocks']}
+    desk.check(available, '请先建立股票池。')
+    if scope is None:
+        scope = dict(codes=list(available), limit=CAP)
+    desk.check(type(scope) is dict and set(scope)=={'codes', 'limit'}, '请重新确认简报范围。')
+    codes, limit = scope['codes'], scope['limit']
+    desk.check(type(codes) is list and 0 < len(codes) <= store.MAX_STOCKS
+               and all(type(k) is str and k in available for k in codes) and len(set(codes))==len(codes),
+               '范围为空、重复或证券已移出，请重新选择。')
+    desk.check(type(limit) is int and 0 <= limit <= CAP, '原件上限应在 0 到 5 之间。')
+    return dict(codes=sorted(codes), limit=limit)
+
+
+def selected(data, scope=None):
+    policy = selection(data, scope)
+    codes = policy['codes']
+    daily = data['daily']
+    stocks = sorted((s for s in data['stocks'] if s['code'] in codes), key=lambda s:s['code'])
+    picks = [x for x in daily.get('candidates',daily['picks']) if x['code'] in codes][:policy['limit']]
+    return policy, stocks, picks
+
+
+def prepare(scope=None, guard=None):
+    _, _, picks = selected(store.snapshot(), scope)
     failed = []
     for x in picks:
+        if guard:
+            guard()
         try:
             filings.collect(x['code'], x['uid'])
         except (ValueError, OSError):
@@ -84,19 +114,21 @@ def prepare():
     return dict(failed=failed)
 
 
-def packet(data):
+def packet(data, scope=None):
+    policy, stocks, picks = selected(data, scope)
     daily = data['daily']
     items, files, missing = [], [], []
-    for stock in data['stocks']:
+    for stock in stocks:
         items.append(dict(market(stock),id='M'+str(len(items)+1)))
     desk.check(items,'请先建立股票池。')
     market_key = fingerprint(items)
-    for x in daily['picks']:
+    for x in picks:
         if not x['file']:
             missing.append(x)
             continue
-        doc = filings.read(x['file'])
         try:
+            doc = filings.read(x['file'])
+            desk.check(doc['code']==x['code'] and doc['uid']==x['uid'], '文件来源不符。')
             parts, coverage = reading.excerpts(doc, limit=2350)
         except (OSError, ValueError):
             missing.append(x)
@@ -105,11 +137,11 @@ def packet(data):
         for p in parts:
             items.append(dict(p, id='D'+str(len(items)+1), code=x['code'], name=x['name'], title=x['title'],
                               date=x['date'], source=x['source'], file=doc['id'], digest=doc['digest'], url=doc['url']))
-    return dict(day=daily['day'], pool=len(data['stocks']), items=items, files=files, missing=missing, marketKey=market_key)
+    return dict(day=daily['day'], pool=len(stocks), scope=policy, items=items, files=files, missing=missing, marketKey=market_key)
 
 
-def compose(data):
-    bundle = packet(data)
+def compose(data, scope=None):
+    bundle = packet(data, scope)
     material = [{k:x[k] for k in ('id','code','name','title','date','text','page','ocr') if k in x}
                 for x in bundle['items']]
     prompt = PROMPT+reading.FORMAT+'\n'+json.dumps(dict(day=bundle['day'],evidence=material),
@@ -119,13 +151,31 @@ def compose(data):
     return bundle, prompt, ctx
 
 
-def generate(prepared, ticket, automatic=False):
+def duplicate(day, snapshot):
+    with store.connect() as db:
+        for ident, payload in db.execute("SELECT id,payload FROM notes WHERE kind='brief' AND asof=?", (day,)):
+            if json.loads(payload).get('snapshot')==snapshot:
+                return ident
+
+
+def generate(prepared, ticket, automatic=False, reserve=None):
+    desk.check(GENERATING.acquire(False), '正在生成简报，请稍后查看历史。')
+    try:
+        return _generate(prepared,ticket,automatic,reserve)
+    finally:
+        GENERATING.release()
+
+
+def _generate(prepared, ticket, automatic, reserve):
     bundle, prompt, ctx = prepared
+    desk.check(not duplicate(bundle['day'],ctx['snapshot']), '相同资料已有简报，请打开今日存档。')
+    if reserve:
+        reserve()
     trace = {}
     reply = engine.generate(prompt, ticket=ticket, context=ctx, trace=trace)
     with store.connect() as db:
         db.execute('BEGIN IMMEDIATE')
-        desk.check(fingerprint(packet(store.snapshot()))==ctx['snapshot'],
+        desk.check(fingerprint(packet(store.snapshot(),bundle['scope']))==ctx['snapshot'],
                    '行情、原件或候选范围发生变化，已放弃过期简报。请重新预览。')
         return save(db,bundle,reply,ctx,trace,automatic)
 
@@ -145,7 +195,7 @@ def save(db,bundle,reply,ctx,trace,automatic):
 
 def action(d):
     if d['op']=='investBriefPrepare':
-        return prepare()
+        return prepare(d.get('scope'))
     if d['op']=='investBriefOpen':
         with store.connect() as db:
             r = db.execute("SELECT * FROM notes WHERE kind='brief' AND id=?", (desk.ident(d.get('id')),)).fetchone()
@@ -153,8 +203,10 @@ def action(d):
         doc = dict(json.loads(r['payload']),id=r['id'],created=r['created'])
         desk.check('audit' not in doc or reading.audited(doc),'简报证据或发现记录已变化，请核对备份。')
         return doc
-    prepared = compose(store.snapshot())
+    prepared = compose(store.snapshot(), d.get('scope'))
     if d['op']=='investBriefPreview':
         bundle, prompt, ctx = prepared
-        return dict(prompt=prompt, files=bundle['files'], missing=bundle['missing'], **engine.preview(prompt,ctx))
+        existing = duplicate(bundle['day'],ctx['snapshot'])
+        result = dict(prompt=prompt, files=bundle['files'], missing=bundle['missing'], scope=bundle['scope'])
+        return dict(result, existing=existing) if existing else dict(result, **engine.preview(prompt,ctx))
     return generate(prepared, d.get('ticket'))

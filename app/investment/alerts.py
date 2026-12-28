@@ -12,7 +12,7 @@ import invest_brief
 import invest_filings
 import invest_reading
 import invest_store as store
-from . import fingerprint
+from . import fingerprint, model_json
 
 
 DEFAULTS = dict(price=5, volume=2, gap=3, events=True, cooldown=60, mute='', rev=0)
@@ -459,7 +459,7 @@ def compose(d):
 
 def interpret(raw,items,code):
     try:
-        answer=json.loads(raw)
+        answer=model_json(raw)
         if answer=={'empty':True}:
             return None
         ids={x['id']:x for x in items}

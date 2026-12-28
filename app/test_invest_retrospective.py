@@ -8,7 +8,7 @@ import invest_filings as filings
 import invest_store as store
 import restore_backup
 from ai_mock import mock_text
-from investment import retrospective as retro
+from investment import retrospective as retro, vault
 from test_invest_ledger import CODE, entry, trade
 from test_invest_portfolio import quote
 from test_invest_store import NOW
@@ -26,6 +26,38 @@ def groups(report):
 
 
 class CalendarReports(ReviewCase):
+    def test_lock_seals_edits_for_same_period_without_signing(self):
+        self.thesis()
+        saved=self.update('Save',snapshot=self.plan()['snapshot'],confirm=True,opinion='原文')
+        period=saved['report']['period']
+        edit=dict(unit='week',start=period['start'],text='临时意见 DraftX')
+        self.call('Lock',opinionDraft=edit)
+        self.assertNotIn('DraftX',repr(vault._drafts))
+        with self.assertRaisesRegex(ValueError,'锁定'):
+            self.call('Retro')
+        self.start()
+        self.assertIsNone(self.call('Retro',unit='month')['opinionDraft'])
+        self.assertIsNone(self.call('Retro',day=period['previous'])['opinionDraft'])
+        current=self.call('Retro')
+        self.assertEqual(current['opinionDraft'],edit['text'])
+        self.assertEqual(current['opinion'],'原文')
+        self.assertEqual(current['history'],saved['history'])
+        self.assertNotIn('DraftX',str(self.call('RetroHistory',id=saved['saved'])))
+        self.assertIsNone(self.call('Retro',discardDraft=True)['opinionDraft'])
+        self.call('Lock',opinionDraft=dict(edit,text=''))
+        self.start()
+        self.assertEqual(self.call('Retro')['opinionDraft'],'')
+        result=self.update('Save',snapshot=self.plan()['snapshot'],confirm=True,opinion='新版本')
+        self.assertIsNone(result['opinionDraft'])
+        self.assertEqual(result['opinion'],'新版本')
+        self.assertIsNone(self.call('Retro')['opinionDraft'])
+
+    def test_invalid_edit_cannot_prevent_lock(self):
+        with self.assertRaises(ValueError):
+            self.call('Lock',opinionDraft={})
+        with self.assertRaisesRegex(ValueError,'锁定'):
+            self.call('Retro')
+
     def plan(self,**args):
         return self.call('Retro',**args)['report']
 
@@ -42,6 +74,21 @@ class CalendarReports(ReviewCase):
         snap = self.plan()['snapshot']
         preview = self.call('RetroPreview',snapshot=snap)
         return preview,dict(ticket=preview['ticket'],snapshot=snap)
+
+    def test_quality_separates_gain_revisions_and_overdue(self):
+        self.thesis(due='2026-05-17')
+        quote(10,'2026-05-15')
+        quote(12)
+        self.reports(sales=990)
+        self.decide(self.call('Focus'),decision='修订',logic='需要核对回款与收入同步性')
+        r=self.plan()
+        self.assertEqual(r['totals']['CNY'],'200.00')
+        old,new=r['quality']['rows']
+        self.assertTrue(old['late'] and old['revised'])
+        self.assertEqual(old['state'],'削弱')
+        self.assertIn(old['facts'][0],r['facts'])
+        self.assertEqual(new['state'],'未验证')
+        self.assertEqual(r['quality']['counts']['修订'],1)
 
     def test_gain_does_not_erase_missed_deadline_and_counterexample(self):
         idea = self.thesis(due='2026-05-17')
@@ -72,6 +119,7 @@ class CalendarReports(ReviewCase):
         r = self.plan()
         self.assertEqual(r['totals']['CNY'],'-100.00')
         self.assertEqual(r['positions'][CODE]['state'],'支持')
+        self.assertEqual(r['quality']['counts']['支持'],1)
         self.assertNotIn('late',groups(r))
         past = self.plan(day='2026-05-11')
         self.assertEqual(past['period']['end'],'2026-05-17')
@@ -84,9 +132,27 @@ class CalendarReports(ReviewCase):
         self.assertEqual(m['totals'],dict(CNY='-102.00'))
         feb = self.plan(unit='month',day='2024-02-14')['period']
         self.assertEqual((feb['end'],feb['following']),('2024-02-29','2024-03-01'))
-        for bad in [dict(unit='year'),dict(day='2026-05-20')]:
+        for bad in [dict(unit='quarter'),dict(day='2026-05-20')]:
             with self.assertRaises(ValueError):
                 self.plan(**bad)
+
+    def test_period_editions_do_not_share_opinion_or_change_old_versions(self):
+        p=self.plan(unit='year',day='2024-02-29')['period']
+        self.assertEqual((p['start'],p['end'],p['following']),('2024-01-01','2024-12-31','2025-01-01'))
+        for unit in ('week','month','year'):
+            r=self.call('Retro',unit=unit)
+            self.assertFalse(r['opinion'])
+            self.assertTrue(r['report']['period']['partial'])
+            args=dict(snapshot=r['report']['snapshot'],confirm=True,unit=unit)
+            a=self.update('Save',opinion='本人意见'+unit,**args)
+            b=self.update('Save',opinion='第二版'+unit,**args)
+            self.assertEqual(self.update('Save',opinion='第二版'+unit,**args)['saved'],b['saved'])
+            self.assertEqual(self.call('RetroHistory',id=a['saved'])['opinion'],'本人意见'+unit)
+            self.assertEqual(self.call('RetroHistory',id=b['saved'])['previous'],a['saved'])
+            with self.assertRaises(ValueError):
+                self.update('Save',opinion='超'*801,**args)
+        self.assertEqual(len(self.call('Retro')['history']),6)
+        self.assertEqual(self.call('Retro',unit='year')['opinion'],'第二版year')
 
     def test_closed_position_deposits_dividends_fees_and_hkd_not_combined(self):
         quote(10,'2026-05-15')
@@ -150,6 +216,93 @@ class CalendarReports(ReviewCase):
         self.feedback(r,'weak','撤销偏好')
         self.assertFalse(self.call('Retro')['plans'])
         self.assertEqual(len(self.call('Retro')['feedback']),11)
+
+    def customize(self,mode,**options):
+        return self.update('Feedback',snapshot=self.plan()['snapshot'],mode=mode,confirm=True,**options)
+
+    def test_switch_stops_applying_feedback_to_review_focus_and_model(self):
+        self.thesis(due='2026-05-16')
+        self.thesis(due='2026-05-17',logic='独立记录')
+        self.reports(sales=990)
+        r=self.plan()
+        case=groups(r)['late']['rows'][0]['id']
+        r=self.feedback(r,case,'误报',note='仅本人查看的理由')
+        r=self.feedback(r,'late','暂停提醒',note='暂停原因')
+        self.assertEqual(self.call('Focus')['retro']['repeated'],0)
+        saved=self.update('Save',snapshot=r['snapshot'],confirm=True)
+        old=self.customize('principle',note='私人原则')
+        disabled=self.customize('personalize',enabled=False)
+        self.assertFalse(disabled['personalized'])
+        self.assertNotRegex(str(disabled),'仅本人查看|暂停原因|私人原则|暂停提醒')
+        self.assertEqual(disabled['plans']+disabled['feedback']+disabled['principles'],[])
+        self.assertEqual(self.call('Focus')['retro']['repeated'],1)
+        self.assertNotEqual(disabled['report']['snapshot'],saved['report']['snapshot'])
+        self.assertTrue(groups(disabled['report'])['late']['repeated'])
+        with self.assertRaises(ValueError):
+            self.feedback(disabled['report'],case,'有用')
+        with self.assertRaises(ValueError):
+            self.customize('principle',note='锁定时写入')
+        with mock_text(reply()) as send:
+            p,_=self.offer()
+            self.assertIn('late',[x['kind'] for x in p['mapping'].values()])
+            self.assertNotRegex(p['prompt'],'仅本人查看|暂停原因|私人原则')
+            send.assert_not_called()
+        enabled=self.customize('personalize',enabled=True)
+        self.assertEqual(enabled['principles'],old['principles'])
+        self.assertEqual(enabled['plans'][0]['preference'],'暂停提醒')
+        r=self.feedback(enabled['report'],'late','恢复提醒')
+        r=self.feedback(r,case,'撤销反馈')
+        self.assertTrue(groups(r)['late']['repeated'])
+        self.assertFalse(groups(self.call('RetroHistory',id=saved['saved'])['report'])['late']['repeated'])
+
+    def test_disabled_does_not_auto_open_previous_ai_result_after_restore(self):
+        self.thesis(due='2026-05-17')
+        self.customize('principle',note='本人核对结果')
+        with mock_text(reply()):
+            _,args=self.offer()
+            prior=self.update('Generate',**args)
+        self.assertTrue(prior['answers'])
+        current=self.customize('personalize',enabled=False)
+        self.assertFalse(current['answers'])
+        self.assertFalse(current['saved'])
+        dest=restore_backup.restore(desk.backup()['path'],desk.DATA/'private-prefs')
+        with patch.object(desk,'DATA',dest):
+            self.start()
+            fresh=self.call('Retro')
+            self.assertNotIn('本人核对结果',str(fresh))
+            self.assertEqual(fresh['answers'],[])
+            self.assertEqual(self.call('RetroHistory',id=prior['saved'])['answers'],prior['answers'])
+            restored=self.customize('personalize',enabled=True)
+            self.assertEqual(restored['principles'],prior['principles'])
+            self.call('Lock')
+
+    def test_personal_principle_is_manual_encrypted_and_revocable(self):
+        self.thesis(due='2026-05-17')
+        for mode,fields in [('principle',dict(note=' ')),('principle',dict(note='字'*301)),
+                            ('revoke',dict(target='bad')),('personalize',dict(enabled='true'))]:
+            with self.assertRaises(ValueError):
+                self.customize(mode,**fields)
+        original=self.plan()['snapshot']
+        with self.assertRaises(ValueError):
+            self.call('RetroFeedback',mode='principle',note='未确认',snapshot=original)
+        first=self.customize('principle',note='原件核实第一项')
+        rule=first['principles'][0]
+        self.assertEqual(original,first['report']['snapshot'])
+        updated=self.customize('principle',target=rule['id'],note='私人核验标准')
+        self.assertEqual(updated['principles'][0]['version'],2)
+        self.assertNotIn('私人核验标准'.encode(),store.archive(desk.root()))
+        with mock_text(reply()):
+            p,args=self.offer()
+            self.assertNotRegex(p['prompt'],'私人核验标准|原件核实')
+            self.assertEqual(self.update('Generate',**args)['principles'],updated['principles'])
+        with self.assertRaises(ValueError):
+            self.customize('principle',note='私人核验标准')
+        self.assertEqual(self.customize('revoke',target=rule['id'])['principles'],[])
+        with self.assertRaises(ValueError):
+            self.customize('principle',target=rule['id'],note='恢复旧版')
+        self.call('Lock')
+        with self.assertRaises(ValueError):
+            self.call('Retro')
 
     def test_same_day_buys_backfills_and_no_inference_after_the_fact(self):
         self.post(entry('deposit',16,amount='6000'),trade(day=17),trade(day=19),trade(day=19))
@@ -216,6 +369,41 @@ class CalendarReports(ReviewCase):
         self.assertEqual(r['positions'][CODE]['state'],'未知')
         with self.assertRaises(ValueError):
             self.call('RetroPreview',snapshot=r['snapshot'])
+
+    def test_manual_followups_respect_cutoff_and_completion(self):
+        book=dict(researchCalendar={CODE:{'task':dict(updated=NOW.isoformat(),done=False,
+                                                       source=dict(title='核对原件'),due='')}})
+        with store.connect() as db:
+            def rows(end):
+                return retro.activity(db,book,dict(start='2026-05-01',end=str(end.date())),end,False)
+            self.assertEqual(rows(NOW-timedelta(days=1)),[])
+            self.assertEqual(rows(NOW)[0]['summary'],'复查日 待定')
+            book['researchCalendar'][CODE]['task']['done']=True
+            self.assertEqual(rows(NOW),[])
+
+    def test_yearly_selected_review_cannot_expand_scope_or_read_opinions(self):
+        self.thesis(due='2026-05-17')
+        self.reports(sales=990)
+        d=dict(unit='year',snapshot=self.plan(unit='year')['snapshot'])
+        self.update('Save',**d,confirm=True,opinion='我的回款假设')
+        for bad in ([], 'late', ['late','late'], ['absent'], [[]]):
+            with self.assertRaises(ValueError):
+                self.call('RetroPreview',**d,selected=bad)
+        with mock_text(reply()) as send:
+            offer=self.call('RetroPreview',**d,selected=['late'])
+            self.assertEqual(list(offer['mapping']),['G1'])
+            self.assertNotRegex(offer['prompt'],'回款假设|2026|600123')
+            with self.assertRaises(ValueError):
+                self.call('RetroGenerate',**d,ticket=offer['ticket'])
+            send.assert_not_called()
+            offer=self.call('RetroPreview',**d,selected=['late'])
+            result=self.update('Generate',**d,ticket=offer['ticket'],selected=['late'])
+            self.assertEqual((result['edition'],result['opinion']),(2,'我的回款假设'))
+            self.assertEqual(result['answers'][0]['kind'],'late')
+            self.assertEqual(self.call('Retro',unit='month')['answers'],[])
+            changed=self.update('Save',**d,confirm=True,opinion='重读原件')
+            self.assertEqual(changed['answers'],result['answers'])
+            self.assertEqual(self.call('RetroHistory',id=result['saved'])['opinion'],'我的回款假设')
 
     def test_private_ai_ticket_exact_binding_quota_and_encrypted_restore(self):
         self.thesis(due='2026-05-16',logic='私人计划绝不外发')

@@ -2,7 +2,72 @@
 
 适用范围为 `invest` 场景、A 股与港股。本文是投资模块的长期入口。产品目标、当前实现和待办分开记录。新会话可以只读本页和链接到的仓库文件接手，无需找回聊天记录。
 
-> **当前交接**　[数据阅读与投研阶段总结 · 2026-12-27](status-2026-12-27.md)。INV-01 至 INV-29 均已有投资侧实现，最新功能提交为 `37748c2`。建议暂缓扩展功能，优先验收安装版、两地真实数据、账户恢复及真实模型研读。主控需补齐 `investment/paper.py` 及前序模块的打包清单。见[最近交接](#log)。
+> **当前规划**　[AI 深度投研工作台 V2.0 · 开发总计划](ai-research-plan.md)采用「雾紫对话」。批次 `workbenches-0497373`，功能 B。已进入正式开发，见 [INV-30 基线](ai-research-baseline.md)与[逐项状态](ai-research-tasks.md)。主控请先读 [INV-79 集成与联合验收交接单](ai-research-inv79.md)。
+
+**P7 最终集成准备**　INV-79 投资侧独立工作完成。干净副本 514 项投资 Python 正逆序、13 个 Node 脚本及独立 WebKit 往返通过。[公共恢复](ai-research-inv79.md#restore)两个错区反例和[打包清单](ai-research-inv79.md#package) 25 个缺件尚待主控修复，另需[接入退出保护](ai-research-inv79.md#desktop)。未合并、未替换应用，完整桌面未签收。
+
+**P7 稳定性专项**　[INV-78 验收报告](ai-research-inv78.md)含八项结果、性能分布、两版报告恢复、A/H 实验复算与[原值抽屉](mist-p7-78-delta.png)。投资侧离线 509 项 Python 正逆序与 13 个 Node 脚本通过。公共恢复目标传递、安装版与真实服务见[联合验证清单](ai-research-coordination.md#p7-resilience)。
+
+**P7 全流程走查**　INV-77 投资侧离线检查完成。右上问号打开[体验地图](mist-p7-77-map.png)，从今日发现、[AI 进度](mist-p7-77-steps.png)、[证据原值](mist-p7-77-prior.png)到[路径返回](mist-p7-77-paths.png)。[INV-77 走查与截图](ai-research-inv77.md)记录八宽、两套雾紫主题、12 类面板与 QA-01～36 的边界。[主控联验](ai-research-coordination.md#p7-check)待执行。本次专项复核见上文。
+
+**P6 组合研究与个人复盘**　INV-71～76 已完成投资侧独立实现。组合 → 个人账户 → 解锁 → [风险透视](mist-p6-risk.png) → [行业依据](mist-p6-72-edge.png) → [压力研究](mist-p6-overview.png)或[历史回放](mist-p6-73-history.png)。周期复盘 → [判断质量](mist-p6-74-quality.png) → [选择研读范围](mist-p6-75-choose.png) → [年度意见与引用](mist-p6-75-year.png) → [改进清单](mist-p6-76-plans.png)。截图为隔离 WebKit、合成账本与离线替身。见[实现与限制](ai-research-contract.md#p6-private)、[离线验收](ai-research-qa.md#p6-offline)与[主控联验单](ai-research-coordination.md#p6-close)。接续 P7，M4 尚未整体验收。
+
+**P5 诊断与档案**　INV-63～70 已完成投资侧独立开发。用合成资料和离线替身走查[诊断过程](mist-p5-69-detail.png)、[实验档案](mist-p5-70-library.png)、[版本对照](mist-p5-70-compare.png)及[复算核对](mist-p5-70-reproduce.png)。从 AI 投研 → 假设验证 → 实验档案进入，或在公司档案、研究资料库重开。见[交接记录](ai-research-log.md)与[主控联验](ai-research-coordination.md#p5-close)。M4 尚未整体验收。
+
+**P5 事件、回测与样本外验证**　INV-66～68 投资侧完成。从公司或行业课题进入[披露前后对照](mist-p5-66-window.png)，核查[逐年分组](mist-p5-68-groups.png)，或切到因子与成本 → 组合回测。查看[连续净值](mist-p5-68-continuous.png)、[港股撮合](mist-p5-67-hklog.png)、[样本外验证](mist-p5-68-split.png)和[参数敏感度](mist-p5-68-cost.png)。均为合成资料、离线替身和非持久 WebKit。见[主控协作](ai-research-coordination.md#p5-validation)。
+
+**P5 假设验证与实验室**　投资侧完成 INV-63～65。公司研判、报告或[行业事件](mist-p5-63-event.png) → 假设验证 → [AI 发送预览](mist-p5-63-ai.png) → [核对提案及改参](mist-p5-65-edit.png)。历史样本可查[缺口](mist-p5-64-stop64.png)、[分组复算](mist-p5-64-replay64.png)与[年报输入](mist-p5-64-source64.png)。因子可查[公式](mist-p5-65-dict.png)、[权重调整后的排名](mist-p5-65-shift.png)、[复算依据](mist-p5-65-proof.png)和[原始截面](mist-p5-65-raw.png)。均为隔离 WebKit、合成数据及离线替身。见[交接记录](ai-research-log.md)及[主控联验单](ai-research-coordination.md#p5-lab)。
+
+**P4 行业研究与产业链**　投资侧完成 INV-58～62。AI 投研 → 产业链研究 → [建立课题](mist-p4-58-create.png) → [选择材料](mist-p4-59-sections.png) → [查看关系](mist-p4-62-chain.png) → [同口径对照](mist-p4-61-compare61.png) → [事件推演与 AI 反证](mist-p4-62-impact.png)。可[带入公司计划](mist-p4-62-study.png)或[解锁核对组合](mist-p4-62-risk.png)。截图均来自隔离 WebKit、合成资料和离线替身。见[逐项验证](ai-research-log.md)和[主控联验单](ai-research-coordination.md#p4-research)。M3 联验仍开放。
+
+**P3 持续复核、研究日历和历史回看**　投资侧完成 INV-55～57。从[两期核查](mist-p3-55-review.png)和[AI 追问](mist-p3-55-ai55.png)回到本人决定。通过[日历](mist-p3-56-plan.png)跟进报告缺口，在[研究资料库](mist-p3-57-library.png)切换[历史时点](mist-p3-57-cut.png)，解锁后可查[个人判断版本](mist-p3-57-history.png)。均为隔离 WebKit、合成材料和离线替身。见[交接记录](ai-research-log.md)及[待主控联验](ai-research-coordination.md#p3-follow)。
+
+**P3 公司档案、个人判断与研究变化**　投资侧完成 INV-52～54。[公司档案](mist-p3-52-hub.png) → 原报告 → [AI 候选](mist-p3-53-suggest.png) → [本人核对](mist-p3-53-edit.png) → [加密版本](mist-p3-53-saved.png)。返回报告可查[补件差异](mist-p3-54-overview.png)、[估值输入](mist-p3-54-metrics.png)、[观点与反证](mist-p3-54-views.png)和[追问过程](mist-p3-54-ask.png)。截图为合成资料及离线替身。见[交接记录](ai-research-log.md)与[主控联验单](ai-research-coordination.md#p3-research)。
+
+**P2 研究报告和版本比较**　第 15 步 INV-50～51 投资侧已完成。AI 投研 → 研判回答 → [研究报告](mist-p2-50-cover.png) → 保存本版 → 补充材料 → [预览差异](mist-p2-51-narrow.png) → [保存新版并比较](mist-p2-51-diff.png) → [围绕变化追问](mist-p2-51-reply.png)。可从「研究记录 → 已存报告」回看。使用合成披露和离线替身。详见[交接记录](ai-research-log.md)与[主控联验单](ai-research-coordination.md#p2-report)。P2、M2 总体验收仍开放，P3 进度见上方。
+
+**P2 管理层、同行与反证**　已完成第 14 步 INV-47～49 的投资侧实现。研究 → [管理层](mist-p2-mgt49.png) → [对比同行](mist-p2-peers49.png) → [反证研究](mist-p2-shared49.png)。也可核查[具体经营目标](mist-p2-goal49.png)或打开[AI 参与过程](mist-p2-refute.png)。截图为合成数据和离线模型替身。见[操作与限制](ai-research-log.md)、[主控联验单](ai-research-coordination.md#p2-linked)。
+
+**P2 公司研究与财报精读**　INV-42～46 已完成投资侧独立实现。在 AI 投研中调整[六项研究范围](mist-p2-plan.png)，从[港股口径](mist-p2-identity.png)核对主体和币种。进入「研究」使用[联合研读](mist-p2-joint.png)、[多期分析](mist-p2-read45.png)或[财务核查](mist-p2-anomalyai.png)。截图来自合成数据和离线替身，真实来源与桌面整体验收见[主控联验单](ai-research-coordination.md#p2-check)。
+
+**每日简报与研究联动**　简报 → 准备每日简报 → 研读范围 → 准备并预览 → 确认生成一次。点击左侧编号核对右侧原文，匹配今日引用可带入研究计划。自动研读默认关闭，正式区另行核对授权。合成演示见[准备材料](mist-p1-daily41.png) · [单次确认](mist-p1-manual.png) · [阅读与核对](mist-p1-edition.png) · [历史](mist-p1-history.png) · [定时授权](mist-p1-auto.png) · [主控联验单](ai-research-coordination.md#p1-finish)。
+
+**P1 投资侧进度**　INV-36、39、37、38 已完成独立实现。AI 投研 → 跟着 AI 研究 → 今日发现 → 查看依据或预览研究计划。确认后可从「研究记录」重开实际步骤。合成资料与离线替身的 [今日发现](mist-p1-discover.png) · [AI 摘要](mist-p1-summary.png) · [同口径计算](mist-p1-basis.png) · [执行中](mist-p1-tracking.png) · [分析与反证](mist-p1-insight.png) · [主控联验单](ai-research-coordination.md#p1-check)。INV-40 已接通[研究路径](mist-p1-journey.png)与[返回回答](mist-p1-back40.png)。INV-41 已完成投资侧实现。INV-35.8 和整体验收仍待桌面联验。
+
+**P0 投资侧进度**　INV-31～34 已完成独立实现与离线回归。投研回答可保存本版，从侧栏「研究记录 → 已存报告」重开并核对计算。整体阶段待[主控确认与联验](ai-research-coordination.md#p0-check)。下方截图为 INV-35 阶段记录。
+
+**开发中 · 实际首屏**　[浅色](mist-home-light.png) · [深色](mist-home-dark.png)。INV-35.4，合成资料、独立 WebKit，未接真实模型。版本与验证范围见[交接记录](ai-research-log.md)。
+
+**开发中 · AI 回答**　[浅色](mist-answer-light.png) · [深色](mist-answer-dark.png) · [查看计算](mist-answer-calculation.png) · [核对合成原页](mist-answer-original.png) · [窄窗](mist-answer-narrow.png)。INV-35.5，实际投资模块的 WebKit 截图，使用合成财报和模型替身。
+
+**开发中 · 弹窗与抽屉**　实际投资模块的隔离 WebKit 截图，使用合成材料。详见[走查与覆盖边界](ai-research-log.md)。
+
+| 流程 | 截图 |
+|---|---|
+| 研究前 | [选材](mist-materials.png) · [方式](mist-modes.png) · [计划](mist-plan.png) · [授权](mist-authorization.png) |
+| 核对回答 | [高亮原句](mist-reading.png) · [核验原页](mist-answer-original.png) · [计算](mist-answer-calculation.png) · [港股口径](mist-hk.png) · [追问](mist-ask.png) |
+| 复核与授权 | [研判对照](mist-compare.png) · [历史时点](mist-time.png) · [失败重试](mist-gap.png) · [权限](mist-scope.png) |
+| 导航与偏好 | [布局与数据](mist-layout.png) · [证券搜索](mist-search.png) · [场景切换](mist-zone.png) · [更多菜单](mist-menu.png) |
+| 窄窗深色 | [320 计划](mist-plan-mobile.png) · [375 版本对照](mist-compare-mobile.png) · [640 时点](mist-time-dark.png) |
+
+**已确认的雾紫对话交互原型仅在本地归档。** 以下步骤供保留原型的开发工作树使用。双击 `app/investment/prototypes/mist-research-lab.html`，用现代浏览器打开。单文件自带样式、交互与合成数据，无需安装、联网或启动 Symbio。若编辑器展示源码，请在文件管理器中打开原文件。
+
+1. 选首页「跟着 AI 研究」或「体验全流程」，从云川精密的年报异常开始。右上角问号可从「体验地图」直接跳转，随时可以退出引导。
+2. 在计划里选「演示一次读取超时」，确认后检查失败原因并单独重试。查净现比公式和年报原页，保存第一版报告，再载入新证据、保存第二版并比较。
+3. 「量化」可切换单次事件、历史样本和因子成本。「组合」使用虚构账本，无需密码。页面底部「重新体验」经确认后清空本次演示记录，可重复走完整条路径。
+
+这份原型仅供评审。AI 回答和进度按案例模拟，实验使用合成数据。若浏览器允许本地存储，重开时可能恢复部分选择和模拟记录，追问、草稿和私人自由文本不保证保留。请勿输入真实资料或凭据。原型不进入应用入口、打包清单或资料备份。
+
+| V2.0 查阅入口 | 内容 |
+|---|---|
+| [开发总计划](ai-research-plan.md) · [三方参考](ai-research-sources.md) | 研究路径、现有能力、里程碑、实施次序与复用边界 |
+| [雾紫对话 UI 与交互](ai-research-ui.md) · [任务清单](ai-research-tasks.md) | 七页导航、16 个视图、12 类弹窗与抽屉、50 项任务 |
+| [技术契约草案](ai-research-contract.md) · [主控协作](ai-research-coordination.md) | 数据与授权、操作建议、CT-01～13、分工与联合验证 |
+| [验收标准](ai-research-qa.md) · [交接记录](ai-research-log.md) | 合成案例、QA-01～36、视觉质量与当前批次接手检查 |
+
+## INV-01～29 历史交接
+
+[数据阅读与投研阶段总结 · 2026-12-27](status-2026-12-27.md)记录了投资侧功能快照 `37748c2`。以下编号、分工、分支和检查示例沿用历史记录。当前批次请按 [V2.0 接手检查](ai-research-log.md)执行。旧记录中待登记的 `investment/paper.py` 已列入[当前打包清单](../packaging/build.py)，安装版可用性仍需验证。
 
 | 想了解什么 | 入口 |
 | --- | --- |
@@ -48,7 +113,7 @@
 | [终端外壳](../invest.js) · [样式](../invest.css) | `#investment` 的 Shadow DOM、页面注册、资料区会话、专注与三栏布局、黑金与冰蓝主题、任务和 DSH 侧栏 | 本机行情库显示七页，支持按需联网查证券、管理自选和查看异动。演示和日线 CSV 显示五页。铃铛通向任务 |
 | [行情源](sources.py) · [异动与核验](alerts.py) | 两地报价、分时、分钟回放、规则扫描、研究队列、逐项核对原始输入、限时授权分析 | 分钟 K 线缺口见第 8 节。依赖前台投资工作台及已同步材料，不在后台全市场扫描 |
 | [AI 投研界面](../invest_ai.js) · [研判逻辑](../invest_ai.py) | 本机规则排序、全池 AI 议程、个股提问、反证、历史研判、当日简报问题回流 | 规则线索、模型草稿、本人判断需明确区分。私人判断的跨期验证在解锁后的组合页完成 |
-| [简报界面](../invest_brief.js) · [筛选与快照](../invest_brief.py) · [自动研读](../invest_schedule.py) | 按跟踪池筛选，手动预览或另行开启自动研读，保留引用与历史问题 | 最多 5 份候选原件，每份最多选 2,350 字。自动研读默认关闭，预设北京时间 18:15，需桌面服务运行。没有全市场实时监控 |
+| [简报界面](../invest_brief.js) · [筛选与快照](../invest_brief.py) · [自动研读](../invest_schedule.py) | 从当前跟踪池明确选取证券，手动预览或单独授权自动研读，保留当期引用与历史问题 | 最多 5 份候选原件，每份最多选 2,350 字。自动研读默认关闭，预设北京时间 18:15，需桌面服务运行。没有全市场实时监控 |
 | [行情库界面](../invest_data.js) · [本地存储](../invest_store.py) · [行情计算](../invest_market.js) · [图表](../invest_chart.js) | 不复权收盘日线，周月聚合，均线、成交量、MACD、回放与事件标记。可选工作日 17:15 后在终端内更新 | 初始池 10 只股票、4 个指数，活跃股票上限 40。数据更新与自动模型研读各有开关。演示盘口和成交不能用于真实盯盘 |
 | [研究与资讯界面](../invest_research.js) · [披露采集](../invest_disclosure.py) · [订阅](../invest.py) | [原币三表](statements.py)、[财务雷达与逐项原文复核](financial_review.py)、[管理层目标对照](commitments.py)、[个股估值](valuation.py)、累计摘要、手录单季、公司公告、[事件窗口和个人影响](impact.py)、[五源资讯与更正](wire.py)、手动 RSS/Atom | 财务透视仅限行情库。非人民币港股现金流、金融专用口径、完整附注、历史股本和行业分类仍有缺口 |
 | [阅读界面](../invest_filings.js) · [PDF 原件](../invest_filings.py) · [AI 研读](../invest_reading.py) | 原件指纹、逐页文本、原页图、OCR 标识、自动选段或单页研读、引文定位、转复查任务 | 当前原件上限 50 MiB、240 页，解析器另有文字量等限制。单份自动研读最多选 16,000 字。跨列表格、扫描页需核原图 |

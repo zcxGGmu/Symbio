@@ -9,6 +9,7 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -18,7 +19,23 @@ PYTHON_SHA = '048c169011966390a1532ff083434b22a8e2fbbf8d70d8a315f4ed1b65152ba2'
 YAML_URL = ('https://files.pythonhosted.org/packages/05/8e/'
             '961c0007c59b8dd7729d542c61a4d537767a59645b82a0b521206e1e25c2/pyyaml-6.0.3.tar.gz')
 YAML_SHA = 'd76623373421df22fb4cf8817020cbb7ef15c725b9d5e45f17e189bfc384190f'
+PILLOW_URL = ('https://files.pythonhosted.org/packages/39/4b/'
+              'f2ed53d83aa44ac19599ac0a54897f867fafb95f406980d1e24083f8cbe3/'
+              'pillow-13.0.0-cp312-cp312-macosx_11_0_arm64.whl')
+PILLOW_SHA = 'fc481f742ccda20e9ed760b8f978dff50f2a4e9bc253ac167fb0a05b0783ef52'
 APP_FILES = """voice-Serena.mp3 voice-Vivian.mp3 voice-Uncle_Fu.mp3 maker.css maker.js studio_auto.py studio_tts.py studio_voice.py studio_comfy.py studio_align.py studio_captions.py studio_ai.py production.py studio_render.py app.js knowledge.py knowledge_assets.py knowledge_repository.py knowledge_web.py knowledge_pdf.py knowledge_evidence.py knowledge_library.py knowledge_organize.py knowledge_removal.py knowledge_session.py knowledge-tool.cjs knowledge-pages.cjs knowledge_lens.py knowledge_audit.py knowledge_study.py knowledge_feeds.py knowledge.js knowledge_desk.js knowledge_study.js knowledge.css daily.py daily_schedule.py daily_editor.py news_topics.py news_sources.py source_manager.js daily.js daily.css review.py review.js review-art.js review.css board.css board.js boards.py chat.css chat.js conversations.py
+studio_archive.py studio_audit.py studio_autowriter.py studio_cinema.py
+studio_commission.py studio_content.py studio_copyguard.py studio_covers.py
+studio_cut.py studio_delivery.py studio_demo.py studio_demo_audio.py
+studio_demo_render.py studio_design.py studio_direction.py studio_director_tools.py
+studio_discovery.py studio_dossier.py studio_editorial.py studio_film.py
+studio_inputs.py studio_inquiry.py studio_jacket.py studio_jobs.py
+studio_local_models.py studio_longform.py studio_materials.py studio_pacing.py
+studio_packaging.py studio_performance.py studio_pilot.py studio_pitch.py
+studio_precision.py studio_progress.py studio_retouch.py studio_schedule.py
+studio_screening.py studio_sound.py studio_soundscape.py studio_sources.py
+studio_story.py studio_timeline.py studio_topics.py studio_versions.py
+studio_visual_motion.py studio_visuals.py studio_writer.py
 invest_market.js invest_chart.js invest.js invest.css
 invest_research.js invest.py invest_store.py invest_disclosure.py invest_ai.py invest_filings.py invest_reading.py invest_brief.py invest_schedule.py
 invest_quant.js
@@ -33,6 +50,15 @@ investment/matching.py investment/paper.py investment/personal_daily.py investme
 investment/relevance.py investment/retrospective.py investment/samples.py investment/sources.py
 investment/statements.py investment/strategy.py investment/theses.py investment/thesis_review.py
 investment/valuation.py investment/vault.py investment/wire.py
+investment/company_archive.py investment/comparisons.py investment/counter_review.py
+investment/discovery.py investment/event_study.py investment/experiment_archive.py
+investment/experiment_review.py investment/experiments.py investment/factors.py
+investment/industry.py investment/industry_metrics.py investment/portfolio_risk.py
+investment/relationships.py investment/report_ideas.py investment/research_ai.py
+investment/research_archive.py investment/research_calendar.py investment/research_changes.py
+investment/research_evidence.py investment/research_reports.py investment/research_runs.py
+investment/research_versions.py investment/simulation.py investment/stability.py
+investment/validation.py
 books/__init__.py books/entry.js books/archive.py books/backup.py books/comparison.py books/dispatch.py
 books/epub.py books/genres.py books/library.py books/outcomes.py books/pdf.py books/records.py
 books/reports.py books/roundtable.py books/routes.py books/search.py books/shore.epub books/mist.pdf
@@ -103,6 +129,26 @@ def yaml_member(name):
         return 'payload/app/' + name.removeprefix(base+'lib/')
 
 
+def unpack_pillow(wheel, resources):
+    # -I -S skips site-packages. Keep Pillow and its native libraries in the private runtime.
+    with zipfile.ZipFile(wheel) as source:
+        for item in source.infolist():
+            name = item.filename
+            if name == 'pillow-13.0.0.dist-info/licenses/LICENSE':
+                target = resources/'licenses/LICENSE.pillow.txt'
+            elif name.startswith('PIL/') and name.endswith(('.py', '.so', '.dylib')):
+                target = resources/'runtime/lib/python3.12'/name
+            else:
+                continue
+            if '..' in Path(name).parts or not target.resolve().is_relative_to(resources.resolve()):
+                raise ValueError(name)
+            target.parent.mkdir(exist_ok=True, parents=True)
+            with source.open(item) as src, target.open('xb') as dst:
+                shutil.copyfileobj(src, dst)
+            if target.suffix in ('.so', '.dylib'):
+                target.chmod(0o755)
+
+
 def package(bundle, cache):
     import zstandard
     resources = bundle / 'Contents/Resources'
@@ -119,20 +165,25 @@ def package(bundle, cache):
         shutil.copyfile(src, dst)
     python = download(cache/'cpython.tar.zst', PYTHON_URL, PYTHON_SHA)
     yaml = download(cache/'pyyaml.tar.gz', YAML_URL, YAML_SHA)
+    pillow = download(cache/'pillow.whl', PILLOW_URL, PILLOW_SHA)
     with python.open('rb') as f, zstandard.ZstdDecompressor().stream_reader(f) as stream:
         with tarfile.open(fileobj=stream, mode='r|') as tar:
             unpack(tar, python_member, resources)
     with tarfile.open(yaml) as tar:
         unpack(tar, yaml_member, resources)
+    unpack_pillow(pillow, resources)
     (resources/'licenses/SOURCES.txt').write_text(
         f'CPython 3.12.16 (python-build-standalone)\n{PYTHON_URL}\nSHA-256 {PYTHON_SHA}\n'
-        f'PyYAML 6.0.3 (pure Python)\n{YAML_URL}\nSHA-256 {YAML_SHA}\n')
+        f'PyYAML 6.0.3 (pure Python)\n{YAML_URL}\nSHA-256 {YAML_SHA}\n'
+        f'Pillow 13.0.0 (arm64)\n{PILLOW_URL}\nSHA-256 {PILLOW_SHA}\n')
     plist = bundle/'Contents/Info.plist'
     info = plistlib.loads(plist.read_bytes())
     info.update(SymbioStandalone=True, LSMinimumSystemVersion=MINIMUM,
                 CFBundleShortVersionString='4.0.1', CFBundleVersion='401')
     plist.write_bytes(plistlib.dumps(info))
-    for path in sorted((resources/'runtime').rglob('*.so')) + [resources/'runtime/bin/python3.12', bundle]:
+    runtime = resources/'runtime'
+    native = sorted(runtime.rglob('*.dylib')) + sorted(runtime.rglob('*.so'))
+    for path in native + [runtime/'bin/python3.12', bundle]:
         run('/usr/bin/codesign', '--force', '--sign', '-', path, stdout=subprocess.DEVNULL,
             stderr=subprocess.PIPE)
     run('/usr/bin/codesign', '--verify', '--deep', '--strict', bundle)

@@ -63,8 +63,71 @@ if sys.argv[1]=='write':
 # Exercise lazy imports on both a fresh launch and a restart, without sending requests.
 invest = dict(scene='invest', practice=True)
 reader = dict(scene='read', practice=True)
-assert set(action(dict(invest, op='investSources'))['sessions']) == {'CN', 'HK'}
-assert action(dict(invest, op='investPaperList'))['items'] == []
+for practice in (False, True):
+    scope = dict(scene='invest', practice=practice)
+    assert set(action(dict(scope, op='investSources'))['sessions']) == {'CN', 'HK'}
+    for op, key in [('PaperList','items'), ('Store','stocks'), ('Capacity','runs'),
+                    ('Discover','items'), ('RunList','items'), ('ReportList','items'),
+                    ('IndustryRead','topics'), ('ExperimentList','items')]:
+        request = dict(scope, op='invest'+op)
+        if op in ('RunList','ReportList','IndustryRead','ExperimentList'):
+            request['code'] = '00700.HK'
+        assert not action(request)[key], op
+# Import the real video workers and exercise the image codecs inside the shipped interpreter.
+import importlib, io, uuid
+from zoneinfo import ZoneInfo
+from PIL import Image, ImageDraw
+import studio_design
+for module in engine.BASE.glob('studio_*.py'):
+    importlib.import_module(module.stem)
+assert ZoneInfo('Asia/Shanghai') and studio_design.ready()
+canvas = Image.new('RGB', (100, 48))
+ImageDraw.Draw(canvas).text((1, 1), '视频', font=studio_design.font(24), fill='white')
+assert canvas.getbbox()
+for fmt in ('JPEG', 'PNG'):
+    buf = io.BytesIO()
+    canvas.save(buf, format=fmt)
+    with Image.open(buf) as image:
+        image.load()
+        assert image.size == canvas.size
+for practice in (False, True):
+    scope = dict(scene='video', practice=practice)
+    title = '海边' if practice else '山顶'
+    if sys.argv[1]=='write':
+        assert not action(dict(scope, op='makerContentList'))['projects']
+        def write_video(op, state=None, **fields):
+            args = dict(scope, op='makerContent'+op, actionId=uuid.uuid4().hex, rev=0, epoch=0)
+            if state:
+                args.update({key: state[key] for key in ('projectId', 'rev', 'epoch')})
+            return action(dict(args, **fields))
+        def approve(state, part):
+            return write_video('Confirm', state, part=part, version=state['refs'][part], approved=True)
+        state = write_video('Create', value=dict(title=title, angle='星空', seconds=300, platforms=['B 站']))
+        state = write_video('Edit', approve(state, 'topic'), part='interview',
+                            value=dict(turns=[dict(question='拍什么？', answer='星光。')]))
+        state = write_video('Edit', state, part='brief', value=dict(audience='通勤者', point='光', style='观察'))
+        state = write_video('Edit', state, part='copy', value=dict(body='抬头。'))
+        shot = dict(id='1'*16, chapter='起', visual='天空', line='抬头。', frames=9000)
+        state = write_video('Edit', approve(state, 'copy'), part='script', value=dict(shots=[shot]))
+        state = write_video('Edit', approve(state, 'script'), part='selection',
+                            value=dict(scriptRev=state['refs']['script'], ranges=[[0, 3600]]))
+    project, = action(dict(scope, op='makerContentList'))['projects']
+    assert project['title']==title
+    opened = action(dict(scope, op='makerContentOpen', projectId=project['projectId']))
+    assert opened['documents']['selection']['ranges']==[[0, 3600]]
+    assert opened['documents']['interview']['turns'][0]['answer']=='星光。'
+    assert not action(dict(scope, op='makerContentScheduleGet'))['active']
+    zipped = action(dict(op='backup', practice=practice))
+    copy = restore_backup.restore(Path(zipped['path']), root/'本地备份', practice=practice)
+    assert (copy/'内容视频/工程.sqlite3').is_file()
+    if practice:
+        zone_root = copy.parent/('check-'+sys.argv[1])
+        zone_root.mkdir()
+        copy.rename(zone_root/'练习区')
+        copy = zone_root
+    with patch.object(desk, 'DATA', copy):
+        restored = action(dict(scope, op='makerContentOpen', projectId=project['projectId']))
+        assert restored['documents']==opened['documents'] and restored['rev']==opened['rev']
 assert action(dict(reader, op='bookLibrary'))['items'] == []
 assert action(dict(reader, op='bookEpubExample'))['text']
 assert (engine.BASE/'books/mist.pdf').read_bytes().startswith(b'%PDF-')
