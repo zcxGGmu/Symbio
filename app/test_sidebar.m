@@ -20,7 +20,7 @@
         }
         if([m.body isKindOfClass:NSDictionary.class]){
             NSString *name=m.body[@"snapshot"];
-            if(![@[@"home",@"inspiration"] containsObject:name])exit(2);
+            if(![@[@"home",@"inspiration",@"drawer"] containsObject:name])exit(2);
             NSString *folder=NSProcessInfo.processInfo.environment[@"SYMBIO_TEST_SHOTS"];
             void (^done)(void)=^{
                 [self.board evaluateJavaScript:@"window.snapshotDone()" completionHandler:nil];

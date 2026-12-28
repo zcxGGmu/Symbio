@@ -18,7 +18,8 @@ class Host(server.Local):
         if self.path == '/':
             page = (server.BASE / 'index.html').read_text().replace('TOKEN_PLACEHOLDER', server.TOKEN)
             page = page.replace('<html lang="zh-CN">', '<html lang="zh-CN" class="desktop">')
-            return self.send(page.replace('</body>', '<script src="/test_home.js" defer></script></body>'), 'text/html')
+            script = f'<script src="/test_home.js" data-ui="{self.server.ui}" defer></script>'
+            return self.send(page.replace('</body>', script+'</body>'), 'text/html')
         super().do_GET()
 
 
@@ -38,11 +39,15 @@ def run(folder):
             if os.getenv('SYMBIO_TEST_SHOTS'):
                 output = Path(os.environ['SYMBIO_TEST_SHOTS']).resolve()
                 output.mkdir(parents=True, exist_ok=True)
-                env['SYMBIO_TEST_SHOTS'] = str(output)
             for w,h in [(1390,890), (1280,720), (815,622)]:
-                print(f'WebKit {w}×{h}', flush=True)
-                subprocess.run([exe, str(http.server_port), str(w), str(h)], check=True,
-                               env=env, timeout=100)
+                for ui in ['classic','lanhuan']:
+                    http.ui = ui
+                    print(f'WebKit {w}×{h} {ui}', flush=True)
+                    if os.getenv('SYMBIO_TEST_SHOTS'):
+                        (output / ui).mkdir(exist_ok=True)
+                        env['SYMBIO_TEST_SHOTS'] = str(output / ui)
+                    subprocess.run([exe, str(http.server_port), str(w), str(h)], check=True,
+                                   env=env, timeout=100)
         finally:
             http.shutdown()
             thread.join()

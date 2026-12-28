@@ -329,3 +329,7 @@
 @media(prefers-reduced-motion:reduce){
  #shome #hcontent .hentry:hover{transform:none}
 }
+
+/* Extra settings labels stay hidden in the original icon slot, even without the theme. */
+#hmainbar #openSettings :is(span,kbd){display:none}
+#investmentViewport{display:contents}

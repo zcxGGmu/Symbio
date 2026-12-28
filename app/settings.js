@@ -73,10 +73,10 @@ const Settings=(()=>{
        ['记录记忆','⇧⌘N'],['创建本地备份','⇧⌘B'],['DSH 核心','⌥⌘,']]],
      ['工作台与场景',[['工作台总览','⌘0'],...Object.values(S.scenes).map((s,i)=>[s.name,'⌘'+(i+1)]),
        ['添加组件','⇧⌘K'],['场景布局','⇧⌘L'],['全局搜索（投资与知识收集内优先搜索本场景）','⌘K']]],
-     ['窗口',[['显示或隐藏顶部导航','⌘\\'],['放大','⌘='],['缩小','⌘-'],['最小化','⌘M'],['关闭窗口','⌘W'],['退出共生','⌘Q']]]
+     ['窗口',[['显示或隐藏工作台导航','⌘\\'],['放大','⌘='],['缩小','⌘-'],['最小化','⌘M'],['关闭窗口','⌘W'],['退出共生','⌘Q']]]
    ]
    return '<div class="pref-search">'+icon('search',16)+'<input id="shortcutSearch" type="search" aria-label="搜索快捷键" placeholder="搜索操作或快捷键"></div>'+
-     (desktop?group('',row('顶部导航快捷键提示','只影响快捷键的显示。',toggle('hints','顶部导航快捷键提示'))):'')+
+     (desktop?group('',row('工作台导航快捷键提示','只影响快捷键的显示。',toggle('hints','工作台导航快捷键提示'))):'')+
      '<div id="shortcutList">'+commands.map(([label,keys])=>group(label,keys.map(([name,key])=>
        row(name,'','<kbd>'+html(key)+'</kbd>')).join(''))).join('')+'</div><p id="shortcutEmpty" hidden>没有匹配的快捷键。</p>'
  }
@@ -214,7 +214,7 @@ const Settings=(()=>{
    return group('',row('继续工作','切换首页最近场景的显示方式。',select('layout','场景显示方式',[['cards','卡片视图'],['list','列表视图']])))+
      '<section class="pref-section"><div class="ap-row"><h2>场景顺序</h2><button class="pref-link" id="resetOrder"'+
      (keys.join()===original.join()?' disabled':'')+'>恢复默认顺序</button></div>'+
-     '<p>顶部导航、场景菜单和数字快捷键会同步更新。各场景的组件布局保持不变。</p><div class="pref-group">'+order+'</div></section>'
+     '<p>工作台导航、场景菜单和数字快捷键会同步更新。各场景的组件布局保持不变。</p><div class="pref-group">'+order+'</div></section>'
  }
  function orderChanged(){
    Home.navigation()

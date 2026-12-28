@@ -237,7 +237,7 @@ static NSURL *videoDownloadURL(NSString *path) {
     [edit addItemWithTitle:@"粘贴" action:@selector(paste:) keyEquivalent:@"v"];
     [edit addItemWithTitle:@"全选" action:@selector(selectAll:) keyEquivalent:@"a"];
     NSMenu *view=[self menu:@"显示"];
-    [self add:view title:@"显示或隐藏顶部导航" code:@"toggle" key:@"\\"];
+    [self add:view title:@"显示或隐藏工作台导航" code:@"toggle" key:@"\\"];
     [self add:view title:@"添加组件" code:@"catalog" key:@"K"];
     [self add:view title:@"场景布局" code:@"layout" key:@"L"];
     [view addItem:NSMenuItem.separatorItem];

@@ -58,6 +58,7 @@ function item(t){
 function setMain(text,where){
  $('main').oninput=null;view=where;$('main').innerHTML=text
  $('main').dataset.view=where
+ Home.prepare?.()
  Board.follow(where)
  Home.follow(where)
  desktopState()
@@ -669,7 +670,7 @@ function desktopState(){
 }
 addEventListener('symbio-appearance',desktopState)
 window.SymbioDesktop={
- toggleNavigation(){$('topNavigation').hidden=!$('topNavigation').hidden},
+ toggleNavigation(){Home.dismissRail?.();$('topNavigation').hidden=!$('topNavigation').hidden},
  setSceneOrder(order){
    if(!S)return
    const before=Object.keys(S.scenes).join()
@@ -695,6 +696,7 @@ window.SymbioDesktop={
    return 'ready'
  },
  async perform(name){
+   if(typeof Home!=='undefined')Home.dismissRail?.()
    if($('hmodal').open)$('hmodal').close()
    if(name==='settings'){Settings.open();return}
    if(Settings.isOpen())return

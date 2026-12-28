@@ -6697,6 +6697,11 @@ const BookReader=(()=>{
    signal.addEventListener('abort',()=>{observer.disconnect();themeObserver.disconnect();wiring.disconnect();review=null;local=null;if(s){s.atlas=null;if(s.lesson)s.lesson.prompt=null;for(const l of s.exercises.values())l.prompt=null}},{once:true})
    layout()
    observer.observe(host)
+   // The shell can change height without resizing the reader (e.g. ⌘\).
+   for(const id of ['topNavigation','banner']){
+     const bar=document.getElementById?.(id)
+     if(bar)observer.observe(bar)
+   }
    if(offlineFile&&startInk&&practice){
      // This shortcut lives exclusively in the standalone in-memory demo.
      localShelf(false)

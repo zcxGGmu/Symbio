@@ -58,3 +58,87 @@
 [data-ui=lanhuan] #shome .happ .hsegment button[aria-pressed=true]{
  color:var(--lh-primary);background:var(--lh-selected);opacity:1;box-shadow:inset 0 0 0 1px var(--lh-line);font-weight:550
 }
+
+/* One live navigation tree in all three forms. The document's usable width
+   includes the sidebar, while the canvas continues to use viewport media queries. */
+#shome[data-rail]{--rail-space:var(--rail-full);--nav-height:var(--rail-top,var(--lh-top));padding-left:var(--rail-space)}
+#shome[data-rail=mini]{--rail-space:58px}
+#shome[data-rail=drawer]{--rail-space:0px}
+#shome[data-rail]:is(.kn-focus,:has(#topNavigation[hidden])){padding-left:0;--nav-height:0px}
+#shome[data-rail] .hchrome{background:color-mix(in srgb,var(--lh-bg),var(--lh-panel) 46%);border-color:var(--lh-rule)}
+#shome[data-rail] #hmainbar{
+ width:100%;min-height:calc(var(--lh-top) - 1px);padding:0 var(--lh-gutter);
+ display:grid;grid-template-columns:auto minmax(0,1fr) minmax(0,clamp(225px,28vw,388px)) minmax(max-content,1fr)
+}
+#shome[data-rail] #hmainbar>.hsp{display:none}
+#shome[data-rail] #stageTitle{font:var(--lh-title);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#shome[data-rail] #railSwitch{margin-left:-6px}
+#shome[data-rail] #hmainbar .hglobal{justify-self:end;gap:5px}
+#shome[data-rail] #hmainbar .hfind{
+ width:100%;height:34px;position:static;transform:none;border-radius:20px;padding:0 12px;
+ background:var(--lh-hover);border:1px solid var(--lh-rule);font:var(--lh-minor)
+}
+#shome[data-rail] #hmainbar .hfind:hover{border-color:var(--lh-line);color:var(--lh-text)}
+#shome[data-rail] #hmainbar .hk{background:none;border:0;font:var(--lh-minor)}
+#shome[data-rail] #hmainbar .havatar{height:28px;width:28px}
+#shome[data-rail] .hchrome button{transition-duration:var(--lh-speed)}
+#shome[data-rail] #hscenes{
+ --entry:clamp(31px,4.59vh,39px);
+ position:fixed;inset:0 auto 0 0;display:flex;flex-direction:column;align-items:stretch;gap:2px;
+ margin:0;background:var(--lh-rail);color:var(--lh-nav);border:0;border-right:1px solid var(--lh-rule);
+ padding:0 10px 8px;width:var(--rail-space);height:100dvh;overflow:auto;overscroll-behavior:contain
+}
+#shome[data-rail] #hscenes>*{flex-shrink:0}
+#shome[data-rail] #hscenes .hbrand{justify-content:flex-start;gap:6px;min-height:var(--lh-top);padding:0 7px;font:var(--lh-heading);color:var(--lh-text)}
+#shome[data-rail] #hscenes .hbrand .sylogo{height:25px;width:24px;flex:none}
+#shome[data-rail] #hscenes .hbrand .hzh{order:-2}
+#shome[data-rail] #hscenes .hbrand .hmid{order:-1;opacity:.55}
+#shome[data-rail] #hscenes .hbrand .sylogo{order:-3}
+#shome[data-rail] #sceneRail{display:contents}
+#shome[data-rail] #sceneRail .htab{order:3}
+#shome[data-rail] #sceneRail .htab:first-child{order:1}
+#shome[data-rail] #sceneGroup,#shome[data-rail] #personalLinks>span{
+ display:flex;align-items:center;min-height:clamp(26px,3.4vh,32px);justify-content:space-between;
+ font:450 var(--fs-11)/1.45 var(--lh-font);padding:0 8px 0 10px;letter-spacing:.07em;color:var(--lh-dim);order:2
+}
+#shome[data-rail] #hscenes #hmanage{display:flex;height:24px;width:24px;min-height:24px;min-width:24px;margin-right:-5px}
+#shome[data-rail] #hmanage svg{width:14px}
+#shome[data-rail] #personalLinks{order:4;display:flex;flex-direction:column;gap:2px}
+#shome[data-rail] #personalLinks>span{order:0}
+#shome[data-rail] #sideBottom{order:5;border-top:1px solid var(--lh-rule);margin-top:auto;padding-top:6px}
+#shome[data-rail] #hscenes :is(button.htab,.sideItem,[id=openSettings]){
+ display:flex;flex-direction:row;justify-content:flex-start;gap:9px;width:100%;padding:0 9px;
+ min-height:var(--entry);height:auto;flex:none;border-radius:8px;background:transparent;
+ color:var(--lh-nav);font:var(--lh-control);letter-spacing:0;position:relative
+}
+#shome[data-rail] #hscenes button svg.ic{height:16px;width:16px;color:var(--hue,var(--lh-dim));stroke-width:1.65}
+#shome[data-rail] #hscenes .htab .ic path{fill:none}
+#shome[data-rail] #hscenes .htab:after{display:none}
+#shome[data-rail] #hscenes .hshort{display:none}
+#shome[data-rail] #hscenes .hlong{display:inline}
+#shome[data-rail] #hscenes kbd{margin-left:auto;color:var(--lh-dim);font:400 11px/1.3 var(--lh-font)}
+#shome[data-rail] #hscenes .hbubble:after{content:'';position:absolute;left:21px;top:5px;width:6px;height:6px;background:var(--lh-active);border-radius:50%}
+#shome[data-rail] #hscenes button:enabled:hover{color:var(--lh-text);background:var(--lh-hover)}
+#shome[data-rail] #hscenes button[aria-current=page]{
+ color:var(--lh-active);background:var(--lh-current);font-weight:600;box-shadow:inset 2px 0 var(--lh-active)
+}
+#shome[data-rail] #hscenes button[aria-current=page] :is(.ic,kbd){color:var(--lh-active)}
+#shome[data-rail=mini] #topNavigation>#hscenes{padding-inline:7px}
+#shome[data-rail=mini] #topNavigation>#hscenes :is(span,kbd){display:none}
+#shome[data-rail=mini] #topNavigation>#hscenes :is(button,#sceneGroup){justify-content:center;gap:0;padding:0;font-size:0}
+#shome[data-rail=mini] #topNavigation>#hscenes #hmanage{margin:0}
+#shome[data-rail=mini] #topNavigation>#hscenes #personalLinks{padding-top:4px;border-top:1px solid var(--lh-rule)}
+#shome[data-rail=drawer] #topNavigation>#hscenes{display:none}
+#shome[data-rail] #railDrawer{position:fixed;inset:0;margin:0;padding:0;width:max(196px,var(--rail-full));height:100dvh;max-height:none;border:0;border-radius:0}
+#shome[data-rail] #railDrawer #hscenes{width:100%;position:static}
+#shome:has(#railDrawer[open]){overflow:hidden}
+#shome[data-rail].invest-mode #investmentViewport{display:block;overflow:auto;height:calc(100dvh - var(--nav-height))}
+@media(max-height:690px){
+ #shome[data-rail] #hscenes{--entry:30px}
+}
+@media(max-width:760px){
+ #shome[data-rail] #hmainbar{grid-template-columns:auto minmax(0,1fr) 34px auto;gap:5px}
+ #shome[data-rail] #hmainbar .hfind{padding:0;justify-content:center;background:none;border:0}
+ #shome[data-rail] #hmainbar .hfind span{display:none}
+ #shome[data-rail] #hmainbar .hglobal{gap:2px}
+}

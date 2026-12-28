@@ -1,8 +1,9 @@
 'use strict'
 // Runs against the real frontend and local test records in an offscreen WKWebView.
 ;(async()=>{
+ const lan=document.currentScript.dataset.ui==='lanhuan'
  const finish=s=>window.webkit.messageHandlers.check.postMessage(s)
- window.addEventListener('error',e=>finish(e.message+' at '+e.filename+':'+e.lineno))
+ window.addEventListener('error',e=>finish(e.message+' in '+scene+'/'+view+' at '+e.filename+':'+e.lineno))
  window.addEventListener('unhandledrejection',e=>finish(String(e.reason)))
  const q=selector=>document.querySelector(selector)
  const assert=(ok,label)=>{if(!ok)throw Error(label)}
@@ -16,6 +17,8 @@
    throw Error(label+' '+$('notice').textContent+' '+$('main').textContent.slice(0,100))
  }
  const snapshot=name=>new Promise(resolve=>{
+   // Offscreen WKWebView can suspend CSS transitions between theme changes.
+   for(const a of document.getAnimations())if(a instanceof CSSTransition)a.finish()
    window.snapshotDone=resolve
    finish({snapshot:name})
  })
@@ -29,6 +32,8 @@
  }
  async function click(selector){
    await until(()=>q(selector)&&!busy&&!pending,selector)
+   if(q(selector).closest('#hscenes')&&document.body.dataset.rail==='drawer'&&!$('railDrawer').open)
+     await click('#railSwitch')
    const el=q(selector)
    el.scrollIntoView({block:'nearest',inline:'nearest'})
    await sleep()
@@ -47,10 +52,37 @@
    await until(()=>q('#hlake')&&$('hlake').width>500,'dashboard')
    const root=document.documentElement
    assert(root.dataset.ui==='classic','default classic')
+   if(lan){
+     Appearance.open()
+     await click('[data-interface=lanhuan]')
+     await click('[data-mode=dark]')
+     await click('#closeSettings')
+     assert(root.dataset.ui==='lanhuan'&&$('topNavigation').offsetHeight===54,'single bar')
+     if(innerWidth>=1190){
+       await click('#railSwitch')
+       assert(document.body.dataset.rail==='mini','mini')
+       hit(q(nav('media')),'compact last scene')
+       await click('#railSwitch')
+       assert(document.body.dataset.rail==='full','expanded')
+     }
+     if(document.body.dataset.rail==='drawer'){
+       assert(!$('hscenes').offsetWidth,'hidden drawer')
+       await click('#railSwitch')
+       assert($('railDrawer').open&&document.activeElement===q(nav('home')),'drawer focus')
+       await snapshot('drawer')
+       key(document.activeElement,'Escape')
+       assert(!$('railDrawer').open&&document.activeElement===$('railSwitch'),'drawer restore')
+       await click('#railSwitch')
+     }
+   }
    const ids=Object.keys(S.scenes)
    assert(ids.length===9&&$('sceneRail').childElementCount===10,'scene count')
    assert($('sceneRail').scrollWidth<=$('sceneRail').clientWidth+1,'scene rail clipped')
-   for(const b of $('topNavigation').querySelectorAll('button'))hit(b,b.getAttribute('aria-label')||b.id)
+   for(const b of $('topNavigation').querySelectorAll('button')){
+     if(b.closest('[hidden]')||$('railDrawer').open&&!b.closest('#railDrawer'))continue
+     b.scrollIntoView({block:'nearest'})
+     hit(b,b.getAttribute('aria-label')||b.id)
+   }
    const first=q(nav('home'))
    first.focus()
    key(first,'ArrowLeft')
@@ -58,6 +90,20 @@
    key(document.activeElement,'ArrowRight')
    key(first,'ArrowRight',{isComposing:true,metaKey:true})
    assert(document.activeElement===first,'wrap to home')
+   if(lan){
+     key(first,'ArrowDown',{isComposing:true})
+     assert(document.activeElement===first,'IME navigation')
+     key(first,'ArrowUp')
+     assert(document.activeElement===q(nav(ids[8])),'vertical navigation')
+     Home.dismissRail()
+     window.SymbioDesktop.toggleNavigation()
+     assert(!$('topNavigation').offsetHeight&&getComputedStyle(document.body).paddingLeft==='0px','hide all')
+     window.SymbioDesktop.toggleNavigation()
+   }
+   if(lan){
+     await sleep()
+     assert($('hscenes').scrollWidth<=$('hscenes').clientWidth+1,'side overflow')
+   }
    await snapshot('home')
    assert(q('.htitle').textContent==='检查 <原文> & 引用','task escaping')
    await click('[data-home="filter"][data-key="2"]')
@@ -88,6 +134,7 @@
    await click('[data-interface=lanhuan]')
    assert(root.dataset.ui==='classic'&&$('apWarning').textContent,'missing stylesheet fallback')
    css.disabled=false
+   if(lan)await click('[data-interface=lanhuan]')
    await click('#closeSettings')
    await click('#hmanage')
    await click('[data-home=first][data-key=video]')
@@ -129,6 +176,15 @@
    assert(!practice&&q('.htask')&&q('.hsection h2').textContent==='继续工作','restore library')
    for(const id of ids){
      await go(id)
+     if(lan){
+       assert($('stageTitle').textContent===sc(id),'title '+id)
+       assert(document.documentElement.scrollWidth<=innerWidth+1,'overflow '+id)
+       if(id==='read'&&innerWidth>=1140)assert($('books').clientWidth>=1140,'reader columns')
+       if(id==='media'||id==='video'){
+         const width=$('production').clientWidth
+         for(const limit of [975,1192,1248])assert(innerWidth<limit||width>=limit,'maker columns '+limit)
+       }
+     }
      if(id==='inspiration'){
        await until(()=>$('boardStatus'),'board ready')
        for(const k of ['native','work','note']){
@@ -158,6 +214,10 @@
    assert(Appearance.current().dark!==before,'theme switch')
    await click('#openSettings')
    assert(Settings.isOpen(),'settings')
+   if(lan){
+     await click('[data-interface=classic]')
+     assert(q('#hmainbar #openSettings')&&!document.body.dataset.rail,'restore header')
+   }
    await click('#closeSettings')
    finish('PASS')
  }catch(error){finish(String(error)+' '+error.stack)}

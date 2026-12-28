@@ -2,6 +2,7 @@
 // The shell reads the shared state only. Scene data, drafts and editors stay in their owners.
 const Home=(()=>{
 const X={
+ side:'M3 4h18v16H3zM9 4v16M5.6 8h.8m-.8 4h.8',
  close:'M6 6l12 12M6 18 18 6',
  grid:'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
  sunrise:'M2 17h20M5 21h14M6.5 17a5.5 5.5 0 1 1 11 0M12 2v4M4.2 6l2.3 2.3M20 6l-2.4 2.3M1.5 12.2l2 .7M22.5 12.2l-2 .7',
@@ -217,6 +218,135 @@ function theme(){
  $('htheme').innerHTML=I(dark?'sun':'moon')
  repaint()
 }
+// The same buttons travel between the classic header, the rail and a modal drawer.
+// No workspace host is moved. A forced reduction never changes the saved choice.
+const ui=()=>document.documentElement.dataset.ui==='lanhuan'
+const railKey='symbio.sidebar.v1'
+let preference='auto',composing=false,held=false,railPending=false
+try{
+ const saved=localStorage.getItem(railKey)
+ if(['full','mini'].includes(saved))preference=saved
+}catch{}
+function railSize(width,full){
+ if(width<900)return 'drawer'
+ // Preserve the classic host breakpoints, including the maker's 16px page insets.
+ // Quotes and the user-sized knowledge split have independent, nested breakpoints.
+ if(scene==='invest'||(scene==='review'&&document.body.classList.contains('kn-mode')))return 'drawer'
+ const limits={
+   read:[900,941,981,1071,1140],media:[975,1192,1248],video:[975,1192,1248],
+   review:[981,1150,1230]
+ }
+ const floor=Math.max(900,...(limits[scene]||[]).filter(n=>n<=width))
+ const room=width-floor
+ if(width>=1190&&room>=full)return 'full'
+ return room>=58?'mini':'drawer'
+}
+function dismissRail(){
+ const dialog=$('railDrawer')
+ if(!dialog.open)return
+ dialog.close()
+ dialog.before($('hscenes'))
+ $('railSwitch').setAttribute('aria-expanded','false')
+ $('railSwitch').focus({preventScroll:true})
+}
+function prepare(){
+ if(!ui())return
+ const body=document.body,button=$('railSwitch')
+ const width=document.documentElement.clientWidth
+ const full=Math.max(174+Math.max(0,Appearance.current().size-14)*9,Math.min(202,Math.round(width*.131)))
+ const allowed=railSize(width,full)
+ button.dataset.capacity=allowed
+ const mode=allowed==='full'&&preference==='mini'?'mini':allowed
+ if(mode!==body.dataset.rail){
+   dismissRail()
+   if(mode==='drawer'&&$('hscenes').contains(document.activeElement))button.focus({preventScroll:true})
+   body.dataset.rail=mode
+ }
+ body.style.setProperty('--rail-full',full+'px')
+ button.title=mode==='full'?'收起侧栏':'展开侧栏'
+ button.setAttribute('aria-label',button.title)
+ button.setAttribute('aria-expanded',String(mode==='full'||$('railDrawer').open))
+}
+function setRail(value){
+ preference=value
+ try{localStorage.setItem(railKey,value)}catch{$('apWarning').textContent='侧栏偏好仅在当前窗口生效。'}
+ for(const b of $('railPreference').querySelectorAll('button'))b.setAttribute('aria-pressed',b.dataset.sidebar===value)
+ prepare()
+}
+function switchRail(){
+ const mode=document.body.dataset.rail,dialog=$('railDrawer')
+ if(mode==='full')return setRail('mini')
+ if(mode==='mini'&&$('railSwitch').dataset.capacity==='full')return setRail('full')
+ dialog.append($('hscenes'))
+ dialog.showModal()
+ $('railSwitch').setAttribute('aria-expanded','true')
+ ;($('hscenes').querySelector('[aria-current]')||$('sceneRail').firstElementChild).focus()
+}
+function shell(){
+ dismissRail()
+ const active=ui(),bar=$('hmainbar'),rail=$('hscenes'),gear=$('openSettings')
+ const brand=$('topNavigation').querySelector('.hbrand')
+ for(const id of ['railSwitch','stageTitle','sceneGroup','personalLinks','sideBottom','railPreference'])$(id).hidden=!active
+ if(active){
+   rail.prepend(brand)
+   $('sceneGroup').append($('hmanage'))
+   $('sideBottom').append(gear)
+   for(const b of $('railPreference').querySelectorAll('button'))b.setAttribute('aria-pressed',b.dataset.sidebar===preference)
+   prepare()
+ }else{
+   delete document.body.dataset.rail
+   gear.title='设置 (⌘,)'
+   bar.prepend(brand)
+   $('sceneRail').after($('hmanage'))
+   $('hinbox').after(gear)
+ }
+ navigation()
+}
+function mountRail(){
+ const dialog=$('railDrawer')
+ $('railSwitch').innerHTML=I('side')
+ $('railSwitch').onclick=switchRail
+ $('railPreference').onclick=e=>{
+   const choice=e.target.closest('button')?.dataset.sidebar
+   if(choice)setRail(choice)
+ }
+ $('personalLinks').innerHTML='<span>个人空间</span>'+['rules','mail','grow','help'].map(id=>{
+   const name=id==='mail'?'协作箱':tools[id][0]
+   return act(id==='help'?'help':'global',I(tools[id][1])+'<span>'+name+'</span>','sideItem',id,name)
+ }).join('')
+ dialog.oncancel=e=>{e.preventDefault();dismissRail()}
+ dialog.onclick=e=>{if(e.target===dialog)dismissRail()}
+ $('hscenes').addEventListener('click',e=>{if(e.target.closest('button'))dismissRail()},true)
+ dialog.onkeydown=e=>{
+   if(e.isComposing||e.keyCode===229)return
+   if(e.key==='Escape'){e.preventDefault();e.stopPropagation();dismissRail()}
+ }
+ function resize(){
+   if(composing||held){railPending=true;return}
+   railPending=false
+   prepare()
+ }
+ function resume(){if(railPending)resize()}
+ window.addEventListener('pointerdown',()=>{held=true},true)
+ for(const event of ['pointerup','pointercancel','blur'])window.addEventListener(event,()=>{held=false;resume()})
+ window.addEventListener('compositionstart',()=>{composing=true})
+ window.addEventListener('compositionend',()=>{composing=false;resume()})
+ window.addEventListener('resize',resize)
+ const height=new ResizeObserver(()=>{
+   const px=$('topNavigation').offsetHeight
+   if(px&&ui())document.body.style.setProperty('--rail-top',px+'px')
+ })
+ height.observe($('topNavigation'))
+ let knowledge=false
+ new MutationObserver(()=>{
+   const next=document.body.classList.contains('kn-mode')
+   if(knowledge!==next){knowledge=next;resize()}
+   if(document.body.classList.contains('kn-focus'))dismissRail()
+ }).observe(document.body,{attributes:true,attributeFilter:['class']})
+ window.addEventListener('symbio-interface',shell)
+ window.addEventListener('symbio-appearance',resize)
+ shell()
+}
 function navigation(){
  const active=view==='help'?'':scene||(view==='home'?'home':'')
  const hints=Settings.get('hints')
@@ -225,11 +355,21 @@ function navigation(){
    const name=id==='home'?'工作台':sc(id)
    const text=id==='media'?'<span class="hshort">自媒体</span><span class="hlong">'+html(name)+'</span>':'<span>'+html(name)+'</span>'
    const attrs=tint(id)+' aria-keyshortcuts="Meta+'+i+'" aria-label="'+html(name)+'"'+
-     (hints?' title="'+html(name)+'  ⌘'+i+'"':'')+(active===id?' aria-current="page"':'')
-   return jump(id,I(scenes[id][0])+text,'htab','',attrs)
+     (hints||ui()?' title="'+html(name)+(hints?'  ⌘'+i:'')+'"':'')+(active===id?' aria-current="page"':'')
+   return jump(id,I(scenes[id][0])+text+(ui()&&hints?'<kbd aria-hidden="true">⌘'+i+'</kbd>':''),'htab','',attrs)
  }).join('')
  $('hinbox').classList.toggle('hbubble',inbox().length>0)
  $('hinbox').title='协作箱'+(inbox().length?' · '+inbox().length+' 项待处理':'')
+ if(ui()){
+   $('openSettings').querySelector('kbd').hidden=!hints
+   $('openSettings').title=hints?'设置 (⌘,)':'设置'
+   $('stageTitle').textContent=active?(active==='home'?'工作台':sc(active)):(view==='mail'?'协作箱':tools[view]?.[0]||'工作台')
+   for(const b of $('personalLinks').querySelectorAll('button')){
+     if(!active&&b.dataset.key===view)b.setAttribute('aria-current','page')
+     else b.removeAttribute('aria-current')
+     if(b.dataset.key==='mail')b.classList.toggle('hbubble',inbox().length>0)
+   }
+ }
  if($('horder'))orderRows()
 }
 function follow(where){
@@ -430,7 +570,7 @@ function move(id,to){
  Settings.reorder(keys)
 }
 function manage(){
- show('管理顶部场景','sliders','<p class="hpara">工作台固定在首位。拖动场景调整顺序，数字快捷键会随位置更新。</p><div id="horder"></div>'+
+ show('管理工作场景','sliders','<p class="hpara">工作台固定在首位。拖动场景调整顺序，数字快捷键会随位置更新。</p><div id="horder"></div>'+
    '<div class="hactions">'+local('reset','恢复默认','hbtn')+local('close','完成','hbtn hmain')+'</div>')
  orderRows()
  const list=$('horder')
@@ -487,7 +627,9 @@ function handle(button){
  }
 }
 function keys(e){
- if(!S||e.defaultPrevented||e.isComposing||e.keyCode===229||e.altKey||e.shiftKey||document.querySelector('dialog[open]'))return
+ if(!S||e.defaultPrevented||e.isComposing||e.keyCode===229||e.altKey||e.shiftKey)return
+ if($('railDrawer').open&&(e.metaKey||e.ctrlKey)&&/^[0-9k]$/i.test(e.key))dismissRail()
+ if(document.querySelector('dialog[open]'))return
  if(e.metaKey||e.ctrlKey){
    // Knowledge and investment use this chord for their own search fields.
    if(e.key.toLowerCase()==='k'&&!Invest.active()&&!document.body.classList.contains('kn-mode')){
@@ -509,7 +651,7 @@ function mount(){
  top.querySelector('.hfind').innerHTML=I('search')+cut('搜索场景、任务和笔记','')+space+'<span class="hk">⌘ K</span>'
  top.querySelector('.havatar').innerHTML=portrait
  $('hinbox').innerHTML=I('inbox')
- $('openSettings').innerHTML=I('gear')
+ $('openSettings').innerHTML=I('gear')+'<span>设置</span><kbd aria-hidden="true">⌘,</kbd>'
  $('hmanage').innerHTML=I('sliders')
  const modal=$('hmodal')
  modal.addEventListener('close',()=>{if(!modal.open)modal.replaceChildren()})
@@ -534,16 +676,18 @@ function mount(){
    if(button&&!busy&&!pending)handle(button)
  })
  $('sceneRail').addEventListener('keydown',e=>{
-   if(!['ArrowLeft','ArrowRight'].includes(e.key)||e.metaKey||e.ctrlKey||e.altKey)return
+   if(e.isComposing||e.keyCode===229||e.metaKey||e.ctrlKey||e.altKey||e.shiftKey)return
+   if(!['ArrowLeft','ArrowRight'].includes(e.key)&&!(ui()&&['ArrowUp','ArrowDown'].includes(e.key)))return
    const items=[...$('sceneRail').children]
    e.preventDefault()
    e.stopPropagation()
-   items[(items.indexOf(e.target)+(e.key==='ArrowLeft'?-1:1)+items.length)%items.length].focus()
+   items[(items.indexOf(e.target)+(['ArrowLeft','ArrowUp'].includes(e.key)?-1:1)+items.length)%items.length].focus()
  })
  window.addEventListener('keydown',keys)
  window.addEventListener('symbio-appearance',theme)
  observer=new ResizeObserver(repaint)
+ mountRail()
  theme()
 }
-return {mount,dashboard,follow,navigation}
+return {mount,dashboard,follow,navigation,prepare,dismissRail}
 })()

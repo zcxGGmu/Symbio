@@ -60,6 +60,8 @@
 <header id="topNavigation" class="happ hchrome">
  <div id="hmainbar">
   <button class="hbrand" data-act="home" aria-label="共生 · 返回工作台"></button>
+  <button class="hi" id="railSwitch" aria-controls="hscenes" hidden></button>
+  <span id="stageTitle" hidden></span>
   <span class="hsp"></span>
   <button class="hfind" data-home="search" aria-label="全局搜索" aria-haspopup="dialog"></button>
   <div class="hglobal">
@@ -72,14 +74,18 @@
   </div>
  </div>
  <nav id="hscenes" aria-label="工作场景">
+  <div id="sceneGroup" hidden><span>工作场景</span></div>
   <div id="sceneRail" class="htabs"></div>
-  <button class="hi" id="hmanage" data-home="order" title="管理顶部场景" aria-label="管理顶部场景" aria-haspopup="dialog"></button>
+  <button class="hi" id="hmanage" data-home="order" title="管理工作场景" aria-label="管理工作场景" aria-haspopup="dialog"></button>
+  <div id="personalLinks" hidden></div>
+  <div id="sideBottom" hidden></div>
  </nav>
+ <dialog id="railDrawer" aria-label="工作台导航"></dialog>
 </header>
 <dialog id="hmodal" class="happ" aria-labelledby="hcaption"></dialog>
 <div id="banner" hidden>当前是隔离练习区。会话、任务、记忆、反馈和导出与正式库分开保存。</div>
 <div id="boardbar" hidden></div>
-<section id="investment" hidden aria-label="投资体系"></section>
+<div id="investmentViewport"><section id="investment" hidden aria-label="投资体系"></section></div>
 <section id="books" hidden aria-label="书籍阅读"></section>
 <section id="production" hidden aria-label="创作工作台"></section>
 <div id="studio">
@@ -106,6 +112,14 @@
     <div class="ap-modes" role="group" aria-label="工作台界面">
      <button data-interface="classic">经典界面</button>
      <button data-interface="lanhuan">澜环</button>
+    </div>
+   </div>
+   <div class="ap-row" id="railPreference" hidden>
+    <h2>侧栏</h2>
+    <div class="ap-modes" role="group" aria-label="侧栏宽度">
+     <button data-sidebar="auto">自动</button>
+     <button data-sidebar="full">展开</button>
+     <button data-sidebar="mini">紧凑</button>
     </div>
    </div>
    <div class="ap-row">
