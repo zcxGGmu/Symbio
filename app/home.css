@@ -333,3 +333,67 @@
 /* Extra settings labels stay hidden in the original icon slot, even without the theme. */
 #hmainbar #openSettings :is(span,kbd){display:none}
 #investmentViewport{display:contents}
+
+#shome #hcontent .hhead h2>.ic{display:none}
+[data-ui=lanhuan] #shome #hcontent{padding:var(--lh-gutter);max-width:1480px}
+[data-ui=lanhuan] #shome #hcontent .hsplash{
+ min-height:clamp(180px,26.5vh,292px);padding:22px 3.35%;
+ background:radial-gradient(ellipse at 73% 55%,#205775,#102536 36%,#080f1b 78%)
+}
+[data-ui=lanhuan] #shome #hcontent .hsplash canvas{pointer-events:none;display:block}
+[data-ui=lanhuan] #shome #hcontent .hsplash h1{
+ font:540 calc(clamp(25px,2.22vw,34px) + var(--font-delta))/1.4 var(--lh-font);
+ margin:10px 0 19px;letter-spacing:.015em;text-shadow:0 1px 10px #03132466
+}
+[data-ui=lanhuan] #shome #hcontent .hdate{font:var(--lh-minor);color:#c2d7e8}
+[data-ui=lanhuan] #shome #hcontent .hsplash .hbtn{font:var(--lh-control);min-height:36px;padding:7px 16px;border-radius:22px}
+[data-ui=lanhuan] #shome #hcontent .hsplash .hmain{background:var(--lh-primary);color:var(--lh-on);font-weight:560}
+[data-ui=lanhuan] #shome #hcontent .hsplash .hmain:hover{background:color-mix(in srgb,var(--lh-primary),var(--lh-text) 14%)}
+[data-ui=lanhuan] #shome #hMotion{
+ position:absolute;right:15px;bottom:14px;width:30px;height:30px;padding:0;border-radius:50%;
+ color:#d2eafa;background:#09132185;border:1px solid #c7e7fc44
+}
+[data-ui=lanhuan] #shome #hMotion:hover{background:#1b364a;color:white}
+[data-ui=lanhuan] #shome #hcontent .hhead h2{display:flex;align-items:center;gap:8px;font:var(--lh-heading)}
+[data-ui=lanhuan] #shome #hcontent .hhead h2>.ic{display:block;color:var(--lh-ice)}
+[data-ui=lanhuan] #shome #hcontent .hsection{margin-top:16px}
+[data-ui=lanhuan] #shome #hcontent :is(.hresume,.hlower){gap:var(--lh-gap)}
+[data-ui=lanhuan] #shome #hcontent .hlower{margin-top:var(--lh-gap)}
+[data-ui=lanhuan] #shome #hcontent :is(.hentry,.hbox){
+ background:var(--lh-surface);border-color:var(--lh-rule);box-shadow:var(--lh-shadow)
+}
+[data-ui=lanhuan] #shome #hcontent .hresume:not(.hlist) .hentry{padding:14px;min-height:0}
+[data-ui=lanhuan] #shome #hcontent .hresume:not(.hlist) .hposter{width:58px;height:68px;border-radius:9px}
+[data-ui=lanhuan] #shome #hcontent .hdesc{gap:4px}
+[data-ui=lanhuan] #shome #hcontent .hentry strong{font:var(--lh-heading)}
+[data-ui=lanhuan] #shome #hcontent .hentry .hlabel{color:var(--lh-active);font:var(--lh-minor)}
+[data-ui=lanhuan] #shome #hcontent .hentry:hover{background:var(--lh-layer);border-color:var(--lh-primary)}
+[data-ui=lanhuan] #shome #hcontent .hbox{padding:0 var(--lh-inset) 8px}
+[data-ui=lanhuan] #shome #hcontent .hbox .hhead{min-height:54px;border-bottom:1px solid var(--lh-rule);margin:0;flex-wrap:wrap;padding-block:7px}
+[data-ui=lanhuan] #shome #hcontent :is(.hnum,.htag,.hsegment){border-radius:18px}
+[data-ui=lanhuan] #shome #hcontent .hsegment{padding:2px;gap:1px}
+[data-ui=lanhuan] #shome #hcontent .hnum{font:var(--lh-minor);padding:2px 8px}
+[data-ui=lanhuan] #shome #hcontent .htask{min-height:48px}
+[data-ui=lanhuan] #shome #hoverview .hhead h2>.ic{color:var(--lh-warm)}
+[data-ui=lanhuan] #shome #hoverview>div:not(.hhead){position:relative;padding-left:7px}
+[data-ui=lanhuan] #shome #hoverview>div:not(.hhead):before{
+ content:'';position:absolute;inset:25px auto 8px 5px;width:1px;background:linear-gradient(var(--lh-warm),transparent);opacity:.42
+}
+[data-ui=lanhuan] #shome #hoverview .hline{position:relative;min-height:48px;border:0;gap:8px;padding-left:16px}
+[data-ui=lanhuan] #shome #hoverview .hline:before{
+ content:'';position:absolute;left:-4px;width:5px;height:5px;border-radius:50%;background:var(--lh-warm);box-shadow:0 0 7px #efbb6580
+}
+[data-ui=lanhuan] #shome #hoverview .hstamp{background:none;width:17px;height:17px}
+[data-ui=lanhuan] #shome #hoverview .hstamp .ic{width:15px;height:15px;color:var(--lh-warm)}
+[data-ui=lanhuan] #shome #hoverview .htit{font:var(--lh-control)}
+[data-ui=lanhuan] #shome #hoverview .hline:hover .htit{color:var(--lh-ice)}
+[data-ui=lanhuan] #shome #hcontent button{transition-duration:var(--lh-speed)}
+@media(max-width:1000px){
+ [data-ui=lanhuan] #shome #hcontent .hresume:not(.hlist) .hentry{padding:10px;gap:9px}
+ [data-ui=lanhuan] #shome #hcontent .hresume:not(.hlist) .hposter{width:42px;height:56px}
+ [data-ui=lanhuan] #shome #hoverview .hline{gap:5px;padding-left:8px}
+}
+@media(max-width:727px){
+ [data-ui=lanhuan] #shome #hcontent .hresume:not(.hlist) .hposter{width:100%;height:72px}
+ [data-ui=lanhuan] #shome #hcontent .hsplash .hbtn{padding:6px 10px}
+}

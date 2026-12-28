@@ -104,7 +104,30 @@
      await sleep()
      assert($('hscenes').scrollWidth<=$('hscenes').clientWidth+1,'side overflow')
    }
+   if(lan){
+     assert(!$('hMotion').hidden,'halo available')
+     if(!$('hMotion').disabled){
+       await click('#hMotion')
+       assert($('hMotion').title==='恢复光环动效','pause halo')
+       await click('#hMotion')
+       assert($('hMotion').title==='暂停光环动效','resume halo')
+     }
+     root.classList.add('reduce-motion')
+     await sleep()
+     assert($('hMotion').disabled,'motion preference')
+   }
    await snapshot('home')
+   if(lan){
+     await click('#htheme')
+     await snapshot('home-light')
+     await click('#htheme')
+     root.classList.remove('reduce-motion')
+     const card=q('#hresume button')
+     Settings.layout('list')
+     hit(card,'recent list')
+     Settings.layout('cards')
+     assert(q('#hresume button')===card,'recent cards')
+   }
    assert(q('.htitle').textContent==='检查 <原文> & 引用','task escaping')
    await click('[data-home="filter"][data-key="2"]')
    assert(!q('.htask'),'completed filter')
@@ -176,6 +199,7 @@
    assert(!practice&&q('.htask')&&q('.hsection h2').textContent==='继续工作','restore library')
    for(const id of ids){
      await go(id)
+     assert(!$('hlake')&&!$('hMotion'),'dashboard detached')
      if(lan){
        assert($('stageTitle').textContent===sc(id),'title '+id)
        assert(document.documentElement.scrollWidth<=innerWidth+1,'overflow '+id)

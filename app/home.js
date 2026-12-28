@@ -2,6 +2,7 @@
 // The shell reads the shared state only. Scene data, drafts and editors stay in their owners.
 const Home=(()=>{
 const X={
+ pause:'M8 5v14M16 5v14',play:'M7 4l12 8-12 8z',tasks:'M5 5h14v16H5zM9 3h6v4H9zM9 14l2 2 4-5',
  side:'M3 4h18v16H3zM9 4v16M5.6 8h.8m-.8 4h.8',
  close:'M6 6l12 12M6 18 18 6',
  grid:'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
@@ -61,6 +62,101 @@ function poster(id,idx=0){
   bits='<rect width="80" height="92" fill="#132330"/><circle cx="58" cy="17" r="57" fill="currentColor" fill-opacity=".16"/><path d="M0 83Q30 25 80 70V92H0Z" fill="currentColor" fill-opacity=".17"/><g transform="translate(20,26) scale(1.7)" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" fill="none"><path d="'+X[scenes[id][0]]+'"/></g>';
  }
  return '<span class="hposter" style="color:'+hue(scenes[id][1])+'"><svg viewBox="0 0 80 92" aria-hidden="true" preserveAspectRatio="xMidYMid slice">'+bits+'</svg></span>';
+}
+// Own a single animation loop only while the dashboard is in view. A paused
+// frame can be redrawn at the same time and pointer position after resizing.
+const reduced=matchMedia('(prefers-reduced-motion: reduce)')
+const motionKey='symbio.halo.paused.v1'
+let paused=false,visible=false,stalled=false,failed=false,frameId=0,last=0,slow=0
+let time=2.4,x=0,y=0,aimX=0,aimY=0
+try{paused=localStorage.getItem(motionKey)==='yes'}catch{}
+function stop(){
+ cancelAnimationFrame(frameId)
+ frameId=last=0
+}
+const reducedMotion=()=>reduced.matches||document.documentElement.classList.contains('reduce-motion')
+function labelMotion(){
+ const button=$('hMotion')
+ if(!button)return
+ const reduced=reducedMotion()
+ button.hidden=!ui()||failed
+ button.disabled=reduced
+ const still=paused||stalled||reduced
+ button.title=reduced?'已启用减少动态效果':still?'恢复光环动效':'暂停光环动效'
+ button.setAttribute('aria-label',button.title)
+ button.innerHTML=I(still?'play':'pause')
+}
+function drawLanding(){
+ const canvas=$('hlake')
+ if(!canvas)return
+ if(!ui()){
+   canvas.hidden=false
+   return paintLake()
+ }
+ if(failed){canvas.hidden=true;return}
+ delete canvas.dataset.paint
+ try{
+   const before=performance.now()
+   drawHalo(canvas,time,x,y)
+   slow=performance.now()-before>55?slow+1:0
+   if(slow>=4){stalled=true;labelMotion()}
+ }catch{
+   failed=true
+   labelMotion()
+   canvas.hidden=true
+ }
+}
+function running(){
+ return ui()&&visible&&!failed&&!stalled&&!paused&&!reducedMotion()&&!document.hidden&&!!$('hlake')
+}
+function animate(now){
+ frameId=0
+ if(!running())return
+ if(!last||now-last>=49){
+   time+=last?Math.min(.12,(now-last)/1000)*.46:0
+   last=now
+   x+=(aimX-x)*.1;y+=(aimY-y)*.1
+   drawLanding()
+ }
+ if(running())frameId=requestAnimationFrame(animate)
+}
+function refreshMotion(){
+ stop()
+ if(!$('hlake'))return
+ labelMotion()
+ drawLanding()
+ if(running())frameId=requestAnimationFrame(animate)
+}
+const inView=new IntersectionObserver(entries=>{
+ for(const entry of entries)if(entry.target===$('hlake')){
+   visible=entry.isIntersecting
+   if(visible)refreshMotion()
+   else stop()
+ }
+})
+function watchLanding(){
+ stop()
+ inView.disconnect()
+ visible=false
+ aimX=aimY=x=y=0
+ const canvas=$('hlake')
+ if(!canvas)return
+ const splash=canvas.parentElement
+ splash.onpointermove=e=>{
+   if(!running())return
+   const r=splash.getBoundingClientRect()
+   aimX=(e.clientX-r.x)/r.width*2-1
+   aimY=(e.clientY-r.y)/r.height*2-1
+ }
+ splash.onpointerleave=()=>{aimX=aimY=0}
+ $('hMotion').onclick=()=>{
+   paused=!(paused||stalled)
+   stalled=false;slow=0
+   try{localStorage.setItem(motionKey,paused?'yes':'no')}catch{}
+   refreshMotion()
+ }
+ inView.observe(canvas)
+ refreshMotion()
 }
 function paintLake(){
  const canvas=$('hlake');if(!canvas||!canvas.clientWidth)return;
@@ -377,8 +473,8 @@ function follow(where){
  document.body.classList.toggle('on-home',dashboard)
  if($('hmodal').open)$('hmodal').close()
  observer.disconnect()
+ watchLanding()
  if(dashboard){
-   paintLake()
    observer.observe($('hlake'))
  }
  if(scene&&(where==='home'||where==='edit'))remember(scene,where==='edit'?current?.id:'')
@@ -438,17 +534,17 @@ function dashboard(){
  const cards=[...new Set([...ids,'review','read','video',...sceneKeys()])].filter(id=>Object.hasOwn(S.scenes,id)).slice(0,3)
  const more=local('history',I('history')+'最近访问'+I('right'),'hlink')
  return `<div id="hcontent" class="happ">
- <section class="hsplash"><canvas aria-hidden="true" id="hlake"></canvas>
+ <section class="hsplash"><canvas aria-hidden="true" id="hlake"></canvas><button id="hMotion" hidden></button>
   <div><div class="hflex hdate">${I('calendar')}<time datetime="${S.today}">${day}</time><span>·</span>${week}</div>
    <h1>${greet}，欢迎回来</h1>
    <div class="hbuttons">${act('new',I('plus')+'新建任务','hbtn hmain')}${act('addmem',I('pen')+'记录记忆','hbtn')}</div>
   </div>
  </section>
- <section class="hsection">${heading(ids.length?'继续工作':'快速开始',more)}
+ <section class="hsection">${heading(I('clock')+(ids.length?'继续工作':'快速开始'),more)}
   <div id="hresume" class="hresume${Settings.get('layout')==='list'?' hlist':''}">${cards.map(historyItem).join('')}</div>
  </section>
  <div class="hlower"><section id="htaskpanel" class="hbox">${taskPanel()}</section>
-  <section id="hoverview" class="hbox">${heading('工作概览',local('personal','个人空间'+I('right'),'hlink'))}<div>${overview()}</div></section>
+  <section id="hoverview" class="hbox">${heading(I('layers')+'工作概览',local('personal','个人空间'+I('right'),'hlink'))}<div>${overview()}</div></section>
  </div>
  <div class="hfoot">${act('zone','<span class="hdot"></span>'+(practice?'隔离练习区':'正式库 · 本地保存'))}
   <span class="hwides">·</span>${act('help',I('book')+'指南与备份','hguide')}${space}
@@ -487,7 +583,7 @@ function taskPanel(){
  const shown=ts.filter(t=>!taskFilter||(taskFilter===1?progress(t):ready(t)))
  shown.sort((a,b)=>Number(progress(b))-Number(progress(a))||(a.due||'9999').localeCompare(b.due||'9999'))
  const tabs=['全部','待办','已完成'].map((v,i)=>local('filter',v,'',i,'','aria-pressed="'+(taskFilter===i)+'"')).join('')
- return `<div class="hhead"><h2 title="今日有更新的任务，以及到期或逾期的在办任务">今日任务</h2>
+ return `<div class="hhead"><h2 title="今日有更新的任务，以及到期或逾期的在办任务">${I('tasks')}今日任务</h2>
  <span class="hnum">${ts.filter(ready).length} / ${ts.length}</span>${space}
  <div class="hsegment">${tabs}</div>${mini('tasks','search','搜索全部任务')}${act('new',I('plus'),'hi','','新建任务')}</div>
  <div>${shown.length?shown.slice(0,4).map(taskRow).join(''):blank(['今天还没有任务','今天没有待办任务','今天还没有已验收的任务'][taskFilter],'calendar')}</div>
@@ -643,7 +739,7 @@ function keys(e){
 }
 function repaint(){
  cancelAnimationFrame(resizeId)
- resizeId=requestAnimationFrame(paintLake)
+ resizeId=requestAnimationFrame(drawLanding)
 }
 function mount(){
  const top=$('hmainbar')
@@ -687,6 +783,10 @@ function mount(){
  window.addEventListener('symbio-appearance',theme)
  observer=new ResizeObserver(repaint)
  mountRail()
+ reduced.addEventListener('change',refreshMotion)
+ document.addEventListener('visibilitychange',()=>document.hidden?stop():refreshMotion())
+ window.addEventListener('symbio-interface',refreshMotion)
+ new MutationObserver(refreshMotion).observe(document.documentElement,{attributes:true,attributeFilter:['class']})
  theme()
 }
 return {mount,dashboard,follow,navigation,prepare,dismissRail}
