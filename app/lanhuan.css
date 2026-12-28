@@ -1,0 +1,60 @@
+/* Presence check for the appearance picker. Business views opt into individual roles. */
+:root{--lh-ready:1}
+:root[data-ui=lanhuan]{
+ --lh-bg:#080f1b;--lh-field:#0c1625;--lh-panel:#121e2c;--lh-layer:#19283a;
+ --lh-rail:#111e24;--lh-nav:#b8cacc;--lh-current:#20413f;--lh-active:#9ef0d8;
+ --lh-text:#eff6fc;--lh-body:#cfdeeb;--lh-dim:#9bafc5;--lh-warm:#dfc49c;
+ --lh-line:#b1cde433;--lh-rule:#b1cde41c;--lh-hover:#b8e0ff12;--lh-selected:#213950;
+ --lh-ice:#aee4ff;--lh-primary:var(--lh-ice);--lh-on:#0b2336;--lh-danger:#ffae9b;
+ --lh-surface:linear-gradient(150deg,#142131,#101a28 72%);--lh-shadow:0 5px 12px #0309160e;
+ --lh-font:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;
+ --lh-title:580 var(--fs-17)/1.4 var(--lh-font);--lh-heading:550 var(--fs-15)/1.5 var(--lh-font);
+ --lh-copy:400 var(--fs-14)/1.65 var(--lh-font);--lh-control:460 var(--fs-13)/1.5 var(--lh-font);
+ --lh-minor:430 var(--fs-12)/1.5 var(--lh-font);
+ --lh-gap:12px;--lh-inset:16px;--lh-gutter:20px;--lh-radius:15px;
+ --lh-top:54px;--lh-toolbar:60px;--lh-head:48px;--lh-height:34px;--lh-speed:150ms
+}
+:root[data-ui=lanhuan][data-theme=light]{
+ --lh-bg:#f0f5f8;--lh-field:#f6f9fc;--lh-panel:#fff;--lh-layer:#e6eff6;
+ --lh-rail:#e9f1f3;--lh-nav:#2b4852;--lh-current:#cce8e3;--lh-active:#115b52;
+ --lh-text:#152e42;--lh-body:#314e66;--lh-dim:#536a7e;--lh-warm:#925c1b;
+ --lh-line:#244f7233;--lh-rule:#244f721c;--lh-hover:#559fc619;--lh-selected:#d9edf9;
+ --lh-ice:#17658d;--lh-on:white;--lh-danger:#a93724;
+ --lh-surface:linear-gradient(150deg,#fff,#fcfdff);--lh-shadow:0 3px 12px #1e3d5806
+}
+:root[data-ui=lanhuan][data-custom-accent]{--lh-primary:var(--accent)}
+:root[data-ui=lanhuan].reduce-motion{--lh-speed:0s}
+@media(prefers-reduced-motion:reduce){:root[data-ui=lanhuan]{--lh-speed:0s}}
+@media(max-width:1100px){:root[data-ui=lanhuan]{--lh-gutter:14px;--lh-inset:13px}}
+
+[data-ui=lanhuan] #shome{
+ --baseH:var(--lh-bg);--topH:var(--lh-panel);--panelH:var(--lh-panel);--altH:var(--lh-layer);
+ --darkH:var(--lh-field);--borderH:var(--lh-line);--subtleH:var(--lh-rule);
+ --inkH:var(--lh-text);--copyH:var(--lh-body);--mutedH:var(--lh-dim);
+ --jadeH:var(--lh-primary);--jfgH:var(--lh-on);--amberH:var(--lh-warm);
+ --radH:var(--lh-radius);--fontH:var(--lh-font);--padH:var(--lh-gutter)
+}
+/* Shared controls, deliberately excluding tools inside other workbenches. */
+[data-ui=lanhuan] #shome :is(.happ,.lh-controls) :is(.hbtn,.bc){
+ min-height:var(--lh-height);font:var(--lh-control);border-radius:20px;padding:6px 14px;
+ color:var(--lh-body);background:var(--lh-hover);border:1px solid var(--lh-line);
+ transition:background-color var(--lh-speed),border-color var(--lh-speed)
+}
+[data-ui=lanhuan] #shome :is(.happ,.lh-controls) :is(.hbtn,.bc):enabled:hover{border-color:var(--lh-dim);color:var(--lh-text)}
+[data-ui=lanhuan] #shome :is(.happ,.lh-controls) :is(.hbtn.hmain,.bc.prominent){
+ background:var(--lh-primary);color:var(--lh-on);border-color:transparent;font-weight:560
+}
+[data-ui=lanhuan] #shome :is(.happ,.lh-controls) :is(.hbtn.hmain,.bc.prominent):enabled:hover{
+ background:color-mix(in srgb,var(--lh-primary),var(--lh-text) 14%);color:var(--lh-on)
+}
+[data-ui=lanhuan] #shome :is(.happ,.lh-controls) button:enabled:active{filter:brightness(.88)}
+[data-ui=lanhuan] #shome :is(.happ,.lh-controls) :is(button,input,textarea,select):focus-visible{
+ outline:2px solid var(--lh-primary);outline-offset:-2px
+}
+[data-ui=lanhuan] #shome :is(.happ,.lh-controls) button:disabled{opacity:.55;cursor:default}
+[data-ui=lanhuan] #shome :is(.happ,.lh-controls) button[aria-busy=true]{opacity:.8;cursor:progress}
+[data-ui=lanhuan] #shome :is(.happ,.lh-controls) :is(.fault,.danger,[aria-invalid=true]){color:var(--lh-danger);border-color:currentColor}
+[data-ui=lanhuan] #shome .happ .hsegment button{min-height:30px;font:var(--lh-minor);border-radius:18px}
+[data-ui=lanhuan] #shome .happ .hsegment button[aria-pressed=true]{
+ color:var(--lh-primary);background:var(--lh-selected);opacity:1;box-shadow:inset 0 0 0 1px var(--lh-line);font-weight:550
+}

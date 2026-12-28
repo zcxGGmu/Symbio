@@ -64,7 +64,7 @@ books/epub.py books/genres.py books/library.py books/outcomes.py books/pdf.py bo
 books/reports.py books/roundtable.py books/routes.py books/search.py books/shore.epub books/mist.pdf
 ai_providers/__init__.py ai_providers/codex.py ai_providers/panel.py ai_providers/panel.js ai_providers/panel.css
 desk.py dialogue.py engine.py model_selection.py model-catalog.cjs frame-bridge.js grid.js index.html learning.py
-native_host.py restore_backup.py scenes.py server.py home.js home.css settings.js settings.css appearance.js appearance.css style.css symbio-web.cjs
+native_host.py restore_backup.py scenes.py server.py home.js home.css lanhuan.css settings.js settings.css appearance.js appearance.css style.css symbio-web.cjs
 symbio.svg verify.py visuals.js knowledge_repository.js knowledge_editor.js knowledge_organize.js knowledge_removal.js knowledge_reading.js knowledge_region.js vendor/marked.min.js vendor/highlight.min.js
 vendor/marked-LICENSE.txt vendor/highlight-LICENSE.txt""".split()
 SCENES = 'review inspiration read invest video career film radar media'.split()

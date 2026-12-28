@@ -45,6 +45,8 @@
  }
  try{
    await until(()=>q('#hlake')&&$('hlake').width>500,'dashboard')
+   const root=document.documentElement
+   assert(root.dataset.ui==='classic','default classic')
    const ids=Object.keys(S.scenes)
    assert(ids.length===9&&$('sceneRail').childElementCount===10,'scene count')
    assert($('sceneRail').scrollWidth<=$('sceneRail').clientWidth+1,'scene rail clipped')
@@ -67,6 +69,26 @@
    const input=$('title')
    input.value='不能丢失的草稿'
    input.dispatchEvent(new Event('input',{bubbles:true}))
+   input.focus()
+   input.setSelectionRange(1,5,'backward')
+   const frames=[...document.querySelectorAll('iframe')]
+   const original=localStorage.getItem('symbio.appearance.v1')
+   Appearance.open()
+   const requests=performance.getEntriesByType('resource').filter(r=>r.name.endsWith('/api')).length
+   for(const ui of ['lanhuan','classic']){
+     await click('[data-interface='+ui+']')
+     assert(root.dataset.ui===ui&&localStorage.getItem('symbio.interface.v1')===ui,'interface preference')
+     assert($('title')===input&&input.selectionStart===1&&input.selectionEnd===5&&input.selectionDirection==='backward','interface selection')
+     assert(frames.every((frame,i)=>document.querySelectorAll('iframe')[i]===frame),'iframe identity')
+     assert(localStorage.getItem('symbio.appearance.v1')===original,'theme preference unchanged')
+   }
+   assert(performance.getEntriesByType('resource').filter(r=>r.name.endsWith('/api')).length===requests,'interface requests')
+   const css=q('link[href="/lanhuan.css"]')
+   css.disabled=true
+   await click('[data-interface=lanhuan]')
+   assert(root.dataset.ui==='classic'&&$('apWarning').textContent,'missing stylesheet fallback')
+   css.disabled=false
+   await click('#closeSettings')
    await click('#hmanage')
    await click('[data-home=first][data-key=video]')
    assert(q('#sceneRail button:nth-child(2)').dataset.key==='video','move to first')

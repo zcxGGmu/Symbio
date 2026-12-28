@@ -25,6 +25,12 @@ const appearance=runInNewContext(source('appearance.js')+'\nAppearance',{
  CustomEvent:class {constructor(type,{detail}){this.type=type;this.detail=detail}}
 })
 events.DOMContentLoaded()
+assert.equal(root.dataset.ui,'classic')
+events.storage({key:'symbio.interface.v1',newValue:'lanhuan'})
+assert.equal(root.dataset.ui,'lanhuan')
+events.storage({key:'symbio.interface.v1',newValue:'invalid'})
+assert.equal(root.dataset.ui,'classic')
+assert.equal(root.hasAttribute('data-custom-accent'),false)
 assert.equal(root.dataset.theme,'dark')
 assert.equal(appearance.current().mode,'system')
 assert.equal(root.style.getPropertyValue('--font-delta'),'0px')
