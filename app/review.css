@@ -213,3 +213,57 @@
  #notebook .rv-pagebar button:not(.rv-tool){padding:5px}
  .rv-meta input{width:130px}
 }
+
+/* 澜环 · review library. The original artwork remains part of each topic. */
+[data-ui=lanhuan] #shome.rv-mode:not(.kn-mode){--width:min(calc(100% - 2 * var(--lh-gutter)),1450px)}
+[data-ui=lanhuan] #shome.rv-mode #boardbar{min-height:var(--lh-toolbar);padding-block:7px;gap:8px;flex-wrap:wrap}
+[data-ui=lanhuan] .rv-mode #boardbar .rv-left>h1:first-child,
+[data-ui=lanhuan] .rv-mode #boardbar .rv-left>h1:first-child+.rv-divider{display:none}
+[data-ui=lanhuan] .rv-mode #boardbar .rv-left h1{font:var(--lh-heading)}
+[data-ui=lanhuan] .rv-mode #boardbar .rv-right{gap:8px;margin-left:auto}
+[data-ui=lanhuan] .rv-mode #boardbar .rv-switch{background:var(--lh-field);border:1px solid var(--lh-rule);border-radius:21px}
+[data-ui=lanhuan] #shome.rv-mode #boardbar button,
+[data-ui=lanhuan] #notebook :is(.rv-tabs,.rv-ask,.rv-pagebar) button{
+ border-radius:18px;font:var(--lh-control);border-color:var(--lh-line)
+}
+[data-ui=lanhuan] #shome.rv-mode #boardbar :is(.rv-on,.selected),
+[data-ui=lanhuan] #notebook .rv-tabs button.selected{background:var(--lh-selected);color:var(--lh-primary)}
+[data-ui=lanhuan] #shome.rv-mode #boardbar .primary,
+[data-ui=lanhuan] #notebook .rv-cover .rv-ask .primary{background:var(--lh-primary);color:var(--lh-on);border-color:transparent}
+[data-ui=lanhuan] #notebook .rv-cover{border-radius:var(--lh-radius);min-height:clamp(150px,22vh,222px);background:var(--lh-selected)}
+[data-ui=lanhuan] #notebook .rv-copy{
+ padding:clamp(14px,2vh,20px) 3.35%;gap:12px;max-width:100%;
+ background:linear-gradient(90deg,var(--lh-selected) 20%,color-mix(in srgb,var(--lh-selected) 86%,transparent) 74%,transparent)
+}
+[data-ui=lanhuan] #notebook .rv-land{filter:hue-rotate(35deg) saturate(.82)}
+[data-ui=lanhuan] #notebook .rv-day{font:var(--lh-minor);letter-spacing:.04em}
+[data-ui=lanhuan] #notebook .rv-cover h2{font:540 calc(clamp(22px,2.4cqw,31px) + var(--font-delta))/1.4 var(--lh-font);letter-spacing:.01em}
+[data-ui=lanhuan] #notebook .rv-ask .rv-plain{padding-inline:14px;border:1px solid var(--lh-line);background:var(--lh-hover)}
+[data-ui=lanhuan] #notebook .rv-section{margin:16px 0 10px}
+[data-ui=lanhuan] #notebook .rv-section h2{font:var(--lh-heading)}
+[data-ui=lanhuan] #notebook .rv-topics{gap:var(--lh-gap)}
+[data-ui=lanhuan] #notebook .rv-topic{
+ border-radius:var(--lh-radius);background:var(--lh-surface);box-shadow:var(--lh-shadow);
+ padding:clamp(12px,2cqw,18px);min-height:clamp(110px,14vh,130px);gap:6px;white-space:normal
+}
+[data-ui=lanhuan] #notebook .rv-topic:hover{background:var(--lh-layer);border-color:var(--lh-primary)}
+[data-ui=lanhuan] #notebook .rv-art{filter:saturate(.82)}
+[data-ui=lanhuan] #notebook .rv-topic .rv-art{width:24%;max-width:86px;bottom:14%}
+[data-ui=lanhuan] #notebook .rv-title{font:var(--lh-heading);color:var(--lh-text)}
+[data-ui=lanhuan] #notebook .rv-topic span{max-width:73%;overflow-wrap:anywhere}
+[data-ui=lanhuan] #notebook :is(.rv-desc,.rv-count){font:var(--lh-minor)}
+[data-ui=lanhuan] #notebook .rv-count{color:var(--lh-active)}
+[data-ui=lanhuan] #notebook .rv-tabs{gap:4px;flex-wrap:wrap}
+[data-ui=lanhuan] #notebook .rv-tabs button{padding:5px 10px;min-height:30px}
+[data-ui=lanhuan] #notebook .rv-tabs .selected:after{display:none}
+[data-ui=lanhuan] #notebook .rv-directory{background:var(--lh-rail);border-radius:var(--lh-radius)}
+[data-ui=lanhuan] #notebook .rv-detail,[data-ui=lanhuan] .rv-mode #p-native{background:var(--lh-panel);border-radius:var(--lh-radius);box-shadow:var(--lh-shadow)}
+[data-ui=lanhuan] #notebook .rv-directory select{font:var(--lh-heading)}
+[data-ui=lanhuan] #notebook .rv-pagebar{min-height:var(--lh-head);gap:6px}
+[data-ui=lanhuan] #notebook .rv-list button{border-radius:10px}
+[data-ui=lanhuan] #notebook .rv-row b{font:var(--lh-copy)}
+[data-ui=lanhuan] .rv-mode :is(#boardbar,#notebook) :is(button,input,select,textarea):focus-visible{outline:2px solid var(--lh-primary);outline-offset:-2px}
+@container(max-width:440px){
+ [data-ui=lanhuan] #notebook .rv-topic .rv-art{width:20%;max-width:38px}
+ [data-ui=lanhuan] #notebook .rv-topic .rv-desc{max-width:100%}
+}

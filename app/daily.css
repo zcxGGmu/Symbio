@@ -259,3 +259,11 @@
  #nsBox button{padding-inline:8px}
  #nsCount{display:block;margin-left:0}
 }
+
+[data-ui=lanhuan] #notebook #dn{
+ --rail:var(--lh-rail);--action:var(--lh-primary);--dn-soft:var(--lh-selected);
+ border-color:var(--lh-line);border-radius:var(--lh-radius);box-shadow:var(--lh-shadow)
+}
+[data-ui=lanhuan] #notebook #dn :is(.dn-bar,.dn-footer){background:var(--lh-panel);border-color:var(--lh-rule)}
+[data-ui=lanhuan] #notebook #dn :is(.dn-bar,.dn-footer,.dn-side-top) button{font-family:var(--lh-font);border-radius:17px}
+[data-ui=lanhuan] #notebook #dn :is(.dn-bar>b,.dn-filter,.dn-primary){border-radius:17px;font:var(--lh-control)}

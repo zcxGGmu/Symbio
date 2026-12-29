@@ -466,3 +466,16 @@ body.kn-mode {--muted:var(--sub);--paper:var(--base);--wash:var(--bg);--tint:var
  #kn .kw-bar{gap:4px}
  #kn .kw-mode button{padding-inline:9px}
 }
+
+/* Limit typography to the chrome. Paper, selection overlays and PDF metrics stay native. */
+[data-ui=lanhuan] #kn{border-radius:var(--lh-radius);border-color:var(--lh-line)}
+[data-ui=lanhuan] #kn #knShelf{background:var(--lh-rail);color:var(--lh-nav)}
+[data-ui=lanhuan] #kn :is(.kn-bar,#knStatus){background:var(--lh-panel);border-color:var(--lh-rule)}
+[data-ui=lanhuan] #kn .kn-bar{min-height:var(--lh-head);padding-block:6px;scrollbar-width:thin}
+[data-ui=lanhuan] #kn .kn-bar b{font:var(--lh-heading)}
+[data-ui=lanhuan] #kn :is(.kn-bar,.kn-tools,.kn-tabs) button{border-radius:17px;font-family:var(--lh-font)}
+[data-ui=lanhuan] #kn :is(.kn-bar,.kn-tabs) button.on{background:var(--lh-selected);color:var(--lh-primary)}
+[data-ui=lanhuan] #kn .kn-tabs{border-radius:18px;padding:3px;background:var(--lh-field)}
+[data-ui=lanhuan] #kn :is(#knShelfMenu,.kn-search){border-color:var(--lh-line);border-radius:12px}
+[data-ui=lanhuan] #kn #knInputs :is(input,select){font:var(--lh-control);border-radius:10px}
+[data-ui=lanhuan] #kn :is(.kn-bar,#knShelf) button:hover{background:var(--lh-hover);color:var(--lh-text)}

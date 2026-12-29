@@ -65,6 +65,28 @@
      assert(document.documentElement.scrollWidth<=innerWidth+1,'horizontal overflow '+innerWidth)
    }
  }
+ async function checkReview(){
+   await click('#boardbar [data-rv=overview]')
+   await until(()=>q('.rv-topic'),'topics')
+   const line=q('.rv-cover h2').textContent
+   await click('[data-rv=next]')
+   assert(line!==q('.rv-cover h2').textContent,'another prompt')
+   await click('.rv-topic[data-value=knowledge]')
+   await until(()=>q('#kn .kn-bar'),'knowledge')
+   if(innerWidth<=855&&!$('p-native').hidden)await click('#boardbar [data-rv=chat]')
+   const shelf=$('knShelf')
+   await click('#kn [data-kn=focus]')
+   assert(!$('topNavigation').offsetHeight&&document.body.classList.contains('kn-focus'),'focus')
+   await click('#kn [data-kn=focus]')
+   assert($('topNavigation').offsetHeight&&shelf===$('knShelf'),'restore knowledge')
+   await click('#boardbar [data-rv=overview]')
+   await click('.rv-topic[data-value=news]')
+   await until(()=>$('dn')||q('[data-rv=daily]'),'daily reader')
+   await click('#boardbar [data-rv=overview]')
+   await click('#boardbar [data-rv=board]')
+   await click('#boardbar [data-rv=library]')
+   await until(()=>q('.rv-topic'),'back to library')
+ }
  async function checkTaskBoard(id){
    await until(()=>$('boardStatus')&&$('query'),'task board '+id)
    const layout=()=>api('boardOpen',{scene:id}).then(b=>JSON.stringify(b))
@@ -362,6 +384,7 @@
          for(const limit of [975,1192,1248])assert(innerWidth<limit||width>=limit,'maker columns '+limit)
        }
      }
+     if(lan&&id==='review')await checkReview()
      if(lan&&['career','film','radar'].includes(id))await checkTaskBoard(id)
      if(id==='inspiration'){
        await until(()=>$('boardStatus'),'board ready')
