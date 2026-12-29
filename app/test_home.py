@@ -5,6 +5,7 @@ import shutil
 import subprocess
 import tempfile
 import threading
+import time
 from unittest.mock import patch
 
 import desk
@@ -14,6 +15,14 @@ import server
 
 class Host(server.Local):
     def do_GET(self):
+        if self.server.ui in ('restart', 'missing'):
+            if self.path == '/appearance.js':
+                seed = "'use strict';localStorage.setItem('symbio.interface.v1','lanhuan');\n"
+                return self.send(seed + (server.BASE / 'appearance.js').read_text(), 'application/javascript')
+            if self.path == '/lanhuan.css':
+                if self.server.ui == 'missing':
+                    return self.send({}, code=404)
+                time.sleep(.35)
         if self.path == '/test_home.js':
             return self.send(Path(__file__).with_suffix('.js').read_text(), 'application/javascript')
         if self.path == '/':
@@ -58,6 +67,10 @@ def run(folder):
                         subprocess.run([exe, str(http.server_port), str(w), str(h)], check=True,
                                        env=env, timeout=60)
                         assert desk.action(dict(op='boardOpen', scene='inspiration')) == before
+                        if w == 1390:
+                            http.ui = 'missing'
+                            subprocess.run([exe, str(http.server_port), str(w), str(h)], check=True,
+                                           env=env, timeout=60)
         finally:
             desk.DATA=data
             http.shutdown()

@@ -142,6 +142,20 @@
  try{
    await until(()=>q('#hlake')&&$('hlake').width>500,'dashboard')
    const root=document.documentElement
+   if(edition==='restart'||edition==='missing'){
+     await until(()=>document.readyState==='complete','styles settled')
+     if(edition==='missing'){
+       assert(root.dataset.ui==='classic'&&$('apWarning').textContent&&$('railSwitch').hidden,'cold start fallback')
+       assert(localStorage.getItem('symbio.interface.v1')==='lanhuan','keep saved preference')
+       return finish('PASS')
+     }
+     assert(root.dataset.ui==='lanhuan'&&$('topNavigation').offsetHeight===54&&!$('apWarning').textContent,
+       'saved appearance on cold start '+root.dataset.ui+' '+$('apWarning').textContent+' '+getComputedStyle(root).getPropertyValue('--lh-ready'))
+     await go('inspiration')
+     await until(()=>$('boardStatus'),'reopen')
+     await checkCanvas()
+     return finish('PASS')
+   }
    assert(root.dataset.ui==='classic','default classic')
    if(lan){
      Appearance.open()
@@ -149,12 +163,6 @@
      await click('[data-mode=dark]')
      await click('#closeSettings')
      assert(root.dataset.ui==='lanhuan'&&$('topNavigation').offsetHeight===54,'single bar')
-     if(edition==='restart'){
-       await go('inspiration')
-       await until(()=>$('boardStatus'),'reopen')
-       await checkCanvas()
-       return finish('PASS')
-     }
      if(innerWidth>=1190){
        await click('#railSwitch')
        assert(document.body.dataset.rail==='mini','mini')

@@ -10,7 +10,9 @@ const Appearance=(()=>{
  let panel,settings,active
  // Only the workbench opts in. Reports and embedded sessions keep their own layout.
  function setInterface(value,save=false){
-   const enabled=value==='lanhuan'&&(!panel||getComputedStyle(root).getPropertyValue('--lh-ready').trim()==='1')
+   // WebKit may fire DOMContentLoaded before the last stylesheet arrives.
+   // Keep the requested interface until load, then check the current selection.
+   const enabled=value==='lanhuan'&&(!panel||document.readyState!=='complete'||styleReady())
    const next=enabled?'lanhuan':'classic'
    root.dataset.ui=next
    if(!panel)return
@@ -23,6 +25,9 @@ const Appearance=(()=>{
    }
    if(next!==value&&value==='lanhuan')$('apWarning').textContent='澜环样式未加载，已使用经典界面。'
    window.dispatchEvent(new CustomEvent('symbio-interface',{detail:next}))
+ }
+ function styleReady(){
+   return getComputedStyle(root).getPropertyValue('--lh-ready').trim()==='1'
  }
  function customAccent(raw){
    try{return /^#[0-9a-f]{6}$/i.test(JSON.parse(raw)?.accent)}catch{return false}
@@ -91,6 +96,9 @@ const Appearance=(()=>{
    panel=document.getElementById('appearance')
    if(!panel)return
    setInterface(root.dataset.ui)
+   window.addEventListener('load',()=>{
+     if(root.dataset.ui==='lanhuan'&&!styleReady())setInterface('lanhuan')
+   },{once:true})
    panel.querySelector('.ap-preview').insertAdjacentHTML('afterbegin',appearanceArt)
    for(const item of panel.querySelectorAll('[data-ap-icon]'))item.innerHTML=icon(item.dataset.apIcon,16)
    for(const [value,name] of colors){
