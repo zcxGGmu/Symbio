@@ -14,6 +14,16 @@ const element=()=>({
  prepend(frame){this.frame=frame},append(slot){slots.push(slot)},remove(){this.isConnected=false}
 })
 const $=id=>nodes[id]??=element()
+// Supply the real drawer code with a scrollport, a toolbar and a ticker.
+const offsets=new Map(),bar={bottom:114},ticker={top:675}
+const strip=rect=>({getBoundingClientRect:()=>rect})
+const terminal={querySelectorAll:()=>[strip(bar)],querySelector:()=>strip(ticker)}
+$('investment').shadowRoot={querySelector:()=>terminal}
+const viewport=$('investmentViewport')
+viewport.getBoundingClientRect=()=>({top:54})
+viewport.removeEventListener=(type,fn)=>{assert.equal(handlers[type],fn);delete handlers[type]}
+$('studio').style={setProperty:(k,v)=>offsets.set(k,v),removeProperty:k=>offsets.delete(k)}
+class Observer{observe(){} disconnect(){}}
 const head=()=>$('p-native').firstElementChild.innerHTML
 const selected=new Set()
 let panel,status={},confirm=true,topic='',draft=false,running=false,popup,prompt='核对内容',menu
@@ -32,7 +42,7 @@ const AiPanel={
  hide(){panel=null},hasDraft:()=>draft,running:()=>running
 }
 const env=vm.createContext({
- ...events,$,AiPanel,window:events,document:{...events,body:element(),getElementById:$,
+ ...events,$,AiPanel,innerHeight:720,ResizeObserver:Observer,MutationObserver:Observer,window:events,document:{...events,body:element(),getElementById:$,
    createElement:element,querySelectorAll:()=>[]},
  setInterval(){},setTimeout(){},clearTimeout(){},matchMedia:()=>events,
  S:{scenes:{}},scene:'read',practice:false,view:'home',busy:false,
@@ -191,6 +201,11 @@ async function verify(){
  env.scene='invest';board.follow('home');board.investChat(true)
  assert.equal(opens.length,2)
  assert.match(head(),/investClose/)
+ assert.equal(offsets.get('--invest-start'),'114px')
+ assert.equal(offsets.get('--invest-end'),'45px')
+ bar.bottom=34
+ handlers.scroll()
+ assert.equal(offsets.get('--invest-start'),'54px')
  assert.equal(panel.onSwitch(),true)
  await tick()
  assert.deepEqual(opens.at(-1),['invest',true])
@@ -206,6 +221,8 @@ async function verify(){
  assert.deepEqual(drafts.at(-1),['invest',true,'材料'])
  const closed=panel
  board.investChat(false)
+ assert.equal(offsets.size,0)
+ assert.equal(handlers.scroll,undefined)
  assert.equal(panel,null)
  assert.equal(closed.onSwitch(),false)
  assert.throws(()=>board.insertInvest('材料'),/先打开/)
