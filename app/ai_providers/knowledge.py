@@ -1,4 +1,5 @@
 """Knowledge permissions and per-turn channels for the shared conversation panel."""
+from contextlib import contextmanager
 import hashlib
 import json
 from pathlib import Path
@@ -142,16 +143,38 @@ class _ChannelExit:
         return self.closed.wait(timeout) or self.cancel.is_set()
 
 
+class _DshChannel(sessions.Channel):
+    approved_rev = None
+
+    @contextmanager
+    def track_write(self, proposal):
+        # Record only successful user-approved writes, while the shelf is still locked.
+        # A concurrent edit breaks the revision chain, even if a later write succeeds.
+        yield
+        if self.turn_source:
+            _, key, initial, _ = self.turn_source
+            expected = self.approved_rev or initial
+            for item in proposal.get('changes', [proposal]):
+                if item.get('id') == key and item.get('rev') == expected:
+                    if lib.read(key)['rev'] == expected + 1:
+                        self.approved_rev = expected + 1
+                    break
+
+
 class DshKnowledgeTool:
     def __init__(self, scope, cancel, data):
         self.sid = 'session-' + str(uuid.uuid4())
         self.worker = SimpleNamespace(focus=self.sid, exit=_ChannelExit(cancel),
                                       practice=desk.ZONE.practice, backend='DSH')
-        self.channel = sessions.Channel(self.worker)
+        self.channel = _DshChannel(self.worker)
         info, self.region = _snapshot(data, self.channel, dsh=True)
         check(info == scope, '知识材料或框选已变化，请重新预览。')
         self.channel.selected = info['folder']
         self.thread = None
+
+    def approved_reading(self):
+        rev = self.channel.approved_rev
+        return rev is not None and lib.read(self.channel.turn_source[1])['rev'] == rev
 
     def start(self, directory):
         check(self.thread is None and not self.worker.exit.is_set(), '知识请求已结束。')

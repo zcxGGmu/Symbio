@@ -79,6 +79,67 @@ class DshKnowledge(Store):
             self.assertNotIn('base64', self.stream.call_args.args[3])
             self.assertNotIn('imageRequest', self.stream.call_args.args[3])
 
+    def approved_turn(self, *actions, edit=None):
+        from ai_providers import panel
+        uid = self.row['id']
+
+        def answer(command, env, work, prompt, cancel, progress, *, timeout):
+            with desk.LOCK:
+                tool = panel.RUNNING[panel.folder('knowledge')]['tool']
+            signal = work / 'mock'
+            signal.touch()
+            if edit == 'before':
+                self.update(self.row, notes='其他窗口已编辑')
+            for action in actions:
+                tool.channel.request(tool.sid, dict(plan='核对修改', **action), signal)
+            if edit == 'after':
+                self.update(self.call('Read', id=uid), notes='其他窗口已编辑')
+            return '已经处理。'
+
+        self.stream.side_effect = answer
+        reading = dict(self.reading, quote='水位变化')
+        ticket = self.panel('Preview', reading=reading)['ticket']
+        with patch('knowledge_assets.schedule'), ThreadPoolExecutor(1) as pool:
+            job = pool.submit(self.panel, 'Send', ticket=ticket, reading=reading)
+            try:
+                for _ in actions:
+                    self.call('Decide', session=knowledge.DSH_SESSION, token=self.pending(), approve=True)
+                return job.result(timeout=3)
+            finally:
+                self.panel('Cancel', ticket=ticket)
+
+    def test_confirmed_move_keeps_reply_and_original_citation(self):
+        self.call('Folder', path='归档')
+        result = self.approved_turn(dict(action='move', target=self.row['id'], folder='归档'))
+        self.assertEqual(self.call('Read', id=self.row['id'])['subject'], '归档')
+        self.assertEqual(result['turns'][0]['reading']['excerpt'], dict(start=2, length=4))
+        next_turn = self.panel('Preview', id=result['id'], rev=result['rev'], folder='归档')
+        self.assertIn('已经处理。', next_turn['prompt'])
+
+    def test_confirmed_batch_changes_keep_reply(self):
+        ids = [self.row['id']]
+        result = self.approved_turn(dict(action='delete', ids=ids), dict(action='restore', ids=ids))
+        self.assertEqual(result['turns'][0]['reading']['epoch'], 1)
+        self.assertGreater(self.call('Read', id=ids[0])['epoch'], 1)
+
+    def check_other_edit(self, when):
+        self.call('Folder', path='归档')
+        with self.assertRaises(ValueError):
+            self.approved_turn(dict(action='move', target=self.row['id'], folder='归档'), edit=when)
+        self.assertEqual(self.call('Read', id=self.row['id'])['subject'], '归档')
+        self.assertFalse(self.panel('Open')['turns'])
+
+    def test_edit_before_approval_cannot_become_an_approved_revision(self):
+        self.check_other_edit('before')
+
+    def test_edit_after_approval_invalidates_the_saved_revision(self):
+        self.check_other_edit('after')
+
+    def test_unapproved_change_still_blocks_reply(self):
+        with self.assertRaises(ValueError):
+            self.approved_turn(edit='before')
+        self.assertFalse(self.panel('Open')['turns'])
+
     def test_cancel_blocks_writes_and_old_approvals(self):
         def answer(command, env, work, prompt, cancel, progress, *, timeout):
             from ai_providers import panel

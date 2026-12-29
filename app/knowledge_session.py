@@ -1,5 +1,5 @@
 """One in-memory knowledge channel. Research reads run directly, writes require consent."""
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 import json
 import re
 import threading
@@ -467,9 +467,12 @@ class Channel:
                     folder=p['folder'],total=p['total'],nextSkip=p['nextSkip'],
                     skipped=p['skipped'],items=p['items'])
 
+    def track_write(self, proposal):
+        return nullcontext()
+
     def execute(self,p):
         op=p['action']
-        with lib.writing():
+        with lib.writing(), self.track_write(p):
             if op in ('delete','restore'):
                 result=shelf.apply_change(p)
                 for key in result['changed']:
