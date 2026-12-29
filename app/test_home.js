@@ -1,7 +1,8 @@
 'use strict'
 // Runs against the real frontend and local test records in an offscreen WKWebView.
 ;(async()=>{
- const lan=document.currentScript.dataset.ui==='lanhuan'
+ const edition=document.currentScript.dataset.ui
+ const lan=edition!=='classic'
  const finish=s=>window.webkit.messageHandlers.check.postMessage(s)
  window.addEventListener('error',e=>finish(e.message+' in '+scene+'/'+view+' at '+e.filename+':'+e.lineno))
  window.addEventListener('unhandledrejection',e=>finish(String(e.reason)))
@@ -25,7 +26,7 @@
  function hit(el,label){
    const {left,top,width,height}=el.getBoundingClientRect()
    const target=document.elementFromPoint(left+width/2,top+height/2)
-   assert(width>0&&height>0&&!el.closest('[inert]')&&el.contains(target),'hidden or covered '+label+' by '+target?.id)
+   assert(width>0&&height>0&&!el.closest('[inert]')&&el.contains(target),'hidden or covered '+label+' at '+[left,top,width,height]+' by '+target?.outerHTML.slice(0,85))
  }
  function key(el,key,options={}){
    el.dispatchEvent(new KeyboardEvent('keydown',{key,bubbles:true,cancelable:true,...options}))
@@ -35,7 +36,7 @@
    if(q(selector).closest('#hscenes')&&document.body.dataset.rail==='drawer'&&!$('railDrawer').open)
      await click('#railSwitch')
    const el=q(selector)
-   el.scrollIntoView({block:'nearest',inline:'nearest'})
+   el.scrollIntoView({block:el.closest('#studio')?'center':'nearest',inline:'nearest'})
    await sleep()
    hit(el,selector)
    el.click()
@@ -48,6 +49,96 @@
    await until(()=>q(nav(k)).matches('[aria-current=page]'),'active '+k)
    assert($('topNavigation').offsetHeight>0,'navigation hidden in '+k)
  }
+ async function checkCanvas(){
+   const saved=()=>api('boardOpen',{scene:'inspiration'})
+   const settle=async()=>{
+     await until(()=>$('boardStatus')?.textContent==='已存本机','layout saved')
+     return saved()
+   }
+   const action=a=>'[data-board="'+a+'"]'
+   const menu=async a=>{
+     await click('#boardbar '+action('layout'))
+     await click('#pop '+action(a))
+   }
+   const input=(id,value)=>{
+     const field=$(id)
+     field.value=value
+     field.dispatchEvent(new Event('input',{bubbles:true}))
+   }
+   const note=q('#p-note textarea')
+   if(edition==='restart'){
+     assert(note.value==='雨声 · 线索'&&$('studio').classList.contains('locked'),'reopened layout')
+     assert(!$('p-steps').hidden&&q('#p-steps input').checked,'reopened checks')
+     const layout=await saved(),key=innerWidth<900?'small':'wide'
+     for(const [k,x,,w,h] of layout[key]){
+       const el=$('p-'+k)
+       assert(el.style.gridColumnStart===String(x+1)&&el.style.gridColumnEnd==='span '+w&&el.style.gridRowEnd==='span '+h,'saved grid '+k)
+     }
+     return
+   }
+   const grid=getComputedStyle($('studio'))
+   assert(grid.rowGap===grid.columnGap&&grid.rowGap==='12px','grid step')
+   const original=await saved()
+   await click('#htheme')
+   await snapshot('inspiration-light')
+   await click('#htheme')
+   await click('#p-work '+action('expand'))
+   assert($('p-work').classList.contains('enlarged'),'expand work')
+   await click('#p-work '+action('expand'))
+   await click('#boardbar '+action('catalog'))
+   await click('#pop [data-board=add][data-k=steps]')
+   await settle()
+   await click('#p-steps input')
+   await settle()
+   await menu('undo')
+   assert($('p-steps').hidden,'undo add')
+   await click('#boardbar '+action('catalog'))
+   await click('#pop [data-board=add][data-k=steps]')
+   await settle()
+   await menu('swap')
+   const swapped=await settle()
+   const key=innerWidth<900?'small':'wide',other=key==='wide'?'small':'wide'
+   const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b)
+   await click('#p-note .panelTools '+action('tune'))
+   input('gh',6)
+   await click('#ok')
+   const resized=await settle()
+   assert(same(swapped[other],resized[other])&&!same(swapped[key],resized[key]),'independent width')
+   assert(resized[key].find(r=>r[0]==='note')[4]===6,'resized note')
+   const text=q('#p-note textarea')
+   text.value='雨声 · 线索'
+   text.dispatchEvent(new Event('input',{bubbles:true}))
+   await Board.prepareExit()
+   await menu('lock')
+   const locked=await settle()
+   assert(locked.locked&&locked.rev>original.rev&&locked.notes.note===text.value,'locked and saved')
+   assert(!q('#p-note .sizer').offsetWidth,'locked resize')
+   const slot=q('#nativeBox .frameSlot:not([hidden])')
+   const field=q('#p-note textarea')
+   field.focus()
+   field.setSelectionRange(0,2,'backward')
+   Appearance.open()
+   await click('[data-interface=classic]')
+   await click('[data-interface=lanhuan]')
+   await click('#closeSettings')
+   assert(slot&&slot===q('#nativeBox .frameSlot:not([hidden])'),'same session slot')
+   assert(field===q('#p-note textarea')&&field.selectionDirection==='backward','note selection')
+   assert(same(locked,await saved()),'no layout write on theme switch')
+   await click('#main [data-act=new]')
+   input('title','雨落屋檐')
+   input('f0','原话')
+   input('f1','补充线索')
+   const confirmBefore=window.confirm
+   window.confirm=()=>false
+   await click(nav('career'))
+   window.confirm=confirmBefore
+   assert(scene==='inspiration'&&dirty&&$('f0').value==='原话','cancel draft')
+   await click('#main [data-act=save]')
+   assert(current.rev===1&&current.fields[0]==='原话'&&current.fields[1]==='补充线索','saved task')
+   await click('#p-native [data-board=quote]')
+   assert(q('#pop [data-board=citeTask]').dataset.k===current.id,'quote saved task')
+   await click('#cancel')
+ }
  try{
    await until(()=>q('#hlake')&&$('hlake').width>500,'dashboard')
    const root=document.documentElement
@@ -58,6 +149,12 @@
      await click('[data-mode=dark]')
      await click('#closeSettings')
      assert(root.dataset.ui==='lanhuan'&&$('topNavigation').offsetHeight===54,'single bar')
+     if(edition==='restart'){
+       await go('inspiration')
+       await until(()=>$('boardStatus'),'reopen')
+       await checkCanvas()
+       return finish('PASS')
+     }
      if(innerWidth>=1190){
        await click('#railSwitch')
        assert(document.body.dataset.rail==='mini','mini')
@@ -218,6 +315,7 @@
        }
        hit(q('[data-board=catalog]'),'catalog')
        await snapshot(id)
+       if(lan)await checkCanvas()
      }
      if(id==='invest'||id==='video'||id==='read'){
        const host=$(({invest:'investment',video:'production',read:'books'})[id])

@@ -433,6 +433,14 @@ function mountRail(){
    if(px&&ui())document.body.style.setProperty('--rail-top',px+'px')
  })
  height.observe($('topNavigation'))
+ // Measure the toolbar and practice banner independently, including wrapped lines.
+ const bars=new ResizeObserver(entries=>{
+   for(const {target} of entries){
+     document.body.style.setProperty('--height-'+target.id,target.offsetHeight+'px')
+   }
+ })
+ bars.observe($('banner'))
+ bars.observe($('boardbar'))
  let knowledge=false
  new MutationObserver(()=>{
    const next=document.body.classList.contains('kn-mode')
@@ -470,6 +478,7 @@ function navigation(){
 }
 function follow(where){
  const dashboard=!scene&&where==='home'
+ $('boardbar').classList.toggle('lh-controls',scene==='inspiration'&&where!=='help')
  document.body.classList.toggle('on-home',dashboard)
  if($('hmodal').open)$('hmodal').close()
  observer.disconnect()

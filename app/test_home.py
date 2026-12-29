@@ -1,6 +1,7 @@
 """Run explicitly on macOS with python3 -B app/test_home.py. No installed app or personal profile."""
 from pathlib import Path
 import os
+import shutil
 import subprocess
 import tempfile
 import threading
@@ -27,6 +28,7 @@ def run(folder):
     exe = folder / 'check'
     subprocess.run(['clang', '-fobjc-arc', '-framework', 'Cocoa', '-framework', 'WebKit',
                     '-mmacosx-version-min=13.0', '-Werror', server.BASE / 'test_sidebar.m', '-o', exe], check=True)
+    data=desk.DATA
     desk.action(dict(op='save', scene='read', title='检查 <原文> & 引用', fields=[''] * 4,
                      due=desk.date.today().isoformat(), state='待处理', step=desk.SCENES['read']['steps'][0]))
     desk.action(dict(op='reviewSave', scene='review', note=dict(topic='reading', title='合成的复盘笔记',
@@ -41,6 +43,8 @@ def run(folder):
                 output.mkdir(parents=True, exist_ok=True)
             for w,h in [(1390,890), (1280,720), (815,622)]:
                 for ui in ['classic','lanhuan']:
+                    desk.DATA = folder/f'{ui}-{w}'
+                    shutil.copytree(data, desk.DATA)
                     http.ui = ui
                     print(f'WebKit {w}×{h} {ui}', flush=True)
                     if os.getenv('SYMBIO_TEST_SHOTS'):
@@ -48,7 +52,14 @@ def run(folder):
                         env['SYMBIO_TEST_SHOTS'] = str(output / ui)
                     subprocess.run([exe, str(http.server_port), str(w), str(h)], check=True,
                                    env=env, timeout=100)
+                    if ui == 'lanhuan':
+                        http.ui = 'restart'
+                        before = desk.action(dict(op='boardOpen', scene='inspiration'))
+                        subprocess.run([exe, str(http.server_port), str(w), str(h)], check=True,
+                                       env=env, timeout=60)
+                        assert desk.action(dict(op='boardOpen', scene='inspiration')) == before
         finally:
+            desk.DATA=data
             http.shutdown()
             thread.join()
 

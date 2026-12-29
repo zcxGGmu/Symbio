@@ -74,6 +74,7 @@ const Board=(()=>{
    if(!on||rec?.key!==next){rec=null;editing=false}
    $('boardbar').hidden=!on
    document.body.classList.toggle('arranged',on)
+   document.body.classList.toggle('inspiration-board',on&&scene==='inspiration')
    $('studio').className=on?'canvas':''
    $('studio').querySelectorAll('.widget').forEach(el=>el.hidden=on||el.id!=='p-work')
    hidePanel()
@@ -114,7 +115,7 @@ const Board=(()=>{
  }
  function toolbar(){
    if(Review.active()){Review.toolbar();return}
-   $('boardbar').innerHTML='<div class="boardName">'+(['media','video'].includes(scene)?'<button class="bc" id="makerBack">返回创作页</button>':'')+(scene==='invest'?'<button class="bc" id="investBack">返回投资终端</button>':'')+(scene==='review'?'<button class="bc" data-rv="library">复盘笔记</button>':'')+'<b>'+html(sc(scene))+'</b><button id="boardStatus" data-board="retry"></button></div><div class="boardActions">'+
+   $('boardbar').innerHTML='<div class="boardName">'+(['media','video'].includes(scene)?'<button class="bc" id="makerBack">返回创作页</button>':'')+(scene==='invest'?'<button class="bc" id="investBack">返回投资终端</button>':'')+(scene==='review'?'<button class="bc" data-rv="library">复盘笔记</button>':'')+'<b>'+html(sc(scene))+'</b>'+(scene==='inspiration'?'<span class="boardContext">组件画布</span>':'')+'<button id="boardStatus" data-board="retry"></button></div><div class="boardActions">'+
     (compact.matches?control('jump','work','工作区','work'):'')+
     (editing?control('undo','','撤销','back'):'')+
     control('catalog','','添加组件','add','prominent')+
@@ -639,7 +640,7 @@ const Board=(()=>{
    const rows=rec.b[size()],row=rows.find(x=>x[0]===k)
    if(!row)return
    const gap=parseFloat(getComputedStyle(grid).rowGap)
-   drag={handle,el,k,rows,row,resize:handle.classList.contains('sizer'),px:e.clientX,py:e.clientY,scroll:scrollY,
+   drag={handle,el,k,rows,row,width:innerWidth,height:innerHeight,resize:handle.classList.contains('sizer'),px:e.clientX,py:e.clientY,scroll:scrollY,
      dx:(bounds.width+gap)/12,dy:(box.height+gap)/row[4],x0:box.x,y0:box.y+scrollY,
      centers:rows.filter(r=>r[0]!==k).map(r=>{const t=panel(r[0]).getBoundingClientRect();return t.y+scrollY+t.height/2})}
    handle.setPointerCapture(e.pointerId)
@@ -669,6 +670,8 @@ const Board=(()=>{
    const d=drag;drag=null
    $('studio').classList.remove('dragging');d.el.classList.remove('picked')
    setTimeout(()=>delete d.handle.dataset.cancelClick,100)
+   // A resized viewport invalidates the pointer's original grid step.
+   if(scene==='inspiration'&&(d.width!==innerWidth||d.height!==innerHeight))cancel=true
    if(!cancel&&d.next&&JSON.stringify(d.next)!==JSON.stringify(d.rows)){
      undoPoint();rec.b[size()]=d.next;save();toolbar()
    }
