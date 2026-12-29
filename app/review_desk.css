@@ -144,7 +144,8 @@
 #rvDesk .rv-source blockquote{max-height:160px;overflow:auto;white-space:pre-wrap;background:none;padding:2px 12px;margin:10px 0}
 #rvDesk .rv-source button{padding:5px 9px;font-size:var(--fs-13);margin-right:6px;min-height:30px}
 #rvRaw,#rvLocate{max-height:38vh;white-space:pre-wrap;overflow:auto;user-select:text;-webkit-user-select:text}
-#rvLocate mark{background:#f7d97b;color:#243531}
+#rvLocate mark,#rvPeerText mark{background:#f7d97b;color:#243531;border-radius:3px}
+#rvPeerText .rv-paper>button{margin:2px 0 16px}
 @container(max-width:550px){
  #rvCenter .rv-pagebar button[data-rv=basis] span{display:none}
 }

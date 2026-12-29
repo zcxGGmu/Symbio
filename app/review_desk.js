@@ -184,13 +184,15 @@ const ReviewDesk=(()=>{
      for(const [name,rows] of groups)out+=group('dir:'+name,name,rows)
      $('rvFileRows').innerHTML=error?none(html(error)+btn('reloadFiles','重试','refresh')):out||none(filter?'没有匹配的资料':'收录的原文和研究报告会保存在这里。')
    }
-   function receive(rows){
-     files=rows.filter(available);error=''
+   function evidenceStatus(live){
      const ref=x.doc?.evidence
      if(ref&&$('rvEvidence')){
-       const live=files.find(f=>f.id===ref.id)
        $('rvEvidence').hidden=!!live&&live.version===ref.version&&(live.epoch||1)===ref.epoch&&x.doc.evidenceCurrent!==false
      }
+   }
+   function receive(rows){
+     files=rows.filter(available);error=''
+     if(x.doc?.evidence)evidenceStatus(files.find(f=>f.id===x.doc.evidence.id))
      shelf();library();compare();reveal()
    }
    async function refresh(){
@@ -223,6 +225,37 @@ const ReviewDesk=(()=>{
      if(n.body.trim())KnowledgeEditor.preview(el.querySelector('.rv-prose'),n.body)
      track(el,n.id)
    }
+   function readSource(el,doc,ref,cited=!!ref){
+     const version=cited?ref.version:doc.version,v=doc.versions[version-1]
+     const match=cited&&Knowledge.passage(doc,ref)
+     if(cited&&!match){el.textContent='此版本未找到原选段，请回看笔记中的快照。';return}
+     el.onscroll=null
+     delete el.dataset.position
+     const caption=[doc.kind,(cited?'引用版 v':'当前版 v')+version,v.coverage]
+     if(cited)caption.push('第 '+ref.line+' 行')
+     el.innerHTML='<article class="rv-paper"><small>'+html(caption.join(' · '))+'</small>'+
+       '<h1>'+html(cited?v.title:doc.displayTitle||v.title)+'</h1><div class="rv-prose"></div></article>'
+     const prose=el.querySelector('.rv-prose')
+     if(ref&&ref.version!==doc.version){
+       const toggle=document.createElement('button')
+       toggle.textContent=cited?'查看当前版 v'+doc.version:'返回引用版 v'+ref.version
+       toggle.onclick=()=>readSource(el,doc,ref,!cited)
+       prose.before(toggle)
+     }
+     if(cited){
+       const mark=document.createElement('mark')
+       mark.textContent=ref.quote
+       prose.style.whiteSpace='pre-wrap'
+       prose.append(match.before,mark,match.after)
+       el.scrollTop=0
+       const offset=mark.getBoundingClientRect().top-el.getBoundingClientRect().top
+       if(offset>el.clientHeight*.7)el.scrollTop=offset-el.clientHeight*.3
+     }else{
+       if(v.origin){prose.style.whiteSpace='pre-wrap';prose.textContent=v.body}
+       else KnowledgeEditor.preview(prose,v.body)
+       track(el,doc.id)
+     }
+   }
    // The second pane is read-only. Only the primary document can supply AI context.
    function compare(){
      const panel=$('rvPeer')
@@ -230,29 +263,29 @@ const ReviewDesk=(()=>{
      if(panel.hidden)return
      const candidates=[...notes(),...files].filter(n=>n.id!==current()?.id)
      const item=candidates.find(n=>n.id===p.peer)||candidates.find(n=>n.id===reference(x.doc)?.id)||candidates[0]
-     if(!item){delete panel.dataset.id;panel.innerHTML=none('选择或收录另一份材料后即可对照。');return}
-     if(panel.dataset.id===item.id&&panel.querySelector('select')?.length===candidates.length)return
+     if(!item){delete panel.dataset.key;panel.innerHTML=none('选择或收录另一份材料后即可对照。');return}
      const id=item.id
-     panel.dataset.id=id
+     const key=[current()?.id||'',id,item.rev,candidates.length].join(':')
+     if(panel.dataset.key===key)return
+     panel.dataset.key=key
      panel.innerHTML='<div class="rv-pagebar"><small>对照</small><select aria-label="对照文档" id="rvPeerSelect">'+
        candidates.map(n=>'<option value="'+n.id+'" '+(n.id===id?'selected':'')+'>'+html(n.topic?label(n):n.title)+'</option>').join('')+
        '</select>'+tool('solo','单独阅读','focus',id)+'</div><div class="rv-document" id="rvPeerText" tabindex="0"></div>'
      $('rvPeerSelect').onchange=e=>{snapshot();p.peer=e.target.value;compare();save()}
      const el=$('rvPeerText')
      if(item.topic)return readPaper(el,item)
-     const ticket=++request
+     const ticket=++request,ref=x.doc?.evidence?.id===id?x.doc.evidence:null
      el.textContent='正在读取本地快照…'
      api('knowledgeRead',{scene:'review',id},x.zone).then(doc=>{
        if(!el.isConnected||ticket!==request)return
        if(!available(doc))throw Error('材料已撤回或删除。')
-       const v=doc.versions[doc.version-1]
-       el.innerHTML='<article class="rv-paper"><small>'+html(doc.kind+' · v'+doc.version+' · '+v.coverage)+'</small><h1>'+
-         html(doc.displayTitle||v.title)+'</h1><div class="rv-prose"></div></article>'
-       const prose=el.querySelector('.rv-prose')
-       if(v.origin){prose.style.whiteSpace='pre-wrap';prose.textContent=v.body}
-       else KnowledgeEditor.preview(prose,v.body)
-       track(el,id)
-     }).catch(e=>{if(el.isConnected)el.textContent=e.message})
+       if(ref)evidenceStatus(doc)
+       readSource(el,doc,ref)
+     }).catch(e=>{
+       if(!el.isConnected||ticket!==request)return
+       if(ref)evidenceStatus(null)
+       el.textContent=e.message
+     })
    }
    function mount(content){
      document.body.classList.add('rv-workspace')
@@ -286,6 +319,7 @@ const ReviewDesk=(()=>{
      switch(a){
        case 'verify':
          if(!files.some(r=>r.id===x.doc.evidence.id))throw Error('原文暂不可用，可查看笔记中的摘录。')
+         delete $('rvPeer').dataset.key
          p.peer=x.doc.evidence.id;action('mode','pair');break
        case 'group':if(open.has(k))open.delete(k);else open.add(k);shelf();break
        case 'fileGroup':if(closed.has(k))closed.delete(k);else closed.add(k);library();break

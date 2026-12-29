@@ -144,13 +144,18 @@ const Knowledge=(()=>{
      })
    $('rvResearch').focus()
  }
+ // Offsets are Python code points, including any emoji before the cited passage.
+ function passage(doc,ref,radius=Infinity){
+   const v=doc.versions[ref.version-1]
+   if(doc.id!==ref.id||!v)return
+   const chars=Array.from(v.body),end=ref.offset+Array.from(ref.quote).length
+   if(chars.slice(ref.offset,end).join('')!==ref.quote)return
+   return {before:chars.slice(Math.max(0,ref.offset-radius),ref.offset).join(''),after:chars.slice(end,end+radius).join('')}
+ }
  function locateExcerpt(x,ref){
-   const v=snap(x),chars=Array.from(v.body),end=ref.offset+Array.from(ref.quote).length
-   if(x.v!==ref.version||chars.slice(ref.offset,end).join('')!==ref.quote){
-     toast('此版本未找到原选段，请回看笔记中的快照。');return
-   }
-   const before=chars.slice(Math.max(0,ref.offset-300),ref.offset).join('')
-   const after=chars.slice(end,end+300).join('')
+   const v=snap(x),match=x.v===ref.version&&passage(x.doc,ref,300)
+   if(!match){toast('此版本未找到原选段，请回看笔记中的快照。');return}
+   const {before,after}=match
    modal('<div class="stack"><h2>'+html(v.title)+'</h2><small>引用版本 v'+x.v+'　·　第 '+ref.line+' 行　·　'+html(v.coverage)+
      (x.v!==x.doc.version?'　·　当前已是 v'+x.doc.version:'')+'</small><pre id="rvLocate">'+html(before)+'<mark>'+html(ref.quote)+'</mark>'+html(after)+
      '</pre></div>','返回笔记',async()=>{
@@ -805,6 +810,6 @@ const Knowledge=(()=>{
      else if(x.side){x.side=false;layout(x)}
    }
  })
- return {open,close,organize,canOrganize,reading:()=>current?.doc,start:startCollection,
+ return {open,close,organize,canOrganize,passage,reading:()=>current?.doc,start:startCollection,
    select:id=>current&&action(current,'read',id),saveArticle:()=>current?.editor?.save(),syncReading:()=>current?.reading.sync(),layout:()=>current&&layout(current),focus:()=>!!current?.focus}
 })()

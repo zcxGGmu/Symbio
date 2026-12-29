@@ -298,7 +298,7 @@
    await click(control('collect'))
    await click('#content [data-kn=add]')
    $('knTitle').value='复测记录'
-   $('knText').value='第一次记录。\n第二次水位低了两厘米。'
+   $('knText').value='🌊 第一次记录。\n第二次水位低了两厘米。'
    $('knSubject').value='河岸观察'
    await click('#ok')
    await until(()=>$('knBody')?.textContent.includes('低了两厘米'),'manual collection')
@@ -314,12 +314,22 @@
    assert($('rvFileRows').textContent.includes('到期回看'),'due queue')
    await click('#rvMain [data-rv=verify]')
    await until(()=>$('rvPeerText')?.textContent.includes('第一次记录'),'compare with saved source')
+   assert(q('#rvPeerText mark').textContent==='低了两厘米','highlight after non-BMP character')
+   await click(mode('desk'))
+   const source=(await api('knowledgeList',{scene:'review'})).rows.find(r=>r.title==='复测记录')
+   await api('knowledgeUpdate',{scene:'review',...ptr(source),patch:{title:source.title,body:'第三次记录。',coverage:'节选'}})
+   await click('#rvMain [data-rv=verify]')
+   await until(()=>q('#rvPeerText button')?.textContent.includes('当前版 v2'),'newer version available')
+   assert(!$('rvEvidence').hidden,'warn immediately when the comparison finds a newer version')
+   assert(q('#rvPeerText mark').textContent==='低了两厘米'&&!$('rvPeerText').textContent.includes('第三次'),'compare cited version first')
+   await click('#rvPeerText button')
+   assert(!q('#rvPeerText mark')&&$('rvPeerText').textContent.includes('第三次'),'explicit current version')
+   await click('#rvPeerText button')
+   assert(q('#rvPeerText mark').textContent==='低了两厘米','restore exact cited version')
    await click('#p-native [data-rv=chat]')
    await snapshot('evidence')
    await click('#rvClosed')
    await click(mode('desk'))
-   const source=(await api('knowledgeList',{scene:'review'})).rows.find(r=>r.title==='复测记录')
-   await api('knowledgeUpdate',{scene:'review',...ptr(source),patch:{title:source.title,body:'第三次记录。',coverage:'节选'}})
    await click('#rvMain [data-rv=basis]')
    await until(()=>q('#rvLocate mark'),'original version and selection')
    assert($('content').textContent.includes('当前已是 v2'),'open citation snapshot instead of new version')
