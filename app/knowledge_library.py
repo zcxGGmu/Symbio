@@ -177,7 +177,7 @@ def citation(row):
     return dict(study.pointer(row),title=v['title'],url=v['url'],coverage=v['coverage'],locator=v['locator'])
 
 
-def report(d, session):
+def report(d, session, *, author='DSH'):
     target=destination(d['folder'])
     title=clean(d['title'],250)
     body=clean(d['body'],100000)
@@ -187,7 +187,7 @@ def report(d, session):
     check([citation(r) for r in rows]==refs,'原文已变更，请重新读取。')
     anchors=evidence.resolve(body,rows)
     check(anchors==d.get('anchors',{}),'引用位置已改变，请重新核对。')
-    snap=dict(title=title,body=body,url='',publication='',at=lib.now(),author='DSH',
+    snap=dict(title=title,body=body,url='',publication='',at=lib.now(),author=author,
               locator=lib.now()[:10],coverage='综合分析',sources=refs,session=session,anchors=anchors)
     if d.get('audit'):snap['audits']=[d['audit']]
     if d.get('observations'):snap['observations']=d['observations']
@@ -202,6 +202,6 @@ def report(d, session):
         uid=desk.uid()
         check(not (lib.base()/(uid+'.json')).exists(),'报告编号冲突。')
         row=dict(id=uid,rev=0,key='report:'+uid,version=1,pending=0,versions=[snap],
-                 via=['知识收集 · DSH'],state='研读中',kind='研究报告',star=False,
+                 via=['知识收集 · '+author],state='研读中',kind='研究报告',star=False,
                  subject=target,tags='',reason='',question='',reviewAt='',notes='',events=[])
     return lib.commit(row)

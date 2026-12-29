@@ -473,7 +473,8 @@ class Channel:
                 origin=p['data'].get('origin',{})
                 attach=repo.attach if origin.get('archive') else knowledge_assets.attach if origin.get('reader')=='HTML' else pdf.attach
                 with attach(p['data'],p.get('raw')):
-                    row=lib.capture(dict(p['data'],subject=folder),'DSH · '+p['data']['author'],filed=True,original='origin' in p['data'])
+                    via=getattr(self.worker,'backend','DSH')+' · '+p['data']['author']
+                    row=lib.capture(dict(p['data'],subject=folder),via,filed=True,original='origin' in p['data'])
             elif op in ('link','move'):
                 row=shelf.relocate(p,folder,op=='link')
             elif op=='audit':
@@ -481,7 +482,7 @@ class Channel:
                 return dict(status='复核记录已保存，报告正文未变',id=row['id'],version=row['version'],
                             folder=folder,audit=p['audit'])
             elif op in ('report','revise'):
-                row=shelf.report(p,p['session'])
+                row=shelf.report(p,p['session'],author=getattr(self.worker,'backend','DSH'))
             else:raise ValueError('不支持的操作。')
             if op=='collect' and p['data'].get('origin',{}).get('archive'):
                 origin=p['data']['origin']
@@ -652,6 +653,10 @@ def forget(ids):
 
 
 def action(d):
+    if d.get('backend')=='codex':
+        from ai_providers import panel
+        return panel.knowledge_action(d)
+    check(d.get('backend','dsh')=='dsh','请核对知识会话后端。')
     with native_host.LOCK:
         w=native_host.WORKERS.get((desk.ZONE.practice,'knowledge'))
     if d['op']=='knowledgeReading':

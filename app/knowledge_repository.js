@@ -364,12 +364,12 @@ const KnowledgeRepo=(()=>{
      const o=v.origin
      return '<div class="kr-provenance">'+o.files+' 个文件　·　'+(o.bytes/1048576).toFixed(2)+' MiB　·　'+html(o.license)+'　'+
        '<a href="'+html(v.url+'/tree/'+o.sha)+'" rel="noreferrer">'+html(o.sha.slice(0,10))+' ↗</a>'+button('repoShow','在访达中显示 ZIP')+
-       (x.v===x.doc.version&&!x.doc.trashed?button('repoAsk','请 DSH 总结仓库','chat'):'')+
+       (x.v===x.doc.version&&!x.doc.trashed?button('repoAsk','请助手总结仓库','chat'):'')+
        (o.submodules?'<small>此仓库含子模块，快照未展开其内容。</small>':'')+'</div>'
    }
    function tools(){
      return '<div class="kr-tools">'+(selection.history.length?button('repoBack','上一处','back'):'')+
-       '<span id="krPath"></span>'+(x.v===x.doc.version&&!x.doc.trashed?button('repoDiscuss','问 DSH','chat','','on'):'')+'</div>'
+       '<span id="krPath"></span>'+(x.v===x.doc.version&&!x.doc.trashed?button('repoDiscuss','向助手提问','chat','','on'):'')+'</div>'
    }
    function directoryView(body,node,go){
      const title=document.createElement('h2')
@@ -467,7 +467,7 @@ const KnowledgeRepo=(()=>{
    function discuss(){
      if(!currentFile?.text){toast('请先选择一篇文字章节或代码文件。');return}
      x.focus=false;x.actions.chat(true);layout(x)
-     Board.insertReview('请研读「'+x.folder+'」中的本地仓库 '+version().title+'（材料 '+x.doc.id+'，版本 v'+x.v+
+     return Board.insertReview('请研读「'+x.folder+'」中的本地仓库 '+version().title+'（材料 '+x.doc.id+'，版本 v'+x.v+
        '）。请核对当前版本，若版本已变化先停下。用 fileText 阅读文件 '+currentFile.file+'，路径 '+JSON.stringify(currentFile.path)+'，按需续读，解释这一章并标注文件片段。只答疑，不执行代码或保存报告。')
    }
    return {row,filter,action,select,header,tools,show,discuss,back:()=>move(0,'',true),

@@ -28,6 +28,7 @@ const head=()=>$('p-native').firstElementChild.innerHTML
 const selected=new Set()
 let panel,status={},confirm=true,topic='',draft=false,running=false,popup,prompt='核对内容',menu
 const AiPanel={
+ ready:async()=>{},
  switcher:id=>{assert.equal(id,'dsh');return '<button>DSH</button>'},
  backendMenu:(host,anchor,id,change,close)=>{assert.equal(id,'dsh');menu={host,anchor,change,close}},
  active:(scene,zone)=>selected.has(scene+'/'+zone),
@@ -50,7 +51,7 @@ const env=vm.createContext({
  modal:(body,label,save)=>{popup={body,label,save}},field:()=>'',select:()=>'',ptr:t=>({id:t.id}),
  getTask:id=>({scene:env.scene,id}),Appearance:{current:()=>({})},Chat:{follow(){}},
  Review:{route(){},active:()=>env.scene==='review',scope:()=>topic,chatOpen:()=>true,toolbar(){},render(){}},
- Daily:{bookmark:()=>()=>{}},Knowledge:{syncReading(){}},
+ Daily:{bookmark:()=>()=>{}},Knowledge:{syncReading(){},confirming:()=>false},
  Invest:{route(){},active:()=>env.scene==='invest',open(){}},
  BookDesk:{route(){},active:()=>false,available:()=>false},Maker:{route(){},active:()=>false},
  async api(op,{scene},practice){
@@ -91,11 +92,6 @@ function verifyComposer(scene){
  listeners.DOMContentLoaded()
  const toolbar=()=>({prepend(b){insertions++;trigger=b;b.parentNode=this;b.isConnected=true}})
  row=toolbar();poll();poll()
- if(scene==='knowledge'){
-   assert.equal(count,0)
-   assert(!sent.some(m=>m.event.startsWith('backend')))
-   return
- }
  assert.equal(insertions,1)
  assert.equal(trigger['aria-label'],'切换后端，当前 DSH')
  row=toolbar();poll()
@@ -240,9 +236,7 @@ async function verify(){
  assert.deepEqual(opens.at(-1),['knowledge',true])
  emit(slots.at(-1),'knowledge','ready')
  emit(slots.at(-1),'knowledge','backendAttached',{attached:true})
- emit(slots.at(-1),'knowledge','backendMenu',{anchor})
- assert.equal(menu,null)
- assert.equal(slots.at(-1).fallback,undefined)
+ assert.ok(slots.at(-1).fallback)
  board.insertReview('知识')
  assert.equal(posts.at(-1).scene,'knowledge')
  assert.equal(posts.at(-1).text,'知识')
@@ -256,6 +250,43 @@ async function verify(){
  emit(slots.at(-1),'knowledge','extract',{text:'研读记录'})
  assert.equal(organized,'研读记录')
  assert.equal(drafts.length,3)
+ const knowledge=slots.at(-1)
+ status={online:true,busy:true}
+ await chooseCodex(knowledge,'knowledge')
+ assert.equal(panel,null)
+ status={online:true}
+ env.Knowledge.confirming=()=>true
+ await chooseCodex(knowledge,'knowledge')
+ assert.equal(panel,null)
+ env.Knowledge.confirming=()=>false
+ await chooseCodex(knowledge,'knowledge')
+ assert.equal(panel.scene,'knowledge')
+ assert.equal(board.knowledgeSession(),'codex-knowledge')
+ assert.ok(board.knowledgeLive())
+ assert.equal(knowledge.hidden,true)
+ assert.match(head(),/知识收集 · Codex/)
+ activeDocument.version=2
+ panel.onExtract('无效版本',{id:activeDocument.id,version:1,epoch:1})
+ assert.equal(organized,'研读记录')
+ panel.onExtract('无效文章',{id:'first',version:2,epoch:1})
+ assert.equal(organized,'研读记录')
+ confirm=false
+ panel.onExtract('未关联')
+ assert.equal(organized,'研读记录')
+ confirm=true
+ panel.onExtract('Codex 研读记录',{id:activeDocument.id,version:2,epoch:1})
+ assert.equal(organized,'Codex 研读记录')
+ await board.insertReview('论文问题')
+ assert.deepEqual(drafts.at(-1),['knowledge',true,'论文问题'])
+ const switched=panel
+ assert.equal(switched.onSwitch(),true)
+ assert.equal(knowledge.hidden,false)
+ assert.equal(AiPanel.active('review',true),true)
+ assert.equal(board.knowledgeSession(),'')
+ assert.equal(switched.onSwitch(),false)
+ switched.onExtract('过期')
+ assert.equal(organized,'Codex 研读记录')
+
  // A desktop shortcut can arrive in the same turn that starts the first boardOpen.
  let finishOpen,fail
  env.api=op=>{

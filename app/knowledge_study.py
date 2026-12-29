@@ -1,4 +1,4 @@
-"""Opt-in, single-turn DSH research and version-bound local evidence."""
+"""Opt-in, single-turn research and version-bound local evidence."""
 from datetime import date
 import json
 import re
@@ -67,6 +67,11 @@ def prepare(d):
     check(len(prompt)<=12000,'本轮材料过长，请缩短选段。')
     context=dict(op='knowledgeStudy',scene='review',practice=desk.ZONE.practice,
                  rev=primary['rev'],refs=refs,promptRev=1)
+    check(d.get('backend','dsh') in ('codex','dsh'),'请选择研读后端。')
+    if d.get('backend')=='codex':
+        from ai_providers.codex import MODELS
+        context.update(backend='codex',model=d.get('model',MODELS[0]),effort=d.get('effort','medium'),
+                       instructions='仅按本次提供的文字做对照研读，逐字核实引文，严格按指定格式返回 JSON。')
     return primary,question,prompt,context
 
 

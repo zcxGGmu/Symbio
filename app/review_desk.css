@@ -158,3 +158,29 @@
 #shome.rv-workspace #kdDecision .kd-scroll{flex:1}
 #pop:has(#rvResearch,#rvQuestion,#rvQuote) .rv-actions{gap:7px;flex-wrap:wrap}
 #pop:has(#rvResearch,#rvQuestion,#rvQuote) .rv-actions button{border-radius:16px;font-size:var(--fs-13)}
+/* Keep the composer, backend switch and preview actions reachable in the bottom split. */
+#shome.rv-workspace #studio #p-native:not(.enlarged):has(#nativeBox>.cx){min-height:min(242px,52%)}
+.rv-workspace #nativeBox{container:rvChat / size}
+.rv-workspace .cx-reading{white-space:normal}
+.rv-workspace .cx-reading :is(p,blockquote,pre,h2,h3,h4){margin:0 0 7px;font-size:inherit}
+.rv-workspace .cx-reading pre{overflow:auto;white-space:pre-wrap}
+@container rvChat (max-height:315px){
+ #nativeBox .cx-bottom{padding:4px 12px}
+ #nativeBox .cx-box{display:flex;align-items:flex-end;gap:6px;padding:5px 8px;border-radius:13px}
+ #nativeBox .cx-box textarea{flex:1;min-width:0;min-height:33px;max-height:60px;margin:0}
+ #nativeBox .cx-tools{flex:none}
+ #nativeBox .cx-top,#nativeBox .cx-ok{padding:2px 10px}
+ #nativeBox .cx-empty{padding:4px 10px;gap:4px}
+ #nativeBox .cx-empty .cx-mark,#nativeBox .cx-foot{display:none}
+ #nativeBox .cx-error{max-height:44px;overflow:auto;margin:0}
+ #nativeBox .cx-paper{padding:7px 14px}
+ #nativeBox .cx-turn{padding-top:8px}
+}
+@container rvChat (max-height:210px){
+ #nativeBox .cx-box textarea{max-height:36px}
+ #nativeBox .cx-empty h2{font-size:var(--fs-14);margin:0}
+ #nativeBox .cx-empty button{margin:2px}
+ #nativeBox .cx-pop{padding:3px}
+ #nativeBox .cx-pop>small{display:none}
+ #nativeBox .cx-pop button{padding:4px 8px}
+}

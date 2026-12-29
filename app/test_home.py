@@ -5,6 +5,7 @@ from types import SimpleNamespace
 import uuid
 import shutil
 import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -15,6 +16,20 @@ import invest_store
 from test_invest_store import NOW, tx
 import native_host
 import server
+from ai_providers import codex
+
+
+def offline_codex(self, route, prompt, *, timeout):
+    tool = self.knowledge_tool
+    assert tool is not None
+    if '创建水文研究目录' in prompt and '请核对第二次记录' not in prompt:
+        result = tool(dict(action='folder', plan='准备按月收集资料', folder='河口实测'))
+        assert result['status'] == '目录已创建'
+        return '目录已就绪。'
+    assert '第二次水位低了两厘米' in prompt
+    result = tool(dict(action='read', plan='核对选中材料', ids=list(tool.grants)))
+    assert len(result['items']) == 1 and '第一次记录' in result['items'][0]['text']
+    return '离线核对完成，仍需复测。'
 
 
 def offline_frame(data, origin):
@@ -127,7 +142,9 @@ def run(folder):
                         signal.touch()
                         args = dict(action='folder', folder='潮汐复测', plan='先核对目录，再收集原始记录')
                         proposal = threading.Thread(target=worker.channel.request, args=(http.sid, args, signal), daemon=True)
-                        with patch.dict(native_host.WORKERS, {(False,'knowledge'):worker}):
+                        with patch.dict(native_host.WORKERS, {(False,'knowledge'):worker}), \
+                             patch.object(codex,'executable',return_value=Path(sys.executable)), \
+                             patch.object(codex.CodexBackend,'complete',offline_codex):
                             proposal.start()
                             try:
                                 subprocess.run([exe, str(http.server_port), str(w), str(h)], check=True,

@@ -10,7 +10,7 @@ from scenes import SCENES
 from books import archive as book_archive
 
 CHAT_SCENES='|'.join(map(re.escape,SCENES))
-CODEX_CHAT=re.compile(r'会话/('+CHAT_SCENES+r')/codex-([a-f0-9]{16})\.json')
+CODEX_CHAT=re.compile(r'会话/('+CHAT_SCENES+r'|knowledge)/codex-([a-f0-9]{16})\.json')
 ENTRY=re.compile(r'(?:review/[a-f0-9]{16}\.json|(?:任务|经验|评价)/[a-f0-9]{16}/[0-9]{6}\.json|会话/(?:'+CHAT_SCENES+r')/[a-f0-9]{16}\.json|导出/[a-z]+/[a-f0-9]{16}-v[1-9][0-9]*\.md)')
 
 def _inventory(pairs):

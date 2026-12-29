@@ -1,5 +1,5 @@
 'use strict'
-// Keep DOM selections out of drafts, preferences and the URL. Only the native user turn
+// Keep DOM selections out of drafts, preferences and the URL. Only a user turn
 // can consume a position. Collapsing WebKit's range on iframe focus is not a deselection.
 const KnowledgeReading=(()=>{
  let stamp=0
@@ -55,7 +55,7 @@ const KnowledgeReading=(()=>{
      '<button id="kdFollow"></button></div>')
    const bar=$('kdReading'),scope=$('kdScope'),title=$('kdFilename'),clear=$('kdClear'),toggle=$('kdFollow')
    const area=KnowledgeRegion.create({
-     available:()=>active()&&!paused&&!toggle.hidden&&!bar.hidden,
+     available:()=>active()&&!Board.knowledgeCodex()&&!paused&&!toggle.hidden&&!bar.hidden,
      choose:pick=>{
        section=pick
        if(x.focus||!x.actions.chat()){x.focus=false;x.actions.chat(true);layout(x)}
@@ -63,7 +63,7 @@ const KnowledgeReading=(()=>{
      }
    })
    $('kdThumb').onclick=area.locate
-   let uploaded=''
+   let snapshot=null,uploaded=''
    function publish(reading){
      stamp=Math.max(Date.now()*1000,stamp+1)
      sent=Date.now()
@@ -82,12 +82,14 @@ const KnowledgeReading=(()=>{
    }
    function sync(){
      if(!active())return
-     const sid=Board.knowledgeSession(),doc=x.doc,v=doc?.versions[x.v-1]
+     const sid=Board.knowledgeSession(),codex=Board.knowledgeCodex(),doc=x.doc,v=doc?.versions[x.v-1]
+     // Clear the outgoing DSH pointer even if its last update has not returned.
+     if(codex&&session!==sid&&(last||retry)){last='';publish(null)}
      const current=v?.origin?.archive?x.repo.current():null
      const node=$('knBody')
      const draft=node?.dataset?.draft==='yes'
      const key=doc&&[doc.id,doc.rev,x.v,x.folder,current?.file,node?.dataset?.page,draft,node?.dataset?.view].join(':')
-     if(node!==body||key!==identity||session&&session!==sid||!$('kdPreview').hidden){area.clear();section=null}
+     if(node!==body||key!==identity||session!==undefined&&session!==sid||!$('kdPreview').hidden){area.clear();section=null}
      body=node;identity=key;session=sid;file=current
      const available=body&&v&&$('kdPreview').hidden&&(!v.origin?.archive||file)
      const live=available&&!draft&&x.v===doc.version&&!['已撤回','已忽略'].includes(doc.state)&&!doc.trashed
@@ -108,11 +110,14 @@ const KnowledgeReading=(()=>{
        bar.title=[doc.displayTitle,v.title+' · v'+x.v,file?.path,!clear.hidden&&(region?.caption||section.quote.slice(0,300)),
          region?'发送时将整图与局部交给默认的 DSH 视觉模型，观察结果随会话保留。':
          '发送问题时，文件信息、选区及匹配的邻近代码会交给远程模型，并保留在本次会话中。'].filter(Boolean).join('\n')
-       if(draft)bar.title='本地草稿暂不关联 DSH，保存后恢复跟随。'
+       if(draft)bar.title='本地草稿暂不关联会话，保存后恢复跟随。'
        scope.textContent=draft?'草稿未关联':!live?'未关联此版本':paused?'已暂停':!online?'等待连接':section?(region?'已框选 · ':'已选 · ')+section.label:'跟随阅读'
      }
      const reading=live&&online&&!paused?{id:doc.id,version:x.v,rev:doc.rev,folder:x.folder,
        file:file?.file,region,page:Number(node.dataset?.page)||undefined,quote:section?.quote,offset:section?.offset,unit:section?.unit,truncated:section?.truncated}:null
+     // Codex receives the exact pointer in both preview and send. No DSH side channel.
+     snapshot=reading
+     if(codex){pending=0;retry=false;return}
      const token=reading?JSON.stringify([sid,reading]):''
      if(retry||token!==last||reading&&Date.now()-sent>5500){last=token;publish(reading)}
    }
@@ -163,7 +168,7 @@ const KnowledgeReading=(()=>{
      if(last||retry)publish(null)
      area.clear();bar.remove()
    }
-   return {sync,close,locate:area.locate}
+   return {sync,close,locate:area.locate,snapshot:()=>{sync();return snapshot}}
  }
  return {connect,selected,inputSelection}
 })()

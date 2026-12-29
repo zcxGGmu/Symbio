@@ -11,7 +11,7 @@ function $(id){
 const rows=Array.from({length:94},(_,i)=>({id:String(i),title:'材料 '+i,kind:'论文',subject:'记忆',state:'收件箱',at:'2026-01-01'}))
 let debounce,poll,channel={}
 const env=vm.createContext({document,$,URL,busy:false,matchMedia:()=>({matches:false}),desktopState(){},
- Board:{knowledgeSession:()=>'',knowledgeLive:()=>false},html:String,options:()=>'',Review:{stamp:()=>'',ico:()=>''},clearTimeout(){},
+ Board:{knowledgeSession:()=>'',knowledgeLive:()=>false,knowledgeCodex:()=>false},html:String,options:()=>'',Review:{stamp:()=>'',ico:()=>''},clearTimeout(){},
  setTimeout(fn,ms){if(ms===180)debounce=fn;if(ms===900)poll=fn},
  localStorage:{getItem:()=>null,setItem(){}},toast:assert.fail,
  async api(op,data){
@@ -178,7 +178,7 @@ async function follow(){
  const doc={id:'k',rev:1,version:1,state:'研读中',versions:[{title:'仓库',origin:{archive:'zip'}}]}
  const x={zone:true,folder:'测试',doc,v:1,repo:{current:()=>file}}
  let sid='first'
- env.Board={knowledgeSession:()=>sid,knowledgeLive:()=>true}
+ env.Board={knowledgeSession:()=>sid,knowledgeLive:()=>true,knowledgeCodex:()=>sid==='codex-knowledge'}
  const body=$('knBody')
  body.contains=node=>node===start
  const code={textContent:file.text,contains:()=>true}
@@ -236,6 +236,21 @@ async function follow(){
  range.endContainer=start
  range.toString=()=>'🐍'.repeat(7000)
  assert.equal(Array.from(reading.selected(body,file,sel).quote).length,6000)
+ sid='codex-knowledge'
+ link.sync()
+ assert.equal(latest(),null)
+ assert.equal(sent.at(-1).session,'second')
+ const calls=sent.length
+ events.selectionchange()
+ assert.equal(Array.from(link.snapshot().quote).length,6000)
+ assert.equal(sent.length,calls)
+ $('kdFollow').onclick()
+ assert.equal(link.snapshot(),null)
+ $('kdFollow').onclick()
+ assert.equal(link.snapshot().quote,undefined)
+ sid='third'
+ link.sync()
+ assert.equal(latest().quote,undefined)
  const field=$('kwText')
  x.doc={id:'handwritten',version:1,rev:4,versions:[{title:'文章'}]}
  body.dataset={view:'edit',draft:'no'}

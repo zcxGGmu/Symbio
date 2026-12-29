@@ -9,7 +9,7 @@ const Research=(()=>{
  const safe=r=>!['已撤回','已忽略'].includes(r.state)&&!!version(r).body
  function tools(r,b){
    if(!safe(r))return ''
-   return b('discuss','问 DSH','chat','','kn-primary')+b('study','选段研读')+b('compare','对照')+b('lab','实测')+b('remember','提炼记忆')
+   return b('discuss','向助手提问','chat','','kn-primary')+b('study','选段研读')+b('compare','对照')+b('lab','实测')+b('remember','提炼记忆')
  }
  function runView(r,run,b){
    const valid=run.current
@@ -84,7 +84,7 @@ const Research=(()=>{
    const parts=[]
    let seq=0
    const selection=getSelection()
-   const selected=$('knBody').contains(selection.anchorNode)?selection.toString().trim():''
+   const selected=($('knBody').contains(selection.anchorNode)?selection.toString().trim():'')||x.reading.snapshot()?.quote||''
    const add=(item,initial='')=>{
      const id=++seq,v=version(item)
      const one={id,item}
@@ -108,6 +108,8 @@ const Research=(()=>{
      if(id>1)box.querySelector('.ksRemove').onclick=()=>{parts.splice(parts.indexOf(one),1);box.remove()}
    }
    modal(`<div class="stack"><h2>${compare?'对照阅读':'选择研读材料'}</h2>
+     ${select('ksProvider','本次研读后端',['DSH','Codex'],Board.knowledgeCodex()?'Codex':'DSH')}
+     <small>默认跟随知识会话。此处切换只影响本次研读。</small>
      <p>首段默认取所选文字或前 3,200 字。可缩短选段，或定位到其他段落。个人批注、历史会话和本地路径不会自动附加。</p>
      ${field('ksQuery','研究问题',r.question||'这份材料的核心主张是什么？哪些证据仍不充分？',2,'','text',300)}
      <div id="ksParts"></div>
@@ -120,6 +122,7 @@ const Research=(()=>{
        <button type="button" id="ksSaveLocal">保存本机对照</button>
      </div></div>`,'预览发送内容',async()=>{
        const d={...ptr(r),question:val('ksQuery'),parts:parts.map(p=>({...pointer(p.item),quote:val('ksText'+p.id)}))}
+       if(val('ksProvider')==='Codex')Object.assign(d,AiPanel.knowledgeOptions(x.zone))
        const preview=await call(x,'Preview',d)
        confirmRead(x,r,d,preview,call,done)
      })
@@ -153,13 +156,13 @@ const Research=(()=>{
  }
  function confirmRead(x,r,d,p,call,done){
    modal(`<div class="stack"><h2>核对本轮深读</h2>
-     <p>${p.ticket?html(p.runtime.model)+' · '+html(p.runtime.host)+' · 单轮请求 1 次，可能产生费用。':html(p.runtime.error)}</p>
+     <p>${d.backend==='codex'?'Codex':'DSH'} · ${p.ticket?html(p.runtime.model)+' · '+html(p.runtime.host)+' · 单轮请求 1 次，可能产生费用。':html(p.runtime.error)}</p>
      <p>只发送下方指令与所选材料。模型回答保留为研读记录，不会自动写入记忆。</p>
      <details><summary>系统指令</summary><pre>${html(p.instructions)}</pre></details>
      <pre>${html(p.prompt)}</pre><small id="ksProgress">来源变化后需要重新预览。</small></div>`,
      p.ticket?'确认并深读一次':'',async()=>{
        const progress=$('ksProgress')
-       progress.textContent='DSH 正在研读，关闭窗口不会取消本次请求。'
+       progress.textContent=(d.backend==='codex'?'Codex':'DSH')+' 正在研读，关闭窗口不会取消本次请求。'
        try{
          const result=await call(x,'Study',{...d,ticket:p.ticket})
          if(result.invalid){

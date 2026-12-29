@@ -220,7 +220,7 @@ const KnowledgeDesk=(()=>{
    return '<div class="kn-paper"><div class="kn-caption">'+(p.action==='audit'?'复核预览 · v'+p.version:'未保存草稿')+'　/　'+html(p.folder)+'<span class="kn-spacer"></span>'+button('dismiss','返回阅读','back')+'</div><h1>'+html(p.title)+'</h1>'+reviews(p,button)+diff+observations(p,button)+'<div class="kn-copy">'+markdown(p.body,p.title)+'</div>'+sources(refs,button)+'</div>'
  }
  const labels={delete:'从目录删除',restore:'恢复到原目录',audit:'保存复核记录',watch:'跟踪目录',unwatch:'停止跟踪',folder:'新建目录',collect:'收录这一篇',report:'保存研究报告',revise:'保存为新版本',move:'移动这篇材料',link:'添加目录引用'}
- function approval(p,button){
+ function approval(p,button,codex){
    let detail=''
    if(p.changes){
      const remove=p.action==='delete'
@@ -254,7 +254,7 @@ const KnowledgeDesk=(()=>{
    return '<div class="kd-head"><b>'+labels[p.action]+'</b><small>等待确认</small></div><div class="kd-scroll"><p>'+html(p.plan)+'</p>'+
      (p.folder?'<div class="kd-target">'+Review.ico('folder')+html(p.folder)+'</div>':'')+detail+'</div>'+
      '<div class="kd-controls">'+button('reject','拒绝并停止', '',p.token)+
-     (['report','revise'].includes(p.action)&&!p.warning?(p.audit?button('returnDraft','退回修订','',p.token):button('reviewDraft','先独立复核','',p.token)):'')+button('approve',p.data?.origin?.archive?'确认保存仓库':'确认'+labels[p.action],'',p.token,p.action==='delete'?'kd-remove':'kn-primary')+'</div>'
+     (!codex&&['report','revise'].includes(p.action)&&!p.warning?(p.audit?button('returnDraft','退回修订','',p.token):button('reviewDraft','先独立复核','',p.token)):'')+button('approve',p.data?.origin?.archive?'确认保存仓库':'确认'+labels[p.action],'',p.token,p.action==='delete'?'kd-remove':'kn-primary')+'</div>'
  }
  function connect(x,{call,button,active,refresh}){
    $('nativeBox').insertAdjacentHTML('afterend','<div id="kdDecision" aria-live="polite" hidden></div>')
@@ -264,9 +264,13 @@ const KnowledgeDesk=(()=>{
      $('kdPreview').hidden=true;$('kdPreview').replaceChildren();x.reading.sync()
      $('kdNotice').hidden=true
    }
-   function show(p){
-     x.proposal=p
-     $('kdDecision').innerHTML=approval(p,button)
+   function channel(){
+     const session=Board.knowledgeSession()
+     return Board.knowledgeCodex()?{session,backend:'codex'}:{session}
+   }
+   function show(p,session){
+     x.proposal=p;x.proposalSession=session
+     $('kdDecision').innerHTML=approval(p,button,Board.knowledgeCodex())
      $('kdDecision').hidden=false
      if(p.body&&(p.audit||p.checks?.length||!x.doc||x.doc?.id===p.id))x.preview()
    }
@@ -277,10 +281,10 @@ const KnowledgeDesk=(()=>{
      $('kdPreview').hidden=false;$('kdPreview').scrollTop=0;x.reading.sync()
    }
    x.decide=async(token,approve,extra={})=>{
-     if(x.sending||x.proposal?.token!==token)return
+     if(x.sending||x.proposal?.token!==token||x.proposalSession!==Board.knowledgeSession())return
      x.sending=true
      try{
-       const res=await call(x,'Decide',{token,session:Board.knowledgeSession(),approve,...extra})
+       const res=await call(x,'Decide',{token,...channel(),approve,...extra})
        if(!active())return
        const previewed=!$('kdPreview').hidden
        hide()
@@ -295,8 +299,8 @@ const KnowledgeDesk=(()=>{
      if(!active())return
      try{
        x.reading.sync()
-       const session=Board.knowledgeSession()
-       const state=await call(x,'Poll',{session,folder:x.folder||''})
+       const target=channel(),session=target.session
+       const state=await call(x,'Poll',{...target,folder:x.folder||''})
        if(!active()||x.sending||session!==Board.knowledgeSession())return
        const art=state.artwork,meter=$('knArtwork')
        if(meter&&art){
@@ -329,7 +333,7 @@ const KnowledgeDesk=(()=>{
          $('kdDecision').hidden=false;return
        }
        if(!p&&(!$('kdDecision').hidden||x.proposal))hide()
-       if(p&&p.token!==x.proposal?.token){hide();show(p)}
+       if(p&&(p.token!==x.proposal?.token||session!==x.proposalSession)){hide();show(p,session)}
        $('kdNotice').hidden=!p||x.actions.chat()
        if(receipt&&x.received!==receipt.token){
          x.received=receipt.token

@@ -54,7 +54,7 @@ const Knowledge=(()=>{
    <div class="kn-grip" title="拖动调整书架宽度"></div></aside>
    <div id="knPage" tabindex="0"></div><div id="kdPreview" hidden></div><aside id="knSources"></aside></div>
    <div id="knShelfMenu" role="menu" aria-label="目录操作" hidden></div>
-   <button id="kdNotice" data-kn="resume" hidden>DSH 正在等待确认 · 打开会话</button>
+   <button id="kdNotice" data-kn="resume" hidden>知识会话正在等待确认 · 打开会话</button>
    </div>`
    $('knPage').onscroll=()=>remember(x)
    $('knQuery').oninput=e=>{
@@ -119,19 +119,24 @@ const Knowledge=(()=>{
    const x=current
    if(!x)return
    if(kind==='directory')return action(x,'shelf')
+   const backend=Board.knowledgeCodex()?'Codex':'DSH'
    modal('<div class="stack"><h2>收集资料</h2>'+
      '<div class="rv-actions">'+button('add','手动收录','write')+button('candidates','订阅候选','rss')+button('feeds','订阅设置','tune')+button('folder','新建目录','folder')+'</div>'+
-     field('rvResearch','或请 DSH 查找公开资料','',4,'描述想解决的问题、资料范围和希望收录的数量。','text',3000)+
-     '<label>知识目录<select id="rvFolder"><option value="">由 DSH 提议目录</option>'+
+     select('rvProvider','研究后端',['DSH','Codex'],backend)+
+     field('rvResearch','或请助手查找公开资料','',4,'描述想解决的问题、资料范围和希望收录的数量。','text',3000)+
+     '<label>知识目录<select id="rvFolder"><option value="">由助手提议目录</option>'+
      [...new Set([...x.folders.map(f=>f.path),...x.rows.flatMap(KnowledgeDesk.paths)])].map(folder=>
        '<option value="'+html(folder)+'" '+(folder===x.folder?'selected':'')+'>'+html(folder)+'</option>').join('')+
-     '</select></label><small>回到目录，停止跟随当前文件。问题会追加到 DSH 草稿，发送后才开始研究。新目录、每份资料和报告分别由你确认。</small></div>',
-     '填入 DSH',async()=>{
+     '</select></label><small>回到目录，停止跟随当前文件。问题会追加到所选会话的草稿，发送后才开始研究。新目录、每份资料和报告分别由你确认。</small></div>',
+     '填入 '+backend,async()=>{
        if(current!==x)throw Error('资料区已变化，请重新打开。')
        const text=val('rvResearch').trim(),folder=val('rvFolder')
        if(!text)throw Error('请描述要查找的资料，或选择上方的收录方式。')
        x.focus=false;x.actions.chat(true);layout(x)
-       Board.insertReview([text,folder?'收录至「'+folder+'」。':'请先提议一个合适的知识目录。',
+       const provider=$('rvProvider')
+       if(!await Board.chooseKnowledge(provider.value))throw Error('尚未切换会话，研究问题已保留。')
+       if(!provider.isConnected||!$('pop').open||current!==x)return
+       await Board.insertReview([text,folder?'收录至「'+folder+'」。':'请先提议一个合适的知识目录。',
          '请先说明范围和计划，逐篇核对公开原始来源，等待我确认后再收录。'].join('\n'))
        // Detach the previous reading only after a successful handoff to the draft.
        const filtered=!!x.q
@@ -142,6 +147,7 @@ const Knowledge=(()=>{
        render(x)
        if(filtered)list(x).catch(e=>{if(current===x)toast(e.message)})
      })
+   $('rvProvider').onchange=()=>$('ok').textContent='填入 '+val('rvProvider')
    $('rvResearch').focus()
  }
  // Offsets are Python code points, including any emoji before the cited passage.
@@ -168,11 +174,13 @@ const Knowledge=(()=>{
    return !!(doc&&current?.doc===doc&&current.v===doc.version&&$('kdPreview').hidden&&
      $('knBody')?.dataset.draft!=='yes'&&!doc.trashed&&!['已撤回','已忽略'].includes(doc.state)&&snap(current).body)
  }
- function organize(ai=''){
+ function organize(ai='',reading=null){
    const x=current,doc=x?.doc,body=$('knBody')
    if(!canOrganize(doc))throw Error('请先保存草稿，选择含正文的当前有效版本。')
    const pick=body.dataset.view==='edit'?KnowledgeReading.inputSelection($('kwText')):KnowledgeReading.selected(body,null,getSelection())
-   const text=pick?.quote||''
+   const excerpt=reading?.excerpt
+   const text=excerpt?Array.from(snap(x).body).slice(excerpt.start,excerpt.start+excerpt.length).join(''):
+     pick?.quote||x.reading.snapshot()?.quote||''
    x.actions.organize(doc,snap(x).body.includes(text)?text:'',ai)
  }
  function layout(x){
@@ -239,7 +247,7 @@ const Knowledge=(()=>{
    $('knFilter').onchange=()=>{x.removal.end();$('kdPreview').hidden=true;x.filter=val('knFilter');x.limit=40;x.doc=null;render(x)}
    $('knKind').onchange=()=>{x.removal.end();$('kdPreview').hidden=true;x.kind=val('knKind');x.limit=40;x.doc=null;render(x)}
    $('knItems').innerHTML=(x.tab==='主题'?KnowledgeDesk.tree(x,rows,row):visible(x,rows).map(r=>row(x,r)).join('')+nextPage(x,rows))||
-     (!x.rows.length&&!x.q?'<div class="kn-muted">点击 ＋ 或请 DSH 新建目录</div>':'<div class="kn-muted">当前筛选没有资料<br>'+button('clear','清除筛选')+'</div>')
+     (!x.rows.length&&!x.q?'<div class="kn-muted">点击 ＋ 或请助手新建目录</div>':'<div class="kn-muted">当前筛选没有资料<br>'+button('clear','清除筛选')+'</div>')
  }
  function segments(v){
    return v.body.split('\n\n').map((part,i)=>'<section class="kd-segment" id="kdUnit'+(i+1)+'"><small>§ '+(i+1)+'</small>'+
@@ -299,7 +307,7 @@ const Knowledge=(()=>{
    if(!o.projects?.length)return ''
    return '<details class="kd-repos"><summary>原文提到的 GitHub 项目 · '+o.projects.length+'</summary>'+o.projects.map(url=>{
      const row=x.rows.find(r=>r.url===url&&r.state!=='已撤回'&&r.state!=='已忽略')
-     return '<div><a href="'+html(url)+'" rel="noreferrer">'+html(url.slice(19))+' ↗</a>'+ (row?button('read','在书架打开','',row.id):button('project','交给 DSH 核对','',url))+'</div>'
+     return '<div><a href="'+html(url)+'" rel="noreferrer">'+html(url.slice(19))+' ↗</a>'+ (row?button('read','在书架打开','',row.id):button('project','请助手核对','',url))+'</div>'
    }).join('')+'</details>'
  }
  function createIn(x,parent,article){
@@ -334,7 +342,7 @@ const Knowledge=(()=>{
        ${x.bad?'<p>有 '+x.bad+' 条记录无法读取，原件已保留。</p>':''}
        ${rows.length?`<div class="kn-summary">${x.tab==='最近'?Math.min(30,rows.length):rows.length} 份材料　·　${rows.filter(v=>v.state==='待验证').length} 项待验证</div>${visible(x,rows).map(v=>`<button class="kn-line" data-kn="read" data-value="${v.id}"><small>${html(v.kind)}　·　${html(v.author||v.subject)}　 ${v.at.slice(0,10)}</small><strong>${html(v.title)}</strong><span>${html(v.snippet||v.question||v.reason||v.coverage)}</span></button>`).join('')}${nextPage(x,rows)}`:
        `<div class="kn-start">${ReviewArt.art('knowledge')}<h2>${x.folder?'目录已就绪':x.rows.length||x.q?'这里暂时没有材料':'想研究什么？'}</h2>
-       <p>${x.folder?'在下方告诉 DSH 你想找什么。每篇文章经你确认，才会出现在这里。':x.rows.length||x.q?'调整目录筛选，或添加一份新材料。':'在下方说「帮我建一个世界模型目录，收集最近值得关注的论文和行业资讯」。DSH 会先列计划，自动查找公开来源。每篇资料由你确认收录。'}</p><div>${x.folder?'':x.rows.length||x.q?button('clear','查看全部'):button('example','填入示例','chat')}${button('add','手动收集','plus','','kn-primary')}</div></div>`}</div>`
+       <p>${x.folder?'在下方告诉助手你想找什么。每篇文章经你确认，才会出现在这里。':x.rows.length||x.q?'调整目录筛选，或添加一份新材料。':'在下方说「帮我建一个世界模型目录，收集最近值得关注的论文和行业资讯」。助手会先列计划，自动查找公开来源。每篇资料由你确认收录。'}</p><div>${x.folder?'':x.rows.length||x.q?button('clear','查看全部'):button('example','填入示例','chat')}${button('add','手动收集','plus','','kn-primary')}</div></div>`}</div>`
      return
    }
    const v=snap(x),live=x.v===r.version,active=live&&r.state!=='已撤回',archive=v.origin?.archive
@@ -444,7 +452,7 @@ const Knowledge=(()=>{
        {body:val('knText'),title:val('knTitle'),author:v.author,coverage:v.coverage,locator:v.locator}
      await update(x,{...revision,subject:val('knSubject'),tags:val('knTags'),question:val('knQuestion'),notes:val('knNotes'),reviewAt:val('knDue')})
    })
-   if(v.origin||r.markdown)return modal(`<div class="stack"><h2>${r.markdown?'整理文章':'整理原始材料'}</h2><small>${r.markdown?'在工作台中编辑正文，在这里整理标签与批注。':'保留原文和来源，判断单独记录。'}</small>${field('knSubject','主题',r.subject,0,'','text',80)}${field('knTags','标签',r.tags,0,'','text',240)}${field('knQuestion','我在研究',r.question,0,'','text',300)}${field('knNotes','我的判断与反例',r.notes,5,'不会默认发送给 DSH','text',20000)}${field('knDue','下次复查',r.reviewAt,0,'','date')}`+'</div>','保存修改',async()=>{
+   if(v.origin||r.markdown)return modal(`<div class="stack"><h2>${r.markdown?'整理文章':'整理原始材料'}</h2><small>${r.markdown?'在工作台中编辑正文，在这里整理标签与批注。':'保留原文和来源，判断单独记录。'}</small>${field('knSubject','主题',r.subject,0,'','text',80)}${field('knTags','标签',r.tags,0,'','text',240)}${field('knQuestion','我在研究',r.question,0,'','text',300)}${field('knNotes','我的判断与反例',r.notes,5,'不会默认发送给模型','text',20000)}${field('knDue','下次复查',r.reviewAt,0,'','date')}`+'</div>','保存修改',async()=>{
      if(x.doc!==r)throw Error('当前材料已改变。')
      await update(x,{subject:val('knSubject'),tags:val('knTags'),question:val('knQuestion'),notes:val('knNotes'),reviewAt:val('knDue')})
    })
@@ -457,7 +465,7 @@ const Knowledge=(()=>{
    <div class="duo">${field('knAuthor','作者或机构',v.author,0,'','text',200)}${field('knTags','标签',r.tags,0,'空格或逗号分隔','text',240)}</div>
    <div class="duo">${select('knCoverage','原文范围',ranges,v.coverage==='仅标题'?'节选':v.coverage||'节选')}${field('knLocator','位置或日期',v.locator,0,'例如第 3 页，第 2 段','text',200)}</div>
    ${field('knText','原文 · 仅存本机',v.body,6,'粘贴摘要、选段或 Markdown。仅保存链接时不抓取正文。','text',100000)}
-   ${editing?field('knNotes','我的判断、反例与下一步',r.notes,5,'不会默认发送给 DSH','text',20000)+field('knDue','下次复查',r.reviewAt,0,'','date'):''}</div>`,
+   ${editing?field('knNotes','我的判断、反例与下一步',r.notes,5,'不会默认发送给模型','text',20000)+field('knDue','下次复查',r.reviewAt,0,'','date'):''}</div>`,
    editing?'保存修改':'保存到书架',async()=>{
      const data={title:val('knTitle'),body:val('knText'),coverage:val('knCoverage'),author:val('knAuthor'),locator:val('knLocator'),kind:val('knType'),subject:val('knSubject'),question:val('knQuestion'),tags:val('knTags')}
      if(editing){
@@ -509,7 +517,7 @@ const Knowledge=(()=>{
    const s=x.status,c=s.config
    modal(`<div class="stack"><h2>公开订阅</h2><p>客户端运行时检查公开来源，离线后下次启动补查。最多 16 个来源，每源每轮最多 30 条。独立于日报，不调用模型。</p>
    <div class="checks"><label><input id="knEnabled" type="checkbox" ${s.enabled?'checked':''}>自动收集候选</label></div>
-   ${Object.keys(c.tracks||{}).length?'<b>目录跟踪</b><small>取消勾选并保存即可停止该目录的跟踪。修改关键词可直接告诉下方 DSH。</small>'+Object.entries(c.tracks).map(([name,q])=>'<label><input name="knTrack" type="checkbox" checked value="'+html(name)+'">'+html(name+' · '+q)+'</label>').join(''):''}
+   ${Object.keys(c.tracks||{}).length?'<b>目录跟踪</b><small>取消勾选并保存即可停止该目录的跟踪。修改跟踪词请使用 DSH。</small>'+Object.entries(c.tracks).map(([name,q])=>'<label><input name="knTrack" type="checkbox" checked value="'+html(name)+'">'+html(name+' · '+q)+'</label>').join(''):''}
    ${select('knHours','检查间隔（小时）',['6','12','24','48','168'],String(c.hours))}
    ${field('knInclude','命中任意词 · 逗号分隔',c.include,2,'留空收集全部','text',500)}
    ${field('knExclude','排除词',c.exclude,0,'','text',500)}
@@ -602,7 +610,7 @@ const Knowledge=(()=>{
    }
    if(a==='repoAsk'){
      x.focus=false;x.actions.chat(true);layout(x)
-     Board.insertReview('请总结「'+(x.folder||x.doc.subject)+'」中的本地仓库 '+snap(x).title+'（材料 '+x.doc.id+'）。先读 README，再用 files 和 fileText 核对关键章节、代码与资源，注明已读范围和文件依据，不执行代码。')
+     await Board.insertReview('请总结「'+(x.folder||x.doc.subject)+'」中的本地仓库 '+snap(x).title+'（材料 '+x.doc.id+'）。先读 README，再用 files 和 fileText 核对关键章节、代码与资源，注明已读范围和文件依据，不执行代码。')
      return
    }
    if(a==='trash'){
@@ -632,18 +640,20 @@ const Knowledge=(()=>{
      x.reading.locate()
      return
    }
+   if(['vision','audit','watch','reviewDraft'].includes(a)&&Board.knowledgeCodex())
+     throw Error('读图、独立复核与目录跟踪请先在会话右下角切换到 DSH。')
    if(a==='vision'){
      const [id,v,n]=k.split(':')
      const doc=x.doc?.id===id?x.doc:await call(x,'Read',{id})
      if(current!==x||doc.version!==Number(v))return
      x.focus=false;x.actions.chat(true);layout(x)
-     Board.insertReview('请用 vision 研读「'+KnowledgeDesk.paths(doc)[0]+'」中《'+doc.versions[v-1].title+'》第 '+n+' 页原图（材料 '+id+'，版本 v'+v+'）。对照原文核实图例、结构、数字与局限，先不写报告。')
+     await Board.insertReview('请用 vision 研读「'+KnowledgeDesk.paths(doc)[0]+'」中《'+doc.versions[v-1].title+'》第 '+n+' 页原图（材料 '+id+'，版本 v'+v+'）。对照原文核实图例、结构、数字与局限，先不写报告。')
      return
    }
    if(a==='project'){
      if(!snap(x).origin?.projects?.includes(k))return
      x.actions.chat(true)
-     Board.insertReview('请完整保存原文提到的公开仓库 '+k+'，将指定提交的源码 ZIP 和许可信息收录至「'+(x.folder||x.doc.subject)+'」。只保存，不总结，不执行代码。')
+     await Board.insertReview('请完整保存原文提到的公开仓库 '+k+'，将指定提交的源码 ZIP 和许可信息收录至「'+(x.folder||x.doc.subject)+'」。只保存，不总结，不执行代码。')
      return
    }
    if(a==='notebook')return organize()
@@ -652,7 +662,7 @@ const Knowledge=(()=>{
    if(a==='audit'){
      if(!x.doc||x.v!==x.doc.version)return
      x.focus=false;x.actions.chat(true);layout(x)
-     Board.insertReview('请调用 audit 独立复核「'+x.folder+'」的《'+snap(x).title+'》v'+x.v+'（target '+x.doc.id+'）。核对数字、原始依据和推断边界，只提交复核记录，不改正文。')
+     await Board.insertReview('请调用 audit 独立复核「'+x.folder+'」的《'+snap(x).title+'》v'+x.v+'（target '+x.doc.id+'）。核对数字、原始依据和推断边界，只提交复核记录，不改正文。')
      return
    }
    if(a==='approve'||a==='reject')return x.decide(k,a==='approve')
@@ -689,16 +699,16 @@ const Knowledge=(()=>{
      x.actions.chat(true)
      const topic='「'+x.folder+'」'
      if(a==='watch'){
-       Board.insertReview('请为'+topic+'设置持续跟踪，用中英文关键词收集公开候选。我选中新材料后，再帮我核对它是否会改变之前的判断。')
+       await Board.insertReview('请为'+topic+'设置持续跟踪，用中英文关键词收集公开候选。我选中新材料后，再帮我核对它是否会改变之前的判断。')
        return
      }
      if(a==='discuss'){
        if(!x.doc||x.v!==x.doc.version)return
-       Board.insertReview('请深读'+topic+'目录里的《'+(x.doc.displayTitle||snap(x).title)+'》，说明核心主张、证据局限、反例和可验证的问题。\n材料编号　'+x.doc.id)
+       await Board.insertReview('请深读'+topic+'目录里的《'+(x.doc.displayTitle||snap(x).title)+'》，说明核心主张、证据局限、反例和可验证的问题。\n材料编号　'+x.doc.id)
        return
      }
-     const text=a==='example'?'帮我新建「世界模型」目录，收集最近值得关注的论文和行业资讯。':a==='gather'?'请为'+topic+'目录做全网搜索，收集论文原文、官方发布并保存相关开源项目的完整仓库 ZIP。只保存原件，不生成总结。':'请读取'+topic+'目录里的资料，在原目录总结成一篇图文并茂的中文研究报告。精确标注页码和段落，嵌入原论文关键图表，分析机制、证据、边界、反例和复现实验。'
-     Board.insertReview(text);return
+     const text=a==='example'?'帮我新建「世界模型」目录，收集最近值得关注的论文和行业资讯。':a==='gather'?'请为'+topic+'目录做全网搜索，收集论文原文、官方发布并保存相关开源项目的完整仓库 ZIP。只保存原件，不生成总结。':Board.knowledgeCodex()?'请读取'+topic+'目录的资料，核对依据后在原目录提交一篇中文研究报告。标出读过的范围、段落和页码，区分证据、推断、反例与局限。':'请读取'+topic+'目录里的资料，在原目录总结成一篇图文并茂的中文研究报告。精确标注页码和段落，嵌入原论文关键图表，分析机制、证据、边界、反例和复现实验。'
+     await Board.insertReview(text);return
    }
    if(a==='reload')return init(x,{})
    if(a==='add')return form(x,false)
@@ -810,6 +820,10 @@ const Knowledge=(()=>{
      else if(x.side){x.side=false;layout(x)}
    }
  })
- return {open,close,organize,canOrganize,passage,reading:()=>current?.doc,start:startCollection,
+ function readingContext(){
+   const reading=current?.reading.snapshot()||null
+   return {folder:current?.doc&&!reading?'':current?.folder||'',reading}
+ }
+ return {open,close,organize,canOrganize,readingContext,confirming:()=>!!(current?.sending||current?.proposal),passage,reading:()=>current?.doc,start:startCollection,
    select:id=>current&&action(current,'read',id),saveArticle:()=>current?.editor?.save(),syncReading:()=>current?.reading.sync(),layout:()=>current&&layout(current),focus:()=>!!current?.focus}
 })()

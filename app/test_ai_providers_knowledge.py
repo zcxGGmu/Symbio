@@ -1,0 +1,193 @@
+"""Local knowledge permissions, approvals and provenance with a synthetic Codex."""
+from concurrent.futures import ThreadPoolExecutor
+import json
+from pathlib import Path
+import sys
+import time
+from unittest.mock import patch
+
+import desk
+import engine
+import knowledge_study
+import restore_backup
+from ai_providers import codex
+from ai_providers.knowledge import SESSION
+from test_knowledge import Store
+
+
+class KnowledgePanel(Store):
+    def setUp(self):
+        super().setUp()
+        for p in (patch.object(engine, '_tickets', {}),
+                  patch.object(engine, 'run', side_effect=AssertionError('DSH fallback')),
+                  patch.object(codex, 'executable', return_value=Path(sys.executable)),
+                  patch.object(codex.CodexBackend, 'complete', autospec=True)):
+            self.transport = p.start()
+            self.addCleanup(p.stop)
+        self.row = self.call('Add', title='水位', body='🌊 变低了两厘米。第一次是涨潮。', subject='记录')
+        self.other = self.call('Add', title='未公开', body='其他记录', subject='记录')
+        self.reading = dict(id=self.row['id'], version=1, rev=self.row['rev'], folder='记录', quote='变低了')
+        self.params = dict(id='', rev=0, practice=False, model=codex.MODELS[0], effort='medium', text='请核对',
+                           reading=self.reading, folder='记录')
+        self.channel = dict(backend='codex', session=SESSION)
+
+    def panel(self, op, **kwargs):
+        return desk.action(dict(self.params, op='aiPanel'+op, scene='knowledge', **kwargs))
+
+    def test_single_document_and_backup(self):
+        def complete(backend, route, prompt, *, timeout):
+            tool = backend.knowledge_tool
+            self.assertNotIn('第一次', prompt)
+            self.assertNotIn('未公开', prompt)
+            self.assertEqual(tool(dict(action='list', plan='检查来源'))['total'], 1)
+            for action in ['delete', 'vision', 'read', 'files', 'fileText', 'report']:
+                result = tool(dict(action=action, ids=[self.other['id']], plan='尝试越权'))
+                self.assertIn('error', result)
+                self.assertNotIn('其他记录', str(result))
+            self.assertIn('第一次', tool(dict(action='read', plan='核对'))['items'][0]['text'])
+            return '需要同一潮位的记录。'
+        self.transport.side_effect = complete
+        preview = self.panel('Preview')
+        self.transport.assert_not_called()
+        self.assertIn('变低了', preview['prompt'])
+        turns = self.panel('Send', ticket=preview['ticket'])['turns']
+        self.assertEqual(turns[0]['reading'], dict(id=self.row['id'], version=1, epoch=1,
+                                                  excerpt=dict(start=2, length=3)))
+        self.assertFalse(self.panel('Open', practice=True)['turns'])
+        recovered = restore_backup.restore(Path(desk.backup()['path']), desk.DATA/'restore')
+        with patch.object(desk, 'DATA', recovered):
+            self.assertEqual(self.panel('Open')['turns'], turns)
+
+    def test_preview_bound_to_selection_and_folder_contents(self):
+        ticket = self.panel('Preview')['ticket']
+        with self.assertRaisesRegex(ValueError, '预览'):
+            self.panel('Send', ticket=ticket, reading=dict(self.reading, quote='第一次'))
+        ticket = self.panel('Preview', reading=None)['ticket']
+        self.call('Add', title='新记录', body='尚未核对', subject='记录')
+        with self.assertRaisesRegex(ValueError, '预览'):
+            self.panel('Send', ticket=ticket, reading=None)
+        self.update(self.row, state='已撤回')
+        with self.assertRaises(ValueError):
+            self.panel('Preview')
+        self.transport.assert_not_called()
+
+    def test_changed_during_turn(self):
+        def complete(backend, route, prompt, *, timeout):
+            self.update(self.row, notes='已编辑')
+            result = backend.knowledge_tool(dict(action='read', plan='检查版本'))
+            self.assertIn('error', result)
+            return '过期回复'
+        self.transport.side_effect = complete
+        with self.assertRaises(ValueError):
+            self.panel('Send', ticket=self.panel('Preview')['ticket'])
+        self.assertFalse(self.panel('Open')['turns'])
+
+    def pending(self):
+        for _ in range(200):
+            pending = self.call('Poll', **self.channel).get('pending')
+            if pending:
+                return pending
+            time.sleep(.01)
+        self.fail('没有待确认的操作')
+
+    def test_collect_only_after_confirmation(self):
+        url = 'https://example.org/tide'
+        def page(link):
+            self.assertEqual(link, url)
+            return dict(title='潮汐表', author='example.org', kind='文章', coverage='节选',
+                        url=url, body='八点退潮。', locator='第一段')
+
+        def complete(backend, route, prompt, *, timeout):
+            tool = backend.knowledge_tool
+            self.assertEqual(tool(dict(action='list', plan='检查范围'))['total'], 0)
+            self.assertIn('error', tool(dict(action='read', plan='不可读取旧材料', ids=[self.row['id']])))
+            folder = tool(dict(action='folder', plan='按地区归档', folder='河口'))
+            self.assertEqual(folder['status'], '目录已创建')
+            receipt = tool(dict(action='inspect', url=url, plan='查看原始数据'))
+            result = tool(dict(action='read', ids=[receipt['id']], plan='读取新材料'))
+            return result['items'][0]['text']
+
+        self.transport.side_effect = complete
+        self.params.update(folder='', reading=None)
+        ticket = self.panel('Preview')['ticket']
+        with patch('knowledge_web.original', side_effect=page), ThreadPoolExecutor(1) as pool:
+            job = pool.submit(self.panel, 'Send', ticket=ticket)
+            try:
+                for action in ('folder', 'collect'):
+                    p = self.pending()
+                    self.assertEqual(p['action'], action)
+                    self.assertFalse(self.call('List', q='八点')['rows'])
+                    self.assertFalse(self.call('Poll', practice=True, **self.channel))
+                    opts = dict(self.channel, approve=True, token=p['token'])
+                    for change in (dict(review=True), dict(token='stale'), dict(practice=True), dict(session='wrong')):
+                        with self.assertRaises(ValueError):
+                            self.call('Decide', **dict(opts, **change))
+                    self.call('Decide', **opts)
+                    with self.assertRaises(ValueError):
+                        self.call('Decide', **opts)
+                self.assertIn('八点', job.result(timeout=3)['turns'][0]['answer'])
+            finally:
+                self.panel('Cancel', ticket=ticket)
+        saved = self.call('List', q='八点')['rows']
+        self.assertEqual(len(saved), 1)
+        self.assertIn('Codex · example.org', saved[0]['via'])
+
+    def test_cancel_during_confirmation(self):
+        def complete(backend, route, prompt, *, timeout):
+            backend.knowledge_tool(dict(action='folder', plan='待确认', folder='未授权'))
+            return '不可保存'
+        self.transport.side_effect = complete
+        ticket = self.panel('Preview')['ticket']
+        with ThreadPoolExecutor(1) as pool:
+            job = pool.submit(self.panel, 'Send', ticket=ticket)
+            try:
+                p = self.pending()
+            finally:
+                self.panel('Cancel', ticket=ticket)
+            with self.assertRaises(ValueError):
+                job.result(timeout=3)
+        with self.assertRaises(ValueError):
+            self.call('Decide', **self.channel, token=p['token'], approve=True)
+        self.assertNotIn('未授权', str(self.call('List')))
+        self.assertFalse(self.panel('Open')['turns'])
+
+    def test_existing_folder_and_duplicate_do_not_grant_old_text(self):
+        url = 'https://example.org/old'
+        old = self.call('Add', subject='记录', title='本地旧文', url=url, body='私人手抄')
+        page = dict(url=url, title='公开新文', author='example.org', body='公开版本', coverage='节选')
+
+        def complete(backend, route, prompt, *, timeout):
+            tool = backend.knowledge_tool
+            tool(dict(action='folder', folder='记录', plan='使用已有目录'))
+            self.assertEqual(tool(dict(action='list', plan='检查范围'))['total'], 0)
+            result = tool(dict(action='inspect', url=url, plan='收录公开版'))
+            self.assertNotIn('本地旧文', str(result))
+            self.assertIn('error', tool(dict(action='read', ids=[old['id']], plan='尝试读取')))
+            return result['status']
+
+        self.transport.side_effect = complete
+        self.params.update(folder='', reading=None)
+        ticket = self.panel('Preview')['ticket']
+        with patch('knowledge_web.original', return_value=page), ThreadPoolExecutor(1) as pool:
+            job = pool.submit(self.panel, 'Send', ticket=ticket)
+            try:
+                p = self.pending()
+                self.assertEqual(p['folder'], '记录')
+                receipt = self.call('Decide', **self.channel, token=p['token'], approve=True)
+                self.assertEqual(receipt['id'], old['id'])
+                self.assertIn('核对版本', job.result(timeout=3)['turns'][0]['answer'])
+            finally:
+                self.panel('Cancel', ticket=ticket)
+
+    def test_standalone_study_is_text_only(self):
+        part = dict(knowledge_study.pointer(self.row), quote='变低了', offset=2)
+        data = dict(id=self.row['id'], rev=self.row['rev'], parts=[part], question='说明什么？', backend='codex')
+        preview = self.call('Preview', **data)
+        self.assertEqual(preview['runtime']['backend'], 'codex')
+        self.assertNotIn('第一次', preview['prompt'])
+        self.transport.return_value = json.dumps(dict(
+            claims=[dict(index=1, quote='变低了', claim='水位变化', limit='量小')],
+            inference='待验证', counter='潮汐不同', test='控制潮位'))
+        result = self.call('Study', ticket=preview['ticket'], **data)
+        self.assertIsNone(self.transport.call_args.args[0].knowledge_tool)
+        self.assertEqual(result['run']['claims'][0]['quote'], '变低了')

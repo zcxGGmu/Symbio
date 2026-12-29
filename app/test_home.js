@@ -296,13 +296,66 @@
    assert($('kdReading').hidden&&!$('knBody')&&$('kdCurrent').textContent==='潮汐复测','new research detached from previous reading')
    assert(message('knowledge').textContent.includes('公开水位'),'keep previous draft')
    await click(control('collect'))
+   $('rvProvider').value='Codex'
+   $('rvProvider').dispatchEvent(new Event('change'))
+   $('rvResearch').value='创建水文研究目录'
+   const confirmDraft=window.confirm
+   window.confirm=msg=>msg.includes('不会转交给 Codex')
+   try{await click('#ok')}finally{window.confirm=confirmDraft}
+   const composer=()=>q('#nativeBox .cx textarea')
+   await until(()=>composer()?.value.includes('创建水文研究目录'),'Codex knowledge draft')
+   assert(!composer().value.includes('降雨量'),'DSH draft excluded')
+   await click('.cx [data-cx=preview]')
+   await until(()=>q('.cx-sheet'),'knowledge preview')
+   assert(q('.cx-sheet').textContent.includes('知识收集'),'knowledge permission preview')
+   await click('.cx [data-cx=send]')
+   await until(()=>q('#kdDecision [data-kn=approve]'),'Codex folder approval')
+   assert($('kdDecision').textContent.includes('河口实测'),'Codex decision')
+   await click('#kdDecision [data-kn=approve]')
+   await until(()=>q('.cx-answer')?.textContent.includes('目录已就绪'),'Codex receipt')
+   await click('.cx [data-cx=backend]')
+   await click('[data-backend=dsh]')
+   await until(()=>q('#nativeLamp.online'),'switch back to DSH')
+   assert(message('knowledge').textContent.includes('降雨量'),'previous DSH draft restored')
+   window.confirm=msg=>msg.includes('不会转交给 Codex')
+   try{
+     await click('.frameSlot:not([hidden]) .cx-fallback [data-cx=backend]')
+     await click('[data-backend=codex]')
+   }finally{window.confirm=confirmDraft}
+   await until(()=>composer()&&q('.cx-answer')?.textContent.includes('目录已就绪'),'return to Codex history')
+   await click(control('collect'))
    await click('#content [data-kn=add]')
    $('knTitle').value='复测记录'
    $('knText').value='🌊 第一次记录。\n第二次水位低了两厘米。'
    $('knSubject').value='河岸观察'
    await click('#ok')
    await until(()=>$('knBody')?.textContent.includes('低了两厘米'),'manual collection')
-   await click('#kn [data-kn=notebook]')
+   await click('#knPage [data-kn=study]')
+   await until(()=>$('ksProvider'),'study picker')
+   assert($('ksProvider').value==='Codex'&&$('ksProvider').options.length===2,'study follows chat')
+   $('ksProvider').value='DSH'
+   await click('#cancel')
+   assert(Board.knowledgeCodex(),'standalone provider does not change chat')
+   await click('#knPage [data-kn=study]')
+   await until(()=>$('ksProvider'),'study picker reopened')
+   await click('#ok')
+   await until(()=>$('ksProgress')&&$('content').textContent.includes('本机 Codex CLI'),'Codex study preview')
+   await click('#cancel')
+   const range=document.createRange()
+   range.selectNodeContents($('knBody'))
+   getSelection().removeAllRanges();getSelection().addRange(range)
+   await until(()=>Knowledge.readingContext().reading?.quote?.includes('低了两厘米'),'Codex text selection')
+   composer().value='请核对第二次记录'
+   composer().dispatchEvent(new Event('input',{bubbles:true}))
+   await click('.cx [data-cx=preview]')
+   await until(()=>q('.cx-sheet')?.textContent.includes('低了两厘米'),'Codex selected passage preview')
+   await click('.cx [data-cx=send]')
+   await until(()=>q('.cx [data-cx="extract:1"]'),'Codex knowledge answer')
+   await snapshot('codex')
+   await click('#kdClear')
+   assert(!Knowledge.readingContext().reading?.quote,'cleared current selection')
+   await click('.cx [data-cx="extract:1"]')
+   assert($('rvAI')?.value.includes('仍需复测')&&!$('rvJudgment').value,'Codex answer separate from judgment')
    assert($('rvQuote').value.includes('低了两厘米'),'verified excerpt')
    $('rvQuote').value='低了两厘米'
    $('rvHeading').value='复测结论'

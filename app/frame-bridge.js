@@ -46,7 +46,6 @@ function symbioFrame(config){
  // same drop-down for both clients, outside the native toolbar's clipping box.
  let trigger,attached=null
  function attachPicker(input){
-   if(scene==='knowledge')return
    const card=input?.closest('[data-composer-card]')
    // DSH scopes CSS module names with a build hash. Match only the local part.
    const row=card?.querySelector('[class*="_standardControls"]')

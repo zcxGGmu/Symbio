@@ -37,6 +37,7 @@ const AiPanel=(()=>{
    if(!visible)return
    const s=visible
    visible=null
+   s.logSize?.disconnect()
    s.confirmation=null
    s.version++
    s.el.remove()
@@ -50,6 +51,9 @@ const AiPanel=(()=>{
    s.onExtract=onExtract
    s.el=document.createElement('div')
    s.el.className='cx'
+   s.el.onmousedown=e=>{
+     if(e.button===0&&e.target.closest('[data-cx^="extract:"]'))e.preventDefault()
+   }
    s.el.onclick=e=>{
      const btn=e.target.closest('[data-cx]')
      if(btn&&!btn.disabled)action(s,btn.dataset.cx)
@@ -66,8 +70,12 @@ const AiPanel=(()=>{
    }
    box.append(s.el)
    if(s.job||s.saving)render(s)
-   else read(s)
+   else s.opening=read(s)
    return true
+ }
+ function knowledgeOptions(practice){
+   const s=state('knowledge',practice)
+   return {backend:'codex',model:s.model,effort:s.effort||'medium'}
  }
  function update(s,v){
    if(v.scene!==s.scene||v.practice!==s.practice||v.backend!=='codex')throw Error('资料区已切换，请重新载入。')
@@ -160,11 +168,11 @@ const AiPanel=(()=>{
    }
    pop.querySelector('[aria-pressed="true"]').focus({preventScroll:true})
  }
- function turn(t,i,pending=false){
+ function turn(t,i,pending=false,rich=false){
    const tail=pending?'<small class="cx-status">正在生成…</small>':
      '<details><summary>已完成</summary><small>'+html(t.model)+' · 推理强度'+html(levels[t.effort])+' · '+html(t.at.slice(0,16).replace('T',' '))+'</small></details>'
    return '<div class="cx-turn"><div class="cx-q">'+html(t.text)+'</div><div class="cx-agent">'+stamp+'<b>Codex</b>'+tail+'</div>'+
-     '<div class="cx-answer'+(pending?' cx-live':'')+'">'+html(t.answer)+'</div>'+
+     '<div class="cx-answer'+(pending?' cx-live':rich?' cx-reading':'')+'">'+(rich?Review.markdown(t.answer):html(t.answer))+'</div>'+
      (pending?'':'<div class="cx-actions">'+button('extract:'+i,icon('newmem',14)+'摘取')+
        button('reply:'+i,icon('back',14)+'引用回复')+button('copy:'+i,'复制')+'</div>')+'</div>'
  }
@@ -175,6 +183,7 @@ const AiPanel=(()=>{
  }
  function render(s){
    if(s!==visible)return
+   s.logSize?.disconnect()
    closeMenu()
    const v=s.view,job=s.job
    if(s.loading||!v||v.busy){
@@ -182,12 +191,13 @@ const AiPanel=(()=>{
        '</small>'+(s.loading?'':button('refresh','重新载入')+(v?.busy?'':switcher('codex')))+'</div>'
      return
    }
-   const log=v.turns.map((t,i)=>turn(t,i)).join('')+(job?turn(job,0,true):'')
-   const welcome='<div class="cx-empty">'+stamp+'<h2>和 Codex 开始新会话</h2><small>'+html(sc(s.scene))+
+   const knowledge=s.scene==='knowledge'
+   const log=v.turns.map((t,i)=>turn(t,i,false,knowledge)).join('')+(job?turn(job,0,true):'')
+   const welcome=knowledge?'<div class="cx-empty"><small>向 Codex 提问或请它查找公开资料。读图和独立复核请切换到 DSH。</small></div>':'<div class="cx-empty">'+stamp+'<h2>和 Codex 开始新会话</h2><small>'+html(sc(s.scene))+
      ' · 不带入其他会话的内容</small><div>'+button('attach',icon('plus',15)+'添加引用')+button('history',icon('due',15)+'打开历史')+'</div></div>'
    const send=job?button('stop','<i></i>',job.stopping?'正在停止':'停止生成','cx-up',job.stopping):
      button('preview','<svg class="ic" width="19" height="19" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20V4m-7 7 7-7 7 7"/></svg>','预览发送内容','cx-up')
-   const tools=button('attach',icon('plus'),'添加引用','cx-add',!!job)+'<span class="cx-space"></span>'+
+   const tools=(knowledge?'':button('attach',icon('plus'),'添加引用','cx-add',!!job))+'<span class="cx-space"></span>'+
      switcher('codex',!!job)+
      selector('model',v.models,s.model,'选择模型')+selector('effort',v.efforts,s.effort,'推理强度')+send
    s.el.innerHTML='<div class="cx-top">'+icon('due',15)+'<b>'+html(v.title)+'</b>'+
@@ -197,7 +207,7 @@ const AiPanel=(()=>{
      '<div class="cx-box"><textarea rows="2" maxlength="19000" aria-label="消息内容" placeholder="'+
        (job?'正在等待 Codex 回复…':'给 Codex 发消息，Enter 预览，Shift + Enter 换行')+'"></textarea>'+
        '<div class="cx-tools">'+tools+'</div></div><div class="cx-foot">'+icon('shield',13)+
-       (s.practice?'练习区':'正式库')+' · 仅发送核对过的文字</div></div>'
+       (s.practice?'练习区':'正式库')+(knowledge?' · 文字研读 · 检索公开资料 · 保存前逐项确认':' · 仅发送核对过的文字')+'</div></div>'
    const input=find(s,'textarea')
    input.value=job?'':draft(s)
    input.readOnly=!!job
@@ -217,6 +227,18 @@ const AiPanel=(()=>{
    sync(s)
    const area=find(s,'.cx-log')
    if(job||v.turns.length>1)area.scrollTop=area.scrollHeight
+   if(knowledge&&v.turns.length){
+     // A late reading strip or a split resize must not hide the latest actions.
+     // Keep the user's position if they have scrolled up to an earlier reply.
+     area.scrollTop=area.scrollHeight
+     let pinned=true
+     area.onscroll=()=>{pinned=area.scrollHeight-area.clientHeight-area.scrollTop<3}
+     s.logSize=new ResizeObserver(()=>{
+       if(pinned&&area.isConnected)area.scrollTop=area.scrollHeight
+     })
+     s.logSize.observe(area)
+     s.logSize.observe(find(s,'.cx-log .cx-inner'))
+   }
  }
  function sync(s){
    const input=find(s,'textarea')
@@ -255,6 +277,8 @@ const AiPanel=(()=>{
  async function preview(s){
    if(s.job||s.loading||s.confirmation||!draft(s).trim()||find(s,'.cx-sheet'))return
    const version=++s.version,data={...bound(s),model:s.model,effort:s.effort,text:draft(s)}
+   const knowledge=s.scene==='knowledge'
+   if(knowledge)Object.assign(data,Knowledge.readingContext())
    const btn=find(s,'[data-cx="preview"]')
    btn.disabled=true
    try{
@@ -265,7 +289,8 @@ const AiPanel=(()=>{
      const r=x.runtime
      s.confirmation={...data,ticket:x.ticket}
      sheet(s,'核对本轮输入','<strong>Codex · OpenAI · '+html(r.model)+' · 推理强度'+levels[r.reasoningEffort]+'</strong>'+
-       '<p>'+html(sc(s.scene))+' · '+(s.practice?'练习区':'正式库')+' · 包含本会话 '+x.prior+' 轮历史。确认后由本机 Codex 发送以下文字，回复保存在本机。</p>'+
+       '<p>'+html(knowledge?'知识收集':sc(s.scene))+' · '+(s.practice?'练习区':'正式库')+' · 包含本会话 '+x.prior+' 轮历史。确认后由本机 Codex 发送以下文字，回复保存在本机。</p>'+
+       (knowledge?'<p>本轮允许搜索和提取公开资料，按需读取'+(data.reading?'当前原文':data.folder?'目录「'+html(data.folder)+'」中的材料':'本轮新收录的材料')+'。创建目录、收录和保存报告仍需逐项确认。只支持文字，读图与独立复核请切换到 DSH。</p>':'')+
        '<details><summary>查看场景指令</summary><pre>'+html(x.instructions)+'</pre></details><b>发送正文</b><pre>'+html(x.prompt)+'</pre>',
        '<div class="cx-ok">'+button('close','返回编辑')+button('send','确认发送','','primary')+'</div>')
    }catch(e){
@@ -292,6 +317,14 @@ const AiPanel=(()=>{
  async function send(s){
    if(!s.confirmation||s.job)return
    const data=s.confirmation
+   if(s.scene==='knowledge'){
+     const now=Knowledge.readingContext()
+     if(data.folder!==now.folder||JSON.stringify(data.reading)!==JSON.stringify(now.reading)){
+       dismiss(s)
+       toast('当前目录、原文或选段已变化，请重新预览。')
+       return
+     }
+   }
    s.confirmation=null
    s.error=''
    const job=s.job={text:data.text,ticket:data.ticket,answer:'',stopping:false}
@@ -372,7 +405,7 @@ const AiPanel=(()=>{
      const sel=window.getSelection(),el=s.el.querySelectorAll('.cx-answer')[id]
      const part=sel&&!sel.isCollapsed&&el.contains(sel.anchorNode)&&el.contains(sel.focusNode)?sel.toString():''
      if((part||t.answer).length>40000)return toast('回复较长，请选中需要的部分后摘取。')
-     return s.onExtract(part||t.answer)
+     return s.onExtract(part||t.answer,t.reading)
    }
    if(op==='reply')return insert(s.scene,s.practice,'> '+t.answer.replaceAll('\n','\n> ')+'\n\n')
    if(op==='copy'){
@@ -380,5 +413,5 @@ const AiPanel=(()=>{
      catch{if(s===visible)toast('无法复制，请选中文字后手动复制。')}
    }
  }
- return {mount,select,active,hide,insert,hasDraft,running,backendMenu,switcher}
+ return {mount,select,active,hide,insert,hasDraft,running,backendMenu,switcher,knowledgeOptions,ready:async()=>visible?.opening}
 })()

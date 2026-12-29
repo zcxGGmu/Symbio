@@ -1,4 +1,4 @@
-"""Local Codex conversations. Only the reviewed text crosses the CLI boundary."""
+"""Local Codex conversations with preview-bound text and optional knowledge access."""
 from datetime import datetime
 from functools import lru_cache
 import json
@@ -82,19 +82,41 @@ def view(x, rows, busy=False):
     return dict(**x, history=rows, models=codex.MODELS, efforts=codex.EFFORTS, busy=busy)
 
 
+def folder(scene):
+    if scene=='knowledge':
+        return desk.root()/'会话'/'knowledge'
+    return conversations.folder(scene)
+
+
+def knowledge_action(d):
+    from .knowledge import SESSION
+    with desk.LOCK:
+        tool = RUNNING.get(folder('knowledge'), {}).get('tool')
+    if d['op']=='knowledgePoll' and (not tool or d.get('session')!=SESSION):
+        return {}
+    desk.check(tool, '本次知识请求已结束，未重复操作。')
+    return tool.handle(d)
+
+
 def compose(d, x):
     text = desk.clean(d.get('text'), 19000)
     desk.check(text, '请先输入消息。')
     desk.check(not re.search(r'[\ud800-\udfff]', text), '输入包含无效字符。')
     desk.check(not d.get('attach') and not d.get('images'), '此面板仅接受核对过的文字。')
-    # Reuse just the scene instructions. No DSH conversation, automatic context or references.
-    _, ctx, _, _ = conversations.compose(dict(text=text[:6000]), conversations.blank(x['scene']), None)
     history = [dict(用户=t['text'], 助手=t['answer']) for t in x['turns']]
     prompt = ('本会话的历史消息（仅供参考）\n'+json.dumps(history, ensure_ascii=False, indent=1)
               +'\n\n本轮用户消息\n' if history else '')+text
-    desk.check(len(prompt) <= 90000, '对话内容过长，请新建会话。历史仍在本机保留。')
     context = dict(op='aiPanel', scene=x['scene'], practice=x['practice'], id=x['id'], rev=x['rev'],
-                   model=d.get('model'), effort=d.get('effort'), instructions=ctx['instructions'])
+                   model=d.get('model'), effort=d.get('effort'))
+    if x['scene']=='knowledge':
+        from . import knowledge
+        context['knowledge'],notice=knowledge.scope(d)
+        context['instructions']=knowledge.INSTRUCTIONS
+        prompt+='\n\n'+notice
+    else:
+        _, ctx, _, _ = conversations.compose(dict(text=text[:6000]), conversations.blank(x['scene']), None)
+        context['instructions']=ctx['instructions']
+    desk.check(len(prompt) <= 90000, '对话内容过长，请新建会话。历史仍在本机保留。')
     return prompt, context, text
 
 
@@ -102,7 +124,7 @@ def dispatch(d):
     scene, op = d.get('scene'), d.get('op')
     desk.check(type(d.get('practice')) is bool and d['practice'] is desk.ZONE.practice, '资料区不符。')
     with desk.LOCK:
-        key = conversations.folder(scene)
+        key = folder(scene)
         desk.check(not any(p.is_symlink() for p in (key, key.parent, key.parent.parent)), DAMAGED)
         running = RUNNING.get(key)
         if op == 'aiPanelCancel' or (op == 'aiPanelOpen' and d.get('progress') is True):
@@ -130,7 +152,11 @@ def dispatch(d):
             return dict(prompt=prompt, prior=len(x['turns']), **engine.preview(prompt, context))
         ticket = d.get('ticket')
         desk.check(isinstance(ticket, str) and ticket, '请重新预览。')
-        job = RUNNING[key] = dict(ticket=ticket, cancel=threading.Event(), answer='')
+        job = dict(ticket=ticket, cancel=threading.Event(), answer='')
+        if scene=='knowledge':
+            from .knowledge import KnowledgeTool
+            job['tool']=KnowledgeTool(context['knowledge'],job['cancel'])
+        RUNNING[key]=job
 
     def progress(piece):
         with desk.LOCK:
@@ -139,20 +165,30 @@ def dispatch(d):
     try:
         trace = {}
         answer = engine.generate(prompt, ticket=ticket, context=context, trace=trace,
-                                 native=job['cancel'], progress=progress)
+                                 native=job['cancel'], progress=progress,
+                                 **({'knowledge_tool':job['tool']} if 'tool' in job else {}))
         with desk.LOCK:
             desk.check(not job['cancel'].is_set(), codex.CANCELLED)
             desk.check(isinstance(answer, str) and 0 < len(answer.strip()) <= codex.LIMIT, codex.FAILED)
             desk.check(not re.search(r'[\ud800-\udfff]', answer), codex.FAILED)
-            desk.check(key == conversations.folder(scene) and not any(
+            desk.check(key == folder(scene) and not any(
                 p.is_symlink() for p in (key, key.parent, key.parent.parent)), DAMAGED)
             fresh, rows = current(key)
-            desk.check(fresh == x and compose(d, fresh) == (prompt, context, text),
+            # Approved collections change the current folder. Only a pinned reading must
+            # still match after the turn. The history itself must always be unchanged.
+            desk.check(fresh == x and ((scene=='knowledge' and not d.get('reading'))
+                       or compose(d, fresh) == (prompt, context, text)),
                        '会话或材料已变化，本轮未保存。')
             if not x['turns']:
                 x['title'] = text.splitlines()[0][:32]
             x['turns'].append(dict(text=text, answer=answer, at=now(),
                                    model=trace['model'], effort=trace['reasoningEffort']))
+            reading=context.get('knowledge',{}).get('current')
+            if reading:
+                ref = dict(id=reading['ids'][0], version=reading['version'], epoch=reading['epoch'])
+                if 'excerpt' in reading:
+                    ref['excerpt'] = reading['excerpt']
+                x['turns'][-1]['reading'] = ref
             save(key, x, rows)
             return view(*current(key))
     finally:
