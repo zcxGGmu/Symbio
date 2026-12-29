@@ -10,6 +10,9 @@ const Appearance=(()=>{
  let panel,settings,active
  // Only the workbench opts in. Reports and embedded sessions keep their own layout.
  function setInterface(value,save=false){
+   // Only an absent preference follows the default. Preserve explicit choices
+   // and keep the classic fallback for unreadable or invalid preferences.
+   if(value===null)value='lanhuan'
    // WebKit may fire DOMContentLoaded before the last stylesheet arrives.
    // Keep the requested interface until load, then check the current selection.
    const enabled=value==='lanhuan'&&(!panel||document.readyState!=='complete'||styleReady())

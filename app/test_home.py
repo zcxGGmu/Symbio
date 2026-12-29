@@ -17,16 +17,15 @@ import server
 
 class Host(server.Local):
     def do_GET(self):
-        if self.server.ui == 'rollback' and self.path == '/appearance.js':
-            seed = "'use strict';localStorage.setItem('symbio.interface.v1','damaged');\n"
+        ui = self.server.ui
+        prefs = {'classic': 'classic', 'rollback': 'damaged', 'restart': 'lanhuan', 'missing': 'lanhuan'}
+        if self.path == '/appearance.js' and ui in prefs:
+            seed = f"'use strict';localStorage.setItem('symbio.interface.v1','{prefs[ui]}');\n"
             return self.send(seed + (server.BASE / 'appearance.js').read_text(), 'application/javascript')
-        if self.server.ui in ('restart', 'missing'):
-            if self.path == '/appearance.js':
-                seed = "'use strict';localStorage.setItem('symbio.interface.v1','lanhuan');\n"
-                return self.send(seed + (server.BASE / 'appearance.js').read_text(), 'application/javascript')
-            if self.path == '/lanhuan.css':
-                if self.server.ui == 'missing':
-                    return self.send({}, code=404)
+        if self.path == '/lanhuan.css':
+            if ui in ('missing', 'missing-default'):
+                return self.send({}, code=404)
+            if ui == 'restart':
                 time.sleep(.35)
         if self.path == '/test_home.js':
             return self.send(Path(__file__).with_suffix('.js').read_text(), 'application/javascript')
@@ -88,9 +87,9 @@ def run(folder):
                                        env=env, timeout=90)
                         assert desk.action(dict(op='boardOpen', scene='inspiration')) == before
                         if w == 1390:
-                            http.ui = 'missing'
-                            subprocess.run([exe, str(http.server_port), str(w), str(h)], check=True,
-                                           env=env, timeout=60)
+                            for http.ui in ('missing', 'missing-default'):
+                                subprocess.run([exe, str(http.server_port), str(w), str(h)], check=True,
+                                               env=env, timeout=60)
         finally:
             desk.DATA=data
             http.shutdown()

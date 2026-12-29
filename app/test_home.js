@@ -389,11 +389,11 @@
      }
      return finish('PASS')
    }
-   if(edition==='restart'||edition==='missing'){
+   if(edition==='restart'||edition.startsWith('missing')){
      await until(()=>document.readyState==='complete','styles settled')
-     if(edition==='missing'){
+     if(edition.startsWith('missing')){
        assert(root.dataset.ui==='classic'&&$('apWarning').textContent&&$('railSwitch').hidden,'cold start fallback')
-       assert(localStorage.getItem('symbio.interface.v1')==='lanhuan','keep saved preference')
+       assert(localStorage.getItem('symbio.interface.v1')===(edition==='missing'? 'lanhuan':null),'keep saved preference')
        return finish('PASS')
      }
      assert(root.dataset.ui==='lanhuan'&&$('topNavigation').offsetHeight===54&&!$('apWarning').textContent,
@@ -403,10 +403,10 @@
      await checkCanvas()
      return finish('PASS')
    }
-   assert(root.dataset.ui==='classic','default classic')
+   assert(root.dataset.ui===edition,'default lanhuan or saved classic')
+   assert(localStorage.getItem('symbio.interface.v1')===(lan?null:'classic'),'startup must not rewrite preference')
    if(lan){
      Appearance.open()
-     await click('[data-interface=lanhuan]')
      await click('[data-mode=dark]')
      await click('#closeSettings')
      assert(root.dataset.ui==='lanhuan'&&$('topNavigation').offsetHeight===54,'single bar')
