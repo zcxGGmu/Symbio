@@ -6685,15 +6685,29 @@ const BookReader=(()=>{
      if(finding&&s.find.question.trim())return search()
      draw(finding?'searchRange':smallLeft?'left':'range')
    },{signal})
-   const syncTheme=()=>{shell.dataset.theme=document.documentElement.dataset.theme||'light'}
+   const syncTheme=()=>{
+     const {theme,ui}=document.documentElement.dataset
+     shell.dataset.theme=theme||'light'
+     shell.dataset.ui=ui==='lanhuan'?'lanhuan':'classic'
+   }
    const themeObserver=new MutationObserver(syncTheme)
    syncTheme()
-   themeObserver.observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']})
+   themeObserver.observe(document.documentElement,{attributes:true,attributeFilter:['data-theme','data-ui']})
    const wiring=new ResizeObserver(()=>{
      const atlas=local?local.read?.atlas:s?.atlas
      if(!signal.aborted&&!local?.report&&!local?.listen&&!local?.genre&&!local?.dispatch&&!local?.journal&&!local?.trail&&atlas)connect(root.querySelector('.constellation'),atlas)
    })
-   const observer=new ResizeObserver(layout)
+   // Crossing a column breakpoint can redraw the toolbar and resize this host.
+   // Defer that write until WebKit has delivered the whole batch of sizes.
+   let layoutFrame=0
+   const observer=new ResizeObserver(()=>{
+     if(layoutFrame||signal.aborted)return
+     layoutFrame=requestAnimationFrame(()=>{
+       layoutFrame=0
+       layout()
+     })
+   })
+   signal.addEventListener('abort',()=>{if(layoutFrame)cancelAnimationFrame(layoutFrame)},{once:true})
    signal.addEventListener('abort',()=>{observer.disconnect();themeObserver.disconnect();wiring.disconnect();review=null;local=null;if(s){s.atlas=null;if(s.lesson)s.lesson.prompt=null;for(const l of s.exercises.values())l.prompt=null}},{once:true})
    layout()
    observer.observe(host)
@@ -8847,6 +8861,79 @@ const BookReader=(()=>{
    .rhList .rhItem{gap:8px}
  }
  @media(prefers-reduced-motion:reduce){button{transition:none}}
+
+ /* Inherit the shell vocabulary without touching book typography, annotation
+    rectangles, PDF page scaling or the existing container breakpoints. */
+ :host([data-ui=lanhuan]){
+   --ground:var(--lh-bg);--paper:var(--lh-panel);--side:var(--lh-rail);
+   --text:var(--lh-text);--shade:var(--lh-body);--muted:var(--lh-dim);--rule:var(--lh-rule);
+   --pine:var(--lh-active);--jade:var(--lh-primary);--mist:var(--lh-selected);
+   --light:var(--lh-field);--warm:var(--cream);--ocher:var(--lh-warm);--bloom:var(--lh-layer);--dot:var(--lh-line)
+ }
+ :host([data-ui=lanhuan]) :is(.welcome,.libBar,.libRow,.pageTools,.refine,.bar,.pdfBar,.welcomeActions,.libTools){
+   font:var(--lh-control);letter-spacing:0
+ }
+ :host([data-ui=lanhuan]) .welcome{
+   padding:var(--lh-gutter);background:radial-gradient(ellipse at 68% 55%,#64beff1f,transparent 69%),var(--lh-bg)
+ }
+ :host([data-ui=lanhuan]) :is(.hero,.seaHero,.libArt,.aiPlate,.atlasBanner){
+   border-radius:var(--lh-radius);color:#eff6fc;
+   background:radial-gradient(ellipse at 80% 62%,#215274,transparent 54%),linear-gradient(115deg,#111f32,#0d2035)
+ }
+ :host([data-ui=lanhuan]) .hero{padding:clamp(26px,5.2cqw,66px);min-height:clamp(310px,54dvh,480px)}
+ :host([data-ui=lanhuan]) .hero>svg{color:#9dd8fa;filter:drop-shadow(0 0 14px #478bec55)}
+ :host([data-ui=lanhuan]) :is(.hero,.seaHero,.libArt) h1{
+   font:530 calc(clamp(24px,2.65cqw,34px) + var(--fd))/1.4 var(--lh-font);letter-spacing:.015em;margin:15px 0 12px
+ }
+ :host([data-ui=lanhuan]) :is(.hero,.seaHero,.libArt,.aiPlate) :is(.where,.brand){font:var(--lh-heading);color:#9ee4d9}
+ :host([data-ui=lanhuan]) :is(.hero,.seaHero,.libArt) p{font:var(--lh-copy);color:#c3d7e9}
+ :host([data-ui=lanhuan]) :is(.hero,.seaHero) button.soft{
+   background:#d0e7ff10;color:#ebf6ff;border:1px solid #b1cde437;
+   font:var(--lh-control);border-radius:20px;padding:6px 14px;min-height:36px
+ }
+ :host([data-ui=lanhuan]) :is(.welcomeActions,.seaHero>div) button.soft:first-of-type{background:#aee4ff;color:#0a2432}
+ :host([data-ui=lanhuan]) .welcomeActions{gap:8px}
+ :host([data-ui=lanhuan]) .welcomeActions ::slotted(button){
+   font:var(--lh-control)!important;padding:6px 12px!important;min-height:34px!important;border-radius:20px!important
+ }
+ :host([data-ui=lanhuan]) .welcome .foot{font:var(--lh-minor);color:var(--lh-dim)}
+ :host([data-ui=lanhuan]) :is(.libBar,.desk>.bar){background:var(--lh-bg);border-color:var(--lh-rule);gap:8px}
+ :host([data-ui=lanhuan]) .libBar{min-height:var(--lh-toolbar);padding:8px var(--lh-gutter);flex-wrap:wrap}
+ :host([data-ui=lanhuan]) :is(.libBar strong,.bar strong,.libRow h2,.libItem .itemText h2,.atlasBanner h2){font:var(--lh-heading)}
+ :host([data-ui=lanhuan]) :is(.libBar,.bar,.pdfBar,.libTools,.epubDesk,.mentor,.switch) button{
+   border-radius:18px;font-family:var(--lh-font);transition:background-color var(--lh-speed),border-color var(--lh-speed)
+ }
+ :host([data-ui=lanhuan]) :is(.bar .tabs,.switch){border-radius:19px;background:var(--lh-field)}
+ :host([data-ui=lanhuan]) :is(.libBar,.bar,.pdfBar,.switch) button[aria-pressed=true],
+ :host([data-ui=lanhuan]) .lib .libTools button.soft{background:var(--lh-selected);color:var(--lh-primary)}
+ :host([data-ui=lanhuan]) :is(.libBar,.bar,.pdfBar,.libTools) button.link:hover{background:var(--lh-hover);color:var(--lh-primary)}
+ :host([data-ui=lanhuan]) .lib .stacks{width:100%;max-width:1480px;padding:var(--lh-gutter);margin:auto}
+ :host([data-ui=lanhuan]) .lib .seaHero{padding:clamp(20px,3cqw,44px);margin-bottom:var(--lh-gutter)}
+ :host([data-ui=lanhuan]) .lib .refine{gap:9px;margin-block:12px}
+ :host([data-ui=lanhuan]) .lib .refine label{background:var(--lh-field);border:1px solid var(--lh-line);border-radius:10px}
+ :host([data-ui=lanhuan]) .lib .refine label input{background:transparent;box-shadow:none;border:0}
+ :host([data-ui=lanhuan]) .lib .refine label:focus-within{border-color:var(--lh-primary)}
+ :host([data-ui=lanhuan]) .lib .jackets{gap:var(--lh-gap)}
+ :host([data-ui=lanhuan]) .lib .jackets .libItem{
+   border:1px solid var(--lh-line);border-radius:var(--lh-radius);background:var(--lh-surface);
+   box-shadow:var(--lh-shadow);padding:var(--lh-inset)
+ }
+ :host([data-ui=lanhuan]) .lib .jackets .libItem:hover{border-color:var(--lh-primary)}
+ :host([data-ui=lanhuan]) .lib .libTools{gap:8px;flex-wrap:wrap}
+ :host([data-ui=lanhuan]) :is(.libTools button,.libItem .itemText small,.pdfCaption){font:var(--lh-minor)}
+ :host([data-ui=lanhuan]) .libTools button.soft{min-height:30px;padding:5px 10px}
+ :host([data-ui=lanhuan]) .desk :is(.left,.right){background:var(--lh-surface)}
+ :host([data-ui=lanhuan]) :is(.epubDesk,.mentor,.inkPanel) textarea{
+   background:var(--lh-field);border-color:var(--lh-line);border-radius:var(--lh-radius);color:var(--lh-body)
+ }
+ :host([data-ui=lanhuan]) .pdfBar{background:var(--lh-rail);border-color:var(--lh-rule)}
+ :host([data-ui=lanhuan]) .pdfBar button{color:var(--lh-body)}
+ :host([data-ui=lanhuan]) :is(button,input,textarea,select):focus-visible{outline:2px solid var(--lh-primary);outline-offset:-2px}
+ @container book-surface (max-width:850px){
+   :host([data-ui=lanhuan]) .libBar{gap:4px;padding:7px 10px}
+   :host([data-ui=lanhuan]) .libBar button.soft{padding:4px 8px;font-size:var(--fs-12)}
+   :host([data-ui=lanhuan]) .hero>svg{opacity:.32}
+ }
  `
  return {mount}
 })()

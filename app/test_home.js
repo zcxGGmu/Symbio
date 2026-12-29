@@ -65,6 +65,41 @@
      assert(document.documentElement.scrollWidth<=innerWidth+1,'horizontal overflow '+innerWidth)
    }
  }
+ async function shadowClick(root,selector){
+   await until(()=>root.querySelector(selector)&&!busy&&!pending,selector)
+   const el=root.querySelector(selector)
+   el.scrollIntoView({block:'nearest',inline:'nearest'})
+   await sleep()
+   const {left,top,width,height}=el.getBoundingClientRect(),x=left+width/2,y=top+height/2
+   assert(width&&height&&!el.disabled&&document.elementFromPoint(x,y)===root.host&&
+     el.contains(root.elementFromPoint(x,y)),'covered shadow control '+selector)
+   el.click()
+   await sleep()
+ }
+ async function swapLook(){
+   Appearance.open()
+   await click('[data-interface=classic]')
+   await click('[data-interface=lanhuan]')
+   await click('#closeSettings')
+   await sleep()
+ }
+ async function checkBooks(){
+   const shell=$('books').firstElementChild,root=shell.shadowRoot
+   await shadowClick(root,'[data-do=library]')
+   await until(()=>root.querySelector('.jackets .libItem'),'local shelf')
+   const search=root.querySelector('[data-field=catalogQuery]')
+   search.focus()
+   search.value='潮岸'
+   search.dispatchEvent(new Event('input',{bubbles:true}))
+   await sleep()
+   await swapLook()
+   assert(shell.dataset.ui==='lanhuan'&&search.isConnected&&search.value==='潮岸','keep catalog query')
+   await shadowClick(root,'.libTools [data-do="open-0"]')
+   await until(()=>root.querySelector('.readingColumn'),'local chapter')
+   const paper=root.querySelector('.readingColumn')
+   await swapLook()
+   assert(paper.isConnected&&paper.textContent.includes('退潮后'),'reader identity and text')
+ }
  async function checkReview(){
    await click('#boardbar [data-rv=overview]')
    await until(()=>q('.rv-topic'),'topics')
@@ -384,6 +419,7 @@
          for(const limit of [975,1192,1248])assert(innerWidth<limit||width>=limit,'maker columns '+limit)
        }
      }
+     if(lan&&id==='read')await checkBooks()
      if(lan&&id==='review')await checkReview()
      if(lan&&['career','film','radar'].includes(id))await checkTaskBoard(id)
      if(id==='inspiration'){

@@ -38,6 +38,10 @@ def run(folder):
     subprocess.run(['clang', '-fobjc-arc', '-framework', 'Cocoa', '-framework', 'WebKit',
                     '-mmacosx-version-min=13.0', '-Werror', server.BASE / 'test_sidebar.m', '-o', exe], check=True)
     data=desk.DATA
+    book = dict(practice=False, scene='read', title='潮岸观察笔记', author='记录员', edition='初稿',
+                format='md', text='# 早晨\n退潮后观察潮线。\n\n# 傍晚\n回看一天的记录。', synthetic=True)
+    preview = desk.action(dict(book, op='bookImportPreview'))
+    desk.action(dict(book, op='bookImport', confirmation=preview['confirmation']))
     desk.action(dict(op='save', scene='read', title='检查 <原文> & 引用', fields=[''] * 4,
                      due=desk.date.today().isoformat(), state='待处理', step=desk.SCENES['read']['steps'][0]))
     desk.action(dict(op='reviewSave', scene='review', note=dict(topic='reading', title='合成的复盘笔记',
