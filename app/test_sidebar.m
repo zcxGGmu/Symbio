@@ -19,6 +19,12 @@
             return;
         }
         if([m.body isKindOfClass:NSDictionary.class]){
+            if(m.body[@"zoom"]){
+                double zoom=[m.body[@"zoom"] doubleValue];
+                if(zoom!=.8 && zoom!=1 && zoom!=1.6)exit(4);
+                self.board.pageZoom=zoom;
+                return;
+            }
             NSString *name=m.body[@"snapshot"];
             if(![@[@"home",@"inspiration",@"drawer",@"home-light",@"inspiration-light"] containsObject:name])exit(2);
             NSString *folder=NSProcessInfo.processInfo.environment[@"SYMBIO_TEST_SHOTS"];

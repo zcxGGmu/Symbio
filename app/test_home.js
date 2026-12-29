@@ -49,6 +49,22 @@
    await until(()=>q(nav(k)).matches('[aria-current=page]'),'active '+k)
    assert($('topNavigation').offsetHeight>0,'navigation hidden in '+k)
  }
+ async function checkZoom(board=false){
+   const width=innerWidth
+   for(const zoom of [1.6,.8,1]){
+     finish({zoom})
+     await until(()=>Math.abs(innerWidth-width/zoom)<2,'WebKit page zoom')
+     await sleep()
+     if(board){
+       await until(()=>$('p-native').style.gridColumnEnd==='span '+(innerWidth<900?12:7),'responsive board')
+     }else{
+       for(const card of document.querySelectorAll('#hresume .hentry')){
+         assert(card.scrollWidth<=card.clientWidth+1&&card.querySelector('.hdesc').offsetWidth>50,'recent card text at '+zoom)
+       }
+     }
+     assert(document.documentElement.scrollWidth<=innerWidth+1,'horizontal overflow '+innerWidth)
+   }
+ }
  async function checkCanvas(){
    const saved=()=>api('boardOpen',{scene:'inspiration'})
    const settle=async()=>{
@@ -79,6 +95,8 @@
    const grid=getComputedStyle($('studio'))
    assert(grid.rowGap===grid.columnGap&&grid.rowGap==='12px','grid step')
    const original=await saved()
+   await checkZoom(true)
+   assert(JSON.stringify(original)===JSON.stringify(await saved()),'zoom must not write layout')
    await click('#htheme')
    await snapshot('inspiration-light')
    await click('#htheme')
@@ -223,6 +241,7 @@
    }
    await snapshot('home')
    if(lan){
+     await checkZoom()
      await click('#htheme')
      await snapshot('home-light')
      await click('#htheme')

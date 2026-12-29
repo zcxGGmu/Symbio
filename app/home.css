@@ -393,7 +393,9 @@
  [data-ui=lanhuan] #shome #hcontent .hresume:not(.hlist) .hposter{width:42px;height:56px}
  [data-ui=lanhuan] #shome #hoverview .hline{gap:5px;padding-left:8px}
 }
-@media(max-width:727px){
+@media(min-width:586px) and (max-width:727px){
  [data-ui=lanhuan] #shome #hcontent .hresume:not(.hlist) .hposter{width:100%;height:72px}
+}
+@media(max-width:727px){
  [data-ui=lanhuan] #shome #hcontent .hsplash .hbtn{padding:6px 10px}
 }
