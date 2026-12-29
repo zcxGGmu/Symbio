@@ -509,3 +509,46 @@ body.kn-mode {--muted:var(--sub);--paper:var(--base);--wash:var(--bg);--tint:var
  #kn .kd-flow.kd-short ol{grid-auto-flow:column;grid-auto-columns:minmax(0,1fr)}
  #kn .kd-flow.kd-short li:not(:last-child)::after{content:'→';top:50%;bottom:auto;left:100%;width:28px;text-align:center;transform:translateY(-50%)}
 }
+
+/* Daily collection is embedded in the reading pane, between the existing two rails. */
+#kn .kb-board{max-width:1040px;margin:auto;padding:clamp(14px,2.5vw,29px);container-type:inline-size;overflow-wrap:anywhere}
+.kb-row{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+#kn .kb-head{justify-content:space-between;margin-bottom:9px}
+#kn .kb-head h1{font-size:calc(23px + var(--font-delta));margin:0 0 3px;line-height:1.45;font-weight:630}
+#kn .kb-picks{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px;margin:15px 0 10px}
+:is(.kb-board,.kb-dialog) .sky{--kb:#4a9fed}
+:is(.kb-board,.kb-dialog) .sea{--kb:#2db896}
+:is(.kb-board,.kb-dialog) .iris{--kb:#9c83ed}
+:is(.kb-board,.kb-dialog) .sand{--kb:#d99a42}
+#kn .kb-picks button{position:relative;overflow:hidden;flex-direction:column;align-items:flex-start;gap:5px;padding:13px 14px;background:color-mix(in srgb,var(--kb) 8%,var(--paper));border:1px solid color-mix(in srgb,var(--kb) 28%,var(--line));border-radius:12px}
+#kn .kb-picks button:after{content:'';position:absolute;right:-29px;bottom:-39px;width:71px;height:71px;transform:rotate(-25deg) scaleY(.75);border-radius:50%;background:repeating-radial-gradient(circle,var(--kb) 0 1px,transparent 1.5px 4px);opacity:.34}
+#kn .kb-picks b{color:var(--ink);font-size:var(--fs-14);font-weight:620}
+#kn .kb-picks b:before{content:'';display:inline-block;height:7px;width:7px;background:var(--kb);border-radius:50%;margin-right:7px}
+#kn .kb-picks button:is(.chosen,:hover){border-color:var(--kb);background:color-mix(in srgb,var(--kb) 16%,var(--paper))}
+#kn .kb-navigation{padding:5px 0 11px;border-bottom:1px solid var(--line)}
+#kn .kb-filter{margin:12px 0}
+#kn .kb-board :is(input,select){width:auto;max-width:100%;background:var(--field);border:1px solid var(--line);color:var(--ink);padding:7px 10px}
+#kn #kbQuery{flex:1 1 150px;min-height:34px}
+.kb-chip{display:inline-flex;font-size:var(--fs-12);padding:3px 8px;border-radius:6px;background:color-mix(in srgb,var(--kb) 14%,var(--paper));color:color-mix(in srgb,var(--kb) 62%,var(--ink));font-weight:580}
+#kn .kb-card{display:grid;gap:10px;padding:19px 4px;border-bottom:1px solid var(--line)}
+#kn .kb-card p,.kb-dialog p{margin:0;font-size:var(--fs-14);color:var(--sub);line-height:1.72;white-space:pre-line;overflow-wrap:anywhere}
+#kn button.kb-title{justify-content:start;text-align:left;font-size:calc(17px + var(--font-delta));font-weight:620;color:var(--ink);padding:0;line-height:1.5;white-space:normal;overflow-wrap:anywhere}
+#kn button.kb-title:hover{color:var(--accent);background:none}
+#kn .kb-lead{background:radial-gradient(ellipse farthest-corner at 98% 5%,color-mix(in srgb,#737efa 14%,transparent),transparent 64%),linear-gradient(125deg,var(--tint),var(--paper));border:1px solid color-mix(in srgb,var(--accent) 26%,var(--line));padding:20px;border-radius:16px}
+#kn .kb-lead strong{font-size:var(--fs-13);color:var(--accent);margin-right:5px}
+#kn .kb-lead .kb-title{font-size:calc(19px + var(--font-delta))}
+#kn .kb-empty,#kn .kb-more{padding:15px;width:100%;color:var(--muted);font-size:var(--fs-14)}
+.kb-match{border-left:2px solid var(--accent);padding:2px 10px}
+#kn .kb-match button,.kb-dialog .kb-match button{padding:4px 0;color:var(--accent);text-align:left;white-space:normal}
+.kb-digest{padding:15px;background:var(--wash);border:1px solid var(--line);border-radius:12px}
+.kb-dialog{overflow-wrap:anywhere}
+.kb-dialog .kb-digest :is(h3,p,small){margin:8px 0;display:block}
+.kb-dialog details summary{cursor:pointer;font-weight:600;padding:10px 0}
+.kb-dialog input[type=checkbox]{width:auto;min-height:initial;accent-color:var(--accent)}
+.kb-dialog label:has(input[type=checkbox]){display:flex;flex-direction:row;align-items:center;gap:8px}
+@container (max-width:540px){
+ #kn .kb-picks{grid-template-columns:1fr 1fr}
+ #kn .kb-picks button{padding:9px}
+ #kn .kb-lead{padding:13px}
+ #kn .kb-row{gap:4px}
+}

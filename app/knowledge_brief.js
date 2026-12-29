@@ -1,0 +1,202 @@
+'use strict'
+// The daily selection shares the vault, reader, and navigation of the knowledge desk.
+const KnowledgeBrief=(()=>{
+ const themes=['sky','sea','iris','sand']
+ const text=(s,n)=>s.length>n?s.slice(0,n)+'…':s
+ const chip=(str,style='')=>'<span class="kb-chip '+style+'">'+html(str)+'</span>'
+ function connect(x,{call,button,live,reset,render,list,read,status}){
+   let data,seq=0,topic='',state='待挑选',limit=0,query=''
+   const ready=()=>live()&&x.briefHome&&!x.doc&&!x.folder&&!x.q
+   const topics=()=>Object.keys(x.status.config.focus.topics)
+   const tone=t=>themes[topics().indexOf(t)]||themes[0]
+   const tag=t=>chip(t,tone(t))
+   const current=id=>x.rows.find(e=>e.id===id&&!['已忽略','已撤回'].includes(e.state))
+   const item=k=>data?.items.find(e=>e.key===k)
+   const classify=e=>e.filed?(current(e.filed)?.state==='稍后'?'稍后':'已收录'):e.skip?'已略过':'待挑选'
+   const getRows=()=>data.items.filter(e=>(!topic||e.topics[topic])&&
+     (state==='全部'||classify(e)===state)&&(!query||[e.title,e.body,e.author,...Object.keys(e.topics)].join(' ').toLowerCase().includes(query.toLowerCase())))
+   function meta(e){
+     return [e.author,e.locator,e.coverage,e.kindOfMatch].map(html).join(' · ')
+   }
+   function close(){if($('pop').open)$('pop').close()}
+   function record(e){
+     if(!e?.related)return ''
+     const r=current(e.related)
+     if(!r)return ''
+     const why=e.kindOfMatch==='新版'?'同一来源有更新，收录后请手动核对版本。':e.kindOfMatch==='同名待核'?'标题相同但来源不同，请核对是否为同一材料。':
+       '标题共有词　'+(e.common||[]).join('、')+'。仅提示相关性。'
+     return `<div class="kb-match"><small>书架对照 · ${html(why)}</small><br>${button('kbRead',text(r.title,95),'book',r.id)}</div>`
+   }
+   function actions(e){
+     if(e.filed)return button('kbRead',classify(e)==='稍后'?'继续精读':'打开已收录资料','',e.filed,'kn-primary')
+     if(e.skip)return button('kbRestore','恢复候选','',e.key,'on')
+     return button('kbView','看摘要与对照','',e.key,'on')+button('kbSave','收录','plus',e.key)+
+       button('kbLater','稍后读','',e.key)+button('kbSkip','略过','',e.key)
+   }
+   function card(e,i){
+     const lead=i===0&&state==='待挑选'
+     return `<article class="kb-card${lead?' kb-lead':''}">
+       <div class="kb-row">${lead?'<strong>本期首读</strong>':''}${Object.keys(e.topics).map(tag).join('')}<small>${meta(e)}</small></div>
+       <button data-kn="kbView" data-value="${e.key}" class="kb-title">${html(e.title)}</button>
+       <p>${html(text(e.point||e.body||'本次订阅只有标题，需查看原文后研读。',lead?360:215))}</p>
+       ${lead?record(e):''}<div class="kb-row">${actions(e)}</div></article>`
+   }
+   function results(){
+     const all=getRows(),n=limit||x.status.config.focus.limit
+     const leadKeys=data.leads.map(e=>e.key)
+     const priority=e=>leadKeys.includes(e.key)?leadKeys.indexOf(e.key):99
+     all.sort((a,b)=>priority(a)-priority(b))
+     return all.slice(0,n).map(card).join('')+(n<all.length?button('kbMore','再看 '+Math.min(12,all.length-n)+' 份 · 剩余 '+(all.length-n),'','', 'kb-more'):'')+
+     (all.length?'':`<p class="kb-empty">${x.status.running?'正在检查公开来源，完成后会更新本页。':data.items.length?'此筛选下没有材料，试试其他专题或状态。':!x.status.enabled?'自动收集已暂停。可立即检查一次，或在订阅中启用。':'本期暂无新增匹配。可查看收集明细和订阅设置。'}</p>`)
+   }
+   function page(){
+     if(!ready())return
+     const host=$('knPage')
+     if(!data){host.innerHTML='<div class="kn-empty">正在读取本机简报…</div>';return}
+     const s=x.status,c=s.config.focus
+     const err=data.results.filter(r=>r.error).length
+     const total=data.items.length,done=data.items.filter(e=>classify(e)!=='待挑选').length
+     const waiting=x.rows.filter(e=>e.state==='稍后')
+     const dates=[...new Set([data.day,...data.days])]
+     host.innerHTML=`<section class="kb-board">
+       <div class="kb-row kb-head"><div><h1>${data.day===Review.stamp()?'今日收集':'往期收集'}</h1><small>${html(data.day)} · ${total} 份材料 · 已处理 ${done} 份</small></div>
+       <div class="kb-row">${button('kbSummary','每日简报','rss','','kn-primary')}${button('refresh',s.running?'检查中…':'立即检查','refresh')}${button('kbConfig','研究方向','tune')}</div></div>
+       <div class="kb-row">
+       <select id="kbDate" aria-label="简报日期">${options(dates,data.day)}</select>
+       <small>${s.running?'检查中':!s.enabled?'自动收集已暂停':s.config.hours===24?'每天 08:00':'每 '+s.config.hours+' 小时'}　${data.at?'本期更新于 '+html(data.at.slice(11,16)):''}</small>
+       ${button('kbDetails',err?err+' 个来源异常 · 明细':'收集明细','','',err?'on':'')}
+       ${button('feeds','公开订阅','rss')}</div>
+       <div class="kb-picks">${topics().map(t=>`<button data-kn="kbTopic" data-value="${html(t)}" class="${tone(t)} ${topic===t?'chosen':''}">
+       <b>${html(t)}</b><span>${data.items.filter(e=>e.topics[t]).length} 份${c.topics[t].enabled?'':' · 暂停'}</span></button>`).join('')}</div>
+       <div class="kb-row kb-navigation">${button('kbTopic','全部方向','','',!topic?'on':'')}
+       ${button('kbWaiting','稍后精读 · '+waiting.length)}${button('kbShelf','知识书架')}${button('kbReports','专题长文','write')}</div>
+       <div class="kb-row kb-filter"><input type="search" id="kbQuery" placeholder="筛选本期标题、摘要或出处" aria-label="筛选本期" value="${html(query)}">
+       <select id="kbState" aria-label="材料状态">${options(['待挑选','稍后','已收录','已略过','全部'],state)}</select></div>
+       <div id="kbResults">${results()}</div></section>`
+     $('kbDate').onchange=()=>load(val('kbDate')).catch(e=>toast(e.message))
+     $('kbState').onchange=()=>{state=val('kbState');limit=0;page()}
+     $('kbQuery').oninput=ev=>{query=ev.target.value.trim();limit=0;$('kbResults').innerHTML=results()}
+   }
+   async function load(day='',keep=false){
+     const n=++seq
+     const res=await call(x,'Brief',{day})
+     if(!ready()||seq!==n)return
+     data=res
+     if(!keep){query='';topic='';state='待挑选';limit=0}
+     page()
+     if(!keep)$('knPage').scrollTop=0
+   }
+   async function home(){
+     close()
+     const filtered=!!x.q
+     reset(x);x.request++;x.drawer=false;x.focus=false;x.briefHome=true;x.returnTo=null;$('kdPreview').hidden=true
+     data=null
+     if(filtered)await list(x)
+     if(!ready())return
+     render(x)
+     await load()
+   }
+   function summary(){
+     modal(`<div class="stack kb-dialog"><h2>知识简报 · ${html(data.day)}</h2>
+     <small>每个方向优先一份独立材料。文字摘自订阅，尚未经模型解读。标题下是来源日期和材料范围。</small>
+     ${data.leads.map(l=>{
+       const e=item(l.key)
+       return `<section class="kb-digest">${tag(l.topic)}<h3>${html(l.question)}</h3>
+       ${e?`<b>${html(e.title)}</b><small>${meta(e)}</small><p>${html(e.point||'订阅只提供标题。')}</p>
+       <div class="kb-row">${button('kbView','核对材料','',e.key)}${e.filed?button('kbRead','打开书架','',e.filed):button('kbSave','收录','',e.key)}</div>`:
+       '<small>本期没有其他独立推荐。</small>'}</section>`
+     }).join('')||'<p>暂未启用方向。</p>'}${button('kbCopy','复制简报 Markdown')}</div>`)
+   }
+   function markdown(){
+     return ['# 知识简报 · '+data.day,'以下是来源摘句，内容范围以订阅为准。',...data.leads.map(l=>{
+       const e=item(l.key)
+       return '## '+l.topic+'\n\n'+l.question+'\n\n'+(e?'['+e.title+']('+e.url+') · '+e.author+' · '+e.locator+' · '+e.coverage+'\n\n'+(e.point||'仅标题'):'本期没有独立推荐。')
+     })].join('\n\n')
+   }
+   function config(){
+     const s=x.status,c=s.config,focus=c.focus
+     modal(`<div class="stack kb-dialog"><h2>研究方向</h2>
+     <small>四个方向共用公开订阅，任一关键词命中即可入选。专题排除词仅影响本方向。研究问题用于简报和研读。</small>
+     ${select('kbPriority','优先方向',topics(),focus.priority)}${select('kbLimit','首先展示多少份',['2','4','6','8','12'],String(focus.limit))}
+     ${topics().map((t,i)=>{
+       const v=focus.topics[t]
+       return `<details ${(!topic&&i===0)||topic===t?'open':''}><summary>${html(t)} · ${v.enabled?'跟踪中':'已暂停'}</summary>
+        <div class="stack"><label><input type="checkbox" id="kbOn${i}" ${v.enabled?'checked':''}> 跟踪此方向</label>
+        ${field('kbQ'+i,'持续研究的问题',v.question,2,'','text',300)}
+        ${field('kbInc'+i,'匹配词（逗号分隔）',v.include,3,'','text',300)}
+        ${field('kbExc'+i,'排除词',v.exclude,0,'','text',240)}</div></details>`
+     }).join('')}<label><input type="checkbox" id="kbDefaults"> 补齐四方向推荐来源，保留原订阅</label>
+     <small>${html(data.presets.join('、'))}。保存后按当前自动收集开关决定是否立即重新检查。</small></div>`,'保存研究方向',async()=>{
+       if(!live())throw Error('请返回当前资料区。')
+       const next={priority:val('kbPriority'),limit:Number(val('kbLimit')),topics:{}}
+       Object.keys(focus.topics).forEach((t,i)=>{
+         next.topics[t]={include:val('kbInc'+i),exclude:val('kbExc'+i),question:val('kbQ'+i),enabled:$('kbOn'+i).checked}
+       })
+       const feeds=$('kbDefaults').checked?[...new Set([...c.feeds,...data.presets])]:c.feeds
+       await call(x,'Configure',{config:{...c,focus:next,feeds},seenConfig:c,enabled:s.enabled})
+       await status(x)
+       if(ready())await load()
+     })
+   }
+   function detail(e){
+     modal(`<div class="stack kb-dialog"><h2>${html(e.title)}</h2>
+     <small>${meta(e)}</small><a href="${html(e.url)}" rel="noopener noreferrer">打开原始出处 ↗</a>
+     ${Object.entries(e.topics).map(([t,words])=>`<div>${tag(t)}　${html(words.join('、'))}</div>`).join('')}
+     ${record(e)}<p>${html(e.body||'仅标题，尚无摘要。')}</p>
+     <div class="kb-row">${e.filed?button('kbRead','打开已收录资料','',e.filed):e.skip?button('kbRestore','恢复','',e.key):
+       button('kbSave','收录','plus',e.key)+button('kbLater','稍后精读','',e.key)+button('kbSkip','略过','',e.key)}</div></div>`)
+   }
+   function collect(e,later){
+     const c=Object.keys(e.topics)
+     modal(`<div class="stack kb-dialog"><h2>${later?'加入稍后精读':'确认收录'}</h2><b>${html(e.title)}</b><small>${meta(e)}</small>
+      ${record(e)}<p>${html(e.body||'仅标题，尚无摘要。')}</p>
+      <h3>收录位置</h3>${topics().map(t=>`<label><input name="kbFolder" type="checkbox" value="${html(t)}" ${c.includes(t)?'checked':''}> ${html(t)}</label>`).join('')}
+      <small>共享同一份资料，只保存订阅提供的内容。不会自动调用模型。</small></div>`,later?'加入稍后精读':'收录并打开',async()=>{
+        const subjects=Array.from($('content').querySelectorAll('[name=kbFolder]:checked'),el=>el.value)
+        await process(e,later?'later':'save',subjects)
+      })
+   }
+   async function process(e,mode,subjects=[]){
+     if(!live())throw Error('资料区已切换。')
+     const day=data.day
+     const res=await call(x,'BriefProcess',{day,key:e.key,mode,subjects})
+     if(!live())return
+     close()
+     if(res.id){await list(x);await status(x)}
+     if(ready())await load(day,true)
+     if(res.id&&mode==='save'&&ready())await read(x,res.id)
+     else if(mode==='later')toast('已保存至书架的稍后精读。')
+   }
+   function details(){
+     modal(`<div class="stack"><h2>收集明细 · ${html(data.day)}</h2>
+     <p>本次合并 ${data.duplicates} 份重复，排除 ${data.known} 份库内材料、${data.repeated} 份近期已推送、${data.older} 份过期内容。</p>
+     <small>每源最多 30 份，来源计数含常规订阅和目录跟踪。简报按方向筛选最近七天内材料，同日重跑合并结果。保留最近 31 期。</small>
+     ${data.results.map(r=>'<div>'+html(r.name)+'　'+html(r.error||r.count+' 份命中')+'</div>').join('')||'<p>尚未检查。</p>'}</div>`)
+   }
+   async function action(a,k){
+     if(a==='kbHome')return home()
+     if(a==='kbRead'){close();return read(x,k)}
+     if(a==='kbShelf'||a==='kbWaiting'||a==='kbReports'){
+       reset(x);x.briefHome=false
+       if(a==='kbWaiting')x.filter='稍后'
+       if(a==='kbReports')x.kind='研究报告'
+       render(x);return
+     }
+     if(!data)return
+     if(a==='kbDate')return load(k)
+     if(a==='kbConfig')return config()
+     if(a==='kbDetails')return details()
+     if(a==='kbSummary')return summary()
+     if(a==='kbCopy'){await navigator.clipboard.writeText(markdown());close();toast('已复制本期简报。');return}
+     if(a==='kbMore'){limit=(limit||data.config.limit)+12;$('kbResults').innerHTML=results();return}
+     if(a==='kbTopic'){topic=k;limit=0;state='待挑选';query='';page();$('knPage').scrollTop=0;return}
+     const e=item(k)
+     if(!e)throw Error('本期材料有变化，请刷新。')
+     if(a==='kbView')return detail(e)
+     if(a==='kbSave'||a==='kbLater')return collect(e,a==='kbLater')
+     if(a==='kbSkip'||a==='kbRestore')return process(e,a==='kbSkip'?'skip':'restore')
+   }
+   return {page,action,home,ready,refresh:()=>load('',true)}
+ }
+ return {connect}
+})()

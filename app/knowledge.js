@@ -45,7 +45,7 @@ const Knowledge=(()=>{
    document.body.classList.add('kn-mode')
    const host=actions.host||$('notebook')
    host.innerHTML=`<div id="kn"><div class="kn-bar">
-   ${button('shelf','知识目录','hide')}<b id="kdCurrent">知识书架</b><div class="kn-spacer"></div>
+   ${button('kbHome','今日收集','rss','','on')}${button('shelf','知识目录','hide')}<b id="kdCurrent">知识书架</b><div class="kn-spacer"></div>
    ${button('theme','全局外观设置','sun','','only')}${button('font','字号','','','kn-font')}
    ${button('focus','专注')}${button('side','依据','board')}${button('feeds','订阅','rss')}
    ${button('add','收集','plus','','kn-primary')}</div>
@@ -56,12 +56,13 @@ const Knowledge=(()=>{
    <div id="knShelfMenu" role="menu" aria-label="目录操作" hidden></div>
    <button id="kdNotice" data-kn="resume" hidden>知识会话正在等待确认 · 打开会话</button>
    </div>`
+   x.brief=typeof KnowledgeBrief==='undefined'?null:KnowledgeBrief.connect(x,{call,button,live:()=>current===x,reset:clear,render,list,read,status})
    $('knPage').onscroll=()=>remember(x)
    $('knQuery').oninput=e=>{
      if(e.isComposing)return
      x.removal.end();x.removal.header()
      clearTimeout(x.debounce);x.seq++
-     $('kdPreview').hidden=true;x.request++;x.q=$('knQuery').value;x.folder='';x.doc=null;x.filter='全部';x.tab='全部';x.limit=40
+     $('kdPreview').hidden=true;x.request++;x.briefHome=false;x.q=$('knQuery').value;x.folder='';x.doc=null;x.filter='全部';x.tab='全部';x.limit=40
      x.reading.sync()
      x.debounce=setTimeout(()=>list(x).catch(e=>toast(e.message)),180)
    }
@@ -116,7 +117,9 @@ const Knowledge=(()=>{
      return
    }
    const recent=x.rows.find(r=>r.id===saved.last&&!['已忽略','已撤回'].includes(r.state))
-   if(recent){
+   if(x.brief&&x.status.config?.focus&&!saved.last&&!x.folder){
+     await x.brief.home()
+   }else if(recent){
      x.filter='全部'
      await read(x,recent.id,saved)
    }else render(x)
@@ -133,6 +136,8 @@ const Knowledge=(()=>{
    if(target==='directory')return action(x,'shelf')
    if(target==='collect')return startCollection(x)
    const {id,folder}=target
+   if(x.brief&&!id&&!folder&&!target.shelf)return x.brief.home()
+   x.briefHome=false
    const request=++x.request,filtered=!!x.q
    resetFilters(x)
    x.focus=false;x.drawer=false
@@ -282,8 +287,8 @@ const Knowledge=(()=>{
    $('knTabs').innerHTML=`<div class="kn-tabs">${['主题','全部','最近'].map(t=>button('tab',t,'',t,t===x.tab?'on':'')).join('')}</div>
      <div class="kn-pair"><select id="knFilter" aria-label="资料状态">${options(['全部',...states,'已收藏','待复查'],x.filter)}</select>
      <select id="knKind" aria-label="资料类型">${options(['全部类型',...kinds],x.kind)}</select></div>`
-   $('knFilter').onchange=()=>{x.removal.end();$('kdPreview').hidden=true;x.filter=val('knFilter');x.limit=40;x.doc=null;render(x)}
-   $('knKind').onchange=()=>{x.removal.end();$('kdPreview').hidden=true;x.kind=val('knKind');x.limit=40;x.doc=null;render(x)}
+   $('knFilter').onchange=()=>{x.removal.end();x.briefHome=false;$('kdPreview').hidden=true;x.filter=val('knFilter');x.limit=40;x.doc=null;render(x)}
+   $('knKind').onchange=()=>{x.removal.end();x.briefHome=false;$('kdPreview').hidden=true;x.kind=val('knKind');x.limit=40;x.doc=null;render(x)}
    $('knItems').innerHTML=(x.tab==='主题'?KnowledgeDesk.tree(x,rows,row):visible(x,rows).map(r=>row(x,r)).join('')+nextPage(x,rows))||
      (!x.rows.length&&!x.q?'<div class="kn-muted">点击 ＋ 或请助手新建目录</div>':'<div class="kn-muted">当前筛选没有资料<br>'+button('clear','清除筛选')+'</div>')
  }
@@ -375,6 +380,7 @@ const Knowledge=(()=>{
    const rows=chosen(x).filter(r=>KnowledgeDesk.contains(r,x.folder)),r=x.doc
    if(!r){
      x.reading.sync()
+     if(x.brief?.ready())return x.brief.page()
      $('knPage').innerHTML=`<div class="kn-paper"><div class="kn-caption">${x.folder?button('root','全部目录','back'):'知识收集　 /　'+today()}</div><h1>${html(x.folder||(x.q?'搜索结果':x.tab==='最近'?'最近更新':x.filter==='全部'?'全部资料':x.filter))}</h1>
        ${x.folder?'<div class="kd-ask">'+button('gather','找前沿资料','search')+(rows.length?button('report','总结这个目录','chat')+button('illustrate','写图文笔记','write','','on'):'')+(x.status?.config?.tracks?.[x.folder]?button('tracked','跟踪候选 · '+(x.status.counts?.[x.folder]||0),'rss'):button('watch','持续跟踪','rss'))+'</div>':''}
        ${x.bad?'<p>有 '+x.bad+' 条记录无法读取，原件已保留。</p>':''}
@@ -446,6 +452,7 @@ const Knowledge=(()=>{
    const request=++x.request
    const doc=await call(x,'Read',{id})
    if(x!==current||request!==x.request)return
+   x.briefHome=false
    x.returnTo=resume.back||null
    x.doc=doc;x.v=doc.versions[resume.repoVersion-1]?resume.repoVersion:doc.version;x.drawer=false
    const repoNode=resume.unit?.startsWith('r')?Number(resume.unit.slice(1).split('.')[0]):
@@ -535,7 +542,11 @@ const Knowledge=(()=>{
    const errors=s.results.filter(i=>i.error).length
    $('knStatus').innerHTML=button('candidates','候选'+(s.count?' · '+s.count:''),'','','on')+button('feeds',s.running?'正在检查订阅…':errors?errors+' 个来源异常':s.enabled?'每 '+s.config.hours+' 小时收集':'自动收集已关闭','rss')+
      button('refresh','立即检查订阅','refresh','','only')
-   if((was||s.last&&x.last!==s.last&&x.last!==undefined)&&!s.running){await list(x);toast('检查完成，详情见订阅。')}
+   if((was||s.last&&x.last!==s.last&&x.last!==undefined)&&!s.running){
+     await list(x)
+     if(x.brief?.ready())await x.brief.refresh()
+     toast('检查完成，详情见订阅。')
+   }else if(x.brief?.ready()&&s.running!==was)page(x)
    x.last=s.last
    clearTimeout(x.timer)
    x.timer=setTimeout(()=>status(x).catch(e=>toast(e.message)),s.running?1800:60000)
@@ -574,7 +585,7 @@ const Knowledge=(()=>{
    ${s.results.map(r=>'<p>'+html(r.name)+'　'+html(r.error||r.count+' 条命中（含已有材料）')+'</p>').join('')}</div>`,'保存订阅',async()=>{
      const config={feeds:[...document.querySelectorAll('[name=knFeed]:checked')].map(n=>n.value),
        custom:val('knCustom').split('\n').map(t=>t.trim()).filter(Boolean),include:val('knInclude'),exclude:val('knExclude'),hours:Number(val('knHours'))}
-     await call(x,'Configure',{config,enabled:$('knEnabled').checked,seenTracks:c.tracks||{},
+     await call(x,'Configure',{config,seenConfig:c,enabled:$('knEnabled').checked,seenTracks:c.tracks||{},
        keepTracks:[...document.querySelectorAll('[name=knTrack]:checked')].map(el=>el.value)})
      await status(x);if(current===x&&!x.doc)page(x);toast('订阅设置已保存。')
    })
@@ -653,6 +664,8 @@ const Knowledge=(()=>{
    return {id:x.doc.id,version:x.v}
  }
  async function action(x,a,k,folder){
+   if(a.startsWith('kb'))return x.brief.action(a,k)
+   if(['tab','clear','root','branch','index'].includes(a))x.briefHome=false
    if(x.removal.handles(a))return x.removal.action(a,k,folder)
    if(['tab','clear','reload'].includes(a))x.removal.end()
    if(['repoToggle','repoGo','repoMore','repoDir'].includes(a))return x.repo.action(a,k,folder)

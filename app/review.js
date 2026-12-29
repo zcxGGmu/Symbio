@@ -650,7 +650,7 @@ const Review=(()=>{
     case 'allFiles':
     case 'directory':
     case 'collect':{
-      const start=a==='knowledgeFolder'||a==='allFiles'?{folder:k||''}:a
+      const start=a==='knowledgeFolder'||a==='allFiles'?{folder:k||'',shelf:a==='allFiles'}:a
       if(x.knowledge)await Knowledge.start(start)
       else{x.start=start;go('',null,'knowledge')}
       break
@@ -679,7 +679,7 @@ const Review=(()=>{
     case 'new':create();break
     case 'tab':x.tab=k;x.query='';render();break
     case 'daily':go('news',null,'daily');break
-    case 'topic':if(k==='knowledge'){go('',null,'knowledge');break}go(k,x.notes.find(r=>r.topic===k&&!r.archived&&k!=='news'),k==='news'?'daily':false,true);break
+    case 'topic':if(k==='knowledge'){x.start={folder:''};go('',null,'knowledge');break}go(k,x.notes.find(r=>r.topic===k&&!r.archived&&k!=='news'),k==='news'?'daily':false,true);break
     case 'result':
       if(row&&!row.archived&&row.reviewAt&&row.reviewAt<=stamp())recordResult(row)
       break
