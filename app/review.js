@@ -23,6 +23,7 @@ const Review=(()=>{
   ['news','哪条新消息值得继续追踪？']
  ]
  const strokes={
+  ...ReviewArt.paths,
   compare:'M3 4h18v16H3zM12 4v16M6 9h3m-3 4h3m6-4h3m-3 4h3',
   focus:'M3 9V4h5M16 4h5v5M21 15v5h-5M8 20H3v-5',
   tune:'M3 7h7m4 0h7M3 17h12m4 0h2M10 5h4v4h-4zM15 15h4v4h-4z',
@@ -56,6 +57,7 @@ const Review=(()=>{
    return x
  }
  function route(where){
+   ReviewArt.detach()
    if(space?.pending)flush(space)
    if(shown){space.desk.detach();Knowledge.close()}
    if(scene!=='review'||practice!==space?.zone)components=false
@@ -93,7 +95,7 @@ const Review=(()=>{
    const modes=[['desk','工作台','board'],['focus','专注','focus'],['pair','双文对照','compare']]
    $('boardbar').innerHTML='<div class="rv-left"><div class="rv-switch">'+
      (desk?modes.map(([k,t,i])=>btn('mode',t,i,k,mode===k?'selected':'')).join(''):btn('desk','复盘工作台','back'))+
-     '</div>'+btn('overview','专题总览','help','',desk?'':'rv-on')+tool('board','组件工作台','board')+'</div>'+
+     '</div>'+btn('overview','今日复盘','today','',desk||space.daily?'':'rv-on')+tool('board','组件工作台','board')+'</div>'+
      '<div class="rv-right">'+(desk?tool('books','笔记书架','hide')+tool('files','文件库','folder')+tool('preferences','阅读与布局','tune'):'')+
      tool('chat',chatOpen()?'收起会话':'展开会话','chat','',chatOpen()?'rv-on':'')+
      btn('collect','收集资料','folder')+btn('new','新建笔记','plus','','primary')+'</div>'
@@ -122,6 +124,7 @@ const Review=(()=>{
      }
      return
    }
+   ReviewArt.detach()
    x.desk.detach()
    toolbar()
    if(x.knowledge){
@@ -151,47 +154,114 @@ const Review=(()=>{
    }
    Daily.close()
    if(x.topic)x.desk.mount(collection())
-   else root().innerHTML=overview()
+   else{
+     x.desk.landing()
+     root().innerHTML=overview()
+     findMaterials(x)
+     ReviewArt.mount()
+   }
    root().scrollTop=0
    if(x.topic){
      if(x.feed)loadFeed(x)
      status(x)
    }
  }
- function subset(){
-   const x=space,query=x.query.trim().toLowerCase()
-   return x.notes.filter(n=>n.archived===(x.tab==='archive')&&
-     (x.tab!=='star'||n.star)&&
+ const tabs={recent:'今日复盘',all:'全部笔记',star:'我的收藏',due:'到期回看',archive:'归档'}
+ function subset(x){
+   const query=x.query.trim().toLowerCase(),today=stamp()
+   const rows=x.notes.filter(n=>n.archived===(x.tab==='archive')&&
+     (x.tab!=='star'||n.star)&&(x.tab!=='due'||n.reviewAt&&n.reviewAt<=today)&&
      (!query||[n.title,n.date,n.body,topics[n.topic][0]].join(' ').toLowerCase().includes(query)))
+   return x.tab==='due'?rows.sort((a,b)=>a.reviewAt.localeCompare(b.reviewAt)):rows
  }
  function search(){
-   return '<div class="rv-search">'+ico('search',17)+'<input type="search" id="rvSearch" aria-label="搜索笔记" placeholder="'+(space.topic?'搜索此专题':'搜索标题、正文或日期')+'" value="'+html(space.query)+'"></div>'
+   const hint=['recent','all'].includes(space.tab)?'搜索笔记和资料':'搜索标题、正文或日期'
+   return '<label class="rv-search">'+ico('search',16)+'<input type="search" id="rvSearch" maxlength="300" aria-label="'+hint+'" placeholder="'+hint+'" value="'+html(space.query)+'"></label>'
+ }
+ function findMaterials(x){
+   const host=$('rvFileHits'),q=x.query.trim()
+   clearTimeout(x.lookup)
+   host.replaceChildren()
+   if(!q||!['recent','all'].includes(x.tab))return
+   const active=()=>shown&&space===x&&host.isConnected&&x.query.trim()===q
+   x.lookup=setTimeout(async()=>{
+     if(!active())return
+     try{
+       const result=await api('knowledgeList',{scene:'review',q},x.zone)
+       if(!active())return
+       const rows=result.rows.filter(ReviewDesk.available)
+       host.innerHTML=`<div class="rv-section"><h2>知识收集</h2><small>${rows.length}</small></div>`+
+         rows.map(r=>`<div class="rv-row" ${swatch('knowledge')}><button data-rv="material" data-value="${r.id}" title="${html(r.title)}">
+           <span class="rv-tile">${ico('knowledge',17)}</span><b>${html(r.title)}<small>${html(r.snippet||r.subject)}</small></b>
+           ${ico('next',14)}</button></div>`).join('')
+     }catch(e){if(active())host.textContent='资料搜索失败。'+e.message}
+   },220)
+ }
+ function homeRail(x,due){
+   const tab=(key,symbol,count='')=>'<button data-rv="tab" data-value="'+key+'"'+(x.tab===key?' aria-current="page"':'')+'>'+
+     ico(symbol)+tabs[key]+(count?'<small>'+count+'</small>':'')+'</button>'
+   const topic=(k,t)=>{
+     const notes=x.notes.filter(n=>n.topic===k&&!n.archived)
+     return `<button class="rv-topic" data-rv="topic" data-value="${k}" ${swatch(k)} title="${html(t[1])}">
+       ${ico(k,17)}<span>${t[0]}</span>${k==='knowledge'?ico('next',13):'<small>'+notes.length+'</small>'}</button>`
+   }
+   return `<nav class="rv-nav" aria-label="复盘导航">
+     ${tab('recent','today')}${tab('all','notes')}${tab('star','star')}${tab('due','due',due.length)}
+     <h3>我的专题</h3>${Object.entries(topics).map(([k,t])=>topic(k,t)).join('')}
+     <div class="rv-divider-line"></div>${topic('knowledge',['知识收集','打开知识书架'])}
+     ${tab('archive','archive')}${btn('board','组件工作台','board')}</nav>`
+ }
+ function homeCards(due){
+   const ticket=(a,id,name,hint,call,stacked,i)=>
+     `<button class="rv-ticket${stacked?' violet':''}" data-rv="${a}" data-value="${id}" title="${html(name)}">
+       ${ReviewArt.still(stacked,i)}<small>${ico(stacked?'knowledge':'due',15)}${html(hint)}</small>
+       <b>${html(name)}</b><span>${call}${ico('next',14)}</span></button>`
+   if(!due.length)return `<div class="rv-section"><h2>快捷入口</h2></div><div class="rv-duo">
+     ${ticket('new','','从一件具体的事开始','复盘笔记','选择专题提纲',false,0)}
+     ${ticket('topic','knowledge','带着问题回到原文','知识收集','打开知识书架',true,1)}</div>`
+   return `<div class="rv-section"><h2>到期回看</h2><small>${due.length}</small>${btn('tab','查看全部','next','due','rv-link')}</div>
+     <div class="rv-duo">${due.slice(0,2).map((n,i)=>ticket('result',n.id,label(n),
+       (n.reviewAt===stamp()?'今天':n.reviewAt)+'到期 · '+scopeName(n.topic),'记录结果',
+       ['reading','agents','news','resume','invest'].includes(n.topic),i)).join('')}</div>`
+ }
+ function question(x){
+   const [topic,line]=prompts[x.question]
+   return '<h2 aria-live="polite">'+line+'</h2><div class="rv-ask">'+btn('answer','写下回答','write',topic,'primary')+
+     btn('next','换一题','refresh','','rv-plain')+'</div>'
  }
  function overview(){
-   const x=space,day=new Date(stamp()+'T12:00:00'),[topic,line]=prompts[x.question]
-   const date=day.toLocaleDateString('zh-CN',{year:'numeric',month:'long',day:'numeric'})+'　'+day.toLocaleDateString('zh-CN',{weekday:'long'})
-   return `<div class="rv-home">
-    <div class="rv-cover">`+ReviewArt.banner+`
-      <div class="rv-copy"><div class="rv-day">`+ico('sun',19)+' 每日一问 <i></i> '+date+`</div>
-      <h2>`+line+`</h2>
-      <div class="rv-ask">`+btn('answer','写下回答','write',topic,'primary')+btn('next','换一题','refresh','','rv-plain')+`</div></div>
-    </div>
-    <div class="rv-line rv-section"><h2>我的专题</h2><span>`+x.notes.filter(n=>!n.archived).length+` 篇笔记</span></div>
-    <div class="rv-topics">`+Object.entries({...topics,knowledge:['知识收集','AI 前沿、论文与实测']}).map(([k,t])=>{
-      const count=x.notes.filter(n=>n.topic===k&&!n.archived).length
-      return '<button class="rv-topic" data-rv="topic" data-value="'+k+'" '+swatch(k)+'><span class="rv-title">'+t[0]+'</span><span class="rv-desc">'+t[1]+'</span><span class="rv-count">'+(count?count+' 篇':k==='news'?'阅读日报':k==='knowledge'?'打开书架':'开始记录')+ico('next',14)+'</span>'+ReviewArt.art(k)+'</button>'
-    }).join('')+`</div>
-    <div class="rv-line rv-recent"><div class="rv-tabs">`+
-      [['recent','最近更新','due'],['star','已收藏','star'],['archive','归档','archive']].map(([k,v,s])=>btn('tab',v,s,k,k===x.tab?'selected':'')).join('')+'</div>'+search()+'</div>'+
-     (x.bad?'<p class="rv-error">有 '+x.bad+' 篇笔记暂时无法读取，原文件未修改。</p>':'')+
-     '<div id="rvRows">'+homeRows()+'</div></div>'
+   const x=space,today=stamp(),day=new Date(today+'T12:00:00')
+   const due=x.notes.filter(n=>!n.archived&&n.reviewAt&&n.reviewAt<=today)
+     .sort((a,b)=>a.reviewAt.localeCompare(b.reviewAt))
+   const date=today.replaceAll('-','.')+'　'+day.toLocaleDateString('zh-CN',{weekday:'long'})
+   const hasLast=x.desk.p.source||x.notes.some(n=>n.id===x.desk.p.last&&!n.archived)
+   const hero=`<div class="rv-cover">
+     <canvas class="rv-sky" aria-hidden="true"></canvas><canvas class="rv-stream" aria-hidden="true"></canvas>
+     ${tool('motion','暂停动态特效','pause')}
+     <div class="rv-copy"><div class="rv-day">${ico('spark',18)}<b>每日一问</b><i></i>${date}</div>
+       <div id="rvQuestionLine">${question(x)}</div></div></div>${homeCards(due)}`
+   return `<div class="rv-home">${homeRail(x,due)}
+    <section class="rv-today">
+      <div class="rv-intro"><h1>${x.tab==='recent'?'个人复盘':tabs[x.tab]}</h1>
+        ${x.tab==='recent'&&hasLast?btn('desk','继续阅读','reading','','rv-link'):''}${search()}</div>
+      ${x.tab==='recent'?'<div id="rvToday"'+(x.query.trim()?' hidden':'')+'>'+hero+'</div>':''}
+      ${x.bad?'<p class="rv-error">有 '+x.bad+' 篇笔记暂时无法读取，原文件未修改。</p>':''}
+      <div id="rvRows">${homeRows()}</div><div id="rvFileHits" aria-live="polite"></div>
+    </section></div>`
  }
  function homeRows(){
-   const rows=subset()
-   const msg=space.query?'没有匹配的笔记':space.tab==='archive'?'还没有归档笔记':space.tab==='star'?'点亮笔记上的星标，方便下次回看':'还没有笔记，选一个专题开始记录'
-   return rows.map(n=>'<div class="rv-row" '+swatch(n.topic)+'><button data-rv="open" data-value="'+n.id+'">'+ico('file')+'<b>'+html(label(n))+'</b><span class="rv-tag">'+topics[n.topic][0]+'</span><time>'+html(n.date)+'</time></button>'+
-    (n.archived?btn('restore','恢复','back',n.id):tool('star',n.star?'取消收藏':'收藏','star',n.id,n.star?'rv-star':''))+'</div>').join('')||
-   '<div class="rv-empty">'+ico(space.tab==='star'?'star':'file',21)+msg+(space.tab==='recent'&&!space.query?btn('new','写第一篇','next','','rv-plain'):'')+'</div>'
+   const x=space,rows=subset(x),recent=x.tab==='recent'&&!x.query.trim()
+   const caption=recent?'最近笔记':x.query.trim()?'搜索结果':'笔记'
+   const head='<div class="rv-section"><h2>'+caption+'</h2>'+(recent?btn('tab','全部笔记','next','all','rv-link'):'<small>'+rows.length+'</small>')+'</div>'
+   const msg=x.query.trim()?'没有匹配的笔记':x.tab==='due'?'目前没有到期笔记':x.tab==='archive'?'还没有归档笔记':
+     x.tab==='star'?'点亮笔记上的星标，方便下次回看':'还没有笔记，选一个专题开始记录'
+   return head+((recent?rows.slice(0,4):rows).map(n=>`<div class="rv-row" ${swatch(n.topic)}>
+     <button data-rv="open" data-value="${n.id}" title="${html(label(n))}">
+       <span class="rv-tile">${ico(n.topic,17)}</span><b>${html(label(n))}</b>
+       <span class="rv-tag">${scopeName(n.topic)}</span><time>${html(x.tab==='due'?n.reviewAt:n.date)}</time>
+     </button>${x.tab==='due'?btn('result','记录结果','write',n.id,'rv-on'):''}
+     ${n.archived?btn('restore','恢复','back',n.id):tool('star',n.star?'取消收藏':'收藏','star',n.id,n.star?'rv-star':'')}</div>`).join('')||
+     '<div class="rv-empty">'+ico(x.tab==='star'?'star':'file',21)+msg+(recent?btn('new','写第一篇','next','','rv-plain'):'')+'</div>')
  }
  function collection(){
    const x=space,k=x.topic,t=topics[k]
@@ -495,6 +565,32 @@ const Review=(()=>{
      picked=text.trim();$('rvQuote').value=picked;raw.closest('details').open=false
    }
  }
+ function recordResult(n){
+   const x=space,rev=n.rev
+   const last=n.body.trim().split('\n').filter(line=>line.trim()&&!line.startsWith('#')).slice(-2).join(' ').slice(-240)
+   modal(`<div class="stack rv-result" ${swatch(n.topic)}>
+     <small>${ico(n.topic)} ${scopeName(n.topic)}　·　${html(n.reviewAt)} 到期</small>
+     <h2>${html(label(n))}</h2>
+     <details><summary>上次留下的记录</summary><pre>${html(n.body)}</pre></details>
+     <p>${html(last||'这篇笔记还没有正文。')}</p>
+     ${field('rvOutcome','实际发生了什么？','',3,'写下你能确认的事实。')}
+     ${field('rvChange','下一步只改一件事（选填）','',2,'什么情况下再试一次？怎样算有效？')}
+     ${field('rvAgain','下次回看（选填）','',0,'','date')}
+     <small>结果会追加到原笔记末尾。日期留空，这次回看就结束了。</small></div>`,'保存到原笔记',async()=>{
+       if(!shown||x!==space||n.rev!==rev||!x.notes.includes(n))throw Error('笔记已变化，请重新打开。')
+       const real=val('rvOutcome').trim(),next=val('rvChange').trim(),when=val('rvAgain'),day=stamp()
+       if(!real)throw Error('请先记录实际发生的事。')
+       if($('rvAgain').validity.badInput||when&&when<=day)throw Error('请选择今天之后的日期，或留空结束回看。')
+       const body=n.body+'\n\n## '+day+' 回看\n\n'+real+(next?'\n\n下一步　'+next:'')
+       if(Array.from(body).length>64000)throw Error('追加后正文超过 64000 字，请缩短结果。')
+       const saved=await api('reviewSave',{scene:'review',note:{...n,body,reviewAt:when}},x.zone)
+       Object.assign(n,saved)
+       x.notes=[n,...x.notes.filter(r=>r.id!==n.id)]
+       if(shown&&space===x)render()
+       toast(when?'已追加结果，下次回看 '+when:'已追加到原笔记，本次回看完成。')
+     })
+   $('rvOutcome').focus()
+ }
  function more(n){
    const text=excerpt(n)
    modal('<div class="stack"><h2>笔记操作</h2>'+topicSelect('rvMove')+field('rvDue','下次回看（留空取消）',n.reviewAt||'',0,'','date')+
@@ -526,6 +622,7 @@ const Review=(()=>{
    }
    if(!shown)return
    if(a==='retry'){render();return}
+   if(a==='motion'){ReviewArt.toggle();return}
    if(a==='chat'){chat(!chatOpen());return}
    if(a==='board'){board();return}
    if(!x.loaded)throw Error('正在读取笔记，请稍候。')
@@ -542,6 +639,7 @@ const Review=(()=>{
    const row=x.notes.find(r=>r.id===k)
    switch(a){
     case 'desk':{
+     if(x.desk.p.source){go('',null,'knowledge');break}
       const doc=x.notes.find(n=>!n.archived&&n.id===x.desk.p.last)||x.notes.find(n=>!n.archived)
       go(doc?.topic||'clarity',doc,false,true);break
     }
@@ -570,12 +668,19 @@ const Review=(()=>{
     }
     case 'research':x.material=note.research.id;go('',null,'knowledge');break
     case 'overview':x.tab='recent';go('');break
-    case 'next':x.question=(x.question+1)%prompts.length;render();break
+    case 'next':
+     x.question=(x.question+1)%prompts.length
+     $('rvQuestionLine').innerHTML=question(x)
+     $('rvQuestionLine').querySelector('[data-rv=next]').focus({preventScroll:true})
+     break
     case 'answer':openDraft(draft(k,prompts[x.question][1]));break
     case 'new':create();break
-    case 'tab':x.tab=k;render();break
+    case 'tab':x.tab=k;x.query='';render();break
     case 'daily':go('news',null,'daily');break
     case 'topic':if(k==='knowledge'){go('',null,'knowledge');break}go(k,x.notes.find(r=>r.topic===k&&!r.archived&&k!=='news'),k==='news'?'daily':false,true);break
+    case 'result':
+      if(row&&!row.archived&&row.reviewAt&&row.reviewAt<=stamp())recordResult(row)
+      break
     case 'open':
       if(!row)throw Error('未找到笔记。')
       if(row.archived){
@@ -604,7 +709,8 @@ const Review=(()=>{
           const button=root().querySelector('.rv-pagebar [data-rv=star]')
           if(button)button.outerHTML=tool('star',target.star?'取消收藏':'收藏','star','',target.star?'rv-star':'')
           x.desk.shelf()
-        }else render()
+        }else if(a==='restore')render()
+        else $('rvRows').innerHTML=homeRows()
       }
       break
     }
@@ -664,7 +770,11 @@ const Review=(()=>{
    if(!shown)return
    const x=space
    if(e.target.id==='rvSearch'){
-     x.query=e.target.value;$('rvRows').innerHTML=homeRows();return
+     x.query=e.target.value
+     if($('rvToday'))$('rvToday').hidden=!!x.query.trim()
+     $('rvRows').innerHTML=homeRows()
+     findMaterials(x)
+     return
    }
    const field=({rvTitle:'title',rvBody:'body',rvDate:'date'})[e.target.id]
    if(!field||!x.doc)return

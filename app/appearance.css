@@ -21,16 +21,12 @@
  --gold:#efbd7f;--cream:#382d20;--rust:#ffa997;--rose:#402b2b;--on-accent:#101d1e;
  --pale:color-mix(in srgb,var(--accent) 14%,var(--base));--shadow:0 3px 12px #0001
 }
-[data-theme=dark] .rv-cover{background:#1d3331}
-[data-theme=dark] .rv-land{opacity:.53;mask-image:linear-gradient(90deg,transparent 10%,#000 83%)}
-[data-theme=dark] .rv-copy{background:linear-gradient(90deg,#1d3331 0%,#1d3331a6 74%,transparent)}
-[data-theme=dark] #notebook .rv-topic,[data-theme=dark] .rv-outline{
+[data-theme=dark] .rv-outline{
  background:linear-gradient(115deg,var(--base) 43%,color-mix(in srgb,var(--tone) 13%,var(--base)))
 }
-[data-theme=dark] :is(.rv-count,.rv-row svg,.rv-tag,.rv-trail,.rv-outline span,.rv-bullet:before){
+[data-theme=dark] :is(.rv-trail,.rv-outline span,.rv-bullet:before){
  color:color-mix(in srgb,var(--tone) 44%,var(--ink))
 }
-[data-theme=dark] .rv-tag{background:var(--muted-bg)}
 ::selection{color:var(--ink);background:color-mix(in srgb,var(--accent) 27%,var(--base))}
 
 @media screen{

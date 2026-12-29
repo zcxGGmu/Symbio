@@ -13,7 +13,7 @@ const ReviewDesk=(()=>{
    try{data=JSON.parse(localStorage.getItem(store(zone)))}catch{}
    const p=data||{},recent=Array.isArray(p.recent)?p.recent.filter(valid).slice(0,40):[]
    const positions=Object.fromEntries(Object.entries(p.positions||{}).filter(([id,v])=>valid(id)&&Number.isFinite(v)&&v>=0).slice(-60))
-   return {recent,positions,topic:p.topic,last:p.last,source:p.source===true,peer:p.peer,
+   return {recent,positions,desk:p.desk===true,topic:p.topic,last:p.last,source:p.source===true,peer:p.peer,
      booksOpen:p.booksOpen!==false,filesOpen:p.filesOpen!==false,chat:p.chat!==false,
      mode:['focus','pair'].includes(p.mode)?p.mode:'desk',tab:['recent','star'].includes(p.tab)?p.tab:'all',
      ...Object.fromEntries(Object.keys(sizes).map(k=>[k,clamp(k,p[k])]))}
@@ -26,7 +26,6 @@ const ReviewDesk=(()=>{
    const here=()=>active()&&!!$('rvDesk')
    const current=()=>x.knowledge?fileDoc:x.doc
    const notes=()=>x.notes.filter(n=>!n.archived)
-   const available=r=>!r.trashed&&!['已忽略','已撤回'].includes(r.state)
    const isArticle=f=>f.kind==='研究报告'||f.markdown
    const title=()=>x.knowledge?fileDoc?.displayTitle||fileDoc?.versions[fileDoc.version-1].title||selected||'知识收集':
      x.doc?label(x.doc):topics[x.topic]?.[0]||'专题总览'
@@ -39,9 +38,11 @@ const ReviewDesk=(()=>{
      if(id){
        p.last=id;p.recent=[id,...p.recent.filter(v=>v!==id)].slice(0,40)
      }else if(!x.knowledge)p.last=''
-     p.source=!!x.knowledge;p.topic=x.topic;save()
+     p.desk=true;p.source=!!x.knowledge;p.topic=x.topic;save()
    }
+   function landing(){p.desk=false;save()}
    function resume(){
+     if(!p.desk)return
      if(p.source){x.knowledge=true;return}
      const doc=notes().find(n=>n.id===p.last)||(!p.topic&&notes()[0])
      x.doc=doc||null;x.topic=doc?.topic||(Object.hasOwn(topics,p.topic)?p.topic:'clarity')
@@ -421,7 +422,8 @@ const ReviewDesk=(()=>{
      if(drawer){drawer='';layout()}
      else if(p.mode!=='desk')action('mode','desk')
    }
-   return {p,showNote,filed,refresh,mount,resume,snapshot,detach,remember,action,escape,shelf,layout,follow,receive,context}
+   return {p,landing,showNote,filed,refresh,mount,resume,snapshot,detach,remember,action,escape,shelf,layout,follow,receive,context}
  }
- return {create}
+ const available=r=>!r.trashed&&!['已忽略','已撤回'].includes(r.state)
+ return {create,available}
 })()

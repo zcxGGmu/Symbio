@@ -353,6 +353,28 @@
      await checkReview()
      return true
    }
+   await until(()=>q('.rv-cover .rv-stream')?.width&&q('.rv-nav .rv-topic'),'review landing')
+   const cover=q('.rv-cover'),toggle=q('[data-rv=motion]')
+   assert(cover.clientWidth>0&&q('.rv-stream').width===cover.clientWidth*2,'particle layer fits cover')
+   assert(q('.rv-duo .rv-beat')&&q('.rv-duo .rv-plane'),'shortcuts when no notes are due')
+   if(!toggle.disabled){
+     await click('[data-rv=motion]')
+     assert(toggle.title==='播放动态特效'&&q('.rv-home').dataset.kinetic==='false','pause all effects')
+     await click('[data-rv=motion]')
+     assert(toggle.title==='暂停动态特效','resume effects')
+   }
+   await snapshot('today')
+   const search=$('rvSearch')
+   search.value='潮间带'
+   search.dispatchEvent(new Event('input',{bubbles:true}))
+   assert($('rvToday').hidden&&q('.rv-row b').textContent.includes('潮间带')&&
+     document.querySelectorAll('.rv-row').length===1,'search all live notes without replacing the input')
+   search.value='样方 A 水位'
+   search.dispatchEvent(new Event('input',{bubbles:true}))
+   await until(()=>q('#rvFileHits [data-rv=material]')?.textContent.includes('岸线调查原始记录'),'search original material')
+   await click('.rv-nav [data-value=star]')
+   assert(!q('.rv-cover')&&q('.rv-row .rv-star'),'starred notes only')
+   await click('#boardbar [data-rv=desk]')
    await until(()=>q('#rvFileRows .rv-leaf')&&q('#rvMain strong'),'review desk')
    const desk=$('rvDesk'),main=$('rvMain'),chat=$('p-native')
    const mode=k=>'#boardbar [data-rv=mode][data-value='+k+']'
@@ -654,6 +676,29 @@
    const line=q('.rv-cover h2').textContent
    await click('[data-rv=next]')
    assert(line!==q('.rv-cover h2').textContent,'another prompt')
+   if(reviewOnly){
+     await click('.rv-row [data-rv=open]')
+     await click('.rv-pagebar [data-rv=more]')
+     $('rvDue').value=Review.stamp()
+     await click('#ok')
+     await until(()=>!$('pop').open,'save due date')
+     await click('#boardbar [data-rv=overview]')
+     await click('.rv-ticket[data-rv=result]')
+     const original=q('.rv-result pre').textContent
+     await click('#cancel')
+     await click('.rv-nav [data-value=due]')
+     await click('.rv-row [data-rv=result]')
+     assert(q('.rv-result pre').textContent===original,'cancel keeps original note and date')
+     $('rvOutcome').value='复查过两次'
+     $('rvChange').value='固定机位'
+     await click('#ok')
+     await until(()=>!$('pop').open&&!q('.rv-row'),'clear due date on completion')
+     await click('.rv-nav [data-value=recent]')
+     await click('.rv-row [data-rv=open]')
+     await click('.rv-pagebar [data-rv=preview]')
+     assert($('rvBody').value===original+'\n\n## '+Review.stamp()+' 回看\n\n复查过两次\n\n下一步　固定机位','append review to original note')
+     await click('#boardbar [data-rv=overview]')
+   }
    await click('.rv-topic[data-value=knowledge]')
    await until(()=>q('#kn .kn-bar'),'knowledge')
    if(innerWidth<=855&&!$('p-native').hidden)await click('#boardbar [data-rv=chat]')
