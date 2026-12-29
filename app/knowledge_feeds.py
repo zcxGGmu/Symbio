@@ -1,4 +1,4 @@
-"""Independent public discovery, with no model, archive or notebook inputs."""
+"""Independent public discovery with optional, separately authorized brief interpretation."""
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 import json
@@ -222,6 +222,7 @@ def run(root,practice,cfg,token):
                 rows,error=job.result()
                 batch.extend(rows)
                 results.append(dict(name=spec['name'],count=len(rows),error=error))
+        day=None
         with library.writing():
             state=load('clock.json',{})
             if state.get('token')!=token:return
@@ -230,7 +231,7 @@ def run(root,practice,cfg,token):
                 for row in batch:
                     text=library.fold(row['title']+' '+row['body'])
                     row['watched']=[k for k,v in current['tracks'].items() if any(w in text for w in terms(v))]
-                daily.publish(batch,results,current['focus'])
+                day=daily.publish(batch,results,current['focus'])
                 if batch:queue(batch)
             except (ValueError,KeyError,OSError,TypeError):
                 results.append(dict(name='本机简报',count=0,error='请检查书架资料和简报存储。'))
@@ -239,6 +240,12 @@ def run(root,practice,cfg,token):
             state.update(last=library.now(),results=results,tries=tries%3,started=0,
                          due=knowledge_clock.next_run(cfg['hours'],tries))
             library.write(library.base()/'clock.json',state)
+        if day and not failed and not practice:
+            import knowledge_digest
+            try:knowledge_digest.run(day)
+            except (OSError,KeyError,ValueError,RuntimeError,TypeError,subprocess.SubprocessError):
+                # The public brief is already saved. Never retry a paid request automatically today.
+                pass
     finally:
         with GUARD:RUNNING.discard(root)
 
@@ -265,7 +272,8 @@ def action(d):
     op=d['op']
     if op=='knowledgeClock':return knowledge_clock.action(d)
     if op=='knowledgeBrief':
-        with library.writing():return daily.view(d)
+        import knowledge_digest
+        with library.writing():return dict(daily.view(d),interpretation=knowledge_digest.status())
     if op=='knowledgeBriefProcess':
         with library.writing():return daily.process(d)
     if op=='knowledgeInbox':return inbox()

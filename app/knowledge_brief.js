@@ -96,21 +96,53 @@ const KnowledgeBrief=(()=>{
      render(x)
      await load()
    }
+   const note=e=>e&&data.digest?.notes?.[e.key]
+   function digest(e){
+     const v=note(e)
+     if(!v)return '<p>'+html(e.point||'订阅只提供标题。')+'</p>'
+     return `<p>${html(v.finding)}</p><p><b>证据边界　</b>${html(v.limit)}</p>
+       <p><b>继续追问　</b>${html(v.next)}</p>
+       <details><summary>核对引文 · ${html(data.digest.model)}</summary>${html(v.quote)}</details>`
+   }
+   async function interpret(){
+     const day=data.day
+     const p=await call(x,'DigestPreview',{day})
+     if(!ready()||data?.day!==day||!$('pop').open)return
+     if(!p.ticket)throw Error(p.runtime.error||'请先配置 DSH 模型。')
+     modal(`<div class="stack kb-dialog kt-plan"><h2>中文简报 · ${html(day)}</h2>
+       <small>DSH · ${html(p.runtime.model)} · ${html(p.runtime.host)}　发送一次，可能产生费用。</small>
+       <p id="kbSend">仅发送下列 ${p.count} 份预设订阅的公开标题与摘要或节选。不发送私人笔记、自定义订阅、研究问题或书架对照信息。</p>
+       <details><summary>查看本次发送内容</summary><pre>${html(p.instructions+'\n\n'+p.prompt)}</pre></details>
+       ${x.zone?'':`<label><input id="kbAuto" type="checkbox">同时开启每日自动中文解读，可能持续产生费用</label>
+       <small>每个有新推荐的采集日最多自动请求一次，最多 4 份公开材料。模型配置变化后需重新确认。可在每日简报中关闭。${data.interpretation.enabled?'已有自动解读授权，不勾选会沿用原设置。':''}</small>`}</div>`,
+       '确认发送并解读',async()=>{
+         if(!ready()||data.day!==day)throw Error('请返回原简报。')
+         const el=$('kbSend')
+         el.textContent='正在解读… 关闭窗口不会取消本次请求。'
+         await call(x,'DigestRun',{day,ticket:p.ticket,enable:!!$('kbAuto')?.checked})
+         if(!ready()||data.day!==day)return
+         await load(day,true)
+         if(el===$('kbSend')&&$('pop').open)summary()
+       })
+   }
    function summary(){
      modal(`<div class="stack kb-dialog"><h2>知识简报 · ${html(data.day)}</h2>
-     <small>每个方向优先一份独立材料。文字摘自订阅，尚未经模型解读。标题下是来源日期和材料范围。</small>
+     <small>每个方向优先一份材料。${data.digest?'解读附有匹配原文的引文，判断仍需核实。':'简报摘录订阅内容，尚未经模型解读。'}</small>
+     <div class="kb-row">${button('kbInterpret','预览中文解读','', '', 'on')}${button('kbCopy','复制简报 Markdown')}
+       ${data.interpretation.enabled?button('kbAutoOff','关闭自动中文解读'):''}</div>
+     <small>${data.interpretation.enabled?'每日自动解读已开 · '+html(data.interpretation.model):'默认本机生成，不自动调用模型。'} ${html(data.interpretation.error)}</small>
      ${data.leads.map(l=>{
        const e=item(l.key)
        return `<section class="kb-digest">${tag(l.topic)}<h3>${html(l.question)}</h3>
-       ${e?`<b>${html(e.title)}</b><small>${meta(e)}</small><p>${html(e.point||'订阅只提供标题。')}</p>
+       ${e?`<b>${html(e.title)}</b><small>${meta(e)}</small>${digest(e)}
        <div class="kb-row">${button('kbView','核对材料','',e.key)}${e.filed?button('kbRead','打开书架','',e.filed):button('kbSave','收录','',e.key)}</div>`:
        '<small>本期没有其他独立推荐。</small>'}</section>`
-     }).join('')||'<p>暂未启用方向。</p>'}${button('kbCopy','复制简报 Markdown')}</div>`)
+     }).join('')||'<p>暂未启用方向。</p>'}</div>`)
    }
    function markdown(){
-     return ['# 知识简报 · '+data.day,'以下是来源摘句，内容范围以订阅为准。',...data.leads.map(l=>{
+     return ['# 知识简报 · '+data.day,'以下为来源摘句或标注了模型的中文解读，判断需结合原文核实。',...data.leads.map(l=>{
        const e=item(l.key)
-       return '## '+l.topic+'\n\n'+l.question+'\n\n'+(e?'['+e.title+']('+e.url+') · '+e.author+' · '+e.locator+' · '+e.coverage+'\n\n'+(e.point||'仅标题'):'本期没有独立推荐。')
+       return '## '+l.topic+'\n\n'+l.question+'\n\n'+(e?'['+e.title+']('+e.url+') · '+e.author+' · '+e.locator+' · '+e.coverage+'\n\n'+(note(e)?[note(e).finding,'证据边界　'+note(e).limit,'继续追问　'+note(e).next,'> '+note(e).quote,'解读模型 · '+data.digest.model].join('\n\n'):e.point||'仅标题'):'本期没有独立推荐。')
      })].join('\n\n')
    }
    function config(){
@@ -191,6 +223,12 @@ const KnowledgeBrief=(()=>{
      if(a==='kbConfig')return config()
      if(a==='kbDetails')return details()
      if(a==='kbSummary')return summary()
+     if(a==='kbInterpret')return interpret()
+     if(a==='kbAutoOff'){
+       data.interpretation=await call(x,'DigestOff')
+       if(ready())summary()
+       return
+     }
      if(a==='kbCopy'){await navigator.clipboard.writeText(markdown());close();toast('已复制本期简报。');return}
      if(a==='kbMore'){limit=(limit||data.config.limit)+12;$('kbResults').innerHTML=results();return}
      if(a==='kbTopic'){topic=k;limit=0;state='待挑选';query='';page();$('knPage').scrollTop=0;return}
