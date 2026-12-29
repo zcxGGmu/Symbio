@@ -5,6 +5,7 @@ const KnowledgeBrief=(()=>{
  const text=(s,n)=>s.length>n?s.slice(0,n)+'…':s
  const chip=(str,style='')=>'<span class="kb-chip '+style+'">'+html(str)+'</span>'
  function connect(x,{call,button,live,reset,render,list,read,status}){
+   const review=typeof KnowledgeSuggestions==='undefined'?null:KnowledgeSuggestions.connect(x,{call,button,ready:()=>ready(),issue:()=>data,load,list})
    let data,seq=0,topic='',state='待挑选',limit=0,query=''
    const ready=()=>live()&&x.briefHome&&!x.doc&&!x.folder&&!x.q
    const topics=()=>Object.keys(x.status.config.focus.topics)
@@ -66,6 +67,7 @@ const KnowledgeBrief=(()=>{
        <small>${s.running?'检查中':!s.enabled?'自动收集已暂停':s.config.hours===24?'每天 08:00':'每 '+s.config.hours+' 小时'}　${data.at?'本期更新于 '+html(data.at.slice(11,16)):''}</small>
        ${button('kbDetails',err?err+' 个来源异常 · 明细':'收集明细','','',err?'on':'')}
        ${button('feeds','公开订阅','rss')}</div>
+       ${review?.banner()||''}
        <div class="kb-picks">${topics().map(t=>`<button data-kn="kbTopic" data-value="${html(t)}" class="${tone(t)} ${topic===t?'chosen':''}">
        <b>${html(t)}</b><span>${data.items.filter(e=>e.topics[t]).length} 份${c.topics[t].enabled?'':' · 暂停'}</span></button>`).join('')}</div>
        <div class="kb-row kb-navigation">${button('kbTopic','全部方向','','',!topic?'on':'')}
@@ -140,6 +142,7 @@ const KnowledgeBrief=(()=>{
      <div class="kb-row">${button('kbInterpret','预览中文解读','', '', 'on')}${button('kbCopy','复制简报 Markdown')}
        ${data.interpretation.enabled?button('kbAutoOff','关闭自动中文解读'):''}</div>
      <small>${data.interpretation.enabled?'每日自动解读已开 · '+html(data.interpretation.model):'默认本机生成，不自动调用模型。'} ${html(data.interpretation.error)}</small>
+     ${review?.banner()||''}
      ${data.leads.map(l=>{
        const e=item(l.key)
        return `<section class="kb-digest">${tag(l.topic)}<h3>${html(l.question)}</h3>
@@ -232,6 +235,7 @@ const KnowledgeBrief=(()=>{
        render(x);return
      }
      if(!data)return
+     if(a.startsWith('kbSuggest'))return review.action(a,k)
      if(a==='kbDate')return load(k)
      if(a==='kbConfig')return config()
      if(a==='kbDetails')return details()

@@ -90,8 +90,10 @@ const KnowledgeIncrement=(()=>{
      const prev=x.doc.versions[meta.base-1],parts=prev.body.split('\n\n')
      modal(box('版本对照 · v'+meta.base+' → v'+x.v,
        '<small>'+html(prev.title)+'</small><b>'+html(current.title)+'</b>'+
-       '<div>对照来源 #'+meta.source+'　'+html(current.sources[meta.source-1].title)+'</div>'+
-       '<small>选中 '+meta.selected+' 段　'+excluded(meta.excluded)+'　保留 '+meta.changes.length+' 处改动</small>'+
+       (meta.briefDay?'<div>简报 · '+html(meta.briefDay)+'　共 '+meta.changes.length+' 处补充</div>'+
+         meta.quotes.map(q=>'<details><summary>来源 #'+q.index+' · '+html(current.sources[q.index-1].title)+'</summary><p>'+html(q.coverage)+' · '+html(q.quote)+'</p></details>').join(''):
+         '<div>对照来源 #'+meta.source+'　'+html(current.sources[meta.source-1].title)+'</div>'+
+         '<small>选中 '+meta.selected+' 段　'+excluded(meta.excluded)+'　保留 '+meta.changes.length+' 处改动</small>')+
        meta.changes.map(c=>'<section class="ki-card"><b>'+html(c.kind)+' · 原文第 '+c.paragraph+' 段'+(c.kind==='修正'?'':'之后')+'</b>'+
          '<div class="ki-old">'+KnowledgeDesk.markdown(parts[c.paragraph-1])+'</div><div class="ki-new">'+KnowledgeDesk.markdown(c.text)+'</div><small>'+html(c.reason)+'</small></section>').join('')+
        skips(meta.skipped)+'<button type="button" id="kiBefore">阅读全文 v'+meta.base+'</button>'))

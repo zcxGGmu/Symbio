@@ -87,3 +87,5 @@ def scheduled():
         if knowledge_feeds.status()['running']:return
         if any(r['name']=='本机简报' and r['error'] for r in knowledge_feeds.status()['results']):
             raise SystemExit(1)
+        import knowledge_suggestions
+        knowledge_suggestions.after_digest(knowledge_feeds.library.now()[:10],catch_up=True)

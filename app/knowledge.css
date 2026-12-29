@@ -603,3 +603,13 @@ body.kn-mode {--muted:var(--sub);--paper:var(--base);--wash:var(--bg);--tint:var
 .ki-skip{font-size:14px;line-height:1.7}
 .ki-skip summary{cursor:pointer;font-weight:600}
 #pop .ki-card .kd-ref{font-size:12px;white-space:nowrap;display:inline-flex;padding:3px 6px;vertical-align:baseline}
+
+/* Daily digest to reviewed article edits */
+.ksg-bar{justify-content:space-between;padding:13px 16px;background:var(--wash);border:1px solid var(--line);border-radius:12px}
+.ksg-bar small,.ksg .ki-card small{display:block;margin-top:5px;color:var(--sub)}
+#pop .ksg .kv-check{justify-content:flex-start;font-size:15px}
+#pop .ksg .ki-card label{margin:12px 0}
+#pop .ksg a{color:var(--accent);overflow-wrap:anywhere}
+#pop .ksg blockquote{margin:10px 0 0;border-left:3px solid var(--accent);padding:4px 14px;overflow-wrap:anywhere;font-size:14px}
+#pop .ksg .ki-old{white-space:normal}
+#pop .ksg .ki-card textarea{line-height:1.7}

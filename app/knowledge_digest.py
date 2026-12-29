@@ -119,6 +119,9 @@ def run(day,*,request=None):
         elif policy.get('authorized') and policy==state() and context['authorized']==policy['authorized']:
             policy.update(error='',attempt=max(day,policy.get('attempt','')))
             lib.write(lib.base()/SETTINGS,policy)
+    if automatic:
+        import knowledge_suggestions
+        knowledge_suggestions.after_digest(day)
     return dict(ok=True)
 
 

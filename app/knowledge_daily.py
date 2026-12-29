@@ -281,6 +281,8 @@ def publish(rows,results,settings):
     store(report)
     for old in days()[31:]:
         path(old).unlink(missing_ok=True)
+        reviews=lib.base()/'brief-reviews'
+        if not reviews.is_symlink():(reviews/(old+'.json')).unlink(missing_ok=True)
     return day
 
 

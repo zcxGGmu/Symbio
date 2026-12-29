@@ -273,7 +273,11 @@ def action(d):
     if op=='knowledgeClock':return knowledge_clock.action(d)
     if op=='knowledgeBrief':
         import knowledge_digest
-        with library.writing():return dict(daily.view(d),interpretation=knowledge_digest.status())
+        import knowledge_suggestions
+        with library.writing():
+            report=daily.view(d)
+            return dict(report,interpretation=knowledge_digest.status(),
+                        suggestions=knowledge_suggestions.status(report['day']))
     if op=='knowledgeBriefProcess':
         with library.writing():return daily.process(d)
     if op=='knowledgeInbox':return inbox()

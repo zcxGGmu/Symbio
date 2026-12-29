@@ -74,10 +74,10 @@ def scoped_profile(context):
             from ai_providers import knowledge
             route.update(base=knowledge.BASE, tool=knowledge.SCHEMA, description=knowledge.DESCRIPTION)
         return route,route['base']+'\n\n'+route['instructions']
-    if context.get('op')=='knowledgeDigest':
+    if context.get('op') in ('knowledgeDigest','knowledgeSuggestions'):
         route,persona=profile(persona=context['instructions'])
-        if context['authorized']!=digest('knowledgeDigest',{},route).hex():
-            raise ValueError('模型或服务已变更，请重新确认中文简报。')
+        if context['authorized']!=digest(context['op'],{},route).hex():
+            raise ValueError('模型或服务已变更，请重新确认中文简报或专题建议。')
         return route,persona
     if context.get('op')=='knowledgeStudy' and context.get('topicReport'):
         return profile(persona=context['instructions'])
