@@ -248,7 +248,12 @@ const KnowledgeDesk=(()=>{
          block.after(mark.image?webPicture(x,ref,mark,m[1]):illustration(x,ref,mark,m[1]))
        }
        b.setAttribute('aria-label','来源 '+m[1]+' · '+b.title)
-       b.textContent=b.dataset.kn==='kvPlay'?'▶ '+mark.label:mark?'['+m[1]+' · '+mark.label+']':m[0]
+       if(b.dataset.kn==='kvPlay'){
+         const date=ref.title.match(/(\d{1,2})\s*月\s*(\d{1,2})\s*日/)
+         const prefix=refs.length>1?'#'+m[1]+(date?' '+date[1]+'/'+date[2]:'')+' · ':''
+         b.textContent='▶ '+prefix+mark.label
+         b.dataset.clip=m[1]
+       }else b.textContent=mark?'['+m[1]+' · '+mark.label+']':m[0]
        fragment.append(node.data.slice(offset,m.index),b)
        offset=m.index+m[0].length
      }

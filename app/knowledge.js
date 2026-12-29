@@ -405,6 +405,7 @@ const Knowledge=(()=>{
      ${active&&v.sources&&!v.sources.some(s=>s.current===false)?button('audit','独立复核','search','','on'):''}
      ${active&&!r.trashed&&v.body&&r.state!=='已忽略'?(v.sources?'':button('illustrate','写图文笔记','write','','on'))+button('notebook','整理成笔记','write') :''}
      ${active&&x.media?x.media.tools(v):''}
+     ${v.increment?button('kvCompare','对比 v'+v.increment.base+' → v'+x.v+' · '+v.increment.changes.length+' 处改动','','','on'):''}
      ${active&&x.topics?x.topics.tools(r,v):''}
      ${active?Research.tools(r,button):''}
      ${v.url?'<a href="'+html(v.url)+'" rel="noopener noreferrer">原始链接 ↗</a>':''}</div>

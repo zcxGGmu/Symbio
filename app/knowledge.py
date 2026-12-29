@@ -246,6 +246,7 @@ def update(d):
                 check(all(old.get('anchors',{}).get(k)==v for k,v in anchors.items()),
                       '校订只能沿用原有定位。引用新位置请让 DSH 重新研读。')
                 snap.pop('audits',None)
+                snap.pop('increment',None)
                 if old.get('observations'):
                     snap['observations']=[o for o in old['observations'] if any(
                         k.startswith(str(o['source'])+':') and a['unit']==o['page'] for k,a in anchors.items())]
@@ -281,9 +282,11 @@ def listing(d,*,research=False,removed=False):
             if row.get('trashed'):continue
             v=version(row)
             info={k:x for k,x in row.items() if k not in ('versions','events','notes','runs','method','comparisons','removed')}
-            info.update({k:x for k,x in v.items() if k not in ('body','at','origin','anchors','observations','audits')})
+            info.update({k:x for k,x in v.items() if k not in ('body','at','origin','anchors','observations','audits','increment')})
             if row.get('displayTitle'):
                 info.update(title=row['displayTitle'],originalTitle=v['title'])
+            if not research and v.get('origin',{}).get('reader') in ('Video','HTML'):
+                info['mediaUnits']=len(v['body'].split('\n\n'))
             info['created']=row['versions'][0]['at']
             info['count']=len(row['versions'])
             if not research:

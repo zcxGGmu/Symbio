@@ -6,6 +6,7 @@ const KnowledgeMedia=(()=>{
    const request=(op,data)=>call(x,'Media'+op,data)
    const wrap=(title,content)=>'<div class="stack kv"><h2>'+html(title)+'</h2>'+content+'</div>'
    const tab=(code,label,selected)=>button(code,label,'','',selected?'on':'')
+   const updates=KnowledgeIncrement.connect(x,{button,call,request,live,show,status})
    let draft
    function form(blog=false){
      const video=field('kvPath','本地视频路径','',0,'选择文件或粘贴绝对路径','text',4096)+
@@ -58,6 +59,7 @@ const KnowledgeMedia=(()=>{
        await request('Done',{job:task.id})
        return modal(wrap('本次未完成','<p>'+html(task.error)+'</p><small>已保存的来源可在书架重新打开。</small>'+button('kvVideo','重新选择视频')+button('kvBlog','输入博客链接')))
      }
+     if(task.incremental)return updates.review(task)
      if(task.draft)return editor(task)
      await show(task.result)
      await request('Done',{job:task.id})
@@ -127,6 +129,8 @@ const KnowledgeMedia=(()=>{
    }
    async function action(a,k){
      if(a==='kvOpen')return status()
+     if(a==='kvExtend')return updates.choose(k)
+     if(a==='kvCompare')return updates.compare()
      if(a==='kvVideo'||a==='kvBlog')return form(a==='kvBlog')
      if(a==='kvPick'){
        const res=await request('Choose')
@@ -141,7 +145,13 @@ const KnowledgeMedia=(()=>{
        await request('Done',{job:k});draft=null;$('pop').close()
      }
    }
-   const tools=v=>['Video','HTML'].includes(v.origin?.reader)?button('kvStudy','用 DSH 写长文','write','','on'):''
+   function tools(v){
+     if(['Video','HTML'].includes(v.origin?.reader))
+       return button('kvStudy','用 DSH 写长文','write','','on')+button('kvExtend','增量更新已有长文','write')
+     if(v.sources?.length&&x.doc.kind==='研究报告')
+       return button('kvExtend','从视频 / 博客增量更新','write',x.doc.id,'on')
+     return ''
+   }
    return {action,segments,tools}
  }
  return {connect}

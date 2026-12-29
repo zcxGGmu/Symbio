@@ -347,9 +347,13 @@ def save(d):
 def launch(d):
     # At most one media task per zone. Keep the latest result across dialog closes.
     practice=desk.ZONE.practice
-    draft=d['op']=='knowledgeMediaGenerate'
+    incremental=d['op']=='knowledgeMediaIncrementGenerate'
+    draft=incremental or d['op']=='knowledgeMediaGenerate'
     task=dict(id=secrets.token_hex(12),running=True,status='准备研读' if draft else '读取来源',draft=draft)
-    if draft:task['selection']={k:d[k] for k in ('id','rev','focus','start','end','include') if k in d}
+    if incremental:
+        task['incremental']=True
+        task['selection']={k:d[k] for k in ('target','source','focus','start','end','include','signature','revisit') if k in d}
+    elif draft:task['selection']={k:d[k] for k in ('id','rev','focus','start','end','include') if k in d}
     with LOCK:
         check(practice not in JOBS,'已有任务或尚未处理的草稿，请先查看。')
         JOBS[practice]=task
@@ -360,7 +364,10 @@ def launch(d):
     def work():
         desk.ZONE.practice=practice
         try:
-            if draft:result=generate(d,update)
+            if incremental:
+                import knowledge_increment
+                result=knowledge_increment.generate(d,update)
+            elif draft:result=generate(d,update)
             else:
                 row=ingest(d,update)
                 result=dict(id=row['id'],pending=row['pending'],folder=shelf.paths(row)[0])
@@ -379,7 +386,11 @@ def action(d):
                             capture_output=True,text=True)
         return dict(path=proc.stdout.strip() if not proc.returncode else '')
     if op=='Play':return play(d)
-    if op in ('Import','Generate'):return launch(d)
+    if op in ('Import','Generate','IncrementGenerate'):return launch(d)
+    if op in ('IncrementPreview','IncrementSave'):
+        import knowledge_increment
+        if op=='IncrementPreview':return knowledge_increment.preview(d)
+        return knowledge_increment.save(d)
     if op=='Status':
         with LOCK:return dict(JOBS.get(desk.ZONE.practice,{}))
     if op=='Preview':

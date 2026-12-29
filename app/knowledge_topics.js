@@ -25,15 +25,20 @@ const KnowledgeTopics=(()=>{
    async function overview(){
      const {rows}=await call(x,'List')
      guard()
+     const other=rows.filter(r=>available(r)&&r.kind==='研究报告'&&r.sources?.length&&!r.topicSeries)
      modal(`<div class="stack kb-dialog kt-overview"><h2>专题长文</h2>
        <small>每个方向保留一篇持续修订的长文。选感兴趣的材料，核对研读结果后保存下一版。同一材料可以用于多个专题。</small>
-       ${resume()}${topics().map(t=>{
+       ${resume()}
+       ${other.length?'<details><summary>独立长文 · '+other.length+' 篇，可继续补充视频与博客</summary>'+other.map(r=>
+         '<section class="kb-digest"><b>'+html(r.title)+'</b><div class="kb-row">'+button('kbRead','阅读 v'+r.version,'file',r.id)+
+         button('kvExtend','增量更新','write',r.id)+'</div></section>').join('')+'</details>':''}
+       ${topics().map(t=>{
          const report=edition(rows,t),candidates=rows.filter(r=>source(r)&&related(r,t))
          const n=candidates.filter(r=>!included(report,r)).length
          return `<section class="kb-digest"><div class="kb-row"><b>${html(t)}</b>
          <small>${report?'v'+report.version+' · '+(report.sources||[]).length+' 份依据':'尚未成文'}　·　${n} 份待整合</small></div>
          <p>${html(settings(t).question)}</p><div class="kb-row">
-         ${report?button('kbRead','阅读当前版','file',report.id):''}
+         ${report?button('kbRead','阅读当前版','file',report.id)+button('kvExtend','视频 / 博客增量更新','write',report.id):''}
          ${button('ktChoose',report?'选择材料更新':'开始第一版','write',t,'on')}</div></section>`
        }).join('')}</div>`)
    }

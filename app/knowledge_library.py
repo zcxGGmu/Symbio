@@ -177,7 +177,7 @@ def citation(row):
     return dict(study.pointer(row),title=v['title'],url=v['url'],coverage=v['coverage'],locator=v['locator'])
 
 
-def report(d, session, *, author='DSH', topic=None):
+def report(d, session, *, author='DSH', topic=None, increment=None):
     target=destination(d['folder'])
     title=clean(d['title'],250)
     body=clean(d['body'],100000)
@@ -189,6 +189,7 @@ def report(d, session, *, author='DSH', topic=None):
     check(anchors==d.get('anchors',{}),'引用位置已改变，请重新核对。')
     snap=dict(title=title,body=body,url='',publication='',at=lib.now(),author=author,
               locator=lib.now()[:10],coverage='综合分析',sources=refs,session=session,anchors=anchors)
+    if increment:snap['increment']=increment
     if d.get('audit'):snap['audits']=[d['audit']]
     if d.get('observations'):snap['observations']=d['observations']
     if d.get('id'):
