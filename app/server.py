@@ -1,6 +1,6 @@
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 from pathlib import Path
-import json,secrets,sys,os,http.client
+import codecs,json,secrets,sys,os,http.client
 # The embedded interpreter starts in isolated mode. Only load the packaged app.
 if __name__=='__main__' and sys.flags.isolated:
     sys.path.insert(0,str(Path(__file__).resolve().parent))
@@ -222,7 +222,10 @@ def stop(port=18761):
     c=http.client.HTTPConnection('127.0.0.1',port,timeout=3)
     try:
         c.request('GET','/')
-        body=c.getresponse().read(4096).decode('utf-8')
+        response=c.getresponse()
+        prefix=response.read(4096)
+        # The bounded probe may end partway through a UTF-8 character.
+        body=codecs.getincrementaldecoder('utf-8')().decode(prefix,final=response.isclosed())
         key=re.search(r'<meta name="local-key" content="([0-9a-f]{64})">',body)
         if not key or TITLE not in body:
             raise ValueError('此端口上的程序未识别为共生 · Symbio，未停止。')

@@ -38,6 +38,19 @@ class SymbioInterface(unittest.TestCase):
             return r.status,dict(r.getheaders()),r.read().decode()
         finally:c.close()
 
+    def test_stop_handles_partial_utf8_at_probe_boundary(self):
+        def serve_page(handler):
+            handler.send(page,'text/html')
+
+        key=f'<meta name="local-key" content="{server.TOKEN}">'
+        with patch.object(server.Local,'do_GET',serve_page), desk.engine.mutex:
+            for prefix,error in [(server.TITLE+key,'仍在工作'),(key,'未识别'),(server.TITLE,'未识别')]:
+                for split in (1,2):
+                    with self.subTest(title=server.TITLE in prefix,key=key in prefix,split=split):
+                        page=prefix+' '*(4096-len(prefix.encode())-split)+'台'
+                        with self.assertRaisesRegex(ValueError,error):
+                            server.stop(self.port)
+
     def test_local_brand_and_assets(self):
         status,headers,page=self.get('/')
         self.assertEqual(status,200)
