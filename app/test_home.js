@@ -198,6 +198,7 @@
    if(sessionStorage.reviewRestart){
      await until(()=>$('rvMain')?.textContent.includes('这是草稿'),'restart note')
      assert($('rvMain').scrollTop>0&&$('p-native').hidden,'reading and chat restored')
+     assert($('rvRows').textContent.includes('复测结论'),'linked note after reload')
      assert(q('[data-size=height]').getAttribute('aria-valuenow')==='58','saved ratio')
      assert(!localStorage.getItem('symbio.review.desk.v2.false').includes('潮间带'),'no text in preferences')
      await checkReview()
@@ -256,7 +257,34 @@
    await until(()=>$('knBody')?.textContent.includes('样方 A'),'knowledge in center')
    assert($('rvCenter').contains($('knBody'))&&$('rvBooks').offsetWidth,'shared shelf')
    await snapshot('material')
-   await click('#rvRows .rv-leaf')
+   await click('#kn .kn-bar [data-kn=add]')
+   $('knTitle').value='复测记录'
+   $('knText').value='第一次记录。\n第二次水位低了两厘米。'
+   $('knSubject').value='河岸观察'
+   await click('#ok')
+   await until(()=>$('knBody')?.textContent.includes('低了两厘米'),'manual collection')
+   await click('#kn [data-kn=notebook]')
+   assert($('rvQuote').value.includes('低了两厘米'),'verified excerpt')
+   $('rvQuote').value='低了两厘米'
+   $('rvHeading').value='复测结论'
+   $('rvJudgment').value='样本不足，明天再测。'
+   $('rvNext').value=Review.stamp()
+   await click('#ok')
+   await until(()=>q('#rvMain .rv-source'),'linked note')
+   assert(q('#rvMain blockquote').textContent==='低了两厘米'&&$('rvMain').textContent.includes('明天再测'),'source and judgment')
+   assert($('rvFileRows').textContent.includes('到期回看'),'due queue')
+   await click('#rvMain [data-rv=verify]')
+   await until(()=>$('rvPeerText')?.textContent.includes('第一次记录'),'compare with saved source')
+   await click(mode('desk'))
+   const source=(await api('knowledgeList',{scene:'review'})).rows.find(r=>r.title==='复测记录')
+   await api('knowledgeUpdate',{scene:'review',...ptr(source),patch:{title:source.title,body:'第三次记录。',coverage:'节选'}})
+   await click('#rvMain [data-rv=basis]')
+   await until(()=>q('#rvLocate mark'),'original version and selection')
+   assert($('content').textContent.includes('当前已是 v2'),'open citation snapshot instead of new version')
+   assert(q('#rvLocate mark').textContent==='低了两厘米'&&$('content').textContent.includes('第 2 行'),'exact return')
+   await click('#ok')
+   await until(()=>$('rvEvidence')&&!$('rvEvidence').hidden,'return to note and flag changed source')
+   await click('#rvRows .gold')
    assert($('rvMain').textContent.includes('草稿'),'back to saved note')
    $('rvMain').scrollTop=110
    await click(control('chat'))

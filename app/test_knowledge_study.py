@@ -91,3 +91,61 @@ class Study(Store):
         with self.assertRaises(ValueError):
             self.call('Preview',**dict(self.input,parts=[dict(self.parts[0],quote='')]))
         self.run.assert_not_called()
+
+
+class Notebook(Store):
+    def setUp(self):
+        super().setUp()
+        self.doc = self.call('Add', title='潮位', body='潮线记录\n第二次高了三厘米。')
+        self.request = dict(id=self.doc['id'], rev=self.doc['rev'], version=1,
+                            quote='高了三厘米', title='再测一次', topic='reading',
+                            body='我的判断还需复查。', reviewAt='2026-12-31')
+
+    def test_annotate_and_recheck(self):
+        note = self.call('Note', **self.request)
+        self.assertEqual(note['evidence']['line'], 2)
+        self.assertEqual(note['reviewAt'], '2026-12-31')
+        saved = desk.action(dict(op='reviewSave', scene='review',
+                                 note=dict(note, evidence=None, star=True)))
+        self.assertEqual(saved['evidence'], note['evidence'])
+        basis = review.bind_note(dict(id=saved['id'], rev=2, quote='我的判断'))
+        self.assertTrue(review.current(basis))
+        self.assertNotIn('高了三厘米', json.dumps(basis, ensure_ascii=False))
+        self.assertFalse(desk.journal().mem)
+        self.assertFalse(desk.journal().tasks)
+        self.update(self.doc, title='修正', body='重新测量', coverage='节选')
+        self.assertFalse(review.current(basis))
+        with self.assertRaisesRegex(ValueError, '依据已改变'):
+            review.bind_note(dict(id=saved['id'], rev=2, quote='我的判断'))
+        stale = desk.action(dict(op='reviewList', scene='review'))['notes'][0]
+        self.assertFalse(stale['evidenceCurrent'])
+        self.assertEqual(stale['evidence'], note['evidence'])
+        with self.assertRaises(ValueError):
+            self.call('Note', **self.request)
+
+    def test_attach_existing_and_restore(self):
+        import restore_backup
+        note = desk.action(dict(op='reviewSave', scene='review', note=dict(
+            rev=0, title='手记', body='保留我的原话', topic='reading',
+            date='2026-12-28', star=False, archived=False)))
+        target = dict(id=note['id'], rev=1)
+        attached = self.call('Note', target=target, **self.request)
+        self.assertEqual(attached['body'], note['body'])
+        self.assertEqual(attached['id'], note['id'])
+        self.assertGreater(attached['contentRev'], note['contentRev'])
+        for rev in (1, 2):
+            with self.assertRaises(ValueError):
+                self.call('Note', target=dict(target, rev=rev), **self.request)
+        path = desk.backup()['path']
+        restored = restore_backup.restore(path, desk.DATA.parent/'recovered')
+        with patch.object(desk, 'DATA', restored):
+            row = desk.action(dict(op='reviewList', scene='review'))['notes'][0]
+            self.assertTrue(row.pop('evidenceCurrent'))
+            self.assertEqual(row, attached)
+
+    def test_invalid_reference_writes_nothing(self):
+        for change in (dict(quote='不存在'), dict(practice=True), dict(offset=0),
+                       dict(version=2), dict(reviewAt='2026-02-29')):
+            with self.assertRaises(ValueError):
+                self.call('Note', **dict(self.request, **change))
+        self.assertFalse(desk.action(dict(op='reviewList', scene='review'))['notes'])

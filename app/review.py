@@ -39,8 +39,11 @@ def note_fields(item):
     date = item['date']
     desk.check(isinstance(date, str) and date and desk.valid_date(date), '请设置笔记日期。')
     desk.check(all(type(item[k]) is bool for k in ('star', 'archived')), '笔记标记无效。')
-    return dict(topic=topic, title=title, body=body, date=date,
-                star=item['star'], archived=item['archived'])
+    fields = dict(topic=topic, title=title, body=body, date=date,
+                  star=item['star'], archived=item['archived'])
+    if 'reviewAt' in item:
+        fields['reviewAt'] = desk.valid_date(desk.clean(item['reviewAt'], 10))
+    return fields
 
 
 def validate(item, name):
@@ -51,6 +54,13 @@ def validate(item, name):
     if 'contentRev' in item:
         desk.check(type(item['contentRev']) is int and 1<=item['contentRev']<=item['rev'],'无效的正文版本。')
         result['contentRev']=item['contentRev']
+    if 'evidence' in item:
+        ref = item['evidence']
+        desk.check(isinstance(ref, dict) and ref['kind'] == 'knowledge' and desk.ident(ref['id'])
+                   and all(type(ref[k]) is int and ref[k] > 0 for k in ('version', 'epoch', 'line'))
+                   and type(ref['offset']) is int and ref['offset'] >= 0 and desk.clean(ref['quote'], 8000)
+                   and desk.clean(ref['title'], 250), '无效的笔记来源。')
+        result['evidence'] = ref
     if 'research' in item:
         ref=item['research']
         desk.check(isinstance(ref,dict) and ref['kind']=='knowledge' and desk.ident(ref['id']),'无效的实测依据。')
@@ -63,7 +73,7 @@ def load(path):
     return validate(json.loads(path.read_text(encoding='utf-8')), path.stem)
 
 
-def action(data,research=None):
+def action(data, research=None, evidence=None):
     desk.check(data['scene'] == 'review', '请进入个人复盘。')
     base = storage()
     if data['op'] == 'reviewList':
@@ -73,7 +83,10 @@ def action(data,research=None):
             if not re.fullmatch('[0-9a-f]{16}', path.stem):
                 continue
             try:
-                rows.append(load(path))
+                note = load(path)
+                if 'evidence' in note:
+                    note['evidenceCurrent'] = current(note['evidence'])
+                rows.append(note)
             except (KeyError, ValueError, TypeError, OSError):
                 bad += 1
         return dict(notes=sorted(rows, key=lambda n:n['at'], reverse=True), unreadable=bad)
@@ -88,8 +101,16 @@ def action(data,research=None):
                '笔记已被其他窗口修改，请先复制当前内容，再重新打开。')
     saved = dict(fields, id=key, rev=rev+1, at=datetime.now().astimezone().isoformat())
     old=load(path) if rev else {}
+    # Only the knowledge writer can attach a verified excerpt. Ordinary edits
+    # must never redirect a reference or silently upgrade its source version.
+    if evidence is not None:
+        desk.check(not old.get('research') and not old.get('evidence') and not old.get('archived'),
+                   '这篇笔记已有依据或已归档，请另存为新笔记。')
+        saved['evidence'] = evidence
+    elif old.get('evidence'):
+        saved['evidence'] = old['evidence']
     # Keep a monotonic content revision across archive/star-only writes.
-    changed=any(fields[k]!=old.get(k) for k in ('title','topic','date','body'))
+    changed=evidence is not None or any(fields[k]!=old.get(k) for k in ('title','topic','date','body'))
     saved['contentRev']=saved['rev'] if changed else old.get('contentRev',1)
     ref=old.get('research') if rev else research
     if ref:saved['research']=ref
@@ -101,6 +122,8 @@ def bind_note(ref):
     key=desk.ident(ref['id'])
     n=load(storage()/(key+'.json'))
     desk.check(n['rev']==ref['rev'], '原笔记已更新，请重新选择。')
+    if n.get('evidence'):
+        desk.check(current(n['evidence']), '笔记依据已改变，请重新核对原文。')
     if n.get('research'):
         desk.check(n['topic']=='agents' and current(n['research']),'实测依据已改变，请用现版重新验证。')
     quote=desk.clean(ref['quote'],64000)
@@ -117,6 +140,7 @@ def current(ref):
             import knowledge_study
             return knowledge_study.current(ref)
         n=load(storage()/(desk.ident(ref['id'])+'.json'))
+        if n.get('evidence') and not current(n['evidence']):return False
         if n.get('research') and not (ref.get('research')==n['research'] and current(n['research'])):return False
         if n.get('contentRev',1)!=ref.get('contentRev',1):return False
         return ref['kind']=='note' and n['rev']>=ref['rev'] and ref['scope']==n['topic'] and all(

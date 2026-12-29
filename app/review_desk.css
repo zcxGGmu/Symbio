@@ -136,3 +136,13 @@
  #rvDesk .rv-hero h1{font-size:calc(22px + var(--font-delta));margin:4px 0}
  #rvDesk .rv-prose>h2:first-child{margin-top:0}
 }
+#rvDesk .rv-source{padding:13px 17px;background:var(--field);border-radius:12px;font-size:var(--fs-14);margin-bottom:20px}
+#rvDesk .rv-source small{margin-left:12px;font-size:var(--fs-12);color:var(--sub)}
+#rvDesk .rv-source .rv-error{display:block}
+#rvDesk .rv-source blockquote{max-height:160px;overflow:auto;white-space:pre-wrap;background:none;padding:2px 12px;margin:10px 0}
+#rvDesk .rv-source button{padding:5px 9px;font-size:var(--fs-13);margin-right:6px;min-height:30px}
+#rvRaw,#rvLocate{max-height:38vh;white-space:pre-wrap;overflow:auto;user-select:text;-webkit-user-select:text}
+#rvLocate mark{background:#f7d97b;color:#243531}
+@container(max-width:550px){
+ #rvCenter .rv-pagebar button[data-rv=basis] span{display:none}
+}

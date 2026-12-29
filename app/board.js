@@ -146,7 +146,7 @@ const Board=(()=>{
    const el=panel(k),wide=full===k
    let extras=''
    if(k==='native'&&research()){
-     el.firstElementChild.innerHTML='<div class="rv-dsh-head">'+glyph('native',17)+'<b>自我复盘</b><span>知识收集 · DSH</span><i id="nativeLamp"></i><span id="kdLookup" role="status"></span></div><div class="panelTools">'+control('reload','','重新连接 DSH','reload','only')+control('expand',k,wide?'还原会话':'展开会话',wide?'fold':'expand','only')+'<button class="bc only" title="收起会话" aria-label="收起会话" data-rv="chat">'+glyph('cross')+'</button></div>'
+     el.firstElementChild.innerHTML='<div class="rv-dsh-head">'+glyph('native',17)+'<b>自我复盘</b><span>知识收集 · DSH</span><i id="nativeLamp"></i><span id="kdLookup" role="status"></span></div><div class="panelTools">'+control('extract','','整理成笔记')+control('reload','','重新连接 DSH','reload','only')+control('expand',k,wide?'还原会话':'展开会话',wide?'fold':'expand','only')+'<button class="bc only" title="收起会话" aria-label="收起会话" data-rv="chat">'+glyph('cross')+'</button></div>'
      return
    }
    const name=k==='native'?(isCodex()?'Codex':'DSH 原生会话'):keyTitle(k)
@@ -431,6 +431,11 @@ const Board=(()=>{
    if(v.event==='inserted')toast('已放入 DSH 输入框，请核对后再发送。')
    if(v.event==='extract'&&f.extractUntil>Date.now()){
      f.extractUntil=0
+     if(research()){
+       if(!v.text)return toast('请选中会话中需要保留的文字，或等待完整回复。')
+       if(!Knowledge.canOrganize(f.extractDoc))return toast('阅读内容已变化，请重新选择。')
+       Knowledge.organize(v.text);return
+     }
      capture({text:v.text,id:v.id})
    }
  })
@@ -619,6 +624,10 @@ const Board=(()=>{
    case 'citeMemory':return quote(getMemory(k),'memory')
    case 'extract':{
      const f=frames.get(nativeKey());if(!live(mounted)||!f?.online||f.el.hidden)throw Error('DSH 还未就绪。')
+     if(research()){
+       f.extractDoc=Knowledge.reading()
+       if(!Knowledge.canOrganize(f.extractDoc))throw Error('请先打开有效原文或报告，保存草稿后再整理。')
+     }
      f.extractUntil=Date.now()+3000;post(f,'extract');return
    }
    case 'reload':await reconnect();return

@@ -92,13 +92,47 @@ const Knowledge=(()=>{
    if(current!==x)return
    if(saved.folder&&!x.folder&&(x.folders.some(f=>KnowledgeDesk.contains({subject:f.path},saved.folder))||
       x.rows.some(r=>KnowledgeDesk.contains(r,saved.folder))))x.folder=saved.folder
-   if(x.actions.source){x.filter='全部';await read(x,x.actions.source);await status(x);return}
+   if(x.actions.source){
+     const {source,anchor}=x.actions
+     x.actions.source='';x.filter='全部'
+     if(!x.rows.some(r=>r.id===source))throw Error('材料已删除，请回到笔记查看保留的摘录。')
+     await read(x,source,{repoVersion:anchor?.version})
+     if(current===x&&anchor&&x.doc?.id===source)locateExcerpt(x,anchor)
+     if(current===x)await status(x)
+     return
+   }
    const recent=x.rows.find(r=>r.id===saved.last&&!['已忽略','已撤回'].includes(r.state))
    if(recent){
      x.filter='全部'
      await read(x,recent.id,saved)
    }else render(x)
    await status(x)
+ }
+ function locateExcerpt(x,ref){
+   const v=snap(x),chars=Array.from(v.body),end=ref.offset+Array.from(ref.quote).length
+   if(x.v!==ref.version||chars.slice(ref.offset,end).join('')!==ref.quote){
+     toast('此版本未找到原选段，请回看笔记中的快照。');return
+   }
+   const before=chars.slice(Math.max(0,ref.offset-300),ref.offset).join('')
+   const after=chars.slice(end,end+300).join('')
+   modal('<div class="stack"><h2>'+html(v.title)+'</h2><small>引用版本 v'+x.v+'　·　第 '+ref.line+' 行　·　'+html(v.coverage)+
+     (x.v!==x.doc.version?'　·　当前已是 v'+x.doc.version:'')+'</small><pre id="rvLocate">'+html(before)+'<mark>'+html(ref.quote)+'</mark>'+html(after)+
+     '</pre></div>','返回笔记',async()=>{
+       $('pop').close()
+       if(x===current)x.actions.returnNote(ref.note)
+     })
+   $('rvLocate').querySelector('mark').scrollIntoView({block:'center'})
+ }
+ function canOrganize(doc){
+   return !!(doc&&current?.doc===doc&&current.v===doc.version&&$('kdPreview').hidden&&
+     $('knBody')?.dataset.draft!=='yes'&&!doc.trashed&&!['已撤回','已忽略'].includes(doc.state)&&snap(current).body)
+ }
+ function organize(ai=''){
+   const x=current,doc=x?.doc,body=$('knBody')
+   if(!canOrganize(doc))throw Error('请先保存草稿，选择含正文的当前有效版本。')
+   const pick=body.dataset.view==='edit'?KnowledgeReading.inputSelection($('kwText')):KnowledgeReading.selected(body,null,getSelection())
+   const text=pick?.quote||''
+   x.actions.organize(doc,snap(x).body.includes(text)?text:'',ai)
  }
  function layout(x){
    if(current!==x)return
@@ -274,6 +308,7 @@ const Knowledge=(()=>{
      <div class="kn-tools">${r.trashed?button('trash','已删除 · 查看回收站'):live?button('edit','整理','write')+button('star',r.star?'取消收藏':'收藏','star','',r.star?'on':'')+button('state',r.state)+
      (r.state==='收件箱'?button('keep','开始研读','','','kn-primary')+button('later','稍后')+button('ignore','忽略'):''):button('use','将此版设为当前','','','kn-primary')}
      ${active&&v.sources&&!v.sources.some(s=>s.current===false)?button('audit','独立复核','search','','on'):''}
+     ${active&&!r.trashed&&v.body&&r.state!=='已忽略'?button('notebook','整理成笔记','write','','on'):''}
      ${active?Research.tools(r,button):''}
      ${v.url?'<a href="'+html(v.url)+'" rel="noopener noreferrer">原始链接 ↗</a>':''}</div>
      ${!live?'<p class="kn-callout">正在查看历史或待核版本。笔记和研读操作仅对当前版本开放。</p>':''}
@@ -570,6 +605,7 @@ const Knowledge=(()=>{
      Board.insertReview('请完整保存原文提到的公开仓库 '+k+'，将指定提交的源码 ZIP 和许可信息收录至「'+(x.folder||x.doc.subject)+'」。只保存，不总结，不执行代码。')
      return
    }
+   if(a==='notebook')return organize()
    if(a==='back')return x.actions.back()
    if(a==='reviewDraft'||a==='returnDraft')return x.decide(k,false,{review:a==='reviewDraft',returnDraft:a==='returnDraft'})
    if(a==='audit'){
@@ -733,6 +769,6 @@ const Knowledge=(()=>{
      else if(x.side){x.side=false;layout(x)}
    }
  })
- return {open,close,directory:()=>current&&action(current,'shelf'),
+ return {open,close,organize,canOrganize,reading:()=>current?.doc,directory:()=>current&&action(current,'shelf'),
    select:id=>current&&action(current,'read',id),saveArticle:()=>current?.editor?.save(),syncReading:()=>current?.reading.sync(),layout:()=>current&&layout(current),focus:()=>!!current?.focus}
 })()

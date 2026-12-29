@@ -78,7 +78,7 @@ const Review=(()=>{
    const doc=knowledge?null:notes.find(n=>n.id===basis.id)
    if(!knowledge&&!doc)throw Error('原笔记未找到，请查看快照。')
    if(shown)x.desk.snapshot()
-   Object.assign(x,{loaded:true,notes,bad:unreadable,knowledge,source:knowledge?basis.id:'',
+   Object.assign(x,{loaded:true,notes,bad:unreadable,knowledge,material:knowledge?basis.id:'',anchor:null,
      topic:doc?.topic||'',doc,feed:false,daily:false,preview:true,query:''})
    components=false;scene='review';$('pop').close();home()
  }
@@ -127,14 +127,16 @@ const Review=(()=>{
    if(x.knowledge){
      Knowledge.close();Daily.close()
      x.desk.mount('')
-     const source=x.source
-     x.source=''
-     Knowledge.open(x.zone,{host:$('rvCenter'),source,follow:x.desk.follow,receive:x.desk.receive,note:n=>{
+     const source=x.material,anchor=x.anchor
+     x.material='';x.anchor=null
+     Knowledge.open(x.zone,{host:$('rvCenter'),source,anchor,organize,
+       returnNote:id=>{if(shown&&space===x)action('open',id).catch(e=>toast(e.message))},
+       follow:x.desk.follow,receive:x.desk.receive,note:n=>{
        if(!n||space!==x)return
        const old=x.notes.find(t=>t.id===n.id)
        const doc=old?.rev>n.rev?old:n
        x.notes=[doc,...x.notes.filter(t=>t.id!==doc.id)]
-       go(doc.topic,doc,false,true)
+       x.desk.showNote(doc);go(doc.topic,doc,false,true)
      },back:()=>go(''),chat})
      return
    }
@@ -207,7 +209,7 @@ const Review=(()=>{
    const x=space,n=x.doc
    if(x.feed)return btn('refresh','刷新','refresh')
    if(!n)return ''
-   return (n.research?btn('research','研究原文','back'):'')+tool('star',n.star?'取消收藏':'收藏','star','',n.star?'rv-star':'')+
+   return (n.evidence?btn('basis','核对原文','back'):'')+(n.research?btn('research','研究原文','back'):'')+tool('star',n.star?'取消收藏':'收藏','star','',n.star?'rv-star':'')+
      btn('preview',x.preview?'编辑':'阅读',x.preview?'write':'help')+
      btn('talk','追问','chat','','rv-on')+tool('more','更多操作','dots')
  }
@@ -378,6 +380,7 @@ const Review=(()=>{
    return {topic:k,title,body,date,rev:0,star:false,archived:false}
  }
  function go(k,doc=null,feed=false,preview=false){
+   if(space.doc?.id)space.lastNote=space.doc.id
    const before=chatOpen(),change=!!space.knowledge!==(feed==='knowledge')
    space.desk.snapshot()
    if(space.knowledge)Knowledge.close()
@@ -418,13 +421,73 @@ const Review=(()=>{
        Board.insertReview(val('rvPrompt'))
      })
  }
+ // A verified passage is kept separately from editable interpretation and AI text.
+ function organize(doc,selected,ai=''){
+   const x=space,v=doc.versions[doc.version-1]
+   const quote=selected||Array.from(v.body.slice(0,3200)).slice(0,1600).join('').trim()
+   const targets=x.notes.filter(n=>!n.archived&&!n.research&&!n.evidence)
+   const topic=targets.find(n=>n.id===x.lastNote)?.topic||'reading'
+   const original=v.sources?'研究报告摘录':'原文摘录'
+   modal('<div class="stack"><h2>整理成笔记</h2><small>'+html(v.title+' · v'+doc.version+' · '+v.coverage)+'</small>'+
+     field('rvQuote',original,quote,4,'连续选段，最多 8000 字','text',8000)+
+     '<small>'+(selected?'请核对所选文字。':'默认取开头最多 1600 字，可改选。')+' 保存前将逐字核对，保留来源版本。</small>'+
+     '<details><summary>查看完整原文，重新选择</summary><pre id="rvRaw">'+html(v.body)+'</pre>'+'<button type="button" id="rvPick">使用选段</button>'+'</details>'+
+     (targets.length&&!ai?'<label>保存到<select id="rvTarget"><option value="">新建复盘笔记</option>'+
+       targets.map(n=>'<option value="'+n.id+'">'+html(scopeName(n.topic)+' / '+label(n))+'</option>').join('')+'</select></label>':'')+
+     '<div class="stack" id="rvNewNote"><label>复盘专题<select id="rvDestination">'+optionsFor(topic)+'</select></label>'+
+     field('rvHeading','笔记标题',(doc.displayTitle||v.title).slice(0,160),0,'','text',160)+
+     (ai?field('rvAI','会话摘录 · AI 整理，待核对',ai,4,'','text',40000):'')+
+     field('rvJudgment','我的判断与反例',doc.notes||'',4,'哪些证据会改变我的判断？','text',20000)+
+     field('rvNext','下次回看',doc.reviewAt||'',0,'','date')+'</div>'+
+     '<small id="rvKeep" hidden>只关联原文，保留已有笔记正文与回看日期。</small></div>','确认保存',async()=>{
+       if(!shown||space!==x||!Knowledge.canOrganize(doc))throw Error('材料或草稿已变化，请重新核对。')
+       const target=targets.find(n=>n.id===$('rvTarget')?.value)
+       const passage=val('rvQuote').trim()
+       const start=v.body.indexOf(passage)
+       if(!passage||start<0)throw Error('请从完整原文选择一段连续文字。')
+       const data={scene:'review',...ptr(doc),version:doc.version,quote:passage}
+       if(start===v.body.lastIndexOf(passage)||passage===picked){
+         data.offset=Array.from(v.body.slice(0,passage===picked?offset:start)).length
+       }
+       if(target)data.target=ptr(target)
+       else{
+         const response=$('rvAI')?val('rvAI').trim():''
+         const body=(response?'## AI 整理 · 待核对\n\n'+response+'\n\n':'')+'## 我的判断与反例\n\n'+val('rvJudgment').trim()
+         Object.assign(data,{topic:val('rvDestination'),title:val('rvHeading'),body,reviewAt:val('rvNext')})
+       }
+       const saved=await api('knowledgeNote',data,x.zone)
+       x.notes=[saved,...x.notes.filter(n=>n.id!==saved.id)]
+       if(shown&&space===x&&x.knowledge&&Knowledge.canOrganize(doc)){
+         x.desk.showNote(saved)
+         go(saved.topic,saved,false,true)
+       }
+       toast('已保存笔记与原文依据。')
+     })
+   let picked='',offset=0
+   if($('rvTarget'))$('rvTarget').onchange=e=>{
+     $('rvNewNote').hidden=!!e.target.value;$('rvKeep').hidden=!e.target.value
+   }
+   const button=$('rvPick')
+   button.onmousedown=e=>e.preventDefault()
+   button.onclick=()=>{
+     const sel=getSelection(),raw=$('rvRaw')
+     if(!sel.rangeCount||!raw.contains(sel.anchorNode)||!raw.contains(sel.focusNode)||!sel.toString().trim())return toast('请先选中连续原文。')
+     const text=sel.getRangeAt(0).toString()
+     if(text.trim().length>8000)return toast('选段最多 8000 字。')
+     offset=sel.getRangeAt(0).startOffset+text.length-text.trimStart().length
+     picked=text.trim();$('rvQuote').value=picked;raw.closest('details').open=false
+   }
+ }
  function more(n){
    const text=excerpt(n)
-   modal('<div class="stack"><h2>笔记操作</h2>'+topicSelect('rvMove')+
+   modal('<div class="stack"><h2>笔记操作</h2>'+topicSelect('rvMove')+field('rvDue','下次回看（留空取消）',n.reviewAt||'',0,'','date')+
      '<div class="rv-actions">'+btn('remember','提炼为记忆候选','rules')+btn('task','转为复盘任务','file')+
      btn('copy','复制 Markdown','list')+btn('archive','归档笔记','archive')+'</div></div>','完成',async()=>{
        const k=val('rvMove')
-       if(n.topic!==k){n.topic=k;mark(space);await saveNow();go(k,n,false,true)}
+       const due=val('rvDue')
+       if(n.topic!==k||(n.reviewAt||'')!==due){
+         n.topic=k;n.reviewAt=due;mark(space);await saveNow();go(k,n,false,true)
+       }
      })
    space.selection=text||n.title.trim()
  }
@@ -473,9 +536,14 @@ const Review=(()=>{
       // A material is opened in the full reader, with its citations and version history.
     case 'material':
       if(x.knowledge)await Knowledge.select(k)
-      else{x.source=k;go('',null,'knowledge')}
+      else{x.material=k;go('',null,'knowledge')}
       break
-    case 'research':x.source=note.research.id;go('',null,'knowledge');break
+    case 'basis':{
+      if(!note?.evidence)break
+      x.anchor={...note.evidence,note:note.id};x.material=x.anchor.id
+      go('',null,'knowledge');break
+    }
+    case 'research':x.material=note.research.id;go('',null,'knowledge');break
     case 'overview':x.tab='recent';go('');break
     case 'next':x.question=(x.question+1)%prompts.length;render();break
     case 'answer':openDraft(draft(k,prompts[x.question][1]));break
@@ -484,6 +552,7 @@ const Review=(()=>{
     case 'daily':go('news',null,'daily');break
     case 'topic':if(k==='knowledge'){go('',null,'knowledge');break}go(k,x.notes.find(r=>r.topic===k&&!r.archived&&k!=='news'),k==='news'?'daily':false,true);break
     case 'open':
+      if(!row)throw Error('未找到笔记。')
       if(row.archived){
         modal('<div class="rv-paper"><small>已归档 · '+topics[row.topic][0]+'</small><h1>'+html(label(row))+'</h1>'+markdown(row.body)+'</div>','恢复到专题',async()=>{
           const saved=await api('reviewSave',{scene:'review',note:{...row,archived:false}},x.zone)

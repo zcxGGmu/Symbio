@@ -246,6 +246,15 @@ async function verify(){
  board.insertReview('知识')
  assert.equal(posts.at(-1).scene,'knowledge')
  assert.equal(posts.at(-1).text,'知识')
+ let activeDocument={id:'first'},organized=''
+ Object.assign(env.Knowledge,{reading:()=>activeDocument,canOrganize:doc=>doc===activeDocument,organize:text=>organized=text})
+ await click('extract')
+ activeDocument={id:'next'}
+ emit(slots.at(-1),'knowledge','extract',{text:'迟到的回复'})
+ assert.equal(organized,'')
+ await click('extract')
+ emit(slots.at(-1),'knowledge','extract',{text:'研读记录'})
+ assert.equal(organized,'研读记录')
  assert.equal(drafts.length,3)
  // A desktop shortcut can arrive in the same turn that starts the first boardOpen.
  let finishOpen,fail

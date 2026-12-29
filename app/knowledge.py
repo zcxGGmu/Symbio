@@ -410,6 +410,9 @@ def action(d):
             with writing():return knowledge_study.experiment(d)
         return knowledge_study.study(d)
     with writing():
+        if op=='knowledgeNote':
+            import knowledge_study
+            return knowledge_study.notebook(d)
         if op=='knowledgeNewMarkdown':return new_markdown(d)
         if op=='knowledgeAdd':return capture(d,filed=bool(d.get('subject','').strip()))
         if op=='knowledgeDaily':return from_daily(d)

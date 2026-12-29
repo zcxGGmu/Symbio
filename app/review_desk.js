@@ -153,6 +153,13 @@ const ReviewDesk=(()=>{
      $('rvRows').innerHTML=out
      context()
    }
+   const reference=n=>n?.evidence||n?.research
+   const due=n=>n.reviewAt&&n.reviewAt<=Review.stamp()
+   function showNote(n){
+     p.tab='all';query='';filter=''
+     open.add(n.topic)
+     if(reference(n))p.peer=reference(n).id
+   }
    function library(){
      if(!here())return
      const list=files.filter(f=>match(filter,f.title,f.author,f.tags,f.subject,f.question,f.kind))
@@ -162,16 +169,24 @@ const ReviewDesk=(()=>{
        if(!groups.has(r.subject))groups.set(r.subject,[])
        groups.get(r.subject).push(r)
      }
-     const linked=x.doc?.research?.id
+     const linked=reference(x.doc)?.id
      const group=(k,name,rows,render=item)=>!rows.length?'':folder('fileGroup',k,name,rows.length,!closed.has(k))+
        (closed.has(k)?'':branch(rows.map(render).join('')))
      let out=group('linked','关联原文',list.filter(f=>f.id===linked))
-     out+=group('due','到期复查',list.filter(f=>f.reviewAt&&f.reviewAt<=Review.stamp()))
+     const related=notes().filter(n=>fileDoc&&reference(n)?.id===fileDoc.id&&match(filter,label(n)))
+     const noteRow=n=>row('open',n.id,label(n),'write')
+     out+=group('notes','关联笔记',related,noteRow)
+     out+=group('due','到期回看',[...notes().filter(n=>due(n)&&match(filter,label(n))),...list.filter(due)],n=>n.topic?noteRow(n):item(n))
      for(const [name,rows] of groups)out+=group('dir:'+name,name,rows)
      $('rvFileRows').innerHTML=error?none(html(error)+btn('reloadFiles','重试','refresh')):out||none(filter?'没有匹配的资料':'收录的原文和研究报告会保存在这里。')
    }
    function receive(rows){
      files=rows.filter(available);error=''
+     const ref=x.doc?.evidence
+     if(ref&&$('rvEvidence')){
+       const live=files.find(f=>f.id===ref.id)
+       $('rvEvidence').hidden=!!live&&live.version===ref.version&&(live.epoch||1)===ref.epoch&&x.doc.evidenceCurrent!==false
+     }
      shelf();library();compare();reveal()
    }
    async function refresh(){
@@ -192,6 +207,15 @@ const ReviewDesk=(()=>{
    }
    function readPaper(el,n){
      el.innerHTML='<article class="rv-paper" '+swatch(n.topic)+'><header class="rv-hero"><small>'+html(topics[n.topic][0]+'　 / 　'+n.date+'　 · 　'+n.body.length+' 字')+'</small><h1>'+html(label(n))+'</h1>'+ReviewArt.art(n.topic)+'</header><div class="rv-prose"></div></article>'
+     const ref=n.evidence
+     if(ref){
+       const primary=el.id==='rvMain'
+       el.querySelector('.rv-hero').insertAdjacentHTML('afterend','<section class="rv-source">'+
+         '<strong>'+html(ref.title)+'</strong><small>v'+ref.version+' · 第 '+ref.line+' 行 · '+html(ref.coverage)+'</small>'+
+         (primary?'<span id="rvEvidence" class="rv-error" hidden>依据已变化或暂不可用，请重新核对。</span>':'')+
+         '<blockquote>'+html(ref.quote)+'</blockquote>'+(primary?btn('basis','核对出处','back')+btn('verify','并排对照','compare'):'')+'</section>')
+     }
+     if(n.reviewAt)el.querySelector('.rv-hero small').append('　·　'+(due(n)?'已到回看日':'回看')+' '+n.reviewAt)
      if(n.body.trim())KnowledgeEditor.preview(el.querySelector('.rv-prose'),n.body)
      track(el,n.id)
    }
@@ -201,7 +225,7 @@ const ReviewDesk=(()=>{
      panel.hidden=p.mode!=='pair'
      if(panel.hidden)return
      const candidates=[...notes(),...files].filter(n=>n.id!==current()?.id)
-     const item=candidates.find(n=>n.id===p.peer)||candidates.find(n=>n.id===x.doc?.research?.id)||candidates[0]
+     const item=candidates.find(n=>n.id===p.peer)||candidates.find(n=>n.id===reference(x.doc)?.id)||candidates[0]
      if(!item){delete panel.dataset.id;panel.innerHTML=none('选择或收录另一份材料后即可对照。');return}
      if(panel.dataset.id===item.id&&panel.querySelector('select')?.length===candidates.length)return
      const id=item.id
@@ -221,7 +245,7 @@ const ReviewDesk=(()=>{
        el.innerHTML='<article class="rv-paper"><small>'+html(doc.kind+' · v'+doc.version+' · '+v.coverage)+'</small><h1>'+
          html(doc.displayTitle||v.title)+'</h1><div class="rv-prose"></div></article>'
        const prose=el.querySelector('.rv-prose')
-       if(v.origin)prose.textContent=v.body
+       if(v.origin){prose.style.whiteSpace='pre-wrap';prose.textContent=v.body}
        else KnowledgeEditor.preview(prose,v.body)
        track(el,id)
      }).catch(e=>{if(el.isConnected)el.textContent=e.message})
@@ -256,6 +280,9 @@ const ReviewDesk=(()=>{
    }
    function action(a,k){
      switch(a){
+       case 'verify':
+         if(!files.some(r=>r.id===x.doc.evidence.id))throw Error('原文暂不可用，可查看笔记中的摘录。')
+         p.peer=x.doc.evidence.id;action('mode','pair');break
        case 'group':if(open.has(k))open.delete(k);else open.add(k);shelf();break
        case 'fileGroup':if(closed.has(k))closed.delete(k);else closed.add(k);library();break
        case 'shelfTab':p.tab=k;shelf();break
@@ -278,7 +305,7 @@ const ReviewDesk=(()=>{
      if(drawer){drawer='';layout()}
      else if(p.mode!=='desk')action('mode','desk')
    }
-   return {p,mount,resume,snapshot,detach,remember,action,escape,shelf,layout,follow,receive,context}
+   return {p,showNote,mount,resume,snapshot,detach,remember,action,escape,shelf,layout,follow,receive,context}
  }
  return {create}
 })()

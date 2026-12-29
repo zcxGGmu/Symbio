@@ -137,6 +137,23 @@ def current(ref):
     return bind(ref)==ref
 
 
+def notebook(d):
+    """Bind a local passage under the same write lock as source version changes."""
+    item = library.require(d)
+    check(item['state'] not in ('已忽略', '已撤回'), '请先核对材料状态。')
+    check(d['version'] == item['version'], '请先切回当前版本。')
+    basis = bind(dict(pointer(item), quote=d['quote'], offset=d.get('offset')))
+    if d.get('target'):
+        target = d['target']
+        note = review.load(review.storage() / (ident(target['id']) + '.json'))
+        check(note['rev'] == target['rev'], '笔记已更新，请重新选择。')
+    else:
+        note = dict(topic=d['topic'], title=d['title'], body=d['body'], rev=0,
+                    date=date.today().isoformat(), reviewAt=d.get('reviewAt', ''),
+                    archived=False, star=False)
+    return review.action(dict(scene='review', op='reviewSave', note=note), evidence=basis)
+
+
 DECISIONS=('待验证','已有','存在差距','暂不采用')
 
 
