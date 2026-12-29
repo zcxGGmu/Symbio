@@ -428,17 +428,21 @@ function mountRail(){
  window.addEventListener('compositionstart',()=>{composing=true})
  window.addEventListener('compositionend',()=>{composing=false;resume()})
  window.addEventListener('resize',resize)
- const height=new ResizeObserver(()=>{
-   const px=$('topNavigation').offsetHeight
-   if(px&&ui())document.body.style.setProperty('--rail-top',px+'px')
+ // A wrapping toolbar can add or remove a scrollbar, resizing all three bars.
+ // Read their final heights together and update the grid outside observer delivery.
+ let measureFrame=0
+ const bars=new ResizeObserver(()=>{
+   if(measureFrame)return
+   measureFrame=requestAnimationFrame(()=>{
+     measureFrame=0
+     const top=$('topNavigation').offsetHeight,banner=$('banner').offsetHeight,board=$('boardbar').offsetHeight
+     const style=document.body.style
+     if(top&&ui())style.setProperty('--rail-top',top+'px')
+     style.setProperty('--height-banner',banner+'px')
+     style.setProperty('--height-boardbar',board+'px')
+   })
  })
- height.observe($('topNavigation'))
- // Measure the toolbar and practice banner independently, including wrapped lines.
- const bars=new ResizeObserver(entries=>{
-   for(const {target} of entries){
-     document.body.style.setProperty('--height-'+target.id,target.offsetHeight+'px')
-   }
- })
+ bars.observe($('topNavigation'))
  bars.observe($('banner'))
  bars.observe($('boardbar'))
  let knowledge=false
@@ -478,7 +482,6 @@ function navigation(){
 }
 function follow(where){
  const dashboard=!scene&&where==='home'
- $('boardbar').classList.toggle('lh-controls',scene==='inspiration'&&where!=='help')
  document.body.classList.toggle('on-home',dashboard)
  if($('hmodal').open)$('hmodal').close()
  observer.disconnect()

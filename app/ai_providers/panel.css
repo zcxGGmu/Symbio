@@ -74,3 +74,11 @@
  .cx-top button{padding-inline:4px}
  #p-native .widgetHead .moveZone>svg{display:none}
 }
+
+[data-ui=lanhuan] .cx .cx-top{padding:7px var(--lh-inset);color:var(--lh-dim);border-color:var(--lh-rule)}
+[data-ui=lanhuan] .cx :is(.cx-top,.cx-actions,.cx-ok) button{font:var(--lh-control);border-radius:16px}
+[data-ui=lanhuan] .cx .cx-q{background:var(--lh-selected);font:var(--lh-copy)}
+[data-ui=lanhuan] .cx .cx-mark{background:var(--lh-selected);color:var(--lh-ice)}
+[data-ui=lanhuan] .cx .cx-tools{color:var(--lh-body);gap:5px}
+[data-ui=lanhuan] :is(.cx,.cx-sheet) :is(.cx-pop,.cx-sheet){border-color:var(--lh-line);background:var(--lh-panel);box-shadow:var(--lh-shadow)}
+[data-ui=lanhuan] .cx .cx-box textarea{font:var(--lh-copy);color:var(--lh-body)}

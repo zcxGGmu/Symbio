@@ -146,94 +146,95 @@ body.invest-mode #p-native .widgetHead button{color:#eef0f6;background:#22252d;b
 body.invest-mode #p-native .widgetHead #investQuote{color:#edc77f}
 body.invest-mode #p-native .sizer{display:none}
 
-/* Inspiration pilot. Keep business keys, the viewport breakpoint and the
+/* Shared component boards. Keep business keys, the viewport breakpoint and the
    horizontal / vertical gap in sync with the pointer math in startDrag. */
 .boardContext{display:none}
-[data-ui=lanhuan] #shome.inspiration-board{
+[data-ui=lanhuan] #shome.component-board{
  --width:calc(100% - 2 * var(--lh-gutter));background:var(--lh-bg)
 }
-[data-ui=lanhuan] .inspiration-board :is(#boardbar,#studio,#pop){
- --bg:var(--lh-bg);--base:var(--lh-panel);--ink:var(--lh-text);--sub:var(--lh-dim);--soft:var(--lh-dim);
- --body-text:var(--lh-body);--field:var(--lh-field);--line:var(--lh-rule);--muted-bg:var(--lh-layer);
- --accent:var(--lh-primary);--on-accent:var(--lh-on);--accent-line:var(--lh-line);
- --deep:var(--lh-active);--pale:var(--lh-selected);--gold:var(--lh-warm);--rust:var(--lh-danger);
- color:var(--lh-text);font:var(--lh-copy)
-}
-[data-ui=lanhuan] #shome.inspiration-board #boardbar{
+[data-ui=lanhuan] #shome.component-board #boardbar{
  margin:0 auto;min-height:var(--lh-toolbar);gap:10px;padding-block:8px;flex-wrap:wrap
 }
-[data-ui=lanhuan] #shome.inspiration-board .boardName{gap:10px;flex-wrap:wrap}
-[data-ui=lanhuan] #shome.inspiration-board .boardName>b{display:none}
-[data-ui=lanhuan] #shome.inspiration-board .boardContext{display:inline-flex;align-items:center;font:var(--lh-control);letter-spacing:.03em;color:var(--lh-body)}
-[data-ui=lanhuan] #shome.inspiration-board .boardActions{gap:8px;flex-wrap:wrap;margin-left:auto}
-[data-ui=lanhuan] #shome.inspiration-board #boardStatus{
+[data-ui=lanhuan] #shome.component-board .boardName{gap:10px;flex-wrap:wrap}
+[data-ui=lanhuan] #shome.component-board .boardName>b{display:none}
+[data-ui=lanhuan] #shome.component-board .boardContext{display:inline-flex;align-items:center;font:var(--lh-control);letter-spacing:.03em;color:var(--lh-body)}
+[data-ui=lanhuan] #shome.component-board .boardActions{gap:8px;flex-wrap:wrap;margin-left:auto}
+[data-ui=lanhuan] #shome.component-board #boardStatus{
  display:inline-flex;font:var(--lh-minor);padding-left:10px;border-radius:0;border-left:1px solid var(--lh-line)
 }
-[data-ui=lanhuan] .inspiration-board #boardStatus:not(.fault):before,
-[data-ui=lanhuan] .inspiration-board #nativeLamp.online{background:var(--lh-active);width:6px;height:6px;box-shadow:0 0 8px #71dbc74a}
-[data-ui=lanhuan] #shome.inspiration-board #studio.canvas{
+[data-ui=lanhuan] .component-board #boardStatus:not(.fault):before,
+[data-ui=lanhuan] .component-board #nativeLamp.online{background:var(--lh-active);width:6px;height:6px;box-shadow:0 0 8px #71dbc74a}
+[data-ui=lanhuan] #shome.component-board #studio.canvas{
  --room:calc(100dvh - var(--nav-height) - var(--height-banner,0px) - var(--height-boardbar,60px) - 14px);
  gap:var(--lh-gap);padding-bottom:14px;grid-auto-rows:max(42px,calc((var(--room) - 9 * var(--lh-gap))/10))
 }
-[data-ui=lanhuan] .inspiration-board #studio .widget{border-radius:var(--lh-radius);border-color:var(--lh-line);box-shadow:var(--lh-shadow);background:var(--lh-surface)}
-[data-ui=lanhuan] .inspiration-board #studio.editing .widget{border-color:var(--lh-primary)}
-[data-ui=lanhuan] .inspiration-board #studio .widgetHead{
+[data-ui=lanhuan] .component-board #studio .widget{border-radius:var(--lh-radius);border-color:var(--lh-line);box-shadow:var(--lh-shadow);background:var(--lh-surface)}
+[data-ui=lanhuan] .component-board #studio.editing .widget{border-color:var(--lh-primary)}
+[data-ui=lanhuan] .component-board #studio .widgetHead{
  min-height:var(--lh-head);padding:5px 10px 5px 14px;gap:7px;background:transparent;border-color:var(--lh-rule)
 }
-[data-ui=lanhuan] .inspiration-board #studio.editing .widgetHead{background:var(--lh-selected)}
-[data-ui=lanhuan] .inspiration-board .moveZone{min-height:36px;gap:8px}
-[data-ui=lanhuan] .inspiration-board .moveZone b{font:var(--lh-heading)}
-[data-ui=lanhuan] .inspiration-board .moveZone svg{width:16px;height:16px;color:var(--lh-ice)}
-[data-ui=lanhuan] .inspiration-board .grip{width:9px;opacity:.55}
-[data-ui=lanhuan] .inspiration-board .moveZone:hover .grip{opacity:1}
-[data-ui=lanhuan] .inspiration-board :is(#p-work,#p-steps) .moveZone svg{color:var(--lh-active)}
-[data-ui=lanhuan] .inspiration-board :is([id^=p-note],#p-memory,#p-due) .moveZone svg{color:var(--lh-warm)}
-[data-ui=lanhuan] .inspiration-board .widgetHead .panelTools{gap:2px}
-[data-ui=lanhuan] .inspiration-board .panelTools .bc{font:var(--lh-minor);padding:4px 7px;color:var(--lh-dim)}
-[data-ui=lanhuan] .inspiration-board .panelTools .only{width:29px;height:29px;padding:0}
-[data-ui=lanhuan] .inspiration-board .panelTools .bc:hover{background:var(--lh-hover);color:var(--lh-text)}
-[data-ui=lanhuan] .inspiration-board .sheetNote{padding:14px var(--lh-inset);background:none;font:var(--lh-copy);line-height:1.9;color:var(--lh-body)}
-[data-ui=lanhuan] .inspiration-board .sheetNote:focus{background:var(--lh-hover)}
-[data-ui=lanhuan] .inspiration-board :is(.frameBox,.startup,#chat,.cx){background:var(--lh-field)}
-[data-ui=lanhuan] .inspiration-board :is(.cx-box,.composeBox){
+[data-ui=lanhuan] .component-board #studio.editing .widgetHead{background:var(--lh-selected)}
+[data-ui=lanhuan] .component-board .moveZone{min-height:36px;gap:8px}
+[data-ui=lanhuan] .component-board .moveZone b{font:var(--lh-heading)}
+[data-ui=lanhuan] .component-board .moveZone svg{width:16px;height:16px;color:var(--lh-ice)}
+[data-ui=lanhuan] .component-board .grip{width:9px;opacity:.55}
+[data-ui=lanhuan] .component-board .moveZone:hover .grip{opacity:1}
+[data-ui=lanhuan] .component-board :is(#p-work,#p-steps) .moveZone svg{color:var(--lh-active)}
+[data-ui=lanhuan] .component-board :is([id^=p-note],#p-memory,#p-due) .moveZone svg{color:var(--lh-warm)}
+[data-ui=lanhuan] .component-board .widgetHead .panelTools{gap:2px}
+[data-ui=lanhuan] .component-board .panelTools .bc{font:var(--lh-minor);padding:4px 7px;color:var(--lh-dim)}
+[data-ui=lanhuan] .component-board .panelTools .only{width:29px;height:29px;padding:0}
+[data-ui=lanhuan] .component-board .panelTools .bc:hover{background:var(--lh-hover);color:var(--lh-text)}
+[data-ui=lanhuan] .component-board .sheetNote{padding:14px var(--lh-inset);background:none;font:var(--lh-copy);line-height:1.9;color:var(--lh-body)}
+[data-ui=lanhuan] .component-board .sheetNote:focus{background:var(--lh-hover)}
+[data-ui=lanhuan] :is(.frameBox,.startup,#chat,.cx){background:var(--lh-field)}
+[data-ui=lanhuan] :is(.cx-box,.composeBox){
  background:var(--lh-surface);border-color:var(--lh-line);border-radius:20px;box-shadow:var(--lh-shadow)
 }
-[data-ui=lanhuan] .inspiration-board :is(.cx-box,.composeBox):focus-within{border-color:var(--lh-primary)}
-[data-ui=lanhuan] .inspiration-board #studio #main{padding:14px var(--lh-inset) 20px}
-[data-ui=lanhuan] .inspiration-board #main .tasks>.line{flex-wrap:wrap;gap:12px}
-[data-ui=lanhuan] .inspiration-board #main :is(h2,h3,.item strong){font:var(--lh-heading)}
-[data-ui=lanhuan] .inspiration-board #main .link{font:var(--lh-control)}
-[data-ui=lanhuan] .inspiration-board #main .item{padding:14px 4px;gap:10px;background:none}
-[data-ui=lanhuan] .inspiration-board #main .item:hover{background:var(--lh-hover)}
-[data-ui=lanhuan] .inspiration-board #main :is(.tag,.total){border-radius:16px;font:var(--lh-minor)}
-[data-ui=lanhuan] .inspiration-board #main .tag:not(.quiet,.warm){background:var(--lh-current);color:var(--lh-active)}
-[data-ui=lanhuan] .inspiration-board #main :is(.taskCount,.item small){font:var(--lh-minor)}
-[data-ui=lanhuan] .inspiration-board #main .item small{line-height:1.7}
-[data-ui=lanhuan] .inspiration-board :is(#main,#pop) :is(input:not([type=checkbox]),textarea,select){
+[data-ui=lanhuan] :is(.cx-box,.composeBox):focus-within{border-color:var(--lh-primary)}
+[data-ui=lanhuan] .component-board #studio #main{padding:14px var(--lh-inset) 20px}
+[data-ui=lanhuan] .component-board #main .tasks>.line{flex-wrap:wrap;gap:12px}
+[data-ui=lanhuan] .component-board #main :is(h2,h3,.item strong){font:var(--lh-heading)}
+[data-ui=lanhuan] .component-board #main .link{font:var(--lh-control)}
+[data-ui=lanhuan] .component-board #main .item{padding:14px 4px;gap:10px;background:none}
+[data-ui=lanhuan] .component-board #main .item:hover{background:var(--lh-hover)}
+[data-ui=lanhuan] .component-board #main :is(.tag,.total){border-radius:16px;font:var(--lh-minor)}
+[data-ui=lanhuan] .component-board #main .tag:not(.quiet,.warm){background:var(--lh-current);color:var(--lh-active)}
+[data-ui=lanhuan] .component-board #main :is(.taskCount,.item small){font:var(--lh-minor)}
+[data-ui=lanhuan] .component-board #main .item small{line-height:1.7}
+[data-ui=lanhuan] .component-board :is(#main,#pop) :is(input:not([type=checkbox]),textarea,select){
  border-color:var(--lh-rule);border-radius:10px;background:var(--lh-field);color:var(--lh-body)
 }
-[data-ui=lanhuan] .inspiration-board :is(#main,#pop) button:not(.item,.link){
+[data-ui=lanhuan] .component-board :is(#main,#pop) button:not(.item,.link){
  min-height:var(--lh-height);font:var(--lh-control);border-radius:18px;border-color:var(--lh-line)
 }
-[data-ui=lanhuan] .inspiration-board #pop{border-radius:var(--lh-radius);border:1px solid var(--lh-line);padding:20px}
-[data-ui=lanhuan] .inspiration-board #pop .actions{bottom:-20px}
-[data-ui=lanhuan] .inspiration-board #pop .shelf button{background:var(--lh-hover);border-radius:12px}
-[data-ui=lanhuan] .inspiration-board #pop .shelf button:hover{background:var(--lh-selected)}
-[data-ui=lanhuan] .inspiration-board :is(#studio,#pop) :is(button,input,select,textarea):focus-visible{outline:2px solid var(--lh-primary);outline-offset:-2px}
+[data-ui=lanhuan] .component-board #pop{border-radius:var(--lh-radius);border:1px solid var(--lh-line);padding:20px}
+[data-ui=lanhuan] .component-board #pop .actions{bottom:-20px}
+[data-ui=lanhuan] .component-board #pop .shelf button{background:var(--lh-hover);border-radius:12px}
+[data-ui=lanhuan] .component-board #pop .shelf button:hover{background:var(--lh-selected)}
+[data-ui=lanhuan] .component-board :is(#studio,#pop) :is(button,input,select,textarea):focus-visible{outline:2px solid var(--lh-primary);outline-offset:-2px}
 @container(max-width:430px){
- [data-ui=lanhuan] .inspiration-board #studio .widgetHead{padding-inline:8px;gap:3px}
- [data-ui=lanhuan] .inspiration-board .panelTools .bc{padding-inline:4px}
- [data-ui=lanhuan] .inspiration-board .panelTools .only{width:25px}
- [data-ui=lanhuan] .inspiration-board .moveZone b{font-size:var(--fs-13)}
+ [data-ui=lanhuan] .component-board #studio .widgetHead{padding-inline:8px;gap:3px}
+ [data-ui=lanhuan] .component-board .panelTools .bc{padding-inline:4px}
+ [data-ui=lanhuan] .component-board .panelTools .only{width:25px}
+ [data-ui=lanhuan] .component-board .moveZone b{font-size:var(--fs-13)}
 }
 @container(max-width:340px){
- [data-ui=lanhuan] .inspiration-board #studio .widgetHead{flex-wrap:wrap}
- [data-ui=lanhuan] .inspiration-board .moveZone{flex:1 0 max-content}
- [data-ui=lanhuan] .inspiration-board .panelTools{margin-left:auto}
+ [data-ui=lanhuan] .component-board #studio .widgetHead{flex-wrap:wrap}
+ [data-ui=lanhuan] .component-board .moveZone{flex:1 0 max-content}
+ [data-ui=lanhuan] .component-board .panelTools{margin-left:auto}
 }
 @media(max-width:899px){
- [data-ui=lanhuan] #shome.inspiration-board #studio.canvas{grid-auto-rows:max(43px,calc((var(--room) - 8 * var(--lh-gap))/9))}
+ [data-ui=lanhuan] #shome.component-board #studio.canvas{grid-auto-rows:max(43px,calc((var(--room) - 8 * var(--lh-gap))/9))}
 }
-[data-ui=lanhuan] .inspiration-board #boardbar button,
-[data-ui=lanhuan] .inspiration-board #studio .widget{scroll-margin-top:calc(var(--nav-height) + 8px)}
-[data-ui=lanhuan] .inspiration-board #main .panel{background:none}
+[data-ui=lanhuan] .component-board #boardbar button,
+[data-ui=lanhuan] .component-board #studio .widget{scroll-margin-top:calc(var(--nav-height) + 8px)}
+[data-ui=lanhuan] .component-board #main .panel{background:none}
+[data-ui=lanhuan] .component-board .todo{padding-block:9px;color:var(--lh-body)}
+[data-ui=lanhuan] .component-board .todo:has(input:checked){color:var(--lh-dim)}
+[data-ui=lanhuan] .component-board .todo:has(input:checked) label{text-decoration:line-through}
+[data-ui=lanhuan] .component-board #main .edit .stack{gap:var(--lh-gap)}
+[data-ui=lanhuan] .component-board #main .edit :is(.tip,.checks){border-radius:10px;overflow-wrap:anywhere}
+[data-ui=lanhuan] .component-board #main .item:focus-visible{background:var(--lh-selected)}
+[data-ui=lanhuan] .component-board #main .tasks .tools{gap:8px;flex-wrap:wrap}
+[data-ui=lanhuan] .component-board #main .tasks .tools :is(input,select){font:var(--lh-control);min-height:var(--lh-height)}

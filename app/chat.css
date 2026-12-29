@@ -78,3 +78,12 @@ body:has(#studio.split){--width:min(95%,1600px)}
  .split .tasks .tools input{width:100%}
 }
 @media(max-width:360px){.chatTools .chatGlyph:last-child{display:none}}
+
+/* Keep the conversation, history and permission flow mounted. */
+[data-ui=lanhuan] #chat .chatHead{padding:10px var(--lh-inset);min-height:var(--lh-head);background:var(--lh-panel)}
+[data-ui=lanhuan] #chat .chatName{font:var(--lh-heading)}
+[data-ui=lanhuan] #chat :is(.chatTools,.msgActions) button{border-radius:14px;font:var(--lh-minor)}
+[data-ui=lanhuan] #chat .chatWelcome h3{font:var(--lh-title)}
+[data-ui=lanhuan] #chat .composer{padding-inline:var(--lh-inset)}
+[data-ui=lanhuan] #chat .composeBox textarea{font:var(--lh-copy);color:var(--lh-body)}
+[data-ui=lanhuan] #chat .chatFoot{color:var(--lh-dim);font:var(--lh-minor)}

@@ -74,12 +74,12 @@ const Board=(()=>{
    if(!on||rec?.key!==next){rec=null;editing=false}
    $('boardbar').hidden=!on
    document.body.classList.toggle('arranged',on)
-   document.body.classList.toggle('inspiration-board',on&&scene==='inspiration')
+   const workbench=on&&[Invest,Maker,BookDesk].find(module=>module.active())
+   document.body.classList.toggle('component-board',on&&!workbench&&!(scene==='review'&&Review.active()))
    $('studio').className=on?'canvas':''
    $('studio').querySelectorAll('.widget').forEach(el=>el.hidden=on||el.id!=='p-work')
    hidePanel()
    if(!on){Chat.follow(where,false);return}
-   const workbench=[Invest,Maker,BookDesk].find(module=>module.active())
    if(workbench){
      rec=null;editing=false;Chat.follow(where,false)
      $('studio').hidden=true;$('boardbar').hidden=true
@@ -115,7 +115,7 @@ const Board=(()=>{
  }
  function toolbar(){
    if(Review.active()){Review.toolbar();return}
-   $('boardbar').innerHTML='<div class="boardName">'+(['media','video'].includes(scene)?'<button class="bc" id="makerBack">返回创作页</button>':'')+(scene==='invest'?'<button class="bc" id="investBack">返回投资终端</button>':'')+(scene==='review'?'<button class="bc" data-rv="library">复盘笔记</button>':'')+'<b>'+html(sc(scene))+'</b>'+(scene==='inspiration'?'<span class="boardContext">组件画布</span>':'')+'<button id="boardStatus" data-board="retry"></button></div><div class="boardActions">'+
+   $('boardbar').innerHTML='<div class="boardName">'+(['media','video'].includes(scene)?'<button class="bc" id="makerBack">返回创作页</button>':'')+(scene==='invest'?'<button class="bc" id="investBack">返回投资终端</button>':'')+(scene==='review'?'<button class="bc" data-rv="library">复盘笔记</button>':'')+'<b>'+html(sc(scene))+'</b><span class="boardContext">组件画布</span><button id="boardStatus" data-board="retry"></button></div><div class="boardActions">'+
     (compact.matches?control('jump','work','工作区','work'):'')+
     (editing?control('undo','','撤销','back'):'')+
     control('catalog','','添加组件','add','prominent')+
@@ -671,7 +671,7 @@ const Board=(()=>{
    $('studio').classList.remove('dragging');d.el.classList.remove('picked')
    setTimeout(()=>delete d.handle.dataset.cancelClick,100)
    // A resized viewport invalidates the pointer's original grid step.
-   if(scene==='inspiration'&&(d.width!==innerWidth||d.height!==innerHeight))cancel=true
+   if(d.width!==innerWidth||d.height!==innerHeight)cancel=true
    if(!cancel&&d.next&&JSON.stringify(d.next)!==JSON.stringify(d.rows)){
      undoPoint();rec.b[size()]=d.next;save();toolbar()
    }

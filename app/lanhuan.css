@@ -28,6 +28,12 @@
 @media(max-width:1100px){:root[data-ui=lanhuan]{--lh-gutter:14px;--lh-inset:13px}}
 
 [data-ui=lanhuan] #shome{
+ --bg:var(--lh-bg);--base:var(--lh-panel);--ink:var(--lh-text);--sub:var(--lh-dim);--soft:var(--lh-dim);
+ --body-text:var(--lh-body);--field:var(--lh-field);--line:var(--lh-rule);--muted-bg:var(--lh-layer);
+ --accent:var(--lh-primary);--on-accent:var(--lh-on);--accent-line:var(--lh-line);--rail-bg:var(--lh-rail);
+ --deep:var(--lh-active);--pale:var(--lh-selected);--accent-bg:var(--lh-selected);--gold:var(--lh-warm);
+ --rust:var(--lh-danger);--shadow:var(--lh-shadow);color:var(--lh-text);background:var(--lh-bg);
+ font:var(--lh-copy);accent-color:var(--lh-primary);min-height:100dvh;
  --baseH:var(--lh-bg);--topH:var(--lh-panel);--panelH:var(--lh-panel);--altH:var(--lh-layer);
  --darkH:var(--lh-field);--borderH:var(--lh-line);--subtleH:var(--lh-rule);
  --inkH:var(--lh-text);--copyH:var(--lh-body);--mutedH:var(--lh-dim);
@@ -35,25 +41,25 @@
  --radH:var(--lh-radius);--fontH:var(--lh-font);--padH:var(--lh-gutter)
 }
 /* Shared controls, deliberately excluding tools inside other workbenches. */
-[data-ui=lanhuan] #shome :is(.happ,.lh-controls) :is(.hbtn,.bc){
+[data-ui=lanhuan] #shome :is(.happ,.component-board :where(#boardbar)) :is(.hbtn,.bc){
  min-height:var(--lh-height);font:var(--lh-control);border-radius:20px;padding:6px 14px;
  color:var(--lh-body);background:var(--lh-hover);border:1px solid var(--lh-line);
  transition:background-color var(--lh-speed),border-color var(--lh-speed)
 }
-[data-ui=lanhuan] #shome :is(.happ,.lh-controls) :is(.hbtn,.bc):enabled:hover{border-color:var(--lh-dim);color:var(--lh-text)}
-[data-ui=lanhuan] #shome :is(.happ,.lh-controls) :is(.hbtn.hmain,.bc.prominent){
+[data-ui=lanhuan] #shome :is(.happ,.component-board :where(#boardbar)) :is(.hbtn,.bc):enabled:hover{border-color:var(--lh-dim);color:var(--lh-text)}
+[data-ui=lanhuan] #shome :is(.happ,.component-board :where(#boardbar)) :is(.hbtn.hmain,.bc.prominent){
  background:var(--lh-primary);color:var(--lh-on);border-color:transparent;font-weight:560
 }
-[data-ui=lanhuan] #shome :is(.happ,.lh-controls) :is(.hbtn.hmain,.bc.prominent):enabled:hover{
+[data-ui=lanhuan] #shome :is(.happ,.component-board :where(#boardbar)) :is(.hbtn.hmain,.bc.prominent):enabled:hover{
  background:color-mix(in srgb,var(--lh-primary),var(--lh-text) 14%);color:var(--lh-on)
 }
-[data-ui=lanhuan] #shome :is(.happ,.lh-controls) button:enabled:active{filter:brightness(.88)}
-[data-ui=lanhuan] #shome :is(.happ,.lh-controls) :is(button,input,textarea,select):focus-visible{
+[data-ui=lanhuan] #shome :is(.happ,.component-board :where(#boardbar)) button:enabled:active{filter:brightness(.88)}
+[data-ui=lanhuan] #shome :is(.happ,.component-board :where(#boardbar)) :is(button,input,textarea,select):focus-visible{
  outline:2px solid var(--lh-primary);outline-offset:-2px
 }
-[data-ui=lanhuan] #shome :is(.happ,.lh-controls) button:disabled{opacity:.55;cursor:default}
-[data-ui=lanhuan] #shome :is(.happ,.lh-controls) button[aria-busy=true]{opacity:.8;cursor:progress}
-[data-ui=lanhuan] #shome :is(.happ,.lh-controls) :is(.fault,.danger,[aria-invalid=true]){color:var(--lh-danger);border-color:currentColor}
+[data-ui=lanhuan] #shome :is(.happ,.component-board :where(#boardbar)) button:disabled{opacity:.55;cursor:default}
+[data-ui=lanhuan] #shome :is(.happ,.component-board :where(#boardbar)) button[aria-busy=true]{opacity:.8;cursor:progress}
+[data-ui=lanhuan] #shome :is(.happ,.component-board :where(#boardbar)) :is(.fault,.danger,[aria-invalid=true]){color:var(--lh-danger);border-color:currentColor}
 [data-ui=lanhuan] #shome .happ .hsegment button{min-height:30px;font:var(--lh-minor);border-radius:18px}
 [data-ui=lanhuan] #shome .happ .hsegment button[aria-pressed=true]{
  color:var(--lh-primary);background:var(--lh-selected);opacity:1;box-shadow:inset 0 0 0 1px var(--lh-line);font-weight:550
@@ -142,3 +148,39 @@
  #shome[data-rail] #hmainbar .hfind span{display:none}
  #shome[data-rail] #hmainbar .hglobal{gap:2px}
 }
+
+/* Local tools and task dialogs share the panel language. Reading surfaces and
+   professional controls have their own rules inside their shadow roots. */
+[data-ui=lanhuan] #shome :is(#appearance,#pop){color:var(--lh-text);font:var(--lh-copy)}
+[data-ui=lanhuan] #shome :is(#pop,#hmodal){
+ border:1px solid var(--lh-line);border-radius:var(--lh-radius);background:var(--lh-panel);
+ box-shadow:0 18px 56px #02091145
+}
+[data-ui=lanhuan] :is(#pop,#hmodal)::backdrop{background:#02091176;backdrop-filter:blur(4px)}
+[data-ui=lanhuan] #appearance .ap-page{padding-block:clamp(24px,5cqw,48px)}
+[data-ui=lanhuan] #appearance :is(.ap-size,.pref-group){background:var(--lh-surface);border-radius:var(--lh-radius);box-shadow:var(--lh-shadow)}
+[data-ui=lanhuan] #appearance .ap-modes{background:var(--lh-field);border:1px solid var(--lh-rule);border-radius:20px}
+[data-ui=lanhuan] #appearance .ap-modes button{border-radius:18px;font:var(--lh-control)}
+[data-ui=lanhuan] #appearance .ap-modes button[aria-pressed=true]{background:var(--lh-selected);color:var(--lh-primary)}
+[data-ui=lanhuan] #appearance #settingsCategories button{font:var(--lh-control);color:var(--lh-nav)}
+[data-ui=lanhuan] #appearance #settingsCategories button[aria-current]{background:var(--lh-current);color:var(--lh-active);box-shadow:inset 2px 0 var(--lh-active)}
+[data-ui=lanhuan] :is(#appearance,#pop) h2{font:var(--lh-heading)}
+[data-ui=lanhuan] #shome:not(.arranged,.on-home) #main{max-width:1280px;padding-bottom:var(--lh-gutter)}
+[data-ui=lanhuan] #main:is([data-view=mail],[data-view=rules],[data-view=grow],[data-view=help]) :is(.panel,.paper,.rule){
+ border-color:var(--lh-rule);border-radius:var(--lh-radius);background:var(--lh-surface);box-shadow:var(--lh-shadow)
+}
+[data-ui=lanhuan] #main :is(.heading,.kicker){row-gap:8px}
+[data-ui=lanhuan] #main .heading h1{font:580 calc(23px + var(--font-delta))/1.42 var(--lh-font)}
+[data-ui=lanhuan] #main :is(.panel,.paper) :is(h2,h3){font:var(--lh-heading)}
+[data-ui=lanhuan] :is(#main:not([data-view=home]),#pop) :is(button:not(.link,.item,.only,.bc),.tag){
+ font:var(--lh-control);border-radius:20px;white-space:normal;overflow-wrap:anywhere
+}
+[data-ui=lanhuan] :is(#main,#pop) :is(.primary,[data-act=save]):not(:disabled){
+ color:var(--lh-on);background:var(--lh-primary);border-color:transparent;font-weight:550
+}
+[data-ui=lanhuan] :is(#main,#pop) :is(.primary,[data-act=save]):enabled:hover{filter:brightness(1.08)}
+[data-ui=lanhuan] :is(#main,#appearance,#pop) :is(input:not([type]),input[type=text],input[type=search],input[type=date],select,textarea){
+ color:var(--lh-body);border-color:var(--lh-line);background:var(--lh-field);border-radius:10px
+}
+[data-ui=lanhuan] :is(#main,#pop,#appearance,#chat,.cx) :is(button,summary,a,input,textarea,select):focus-visible{outline:2px solid var(--lh-primary);outline-offset:-2px}
+[data-ui=lanhuan] #notice{background:var(--lh-layer);color:var(--lh-text);border:1px solid var(--lh-line);border-radius:16px}

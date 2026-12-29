@@ -65,6 +65,35 @@
      assert(document.documentElement.scrollWidth<=innerWidth+1,'horizontal overflow '+innerWidth)
    }
  }
+ async function checkTaskBoard(id){
+   await until(()=>$('boardStatus')&&$('query'),'task board '+id)
+   const layout=()=>api('boardOpen',{scene:id}).then(b=>JSON.stringify(b))
+   const before=await layout()
+   hit(q('#boardbar [data-board=catalog]'),'components '+id)
+   await click('#main [data-act=new]')
+   const fields=S.scenes[id].fields
+   for(const [i,name] of fields.entries()){
+     const field=$('f'+i)
+     assert(field.closest('label').textContent.includes(name),'field '+id+' '+name)
+     field.value=id+' '+i
+     field.dispatchEvent(new Event('input',{bubbles:true}))
+   }
+   const draft=$('f0')
+   draft.setSelectionRange(0,3,'backward')
+   Appearance.open()
+   await click('[data-interface=classic]')
+   assert(!q('.boardContext').offsetWidth,'classic toolbar')
+   await click('[data-interface=lanhuan]')
+   await click('#closeSettings')
+   assert(draft===$('f0')&&draft.selectionDirection==='backward'&&dirty,'draft '+id)
+   assert(before===await layout()&&scene===id,'layout '+id)
+   const confirmBefore=window.confirm
+   try{
+     window.confirm=()=>true
+     await click('#main [data-act=back]')
+   }finally{window.confirm=confirmBefore}
+   assert(!dirty&&scene===id&&view==='home','back '+id)
+ }
  async function checkCanvas(){
    const saved=()=>api('boardOpen',{scene:'inspiration'})
    const settle=async()=>{
@@ -333,6 +362,7 @@
          for(const limit of [975,1192,1248])assert(innerWidth<limit||width>=limit,'maker columns '+limit)
        }
      }
+     if(lan&&['career','film','radar'].includes(id))await checkTaskBoard(id)
      if(id==='inspiration'){
        await until(()=>$('boardStatus'),'board ready')
        for(const k of ['native','work','note']){
