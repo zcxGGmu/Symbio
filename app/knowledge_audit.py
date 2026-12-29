@@ -137,6 +137,8 @@ def prepare(p):
             marks=sorted(by_unit[n])
             parts.append(dict(marks=marks,title=v['title'],coverage=v['coverage'],unit=loc,
                               text=text,layout=grids.get(n,[])))
+            if any(':i' in mark for mark in marks):
+                parts[-1]['note']='网页配图仅提供相邻正文，未发送图片。请勿据此推断图中细节。'
             if o.get('pages'):
                 candidates.append(dict(source=i,page=n,marks=marks))
     check(sum(len(part['text']) for part in parts)<=65000,'已引原文超过 6.5 万字，请分篇复核或缩小引用范围。')

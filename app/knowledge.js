@@ -376,7 +376,7 @@ const Knowledge=(()=>{
    if(!r){
      x.reading.sync()
      $('knPage').innerHTML=`<div class="kn-paper"><div class="kn-caption">${x.folder?button('root','全部目录','back'):'知识收集　 /　'+today()}</div><h1>${html(x.folder||(x.q?'搜索结果':x.tab==='最近'?'最近更新':x.filter==='全部'?'全部资料':x.filter))}</h1>
-       ${x.folder?'<div class="kd-ask">'+button('gather','找前沿资料','search')+(rows.length?button('report','总结这个目录','chat','','on'):'')+(x.status?.config?.tracks?.[x.folder]?button('tracked','跟踪候选 · '+(x.status.counts?.[x.folder]||0),'rss'):button('watch','持续跟踪','rss'))+'</div>':''}
+       ${x.folder?'<div class="kd-ask">'+button('gather','找前沿资料','search')+(rows.length?button('report','总结这个目录','chat')+button('illustrate','写图文笔记','write','','on'):'')+(x.status?.config?.tracks?.[x.folder]?button('tracked','跟踪候选 · '+(x.status.counts?.[x.folder]||0),'rss'):button('watch','持续跟踪','rss'))+'</div>':''}
        ${x.bad?'<p>有 '+x.bad+' 条记录无法读取，原件已保留。</p>':''}
        ${rows.length?`<div class="kn-summary">${x.tab==='最近'?Math.min(30,rows.length):rows.length} 份材料　·　${rows.filter(v=>v.state==='待验证').length} 项待验证</div>${visible(x,rows).map(v=>`<button class="kn-line" data-kn="read" data-value="${v.id}"><small>${html(v.kind)}　·　${html(v.author||v.subject)}　 ${v.at.slice(0,10)}</small><strong>${html(v.title)}</strong><span>${html(v.snippet||v.question||v.reason||v.coverage)}</span></button>`).join('')}${nextPage(x,rows)}`:
        `<div class="kn-start">${ReviewArt.art('knowledge')}<h2>${x.folder?'目录已就绪':x.rows.length||x.q?'这里暂时没有材料':'想研究什么？'}</h2>
@@ -395,7 +395,7 @@ const Knowledge=(()=>{
      <div class="kn-tools">${r.trashed?button('trash','已删除 · 查看回收站'):live?button('edit','整理','write')+button('star',r.star?'取消收藏':'收藏','star','',r.star?'on':'')+button('state',r.state)+
      (r.state==='收件箱'?button('keep','开始研读','','','kn-primary')+button('later','稍后')+button('ignore','忽略'):''):button('use','将此版设为当前','','','kn-primary')}
      ${active&&v.sources&&!v.sources.some(s=>s.current===false)?button('audit','独立复核','search','','on'):''}
-     ${active&&!r.trashed&&v.body&&r.state!=='已忽略'?button('notebook','整理成笔记','write','','on'):''}
+     ${active&&!r.trashed&&v.body&&r.state!=='已忽略'?(v.sources?'':button('illustrate','写图文笔记','write','','on'))+button('notebook','整理成笔记','write') :''}
      ${active?Research.tools(r,button):''}
      ${v.url?'<a href="'+html(v.url)+'" rel="noopener noreferrer">原始链接 ↗</a>':''}</div>
      ${!live?'<p class="kn-callout">正在查看历史或待核版本。笔记和研读操作仅对当前版本开放。</p>':''}
@@ -746,9 +746,17 @@ const Knowledge=(()=>{
      clear(x);x.tab='主题';x.folder=item.path;KnowledgeDesk.expand(x,item.path);await list(x);render(x)
    })
    if(a==='tracked')return candidates(x,'',true)
-   if(['gather','report','example','discuss','watch'].includes(a)){
+   if(['gather','report','illustrate','example','discuss','watch'].includes(a)){
      x.actions.chat(true)
      const topic='「'+x.folder+'」'
+     if(a==='illustrate'){
+       const {reading,folder}=readingContext()
+       if(x.doc&&!reading)throw Error('请先保存草稿，恢复跟随阅读并确认会话已连接。')
+       if(!folder)throw Error('请先选择要研读的知识目录。')
+       const material=reading?'当前打开的《'+(x.doc.displayTitle||snap(x).title)+'》':topic+'目录中的原始资料'
+       await Board.insertReview('请只依据'+material+'，先读原文，在'+topic+'提交一篇中文深度图文笔记作为研究报告。先用一句话说明核心判断，再画逻辑图，结合实例、证据和反例展开。挑选相关的已存档原图穿插在正文中，关键判断标明出处，最后说明哪些问题仍需验证。无需另行搜索。')
+       return
+     }
      if(a==='watch'){
        await Board.insertReview('请为'+topic+'设置持续跟踪，用中英文关键词收集公开候选。我选中新材料后，再帮我核对它是否会改变之前的判断。')
        return

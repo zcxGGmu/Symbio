@@ -5,7 +5,7 @@ import knowledge as lib
 import knowledge_pdf as pdf
 from desk import check
 
-MARKER=re.compile(r'\[([1-9]\d?)(?::([psftr][A-Za-z0-9.]{1,12}))?\]')
+MARKER=re.compile(r'\[([1-9]\d?)(?::([psftr][A-Za-z0-9.]{1,12}|i[1-9]\d{0,11}))?\]')
 
 
 def artwork(f):
@@ -21,6 +21,19 @@ def units(v):
         offset+=len(part)+len(separator)
 
 
+def illustrations(origin):
+    """Use only the immutable snapshot order, independent of later downloads."""
+    by_unit={}
+    if origin.get('reader')!='HTML':return by_unit
+    for index,pic in enumerate(origin.get('illustrations') or []):
+        if type(pic.get('unit')) is not int or not (pic.get('url') or pic.get('inline')):continue
+        alt=' '.join((pic.get('alt') or '').split())
+        if re.search(r'://|www\.|data:|//\S',alt,re.I):alt=''
+        alt=re.sub(r'[\[\]【】]','',alt)[:80]
+        by_unit.setdefault(pic['unit'],[]).append(('i'+str(index+1),dict(index=index,alt=alt)))
+    return by_unit
+
+
 def read(v,start,size,pages):
     body=v['body']
     origin=v.get('origin',{})
@@ -33,6 +46,9 @@ def read(v,start,size,pages):
     entries=[]
     sent=[]
     grids=pdf.tables(origin,pages) if pages else {}
+    pictures=illustrations(origin)
+    remaining=min(1800,size//4)
+    count=0
     used=0
     more=None
     for n,loc,at,text in units(v):
@@ -53,6 +69,14 @@ def read(v,start,size,pages):
                 more=at
                 break
             check(len(line)<=size,'此段超过当前分配的字数，请单篇研读，单次限 36000 字。')
+        for marker,image in pictures.get(n,[]):
+            if count>=32 or remaining<=0:break
+            hint='\n【'+marker+' · 网页配图】'+image['alt']
+            if len(hint)>remaining or used+len(line)+len(hint)>size:continue
+            line+=hint
+            figures.append(marker)
+            count+=1
+            remaining-=len(hint)
         sent.append(loc)
         sent.extend(figures)
         entries.append(line)
@@ -79,6 +103,8 @@ def resolve(body,rows,allowed=None):
     index={}
     for i,loc in markers(body,len(rows)):
         index.setdefault(int(i),set()).add(loc)
+    check(sum(loc.startswith(('f','t','i')) for locs in index.values() for loc in locs)<=16,
+          '请精选 16 张以内的核心图表。')
     anchors={}
     for i,locs in index.items():
         row=rows[i-1]
@@ -102,15 +128,28 @@ def resolve(body,rows,allowed=None):
                     anchors[f'{i}:{loc}']=dict(unit=loc,label=piece['path']+' · '+str(piece['part']),
                                                 excerpt=piece['text'][:130])
                     wanted.remove(loc)
+        pictures=illustrations(origin) if any(loc.startswith('i') for loc in wanted) else {}
+        snapshot=None
         for n,loc,_,text in units(v):
-            if loc in wanted and text.strip():
+            if not text.strip():continue
+            if loc in wanted:
                 anchors[f'{i}:{loc}']=dict(unit=n,label=f'第 {n} '+('页' if loc.startswith('p') else '段'),excerpt=text[:130])
                 wanted.remove(loc)
+            for marker,image in pictures.get(n,[]):
+                if marker not in wanted:continue
+                # Validate the archive at proposal time. Later audits and corrections
+                # must still reproduce the same anchors if local bytes go missing.
+                if allowed is not None:
+                    import knowledge_assets as assets
+                    check(loc in approved,'请先读取网页配图所在的段落。')
+                    if snapshot is None:snapshot=assets.Snapshot(row,row['version'])
+                    snapshot.local_image(image['index'])
+                anchors[f'{i}:{marker}']=dict(unit=n,label=f"原图 {image['index']+1}",image=image)
+                wanted.remove(marker)
         for f in origin.get('figures',[]):
             loc=artwork(f)
             if loc in wanted:
                 anchors[f'{i}:{loc}']=dict(unit=f['page'],label=f['label'],figure=f)
                 wanted.remove(loc)
         check(not wanted,'有引用未能定位，请核对页码、段号或图表索引。')
-    check(sum('figure' in a for a in anchors.values())<=16,'请精选 16 张以内的核心图表。')
     return anchors

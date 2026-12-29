@@ -52,28 +52,53 @@ const KnowledgeDesk=(()=>{
    return '<div class="kd-basis"><b>引用依据</b>'+refs.map((r,i)=>
      button('source','['+(i+1)+']　'+r.title+'　·　v'+r.version+'　'+r.coverage+(r.current===false?'　·　依据已变化':''),'',r.id+':'+r.version)).join('')+'</div>'
  }
+ // Diagrams are ordinary Markdown tables in storage. Only a report with an
+ // explicit figure heading opts in. No executable drawing language or image URL.
+ const mapHeading=/^#{1,4}\s+(流程图|结构图|时间线|对照图)\s*[｜|：:]\s*(.+)$/
+ function diagram(kind,title,header,rows){
+   const names=['流程图','结构图','时间线','对照图']
+   const icons=['M3 6h5v5H3zM16 13h5v5h-5zM8 8.5h5v7h3','M9 3h6v5H9zM3 16h6v5H3zM15 16h6v5h-6zM12 8v4M6 16v-4h12v4',
+     'M6 3v18M3 6h6M3 17h6M12 6h9M12 17h6','M3 4h18v16H3zM3 9h18M10 4v16M3 14h18']
+   const icon='<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round">'+
+     '<path d="'+icons[names.indexOf(kind)]+'"/></svg>'
+   const cards=rows.map(([name,...values])=>{
+     const facts=values.map((v,j)=>'<div class="kd-fact"><small>'+header[j+1]+'</small><span>'+v+'</span></div>').join('')
+     return '<li><div class="kd-point"><b>'+name+'</b>'+facts+'</div></li>'
+   }).join('')
+   const style={'流程图':'flow','时间线':'time','结构图':'group','对照图':'matrix'}[kind]
+   return '<figure class="kd-map kd-'+style+(rows.length<=3?' kd-short':'')+'" data-kind="'+kind+'">'+
+     '<figcaption><span>'+icon+kind+'</span><strong>'+html(title.replaceAll('**',''))+'</strong></figcaption>'+
+     '<ol aria-label="'+header[0]+'">'+cards+'</ol></figure>'
+ }
  function markdown(body,title=''){
    if(title){
      const top=body.match(/^\s*#\s+([^\n]+)\n+/)
      const clean=t=>t.trim().replaceAll('**','').replace(/[（(]约?\s*\d+\s*字[）)]$/,'').trim()
      if(top&&clean(top[1])===clean(title))body=body.slice(top[0].length)
    }
-   // Keep tables legible without adding a remote renderer or allowing raw HTML.
-   const lines=body.split('\n')
+   const lines=body.split(/\r?\n/)
+   const cells=s=>s.trim().replace(/^\||\|$/g,'').split('|').map(x=>html(x.trim().replaceAll('**','')))
+   const prose=end=>Review.markdown(lines.slice(start,end).join('\n'))
    let htmlText='',start=0,code=false
    for(let i=0;i<lines.length-1;i++){
-     if(lines[i].startsWith('```'))code=!code
+     if(lines[i].startsWith('```')){code=!code;continue}
      if(code||!lines[i].includes('|')||!/^\s*\|?\s*:?-{3,}:?\s*\|[\s|:-]+$/.test(lines[i+1]))continue
-     const cells=s=>s.trim().replace(/^\||\|$/g,'').split('|').map(x=>html(x.trim().replaceAll('**','')))
-     htmlText+=Review.markdown(lines.slice(start,i).join('\n'))+'<div class="kd-table"><table><thead><tr><th>'+cells(lines[i]).join('</th><th>')+'</th></tr></thead><tbody>'
-     i+=2
-     while(i<lines.length&&lines[i].includes('|')){
-       htmlText+='<tr><td>'+cells(lines[i]).join('</td><td>')+'</td></tr>'
-       i++
+     let h=i-1
+     while(h>=start&&!lines[h].trim())h--
+     const label=title&&h>=start&&lines[h].match(mapHeading)
+     const header=cells(lines[i]),rows=[]
+     let end=i+2
+     while(end<lines.length&&lines[end].includes('|')&&!/^(?:```|#)/.test(lines[end]))rows.push(cells(lines[end++]))
+     if(label&&header.length>=2&&header.length<=5&&rows.length>=2&&rows.length<=8&&
+        rows.every(r=>r.length===header.length&&r[0])){
+       htmlText+=prose(h)+diagram(label[1],label[2],header,rows)
+     }else{
+       htmlText+=prose(i)+'<div class="kd-table"><table><thead><tr><th>'+header.join('</th><th>')+'</th></tr></thead><tbody>'+
+         rows.map(row=>'<tr><td>'+row.join('</td><td>')+'</td></tr>').join('')+'</tbody></table></div>'
      }
-     htmlText+='</tbody></table></div>';start=i;i--
+     start=end;i=end-1
    }
-   return htmlText+Review.markdown(lines.slice(start).join('\n'))
+   return htmlText+prose(lines.length)
  }
  // Rebuild only table structure and escaped text. Never parse a remote DOM or load remote assets.
  function projectMarkup(part){
@@ -148,8 +173,54 @@ const KnowledgeDesk=(()=>{
    observer.observe(figure)
    return figure
  }
+ function webPicture(x,ref,mark,number){
+   const figure=document.createElement('figure'),open=document.createElement('button')
+   figure.className='kd-figure kd-web-picture'
+   open.type='button'
+   open.dataset.kn='source'
+   open.dataset.value=ref.id+':'+ref.version+':'+mark.unit
+   open.title='回到原文第 '+mark.unit+' 段'
+   const caption=document.createElement('figcaption')
+   caption.textContent='['+number+'] '+ref.title+' · '+mark.label+' · v'+ref.version+'　↗'
+   open.textContent='正在读取本地配图…'
+   figure.append(open,caption)
+   const observer=new IntersectionObserver(async entries=>{
+     if(!entries.some(e=>e.isIntersecting))return
+     observer.disconnect()
+     try{
+       const data=await api('knowledgeArtwork',{scene:'review',id:ref.id,version:ref.version,
+         index:mark.image.index,localOnly:true},x.zone)
+       if(!figure.isConnected)return
+       const img=new Image()
+       img.alt=mark.image.alt||mark.label
+       img.src=data.image
+       await img.decode()
+       open.replaceChildren(img)
+     }catch{open.textContent='本地配图不可用，点此核对原文'}
+   },{rootMargin:'700px'})
+   observer.observe(figure)
+   return figure
+ }
+ function outline(el){
+   el.classList.add('kd-report')
+   const parts=[...el.querySelectorAll(':scope > h2,:scope > h3,:scope > .kd-map')]
+   if(parts.length<3)return
+   const menu=document.createElement('details'),summary=document.createElement('summary')
+   menu.className='kd-outline'
+   summary.textContent='文章导航　'+parts.length+' 节'
+   menu.append(summary)
+   for(const part of parts){
+     const jump=document.createElement('button')
+     jump.type='button'
+     jump.textContent=(part.querySelector('figcaption strong')||part).textContent
+     jump.onclick=()=>{menu.open=false;part.scrollIntoView({block:'start'})}
+     menu.append(jump)
+   }
+   el.before(menu)
+ }
  function citations(el,refs,anchors={},x){
    if(!refs?.length)return
+   outline(el)
    const displayed=new Set()
    const walker=document.createTreeWalker(el,NodeFilter.SHOW_TEXT)
    const nodes=[]
@@ -160,7 +231,7 @@ const KnowledgeDesk=(()=>{
    for(const node of nodes){
      const fragment=document.createDocumentFragment()
      let offset=0
-     for(const m of node.data.matchAll(/\[(\d+)(?::([psftr][A-Za-z0-9.]{1,12}))?\]/g)){
+     for(const m of node.data.matchAll(/\[(\d+)(?::([psftri][A-Za-z0-9.]{1,12}))?\]/g)){
        const ref=refs[Number(m[1])-1]
        if(!ref)continue
        const b=document.createElement('button')
@@ -168,10 +239,10 @@ const KnowledgeDesk=(()=>{
        const key=m[0].slice(1,-1),mark=anchors[key]
        if(mark)b.dataset.value+=':'+mark.unit
        b.title=ref.title+' · v'+ref.version+(mark?' · '+mark.label+'\n'+(mark.excerpt||mark.figure?.caption||''):'')
-       if(mark?.figure&&x&&!displayed.has(key)){
+       if((mark?.figure||mark?.image)&&x&&!displayed.has(key)){
          displayed.add(key)
-         const block=node.parentElement.closest('p,blockquote,.kd-table,h2,h3,h4')||node.parentElement
-         block.after(illustration(x,ref,mark,m[1]))
+         const block=node.parentElement.closest('.kd-map,p,blockquote,.kd-table,h2,h3,h4')||node.parentElement
+         block.after(mark.image?webPicture(x,ref,mark,m[1]):illustration(x,ref,mark,m[1]))
        }
        b.setAttribute('aria-label','来源 '+m[1]+' · '+b.title)
        b.textContent=mark?'['+m[1]+' · '+mark.label+']':m[0]
@@ -255,7 +326,9 @@ const KnowledgeDesk=(()=>{
          '<details><summary>核对来源和首页</summary><a href="'+html(d.url+'/tree/'+o.sha)+'" rel="noreferrer noopener">'+html(d.url)+' ↗</a><pre>'+html(d.body)+'</pre></details>'
      }else detail=(d.origin?'<small>'+html(d.url)+' · '+d.body.length+' 字'+(d.origin.pages?' · 原件 '+(d.origin.bytes/1048576).toFixed(1)+' MB · '+d.origin.ocr.length+' 页 OCR · '+d.origin.empty.length+' 页无文字':'')+'</small>':'')+'<strong>'+html(d.title)+'</strong><small>'+html(d.author+' · '+d.locator+' · '+d.coverage)+'</small><details><summary>核对原文与出处</summary><pre>'+html(d.body)+'</pre><a href="'+html(d.url)+'" rel="noreferrer noopener">'+html(d.url)+' ↗</a></details>'+(p.rev?'<small>同源材料已在书架。沿用《'+html(p.original)+'》，有差异的内容作为待核版本。</small>':'')
    }else if(p.body){
-     detail='<strong>'+html(p.title)+'</strong><small>'+p.body.length+' 字 · '+p.sources.length+' 份依据 · '+Object.keys(p.anchors||{}).length+' 处定位 · '+Object.values(p.anchors||{}).filter(a=>a.figure).length+' 张图表</small>'+button('preview','预览全文','file')
+     const originals=Object.values(p.anchors||{}).filter(a=>a.figure||a.image).length
+     const maps=markdown(p.body,p.title).split('<figure class="kd-map ').length-1
+     detail='<strong>'+html(p.title)+'</strong><small>'+p.body.length+' 字 · '+p.sources.length+' 份依据 · '+Object.keys(p.anchors||{}).length+' 处定位 · '+maps+' 张图解 · '+originals+' 张原图</small>'+button('preview','预览全文','file')
      if(p.audit)detail+='<strong>独立复核 · '+(p.audit.issues.length?p.audit.issues.length+' 项待核':'未列出疑点')+'</strong><small>'+
        (p.action==='audit'?'只附加本版复核记录，正文不变。':'保存时将附上复核意见。退回修订会将意见交还 DSH，当前草稿不落盘。')+'复核意见会回到主会话。</small>'
      else if(p.warning)detail+='<strong>尚未复核 · '+html(p.warning)+'</strong>'

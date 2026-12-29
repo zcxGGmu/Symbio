@@ -34,6 +34,9 @@ class Illustrations(Store):
         self.assertEqual(lib.version(first)['origin']['illustrations'][0]['url'],LINK)
         key=first['id']
         before=(lib.base()/(key+'.json')).read_bytes()
+        local=dict(id=key,index=0,localOnly=True)
+        with patch.object(web,'request',side_effect=AssertionError('offline')):
+            with self.assertRaisesRegex(ValueError,'回原文'):self.call('Artwork',version=1,**local)
         with patch.object(web,'request',return_value=(PNG,'image/png',LINK)) as fetch:
             art.backfill(key,art.stats())
             old=self.call('Artwork',id=key,version=1,index=0)
@@ -41,6 +44,8 @@ class Illustrations(Store):
             fetch.assert_called_once()
         self.assertEqual(before,(lib.base()/(key+'.json')).read_bytes())
         self.snapshot(markup.replace('研究结果','新的研究结果'))
+        with patch.object(web,'request',side_effect=AssertionError('offline')):
+            with self.assertRaisesRegex(ValueError,'回原文'):self.call('Artwork',version=2,**local)
         with patch.object(web,'request',return_value=(PNG+b'v2','image/png',LINK)) as fetch:
             art.backfill(key,art.stats())
             fetch.assert_called_once()
@@ -52,8 +57,12 @@ class Illustrations(Store):
             with patch.object(desk,'DATA',restored):
                 self.assertEqual(old,self.call('Artwork',id=key,version=1,index=0))
                 self.assertEqual(repo.image_data(PNG+b'v2'),self.call('Artwork',id=key,version=2,index=0)['image'])
+                self.assertEqual(dict(image=repo.image_data(PNG)),self.call('Artwork',version=1,**local))
+                self.assertEqual(dict(image=repo.image_data(PNG+b'v2')),self.call('Artwork',version=2,**local))
         blob=art.path(art.sha(PNG),'.img')
         blob.write_bytes(b'corrupt')
+        with patch.object(web,'request',side_effect=AssertionError('offline')):
+            with self.assertRaisesRegex(ValueError,'回原文'):self.call('Artwork',version=1,**local)
         with patch.object(web,'request',return_value=(PNG+b'v2','image/png',LINK)):
             with self.assertRaisesRegex(ValueError,'图片已变化'):self.call('Artwork',id=key,version=1,index=0)
         self.assertEqual(blob.read_bytes(),b'corrupt')
@@ -61,6 +70,9 @@ class Illustrations(Store):
     def test_legacy_requires_matching_original_and_is_then_offline(self):
         markup=PAGE.replace('<p>研究结果','<img data-original="/diagram.png"><p>研究结果')
         key=self.snapshot(markup,True)['id']
+        with patch.object(web,'original',side_effect=AssertionError('必须使用快照中的图序')):
+            with self.assertRaisesRegex(ValueError,'回原文'):
+                self.call('Artwork',id=key,version=1,index=0,localOnly=True)
         with patch.object(web,'request',return_value=(PAGE.encode(),'text/html',URL)) as fetch:
             stats=art.stats()
             art.backfill(key,stats)

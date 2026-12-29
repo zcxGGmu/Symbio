@@ -286,7 +286,25 @@ class Snapshot:
                     lib.write(path(self.key,'.json'),index)
             return raw
 
+    def local_image(self,i):
+        # Never reconstruct the image list or refetch a URL when replaying a report.
+        pics=self.origin.get('illustrations') or []
+        check(self.origin.get('reader')=='HTML' and type(i) is int and 0<=i<len(pics),
+              '此版本没有对应的网页配图，请回原文核对。')
+        try:
+            pic=pics[i]
+            digest=pic['inline'] if 'inline' in pic else self.index()['items'][pic['url']]['digest']
+            dest=path(digest,'.img')
+            check(dest.is_file() and dest.stat().st_size<=LIMIT,'本地配图不可用。')
+            raw=dest.read_bytes()
+            verify(raw,digest)
+            return raw
+        except ERRORS:
+            raise ValueError(f'原图 {i+1} 未存档或校验失败，请回原文核对。') from None
+
     def article(self,d):
+        if d.get('localOnly'):
+            return dict(image=repo.image_data(self.local_image(d.get('index'))))
         if self.origin.get('reader')=='HTML':
             pics=self.pictures()
             if 'index' not in d:return dict(pictures=pics)

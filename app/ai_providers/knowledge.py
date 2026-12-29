@@ -18,7 +18,7 @@ INSTRUCTIONS = """只使用 symbio_knowledge，按顺序进行。每一步用 pl
 收集时，用 folder 提议新目录，用 search 找公开线索，用 inspect 逐篇获取原始链接等候确认。用户给了明确的公开链接就直接 inspect。每一次写入都由应用单独请求用户确认，只凭成功回执判断是否已保存。不得用搜索片段代替原文。仅收集时不额外写报告。
 检索词及地址只使用公开信息，绝不夹带私密材料、选区、个人信息、凭据或本机路径。不要将本地材料拼入链接。GitHub 项目默认收录指定提交的仓库，只有用户明确要求时才仅取 README。
 阅读时只用本轮允许的材料。先用 list 查看可读编号，指定文章传 ids，续读传 nextOffset 对应的 offset。仓库文件使用 files 及 fileText，传单个 ids 和文件编号。仅读取文字，不声称看到图像。
-只有用户要求写报告才用 report。先在本轮读取依据，ids 按引用顺序列出。正文用中文 Markdown，按工具返回的位置引用，例如 [1:s2]、[1:p3]、[1:r12.1]。没有定位符的材料引用 [1]。说明局限与反例，不编造。"""
+用户要求写报告或图文笔记时才用 report。先在本轮读取依据，ids 按引用顺序列出。正文用中文 Markdown，按工具返回的位置引用，例如 [1:s2]、[1:p3]、[1:r12.1]。没有定位符的材料引用 [1]。说明局限与反例，不编造。"""+sessions.ILLUSTRATED
 ACTIONS = ['folder','search','inspect','discover','collect','list','read','files','fileText','report']
 FOLDER = '目录路径，分层使用 / 。收录与报告时使用已经确认的目录。'
 

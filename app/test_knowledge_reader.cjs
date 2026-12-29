@@ -349,6 +349,20 @@ async function verify(){
  assert.equal(desk.positionLabel({length:2,locators:['p2','f1','p14','t2']}),'第 2、14 页 · 2 字（含定位）')
  assert.equal(desk.markdown('# 世界模型\n\n## 证据','世界模型（约400字）'),'## 证据')
  env.html=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
+ const graph='## 流程图｜两次测量\n\n| 阶段 | 记录 | 依据 |\n|---|---|---|\n| 初测 | <img src=x> | [1:s2] |\n| 复核 | **复测** | [1:s4] |'
+ for(const name of ['流程图','时间线','结构图','对照图']){
+   const rendered=desk.markdown(graph.replace('流程图',name),'观察笔记')
+   assert.ok(rendered.includes('data-kind="'+name+'"'))
+   assert.equal(rendered.match(/<li>/g).length,2)
+   assert.match(rendered,/两次测量.*&lt;img src=x&gt;.*\[1:s2\].*复测.*\[1:s4\]/)
+   assert.doesNotMatch(rendered,/<img|<script|<table/)
+ }
+ // Preserve raw notes, ordinary tables and incomplete diagrams without inferring missing data.
+ assert.match(desk.markdown(graph),/kd-table/)
+ assert.match(desk.markdown(graph.replace('流程图｜',''),'观察笔记'),/kd-table/)
+ assert.match(desk.markdown(graph.replace('| 复核 |','|'),'观察笔记'),/kd-table.*复测/)
+ assert.doesNotMatch(desk.markdown('```md\n'+graph+'\n```','观察笔记'),/kd-map|kd-table/)
+ assert.equal(desk.markdown(graph+'\n\n'+graph,'观察笔记').match(/<figure /g).length,2)
  await repository()
  const result=desk.projectMarkup('<img src="https://example.org"><table><tr><th colspan="2">Grasp</th></tr><tr><td onclick="run()">60%</td><td><script>unsafe</script></td></tr></table>')
  assert.match(result,/<th colspan="2">Grasp<\/th>/)

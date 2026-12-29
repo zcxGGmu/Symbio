@@ -473,3 +473,39 @@ body.kn-mode {--muted:var(--sub);--paper:var(--base);--wash:var(--bg);--tint:var
 [data-ui=lanhuan] #kn :is(#knShelfMenu,.kn-search){border-color:var(--lh-line);border-radius:12px}
 [data-ui=lanhuan] #kn #knInputs :is(input,select){font:var(--lh-control);border-radius:10px}
 [data-ui=lanhuan] #kn :is(.kn-bar,#knShelf) button:hover{background:var(--lh-hover);color:var(--lh-text)}
+
+/* A report and its unapproved preview use the same local illustrations. */
+#kn .kd-outline{margin:14px 0 18px;font-size:var(--fs-13);color:var(--muted)}
+#kn .kd-outline summary{cursor:pointer;color:var(--accent);font-weight:600}
+#kn .kd-outline button{display:block;text-align:left;white-space:normal;overflow-wrap:anywhere}
+#kn .kd-report{container:report / inline-size;overflow-wrap:anywhere}
+#kn .kd-report>blockquote:first-child{padding:14px 18px;background:var(--tint);border-radius:0 10px 10px 0;line-height:1.8}
+#kn .kd-report>:is(h2,h3){border-bottom:1px solid var(--line);padding-bottom:.4em;scroll-margin-top:16px}
+#kn .kd-web-picture img{display:block;width:100%;max-height:70vh;object-fit:contain}
+#kn .kd-web-picture button{min-height:80px;cursor:pointer;background:var(--wash)}
+#kn .kd-map{margin:1.4em 0;padding:clamp(12px,3cqi,24px);border:1px solid var(--line);border-radius:14px;background:linear-gradient(150deg,var(--wash),var(--paper));scroll-margin-top:14px;font-size:.92em;line-height:1.6}
+#kn .kd-map figcaption{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;margin:0 0 1em;text-align:left}
+#kn .kd-map figcaption>span{display:flex;align-items:center;gap:5px;font-size:.8em;letter-spacing:.05em;font-weight:600;color:var(--accent)}
+#kn .kd-map figcaption strong{font-size:1.18em;line-height:1.45}
+#kn .kd-map ol{list-style:none;margin:0;padding:0;display:grid;gap:12px;counter-reset:stage}
+#kn .kd-map li{min-width:0;margin:0;padding:0;position:relative;counter-increment:stage;--tone:color-mix(in srgb,#3483de 75%,var(--ink))}
+#kn .kd-map li:nth-child(4n+2){--tone:color-mix(in srgb,#0fa188 72%,var(--ink))}
+#kn .kd-map li:nth-child(4n+3){--tone:color-mix(in srgb,#d08a29 70%,var(--ink))}
+#kn .kd-map li:nth-child(4n+4){--tone:color-mix(in srgb,#a06cce 70%,var(--ink))}
+#kn .kd-map .kd-point{border:1px solid color-mix(in srgb,var(--tone) 36%,var(--line));border-radius:10px;background:color-mix(in srgb,var(--tone) 5%,var(--paper));height:100%;display:flex;flex-direction:column;gap:.6em;padding:.85em 1em}
+#kn .kd-point b{display:block;color:var(--tone);font-size:1.04em;line-height:1.5}
+#kn .kd-fact small{display:block;font-size:.78em;font-weight:500;color:var(--muted);margin-bottom:.12em}
+#kn .kd-group ol{grid-template-columns:repeat(auto-fit,minmax(min(15em,100%),1fr))}
+#kn .kd-matrix ol{gap:5px}
+#kn .kd-matrix .kd-point{border:0;border-left:4px solid var(--tone);border-radius:3px 8px 8px 3px}
+#kn .kd-time li{padding-left:1.8em}
+#kn .kd-time li::before{content:'';position:absolute;left:.2em;top:1.1em;width:.65em;height:.65em;background:var(--tone);border-radius:50%;box-shadow:0 0 0 4px color-mix(in srgb,var(--tone) 15%,transparent)}
+#kn .kd-time li:not(:last-child)::after{content:'';position:absolute;top:1.9em;left:.52em;height:calc(100% - .22em);border-left:1px solid var(--tone)}
+#kn .kd-flow ol{gap:28px}
+#kn .kd-flow li:not(:last-child)::after{content:'↓';position:absolute;bottom:-28px;left:50%;line-height:28px;font-size:1.18em;transform:translateX(-50%);color:var(--muted)}
+#kn .kd-flow .kd-point b::before{content:counter(stage,decimal-leading-zero);font-variant-numeric:tabular-nums;font-size:.82em;display:block;letter-spacing:.08em;margin-bottom:.3em}
+@container report (min-width: 31em){
+ #kn :is(.kd-time,.kd-matrix,.kd-flow:not(.kd-short)) .kd-point{display:grid;grid-template-columns:minmax(0,1fr);grid-auto-flow:column;grid-auto-columns:minmax(0,1.5fr);gap:1em}
+ #kn .kd-flow.kd-short ol{grid-auto-flow:column;grid-auto-columns:minmax(0,1fr)}
+ #kn .kd-flow.kd-short li:not(:last-child)::after{content:'→';top:50%;bottom:auto;left:100%;width:28px;text-align:center;transform:translateY(-50%)}
+}

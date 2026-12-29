@@ -341,6 +341,16 @@
    await until(()=>q('#kdDecision [data-kn=approve]')&&$('kdDecision').textContent.includes('两次潮位对照'),'Codex report approval')
    assert(files().length===1&&files()[0].textContent.includes('河口潮位记录'),'only approved source visible')
    const original=files()[0].dataset.value
+   const diagram='.kd-map[data-kind="流程图"]'
+   const checkDiagram=pane=>{
+     const map=pane.querySelector(diagram)
+     assert(map?.offsetWidth&&map.textContent.includes('核对复测'),'rendered report diagram in '+pane.id)
+     assert(map.querySelector('.kd-ref[data-kn=source]')?.dataset.value===original+':1','diagram links to the original version')
+     assert(map.scrollWidth<=map.clientWidth+1&&pane.scrollWidth<=pane.clientWidth+1,'diagram fits '+pane.id)
+   }
+   await click('#kdDecision [data-kn=preview]')
+   checkDiagram($('kdPreview'))
+   await click('#kdPreview [data-kn=dismiss]')
    await click('#kdDecision [data-kn=approve]')
    await until(()=>q('.cx-answer')?.textContent.includes('目录已就绪'),'Codex receipt')
    await until(()=>files().length===2,'report and source in file library')
@@ -360,6 +370,20 @@
    await until(()=>Knowledge.readingContext().reading?.id===original&&$('knBody')?.textContent.includes('第二次两厘米'),'read collected source')
    assert(inFolder(path)&&!$('kdReading').hidden,'source remains selected in Codex')
    await snapshot('collected')
+   const report=files().find(f=>f.textContent.includes('两次潮位对照')).dataset.value
+   await showFiles()
+   await click('#rvFileRows .rv-leaf[data-value="'+report+'"]')
+   await until(()=>Knowledge.readingContext().reading?.id===report,'report open')
+   checkDiagram($('knPage'))
+   q('#knPage '+diagram).scrollIntoView({block:'center'})
+   await snapshot('illustrated')
+   await click('#knPage '+diagram+' .kd-ref')
+   await until(()=>Knowledge.readingContext().reading?.id===original&&q('#knPage [data-kn=returnReport]'),'diagram citation opens source')
+   await click('#knPage [data-kn=illustrate]')
+   await until(()=>composer()?.value.includes('图文'),'illustrated note request in composer')
+   assert(!q('.cx-sheet')&&!composer().readOnly&&Knowledge.readingContext().reading?.id===original,'illustrate only drafts a question about the source')
+   composer().value=''
+   composer().dispatchEvent(new Event('input',{bubbles:true}))
    await go('home')
    await go('review')
    await until(()=>inFolder(path)&&Knowledge.readingContext().reading?.id===original&&files().length===2,'restore folder, document and chat')

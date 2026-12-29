@@ -33,8 +33,16 @@ def offline_codex(self, route, prompt, *, timeout):
         ids = [saved['id']]
         evidence = tool(dict(action='read', plan='核对两次读数', ids=ids))
         assert page['body'] in evidence['items'][0]['text']
-        report = tool(dict(action='report', plan='整理观测与局限', ids=ids, title='两次潮位对照',
-                           body='两次读数相差一厘米 [1]。记录有限，还需复测。'))
+        report = tool(dict(action='report', plan='整理观测与局限', ids=ids, title='两次潮位对照', body=(
+            '> 第二次读数比第一次低一厘米 [1]。\n\n'
+            '## 流程图｜如何比对两次潮位\n'
+            '| 节点 | 解释 | 依据 |\n'
+            '| --- | --- | --- |\n'
+            '| 记录起点 | 第一次读数为三厘米。 | [1] |\n'
+            '| 核对复测 | 第二次读数为两厘米。 | [1] |\n'
+            '| 比较变化 | 两次读数相差一厘米。 | [1] |\n\n'
+            '## 证据和局限\n\n'
+            '一号测站只有两次读数 [1]。还需记录测量时刻，才能判断潮位变化的规律。')))
         assert report['folder'] == saved['folder']
         return '目录已就绪。已收录《河口潮位记录》，保存了报告《两次潮位对照》。'
     assert '第二次水位低了两厘米' in prompt
