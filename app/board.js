@@ -146,14 +146,15 @@ const Board=(()=>{
    const el=panel(k),wide=full===k
    let extras=''
    if(k==='native'&&research()){
-     el.firstElementChild.innerHTML='<div class="rv-dsh-head">'+glyph('native',17)+'<b>DSH · 知识收集</b><i id="nativeLamp"></i><span id="kdLookup" role="status"></span></div><div class="panelTools">'+control('reload','','重新连接 DSH','reload','only')+control('expand',k,wide?'还原会话':'展开会话',wide?'fold':'expand','only')+'<button class="bc only" title="收起会话" aria-label="收起会话" data-rv="chat">'+glyph('cross')+'</button></div>'
+     el.firstElementChild.innerHTML='<div class="rv-dsh-head">'+glyph('native',17)+'<b>自我复盘</b><span>知识收集 · DSH</span><i id="nativeLamp"></i><span id="kdLookup" role="status"></span></div><div class="panelTools">'+control('reload','','重新连接 DSH','reload','only')+control('expand',k,wide?'还原会话':'展开会话',wide?'fold':'expand','only')+'<button class="bc only" title="收起会话" aria-label="收起会话" data-rv="chat">'+glyph('cross')+'</button></div>'
      return
    }
    const name=k==='native'?(isCodex()?'Codex':'DSH 原生会话'):keyTitle(k)
    const light=k==='native'&&!isCodex()?'<i id="nativeLamp" title="DSH Web"></i>':''
    if(k==='native')extras=control('quote','','引用')+(isCodex()?'':control('extract','','摘取')+control('reload','','重新连接 DSH','reload','only'))
    if(k==='native'&&Review.active()){
-     el.firstElementChild.innerHTML='<div class="rv-dsh-head">'+glyph('native',17)+'<b>'+name+'</b>'+light+'</div><div class="panelTools">'+extras+control('expand',k,wide?'还原会话':'展开会话',wide?'fold':'expand','only')+'<button class="bc only" aria-label="关闭会话面板" title="关闭会话面板" data-rv="chat">'+glyph('cross')+'</button></div>'
+     el.firstElementChild.innerHTML='<div class="rv-dsh-head">'+glyph('native',17)+'<b>自我复盘</b>'+light+'<span>'+name+'</span><span id="rvContext" class="rv-context"></span></div><div class="panelTools">'+extras+control('expand',k,wide?'还原会话':'展开会话',wide?'fold':'expand','only')+'<button class="bc only" aria-label="关闭会话面板" title="关闭会话面板" data-rv="chat">'+glyph('cross')+'</button></div>'
+     Review.context?.()
      return
    }
    if(k==='work'&&view!=='home')extras=control('return','','返回场景')

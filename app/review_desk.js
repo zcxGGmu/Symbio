@@ -1,0 +1,284 @@
+'use strict'
+// One reader, two sidebars and the existing native panel. Preferences never contain text.
+const ReviewDesk=(()=>{
+ const sizes={books:[16,27,19],files:[17,32,21],height:[39,72,60],font:[14,22,17]}
+ const clamp=(key,n)=>{
+   const [lo,hi,base]=sizes[key]
+   return Number.isFinite(n)?Math.max(lo,Math.min(hi,Math.round(n))):base
+ }
+ const store=zone=>'symbio.review.desk.v2.'+zone
+ const valid=id=>typeof id==='string'&&/^[a-f0-9]{16}$/.test(id)
+ function settings(zone){
+   let data
+   try{data=JSON.parse(localStorage.getItem(store(zone)))}catch{}
+   const p=data||{},recent=Array.isArray(p.recent)?p.recent.filter(valid).slice(0,40):[]
+   const positions=Object.fromEntries(Object.entries(p.positions||{}).filter(([id,v])=>valid(id)&&Number.isFinite(v)&&v>=0).slice(-60))
+   return {recent,positions,topic:p.topic,last:p.last,source:p.source===true,peer:p.peer,
+     booksOpen:p.booksOpen!==false,filesOpen:p.filesOpen!==false,chat:p.chat!==false,
+     mode:['focus','pair'].includes(p.mode)?p.mode:'desk',tab:['recent','star'].includes(p.tab)?p.tab:'all',
+     ...Object.fromEntries(Object.keys(sizes).map(k=>[k,clamp(k,p[k])]))}
+ }
+ function create(x,{topics,btn,tool,ico,label,swatch,toolbar,active}){
+   const p=settings(x.zone)
+   let files=[],error='',query='',filter='',drawer='',fileDoc=null,seq=0,request=0
+   const open=new Set(),closed=new Set()
+   const here=()=>active()&&!!$('rvDesk')
+   const current=()=>x.knowledge?fileDoc:x.doc
+   const notes=()=>x.notes.filter(n=>!n.archived)
+   const available=r=>!r.trashed&&!['已忽略','已撤回'].includes(r.state)
+   const isArticle=f=>f.kind==='研究报告'||f.markdown
+   const title=()=>x.knowledge?fileDoc?.displayTitle||fileDoc?.versions[fileDoc.version-1].title||'知识收集':
+     x.doc?label(x.doc):topics[x.topic]?.[0]||'专题总览'
+   function save(){
+     try{localStorage.setItem(store(x.zone),JSON.stringify(p))}catch{}
+   }
+   function remember(){
+     if(!here())return
+     const id=current()?.id
+     if(id){
+       p.last=id;p.recent=[id,...p.recent.filter(v=>v!==id)].slice(0,40)
+     }else if(!x.knowledge)p.last=''
+     p.source=!!x.knowledge;p.topic=x.topic;save()
+   }
+   function resume(){
+     if(p.source){x.knowledge=true;return}
+     const doc=notes().find(n=>n.id===p.last)||(!p.topic&&notes()[0])
+     x.doc=doc||null;x.topic=doc?.topic||(Object.hasOwn(topics,p.topic)?p.topic:'clarity')
+     x.preview=true
+   }
+   function snapshot(){
+     if(!here())return
+     const field=$('rvBody')
+     if(field&&field===x.editor){
+       x.caret={doc:field.note,top:field.scrollTop,start:field.selectionStart,end:field.selectionEnd,direction:field.selectionDirection}
+     }
+     for(const el of document.querySelectorAll('#rvDesk [data-position]')){
+       const id=el.dataset.position
+       if(!valid(id)||!el.clientHeight)continue
+       delete p.positions[id];p.positions[id]=el.scrollTop
+     }
+     p.positions=Object.fromEntries(Object.entries(p.positions).slice(-60))
+     save()
+   }
+   function track(el,id){
+     if(!el||!valid(id))return
+     el.dataset.position=id
+     el.scrollTop=p.positions[id]||0
+     el.onscroll=()=>{if(el.isConnected&&el.clientHeight){p.positions[id]=el.scrollTop;save()}}
+   }
+   function detach(){
+     snapshot();seq++;request++;drawer='';fileDoc=null
+     $('rvBottom')?.remove()
+     document.body.classList.remove('rv-workspace')
+   }
+   function separator(k,name){
+     return '<div class="rv-grip" tabindex="0" role="separator" aria-label="'+name+'" title="'+name+' · 方向键调整" aria-orientation="'+(k==='height'?'horizontal':'vertical')+'" data-size="'+k+'" aria-valuemin="'+sizes[k][0]+'" aria-valuemax="'+sizes[k][1]+'"></div>'
+   }
+   function resize(grip){
+     const k=grip.dataset.size,h=k==='height',right=k==='files'
+     const set=v=>{p[k]=clamp(k,v);dimensions()}
+     grip.onkeydown=e=>{
+       const delta=h?{ArrowUp:-2,ArrowDown:2}:{ArrowLeft:-1,ArrowRight:1}
+       if(!delta[e.key])return
+       e.preventDefault();set(p[k]+delta[e.key]*(right?-1:1));save()
+     }
+     grip.ondblclick=()=>{set(sizes[k][2]);save()}
+     grip.onpointerdown=e=>{
+       if(e.button!==0)return
+       e.preventDefault()
+       const box=$(h?'studio':'rvDesk').getBoundingClientRect()
+       grip.setPointerCapture(e.pointerId)
+       grip.onpointermove=ev=>set(100*(h?(ev.clientY-box.top)/box.height:(right?box.right-ev.clientX:ev.clientX-box.left)/box.width))
+       grip.onlostpointercapture=()=>{grip.onpointermove=null;save()}
+     }
+   }
+   function dimensions(){
+     for(const k of Object.keys(sizes))$('studio').style.setProperty('--rv-'+k,p[k]+(k==='font'?'px':'%'))
+     for(const el of document.querySelectorAll('.rv-grip'))el.setAttribute('aria-valuenow',p[el.dataset.size])
+   }
+   function preferences(){
+     const labels={books:'书架宽度',files:'文件库宽度',height:'阅读区高度',font:'笔记字号'}
+     modal('<div class="stack"><h2>阅读与布局</h2>'+Object.entries(labels).map(([k,name])=>
+       '<label>'+name+'　<output id="rvVal-'+k+'"></output><input type="range" data-dimension="'+k+'" min="'+sizes[k][0]+'" max="'+sizes[k][1]+'"></label>').join('')+
+       btn('reset','还原布局','refresh')+'</div>')
+     for(const el of $('content').querySelectorAll('[data-dimension]')){
+       const k=el.dataset.dimension
+       el.value=p[k]
+       el.oninput=()=>{p[k]=Number(el.value);$('rvVal-'+k).value=p[k]+(k==='font'?' px':'%');dimensions();save()}
+       el.oninput()
+     }
+   }
+   function reveal(){
+     const selected=$('rvRows')?.querySelector('.chosen')
+     if(selected)selected.scrollIntoView({block:'nearest'})
+   }
+   function context(){
+     if(!here())return
+     for(const el of document.querySelectorAll('#rvContext,#rvClosed span.rv-context')){
+       el.textContent=title();el.title=title()
+     }
+   }
+   function layout(){
+     if(!here())return
+     const el=$('rvDesk')
+     el.dataset.mode=p.mode;el.dataset.drawer=drawer
+     el.classList.toggle('no-books',!p.booksOpen)
+     el.classList.toggle('no-files',!p.filesOpen)
+     $('rvClosed').hidden=p.chat
+     $('rvBottom').querySelector('.rv-grip').hidden=!p.chat
+     dimensions();context()
+     compare();save()
+   }
+   const match=(q,...args)=>args.join(' ').toLowerCase().includes(q.trim().toLowerCase())
+   const row=(a,id,name,symbol,extra='')=>btn(a,name,symbol,id,'rv-leaf '+(id===current()?.id?'chosen ':'')+extra)
+   const folder=(a,id,name,count,expanded,symbol='folder')=>'<button data-rv="'+a+'" data-value="'+html(id)+'" aria-expanded="'+expanded+'" class="rv-folder">'+
+     '<i>'+ico('next',13)+'</i>'+ico(symbol)+'<span>'+html(name)+'</span><small>'+count+'</small></button>'
+   const branch=body=>'<div class="rv-twigs">'+body+'</div>'
+   const none=msg=>'<div class="rv-noresult">'+msg+'</div>'
+   function shelf(){
+     if(!here())return
+     $('rvFilters').innerHTML=[['all','专题'],['recent','最近'],['star','收藏']].map(([k,t])=>btn('shelfTab',t,'',k,k===p.tab?'selected':'')).join('')
+     const rows=[...notes(),...files.filter(isArticle)].filter(n=>match(query,n.title,n.date,n.body,n.subject,n.tags,topics[n.topic]?.[0]))
+     const leaf=n=>n.topic?row('open',n.id,label(n),n.star?'star':'file',n.star?'gold':''):row('material',n.id,n.title,'help')
+     let out=''
+     if(query.trim())out=rows.map(leaf).join('')||none('没有匹配的笔记')
+     else if(p.tab==='star')out=rows.filter(n=>n.star).map(leaf).join('')||none('还没有收藏')
+     else if(p.tab==='recent')out=p.recent.map(id=>rows.find(n=>n.id===id)).filter(Boolean).map(leaf).join('')||none('还没有阅读记录')
+     else for(const [k,t] of Object.entries({...topics,knowledge:['知识收集']})){
+       const list=rows.filter(n=>(n.topic||'knowledge')===k)
+       const actions=k==='knowledge'?btn('collect','进入知识收集','plus'):k==='news'?btn('daily','分析日报','sun')+btn('feed','最新动态','rss'):''
+       out+='<div '+swatch(k)+'>'+folder('group',k,t[0],list.length,open.has(k))+
+         (open.has(k)?branch(actions+list.map(leaf).join('')+(!list.length&&k!=='knowledge'?btn('begin','在此记录','plus',k):'')):'')+'</div>'
+     }
+     $('rvRows').innerHTML=out
+     context()
+   }
+   function library(){
+     if(!here())return
+     const list=files.filter(f=>match(filter,f.title,f.author,f.tags,f.subject,f.question,f.kind))
+     const item=f=>row('material',f.id,f.title,f.repoVersion?'archive':isArticle(f)?'help':'file')
+     const groups=new Map()
+     for(const r of list){
+       if(!groups.has(r.subject))groups.set(r.subject,[])
+       groups.get(r.subject).push(r)
+     }
+     const linked=x.doc?.research?.id
+     const group=(k,name,rows,render=item)=>!rows.length?'':folder('fileGroup',k,name,rows.length,!closed.has(k))+
+       (closed.has(k)?'':branch(rows.map(render).join('')))
+     let out=group('linked','关联原文',list.filter(f=>f.id===linked))
+     out+=group('due','到期复查',list.filter(f=>f.reviewAt&&f.reviewAt<=Review.stamp()))
+     for(const [name,rows] of groups)out+=group('dir:'+name,name,rows)
+     $('rvFileRows').innerHTML=error?none(html(error)+btn('reloadFiles','重试','refresh')):out||none(filter?'没有匹配的资料':'收录的原文和研究报告会保存在这里。')
+   }
+   function receive(rows){
+     files=rows.filter(available);error=''
+     shelf();library();compare();reveal()
+   }
+   async function refresh(){
+     const token=++seq
+     try{
+       const result=await api('knowledgeList',{scene:'review',q:''},x.zone)
+       if(token!==seq||!here())return
+       receive(result.rows)
+       if(result.bad)toast(result.bad+' 份资料暂时无法读取。')
+     }catch(e){if(here()&&seq===token){error=e.message;library()}}
+   }
+   function follow(doc){
+     if(!here()||!x.knowledge)return
+     fileDoc=doc;drawer=''
+     if(doc)closed.delete('dir:'+doc.subject)
+     remember();shelf();library();layout()
+     if(doc)$('rvFileRows').querySelector('.chosen')?.scrollIntoView({block:'nearest'})
+   }
+   function readPaper(el,n){
+     el.innerHTML='<article class="rv-paper" '+swatch(n.topic)+'><header class="rv-hero"><small>'+html(topics[n.topic][0]+'　 / 　'+n.date+'　 · 　'+n.body.length+' 字')+'</small><h1>'+html(label(n))+'</h1>'+ReviewArt.art(n.topic)+'</header><div class="rv-prose"></div></article>'
+     if(n.body.trim())KnowledgeEditor.preview(el.querySelector('.rv-prose'),n.body)
+     track(el,n.id)
+   }
+   // The second pane is read-only. Only the primary document can supply AI context.
+   function compare(){
+     const panel=$('rvPeer')
+     panel.hidden=p.mode!=='pair'
+     if(panel.hidden)return
+     const candidates=[...notes(),...files].filter(n=>n.id!==current()?.id)
+     const item=candidates.find(n=>n.id===p.peer)||candidates.find(n=>n.id===x.doc?.research?.id)||candidates[0]
+     if(!item){delete panel.dataset.id;panel.innerHTML=none('选择或收录另一份材料后即可对照。');return}
+     if(panel.dataset.id===item.id&&panel.querySelector('select')?.length===candidates.length)return
+     const id=item.id
+     panel.dataset.id=id
+     panel.innerHTML='<div class="rv-pagebar"><small>对照</small><select aria-label="对照文档" id="rvPeerSelect">'+
+       candidates.map(n=>'<option value="'+n.id+'" '+(n.id===id?'selected':'')+'>'+html(n.topic?label(n):n.title)+'</option>').join('')+
+       '</select>'+tool('solo','单独阅读','focus',id)+'</div><div class="rv-document" id="rvPeerText" tabindex="0"></div>'
+     $('rvPeerSelect').onchange=e=>{snapshot();p.peer=e.target.value;compare();save()}
+     const el=$('rvPeerText')
+     if(item.topic)return readPaper(el,item)
+     const ticket=++request
+     el.textContent='正在读取本地快照…'
+     api('knowledgeRead',{scene:'review',id},x.zone).then(doc=>{
+       if(!el.isConnected||ticket!==request)return
+       if(!available(doc))throw Error('材料已撤回或删除。')
+       const v=doc.versions[doc.version-1]
+       el.innerHTML='<article class="rv-paper"><small>'+html(doc.kind+' · v'+doc.version+' · '+v.coverage)+'</small><h1>'+
+         html(doc.displayTitle||v.title)+'</h1><div class="rv-prose"></div></article>'
+       const prose=el.querySelector('.rv-prose')
+       if(v.origin)prose.textContent=v.body
+       else KnowledgeEditor.preview(prose,v.body)
+       track(el,id)
+     }).catch(e=>{if(el.isConnected)el.textContent=e.message})
+   }
+   function mount(content){
+     document.body.classList.add('rv-workspace')
+     open.add(x.knowledge?'knowledge':x.topic)
+     $('notebook').innerHTML='<div id="rvDesk">'+
+       '<aside id="rvBooks" aria-label="笔记书架"><div class="rv-railhead">'+ico('help')+'笔记书架'+tool('books','收起书架','hide')+'</div>'+
+       '<div class="rv-search">'+ico('search')+'<input type="search" id="rvFind" aria-label="搜索笔记" placeholder="搜索笔记" value="'+html(query)+'"></div>'+
+       '<div id="rvFilters"></div><div class="rv-tree" id="rvRows"></div></aside>'+separator('books','调整书架宽度')+
+       '<section id="rvCenter" aria-label="阅读与编辑">'+content+'</section><section class="rv-page" id="rvPeer" aria-label="对照阅读" hidden></section>'+
+       separator('files','调整文件库宽度')+'<aside id="rvFiles" aria-label="文件库">'+
+       '<div class="rv-railhead">'+ico('folder')+'文件库'+tool('collect','进入知识收集','plus')+tool('files','收起文件库','hide')+'</div>'+
+       '<div class="rv-search">'+ico('search')+'<input type="search" id="rvFileFind" aria-label="搜索文件" placeholder="文件、作者、标签" value="'+html(filter)+'"></div>'+
+       '<div class="rv-tree" id="rvFileRows"></div>'+btn('collect','知识目录与订阅','rss','','rv-plain')+'</aside></div>'
+     $('notebook').insertAdjacentHTML('afterend','<div id="rvBottom">'+separator('height','调整阅读区高度')+
+       '<button data-rv="chat" id="rvClosed">'+ico('chat')+'自我复盘<span class="rv-context"></span><b>展开会话 ↑</b></button></div>')
+     $('rvFind').oninput=e=>{query=e.target.value;shelf()}
+     $('rvFileFind').oninput=e=>{filter=e.target.value;library()}
+     document.querySelectorAll('.rv-grip').forEach(resize)
+     x.editor=$('rvBody')
+     if(x.editor)x.editor.note=x.doc
+     if(x.doc&&x.preview)readPaper($('rvMain'),x.doc)
+     else if($('rvBody')&&x.caret?.doc===x.doc){
+       const c=x.caret
+       $('rvBody').setSelectionRange(c.start,c.end,c.direction);$('rvBody').scrollTop=c.top
+     }
+     remember();shelf();library();layout()
+     reveal()
+     if(!x.knowledge)refresh()
+   }
+   function action(a,k){
+     switch(a){
+       case 'group':if(open.has(k))open.delete(k);else open.add(k);shelf();break
+       case 'fileGroup':if(closed.has(k))closed.delete(k);else closed.add(k);library();break
+       case 'shelfTab':p.tab=k;shelf();break
+       case 'reloadFiles':refresh();break
+       case 'books':case 'files':
+         if(p.mode!=='desk'||$('rvDesk').clientWidth<(a==='files'?920:710))drawer=drawer===a?'':a
+         else{drawer='';p[a+'Open']=!p[a+'Open']}
+         layout();break
+       case 'preferences':preferences();break
+       case 'reset':
+         for(const key of Object.keys(sizes))p[key]=sizes[key][2]
+         p.booksOpen=p.filesOpen=true;p.mode='desk';drawer=''
+         $('pop').close();layout();toolbar();break
+       case 'mode':p.mode=k;drawer='';layout();toolbar();break
+       default:return false
+     }
+     return true
+   }
+   function escape(){
+     if(drawer){drawer='';layout()}
+     else if(p.mode!=='desk')action('mode','desk')
+   }
+   return {p,mount,resume,snapshot,detach,remember,action,escape,shelf,layout,follow,receive,context}
+ }
+ return {create}
+})()

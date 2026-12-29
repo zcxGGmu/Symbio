@@ -1,6 +1,7 @@
 'use strict'
 // Runs against the real frontend and local test records in an offscreen WKWebView.
 ;(async()=>{
+ const reviewOnly=document.currentScript.dataset.only==='review'
  const edition=document.currentScript.dataset.ui
  const lan=edition!=='classic'
  const finish=s=>window.webkit.messageHandlers.check.postMessage(s)
@@ -192,6 +193,77 @@
    await swapLook()
    assert(paper.isConnected&&paper.textContent.includes('退潮后'),'reader identity and text')
  }
+ async function checkDesk(){
+   await go('review')
+   if(sessionStorage.reviewRestart){
+     await until(()=>$('rvMain')?.textContent.includes('这是草稿'),'restart note')
+     assert($('rvMain').scrollTop>0&&$('p-native').hidden,'reading and chat restored')
+     assert(q('[data-size=height]').getAttribute('aria-valuenow')==='58','saved ratio')
+     assert(!localStorage.getItem('symbio.review.desk.v2.false').includes('潮间带'),'no text in preferences')
+     await checkReview()
+     return true
+   }
+   await until(()=>q('#rvFileRows .rv-leaf')&&q('#rvMain strong'),'review desk')
+   const desk=$('rvDesk'),main=$('rvMain'),chat=$('p-native')
+   const mode=k=>'#boardbar [data-rv=mode][data-value='+k+']'
+   const control=k=>'#boardbar [data-rv='+k+']'
+   const rect=el=>el.getBoundingClientRect()
+   assert(rect(chat).top>=rect(desk).bottom&&rect(chat).width===rect(desk).width,'full width review conversation')
+   assert(!document.documentElement.scrollLeft&&rect(chat).bottom<=innerHeight,'no vertical overflow')
+   hit(q('#rvRows .chosen'),'current note')
+   hit(q('#rvMain h1'),'readable note')
+   await snapshot('review')
+   Appearance.toggle()
+   await snapshot('review-alt')
+   main.scrollTop=148
+   await sleep()
+   const grip=q('.rv-grip[data-size=height]'),height=rect(desk).height
+   key(grip,'ArrowUp')
+   assert(Number(grip.getAttribute('aria-valuenow'))===58&&rect(desk).height<=height,'keyboard resize')
+   await click(mode('focus'))
+   assert(!$('rvBooks').offsetWidth&&!$('rvFiles').offsetWidth&&main===$('rvMain'),'focus without remount')
+   key(document.body,'Escape')
+   await click(mode('pair'))
+   await until(()=>$('rvPeerText')?.textContent.includes('雪山'),'second document')
+   assert(rect($('rvPeer')).left>=rect(main).right&&main.scrollTop>0,'independent panes')
+   await snapshot('compare')
+   await click(mode('desk'))
+   await click('#p-native [data-board=expand]')
+   assert(chat.classList.contains('enlarged'),'enlarged review')
+   await click('#p-native [data-board=expand]')
+   await click('#p-native [data-rv=chat]')
+   assert(chat.hidden&&$('rvClosed').offsetHeight,'fold review')
+   await click('#rvClosed')
+   await click('#rvRows .rv-leaf:not(.chosen)')
+   assert($('rvMain').textContent.includes('雪山')&&$('rvContext').textContent.includes('合成'),'context switch')
+   await click('#rvRows .rv-leaf:not(.chosen)')
+   assert($('rvMain').scrollTop>0,'restore reading')
+   await click('[data-rv=preview]')
+   const editor=$('rvBody')
+   editor.value+='这是草稿'
+   editor.dispatchEvent(new Event('input',{bubbles:true}))
+   editor.setSelectionRange(2,6,'backward')
+   await click(control('books'))
+   await click(control('books'))
+   assert($('rvBody')===editor&&editor.selectionDirection==='backward','selection across layout')
+   await go('home')
+   await go('review')
+   await until(()=>$('rvBody')?.value.endsWith('这是草稿'),'saved editor')
+   assert($('rvBody').selectionStart===2&&$('rvBody').selectionDirection==='backward','selection across scenes')
+   await click('[data-rv=preview]')
+   if(!$('rvFiles').offsetWidth)await click(control('files'))
+   await click('#rvFileRows .rv-leaf')
+   await until(()=>$('knBody')?.textContent.includes('样方 A'),'knowledge in center')
+   assert($('rvCenter').contains($('knBody'))&&$('rvBooks').offsetWidth,'shared shelf')
+   await snapshot('material')
+   await click('#rvRows .rv-leaf')
+   assert($('rvMain').textContent.includes('草稿'),'back to saved note')
+   $('rvMain').scrollTop=110
+   await click(control('chat'))
+   sessionStorage.reviewRestart='1'
+   location.reload()
+   return false
+ }
  async function checkReview(){
    await click('#boardbar [data-rv=overview]')
    await until(()=>q('.rv-topic'),'topics')
@@ -338,6 +410,7 @@
  try{
    await until(()=>q('#hlake')&&$('hlake').width>500,'dashboard')
    const root=document.documentElement
+   if(reviewOnly){if(await checkDesk())finish('PASS');return}
    if(edition==='rollback'){
      await until(()=>document.readyState==='complete','rollback start')
      assert(root.dataset.ui==='classic','invalid preference fallback')

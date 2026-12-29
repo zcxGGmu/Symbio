@@ -32,7 +32,8 @@ class Host(server.Local):
         if self.path == '/':
             page = (server.BASE / 'index.html').read_text().replace('TOKEN_PLACEHOLDER', server.TOKEN)
             page = page.replace('<html lang="zh-CN">', '<html lang="zh-CN" class="desktop">')
-            script = f'<script src="/test_home.js" data-ui="{self.server.ui}" defer></script>'
+            review = 'review' if self.server.review_only else ''
+            script = f'<script data-only="{review}" src="/test_home.js" data-ui="{self.server.ui}" defer></script>'
             return self.send(page.replace('</body>', script+'</body>'), 'text/html')
         super().do_GET()
 
@@ -42,6 +43,7 @@ def run(folder):
     subprocess.run(['clang', '-fobjc-arc', '-framework', 'Cocoa', '-framework', 'WebKit',
                     '-mmacosx-version-min=13.0', '-Werror', server.BASE / 'test_sidebar.m', '-o', exe], check=True)
     data=desk.DATA
+    review_only = os.getenv('SYMBIO_TEST_REVIEW') == '1'
     book = dict(practice=False, scene='read', title='潮岸观察笔记', author='记录员', edition='初稿',
                 format='md', text='# 早晨\n退潮后观察潮线。\n\n# 傍晚\n回看一天的记录。', synthetic=True)
     preview = desk.action(dict(book, op='bookImportPreview'))
@@ -50,7 +52,15 @@ def run(folder):
                      due=desk.date.today().isoformat(), state='待处理', step=desk.SCENES['read']['steps'][0]))
     desk.action(dict(op='reviewSave', scene='review', note=dict(topic='reading', title='合成的复盘笔记',
                      date=desk.date.today().isoformat(), body='雪山与湖泊', star=False, archived=False, rev=0)))
+    if review_only:
+        desk.action(dict(op='knowledgeAdd', scene='review', title='岸线调查原始记录', subject='自然观察 / 水文',
+                         body='样方 A 水位升高了三厘米。', coverage='节选', author='调查组'))
+        desk.action(dict(op='reviewSave', scene='review', note=dict(topic='reading', title='潮间带的观察方法',
+                         date=desk.date.today().isoformat(), body='## 怎样判断潮位变化？\n\n'+
+                         '在同一块礁石上记录潮痕，**对照潮位表**并记录天气。\n\n'*24,
+                         star=True, archived=False, rev=0)))
     with server.ThreadingHTTPServer(('127.0.0.1', 0), Host) as http:
+        http.review_only = review_only
         thread = threading.Thread(target=http.serve_forever, daemon=True)
         thread.start()
         try:
@@ -69,7 +79,7 @@ def run(folder):
                         env['SYMBIO_TEST_SHOTS'] = str(output / ui)
                     subprocess.run([exe, str(http.server_port), str(w), str(h)], check=True,
                                    env=env, timeout=100)
-                    if ui == 'lanhuan':
+                    if ui == 'lanhuan' and not review_only:
                         http.ui = 'restart'
                         before = desk.action(dict(op='boardOpen', scene='inspiration'))
                         subprocess.run([exe, str(http.server_port), str(w), str(h)], check=True,

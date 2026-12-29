@@ -245,7 +245,7 @@ const KnowledgeDesk=(()=>{
          '<details><summary>核对来源和首页</summary><a href="'+html(d.url+'/tree/'+o.sha)+'" rel="noreferrer noopener">'+html(d.url)+' ↗</a><pre>'+html(d.body)+'</pre></details>'
      }else detail=(d.origin?'<small>'+html(d.url)+' · '+d.body.length+' 字'+(d.origin.pages?' · 原件 '+(d.origin.bytes/1048576).toFixed(1)+' MB · '+d.origin.ocr.length+' 页 OCR · '+d.origin.empty.length+' 页无文字':'')+'</small>':'')+'<strong>'+html(d.title)+'</strong><small>'+html(d.author+' · '+d.locator+' · '+d.coverage)+'</small><details><summary>核对原文与出处</summary><pre>'+html(d.body)+'</pre><a href="'+html(d.url)+'" rel="noreferrer noopener">'+html(d.url)+' ↗</a></details>'+(p.rev?'<small>同源材料已在书架。沿用《'+html(p.original)+'》，有差异的内容作为待核版本。</small>':'')
    }else if(p.body){
-     detail='<strong>'+html(p.title)+'</strong><small>'+p.body.length+' 字 · '+p.sources.length+' 份依据 · '+Object.keys(p.anchors||{}).length+' 处定位 · '+Object.values(p.anchors||{}).filter(a=>a.figure).length+' 张图表</small>'+button('preview','在左侧预览全文','file')
+     detail='<strong>'+html(p.title)+'</strong><small>'+p.body.length+' 字 · '+p.sources.length+' 份依据 · '+Object.keys(p.anchors||{}).length+' 处定位 · '+Object.values(p.anchors||{}).filter(a=>a.figure).length+' 张图表</small>'+button('preview','预览全文','file')
      if(p.audit)detail+='<strong>独立复核 · '+(p.audit.issues.length?p.audit.issues.length+' 项待核':'未列出疑点')+'</strong><small>'+
        (p.action==='audit'?'只附加本版复核记录，正文不变。':'保存时将附上复核意见。退回修订会将意见交还 DSH，当前草稿不落盘。')+'复核意见会回到主会话。</small>'
      else if(p.warning)detail+='<strong>尚未复核 · '+html(p.warning)+'</strong>'
@@ -256,24 +256,7 @@ const KnowledgeDesk=(()=>{
      '<div class="kd-controls">'+button('reject','拒绝并停止', '',p.token)+
      (['report','revise'].includes(p.action)&&!p.warning?(p.audit?button('returnDraft','退回修订','',p.token):button('reviewDraft','先独立复核','',p.token)):'')+button('approve',p.data?.origin?.archive?'确认保存仓库':'确认'+labels[p.action],'',p.token,p.action==='delete'?'kd-remove':'kn-primary')+'</div>'
  }
- function connect(x,{call,button,active,refresh,remember}){
-   const grip=$('kdResize')
-   const size=v=>{
-     x.split=Math.min(58,Math.max(28,v))
-     $('studio').style.setProperty('--kd-width',x.split+'%')
-     grip.setAttribute('aria-valuenow',String(Math.round(x.split)))
-   }
-   size(x.split||36)
-   grip.onkeydown=e=>{
-     if(!['ArrowLeft','ArrowRight'].includes(e.key))return
-     e.preventDefault();size(x.split+(e.key==='ArrowLeft'?2:-2));remember(x)
-   }
-   grip.onpointerdown=e=>{
-     grip.setPointerCapture(e.pointerId)
-     const box=$('studio').getBoundingClientRect()
-     grip.onpointermove=ev=>size(100*(box.right-ev.clientX)/box.width)
-     grip.onlostpointercapture=()=>{grip.onpointermove=null;remember(x)}
-   }
+ function connect(x,{call,button,active,refresh}){
    $('nativeBox').insertAdjacentHTML('afterend','<div id="kdDecision" aria-live="polite" hidden></div>')
    function hide(){
      x.proposal=null

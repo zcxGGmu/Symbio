@@ -45,6 +45,8 @@ ASSETS={
         'vendor/marked.min.js','vendor/highlight.min.js','knowledge_repository.js','knowledge_editor.js','knowledge_organize.js','knowledge_removal.js','knowledge_reading.js','knowledge_region.js')},
     '/knowledge.js':('knowledge.js','application/javascript'),
     '/knowledge.css':('knowledge.css','text/css'),
+    '/review_desk.js':('review_desk.js','application/javascript'),
+    '/review_desk.css':('review_desk.css','text/css'),
     '/review.js':('review.js','application/javascript'),
     '/review-art.js':('review-art.js','application/javascript'),
     '/review.css':('review.css','text/css'),

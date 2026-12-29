@@ -135,9 +135,6 @@ body.kn-mode {--muted:var(--sub);--paper:var(--base);--wash:var(--bg);--tint:var
 .kn-mode #boardbar h1{font-size:var(--fs-18);font-weight:640;color:var(--ink)}
 .kn-mode #boardbar .rv-left button{color:var(--muted);background:none;border:0}
 #kdCurrent{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:30%;font-size:var(--fs-13)}
-#kdResize{position:absolute;right:0;top:0;bottom:0;width:6px;cursor:col-resize;z-index:7;touch-action:none}
-#kdResize:hover,#kdResize:focus-visible{background:var(--tint)}
-#studio:not(.rv-split) #kdResize{display:none}
 #kn .kd-folders{display:flex;align-items:center;justify-content:space-between;border-top:1px solid var(--line);margin-top:9px;padding:7px 0 0 7px;font-size:var(--fs-12);color:var(--muted)}
 #kn .kn-branch{padding:8px 6px;font-weight:560;gap:6px}
 #kn .kn-branch i{width:10px;text-align:center;font:var(--fs-15) system-ui;color:var(--muted)}
@@ -195,9 +192,6 @@ body.kn-mode {--muted:var(--sub);--paper:var(--base);--wash:var(--bg);--tint:var
  #kn .kn-bar button{font-size:var(--fs-12);padding-inline:7px}
  #kn #knShelf{max-width:36%}
  #kn.drawer #knShelf{max-width:90%}
-}
-@media(max-width:855px){
- #kdResize{display:none}
 }
 #kn .kn-summary:has(span){display:flex;flex-wrap:wrap;column-gap:12px}
 #kn .kn-summary span{display:inline-block;max-width:100%}
