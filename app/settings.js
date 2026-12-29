@@ -105,7 +105,7 @@ const Settings=(()=>{
      group('经典对话',
        row('发送消息','Shift + Enter 始终换行。',select('sendKey','发送消息',[['enter','Enter'],['command','⌘ + Enter']]))+
        row('每次发送前预览','核对本轮消息、指令和上下文后再发送。',toggle('preview','每次发送前预览')))+
-     '<p class="pref-note">附带引用或服务变更时仍需确认。AI 会话始终先预览再确认发送。</p>'
+     '<p class="pref-note">经典对话附带引用或服务变更时仍需确认。AI 会话按 Enter 直接发送，点手掌图标可预览。</p>'
  }
  async function loadModels(){
    const target=$('prefModels'),refresh=$('checkModels')

@@ -111,7 +111,7 @@ DSH 找到 [22 页的首版论文](https://arxiv.org/pdf/2501.12948v1)、[中文
 
 ## Agent 后端
 
-**源码版的 DeepSeek Harness（DSH）和 Codex 共用一个对话窗口。** 默认由 DSH 回复。想让 Codex 接着回答，在输入框下方选择 Codex 的模型即可。草稿和之前的回复都留在原处。点圆环勾选本轮要带上的历史，预览后再确认发送。
+**源码版的 DeepSeek Harness（DSH）和 Codex 共用一个对话窗口。** 默认由 DSH 回复。想让 Codex 接着回答，在输入框下方选择 Codex 的模型即可。草稿和之前的回复都留在原处。点圆环勾选本轮要带上的历史。按 `Enter` 或点向上箭头直接发送。想先预览，可点输入框下方的手掌图标。
 
 九个场景都用这套会话面板，记录按场景和资料区分开。任务起草和日报仍由 DSH 提供。后续计划接入 **Claude Code、OpenClaw、Hermes** 等。
 

@@ -56,7 +56,7 @@ In the source build, all nine workspaces use the same AI chat panel (AI 会话).
 - **Codex** — Install and sign in to the Codex CLI or desktop app.
 
 1. **Choose who replies next.** Click the model below the message box. Browse agents on the left or search by name. Select a model and adjust reasoning effort where available.
-2. **Review what you share.** Click the ring to choose which previous turns to include. Earlier replies may go to a different provider when you switch. Press `Enter` to preview the request, then choose 确认发送. Save important drafts before quitting.
+2. **Send a message.** Click the ring to select previous turns. The current provider receives your selection and references, including any selected replies from another provider. Press `Enter` or click the up arrow to send immediately. Use `Shift + Enter` for a new line. To preview first, click the hand icon (预览本轮输入) below the message box, then choose 确认发送. Save important drafts before quitting.
 3. **Revisit an older chat.** Existing Symbio Codex chats appear in 历史 automatically. For a native DSH session, choose 历史 → 旧版 DSH. Choose 返回统一会话 to go back. Native DSH history and drafts stay separate.
 
 Ordinary chat uses text and the references you choose. Native tools are unavailable there. Knowledge Collection (知识收集) adds research tools, including image selection with DSH. Codex reads text. Task drafting and news digests still use DSH.

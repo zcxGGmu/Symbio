@@ -49,8 +49,9 @@ const env=vm.createContext({
    return {querySelectorAll:()=>[],remove(){this.removed=true},
      querySelector:q=>q==='.cx-sheet'?null:controls[q]??={style:{},focus(){},setAttribute(){}},closest:()=>null}
  }},
- icon:()=>'',html:String,sc:String,toast:()=>{},
- api(op,d,zone){return new Promise(resolve=>requests.push({op,d,zone,resolve}))}
+ icon:()=>'',html:String,sc:String,toast:()=>{},setTimeout(){},clearTimeout(){},
+ ResizeObserver:class {observe(){} disconnect(){}},
+ api(op,d,zone){return new Promise((resolve,reject)=>requests.push({op,d,zone,resolve,reject}))}
 })
 const ui=vm.runInContext(fs.readFileSync('ai_providers/panel.js','utf8')+'\nAiPanel',env)
 let el
@@ -77,7 +78,10 @@ const resolve=(r,id)=>r.resolve({scene:'read',practice:r.zone,id,rev:1,backend:'
  const composer=el.querySelector('textarea')
  assert.equal(ui.insert('read',true,'private-quote','引用'),true)
  assert.equal(composer.value,'private-draft')
- el.onclick({target:{closest:()=>({dataset:{cx:'preview'}})}})
+ const send=()=>el.onclick({target:{closest:()=>({dataset:{cx:'send'}})}})
+ send()
+ send()
+ assert.equal(requests.length,3)
  assert.equal(requests[2].d.backend,'codex')
  assert.equal(requests[2].d.text,'private-draft\n\nprivate-quote')
  assert.equal(ui.select('read',true,'dsh'),true)
@@ -97,5 +101,35 @@ const resolve=(r,id)=>r.resolve({scene:'read',practice:r.zone,id,rev:1,backend:'
  assert.ok(![...prefs.values()].join('').includes('private-'))
  assert.ok(el.querySelector('.cx-chips').innerHTML.includes('引用'))
  assert.deepEqual(requests.map(x=>x.op),['aiPanelOpen','aiPanelOpen','aiPanelPreview','aiPanelOpen'])
+ send()
+ const draft=el.querySelector('textarea')
+ draft.value='updated'
+ draft.oninput()
+ requests[4].resolve({ticket:'old draft'})
+ await tick()
+ assert.equal(requests.length,5)
+ send()
+ requests[5].resolve({ticket:'direct'})
+ await tick()
+ assert.equal(requests[6].op,'aiPanelSend')
+ assert.equal(requests[6].d.ticket,'direct')
+ assert.equal(requests[6].d.text,'updated\n\nprivate-quote')
+ assert.equal(requests[6].d.backend,'codex')
+ assert.equal(ui.running(),true)
+ send()
+ assert.equal(requests.length,7)
+ requests[6].reject(Error('offline'))
+ await tick()
+ assert.equal(ui.running(),false)
+ assert.equal(el.querySelector('textarea').value,'updated')
+ assert.ok(el.querySelector('.cx-chips').innerHTML.includes('引用'))
+ assert.equal(el.querySelector('[data-cx="send"]').disabled,false)
+ send()
+ requests[7].resolve({ticket:'retry'})
+ await tick()
+ resolve(requests[8],'practice')
+ await tick()
+ assert.equal(ui.hasDraft(),false)
+ assert.equal(el.querySelector('[data-cx="send"]').disabled,true)
 })().catch(e=>{console.error(e);process.exitCode=1})
 """

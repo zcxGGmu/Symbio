@@ -115,7 +115,7 @@ Suppose you flag “treating a guess as a fact” while reviewing two tasks unde
 
 ## Agent backends
 
-**DeepSeek Harness (DSH) and Codex share one conversation in the source build.** Start with DSH, the default, then choose a Codex model below the message box to ask a follow-up. Your draft and previous replies stay in place. Use the ring to choose which turns to include, then review the request before sending.
+**DeepSeek Harness (DSH) and Codex share one conversation in the source build.** Start with DSH, the default, then choose a Codex model below the message box to ask a follow-up. Your draft and previous replies stay in place. Use the ring to choose which turns to include. Press `Enter` or click the up arrow to send immediately. To preview first, click the hand icon below the message box.
 
 All nine workspaces use the same chat panel. Each workspace and library keeps its own conversations. Task drafting and news digests still use DSH. Planned integrations include **Claude Code, OpenClaw, and Hermes**.
 

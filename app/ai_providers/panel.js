@@ -82,7 +82,7 @@ const AiPanel=(()=>{
      }
      if(e.target.tagName==='TEXTAREA'&&e.key==='Enter'&&!e.shiftKey&&!e.isComposing&&e.keyCode!==229){
        e.preventDefault()
-       action(s,'preview')
+       if(!e.repeat)action(s,'send')
      }
    }
    box.append(s.el)
@@ -176,9 +176,9 @@ const AiPanel=(()=>{
    const welcome='<div class="cx-empty">'+stamp+'<h2>开始新会话</h2><small>'+
      (knowledge?'可以就当前材料提问，或查找公开资料。':html(title(s))+' · 切换模型可继续当前对话')+'</small></div>'
    const send=job?button('stop','<i></i>',job.stopping?'正在停止':'停止生成','cx-up',job.stopping):
-     button('preview',svg('M12 20V4m-7 7 7-7 7 7'),'预览发送内容','cx-up')
+     button('send',svg('M12 20V4m-7 7 7-7 7 7'),'发送消息','cx-up')
    const tools=button('attach',icon('plus',19),knowledge?'查看阅读引用':'添加引用','cx-tool',!!job)+
-     button('mode',hand,'发送前确认','cx-tool',!!job)+'<span class="cx-space"></span>'+
+     button('preview',hand,'预览本轮输入','cx-tool',!!job)+'<span class="cx-space"></span>'+
      '<button type="button" data-cx="backend" class="cx-backend" aria-haspopup="dialog" aria-expanded="false"'+(job?' disabled':'')+'></button>'+
      button('scope','','历史范围','cx-tool',!!job)+button('voice',microphone,'使用系统听写','cx-tool cx-voice',!!job)+send
    s.el.innerHTML='<div class="cx-top">'+icon('due',15)+'<b>'+html(v.title)+'</b>'+
@@ -221,7 +221,11 @@ const AiPanel=(()=>{
    const input=find(s,'textarea')
    input.style.height='auto'
    input.style.height=Math.min(112,Math.max(52,input.scrollHeight))+'px'
-   if(!s.job)find(s,'[data-cx="preview"]').disabled=!message(s).trim()
+   if(!s.job)syncSend(s)
+ }
+ function syncSend(s){
+   const disabled=s.preparing===s.version||!message(s).trim()
+   for(const op of ['send','preview'])find(s,'[data-cx="'+op+'"]').disabled=disabled
  }
  const references=(s,id=s.view.id)=>s.refs.get(id)||[]
  const message=s=>[draft(s),...references(s).map(r=>r.text)].filter(Boolean).join('\n\n')
@@ -281,34 +285,42 @@ const AiPanel=(()=>{
      (rows||'<small>新会话暂无历史。</small>'),
      '<div class="cx-ok">'+button('toggleAll','全选 / 清空')+button('applyRange','确定','','primary')+'</div>')
  }
- async function preview(s){
-   if(s.job||s.loading||s.confirmation||!message(s).trim()||find(s,'.cx-sheet'))return
+ async function prepare(s,showPreview){
+   if(s.job||s.loading||s.confirmation||s.preparing===s.version||!message(s).trim()||find(s,'.cx-sheet'))return
    if(message(s).length>19000)return toast('消息和引用总长超过 19000 字，请先缩短。')
    if(!pick(s).model)return toast(group(s)?.error||'请先选择模型。')
    const version=++s.version,data={...bound(s),backend:s.backend,...pick(s),text:message(s),omit:omitted(s)}
    if(s.backend==='dsh')data.revision=group(s).revision
    const knowledge=s.scene==='knowledge'
    if(knowledge)Object.assign(data,Knowledge.readingContext())
-   const btn=find(s,'[data-cx="preview"]')
-   btn.disabled=true
+   s.preparing=version
+   syncSend(s)
    try{
+     // Both paths use the same local validation and one-use ticket. Only the hand opens a sheet.
      const x=await call(s,'Preview',data)
      if(s!==visible||s.version!==version||s.job||find(s,'.cx-sheet')||data.text!==message(s))return
      if(!x.ticket)throw Error(x.runtime.error||'请检查模型配置。')
+     const packet={...data,ticket:x.ticket}
+     if(!showPreview)return send(s,packet)
      const r=x.runtime
      const cross=s.view.turns.some((t,i)=>!data.omit.includes(i)&&(t.backend||'codex')!==data.backend)
      const note=knowledge?(s.backend==='dsh'?'DSH 可读取本资料区的知识库，读图和复核会调用默认 DSH 模型。':
        '本轮允许按需读取'+(data.reading?'当前原文':data.folder?'目录「'+html(data.folder)+'」中的材料':'本轮新收录的材料')+'。Codex 仅支持文字研读。'):''
-     s.confirmation={...data,ticket:x.ticket}
-     sheet(s,'核对本轮输入','<strong>'+html([name(data.backend),r.host,r.model,r.reasoningEffort||data.effort].filter(Boolean).join(' · '))+'</strong>'+
+     s.confirmation=packet
+     sheet(s,'预览本轮输入','<strong>'+html([name(data.backend),r.host,r.model,r.reasoningEffort||data.effort].filter(Boolean).join(' · '))+'</strong>'+
        '<p>'+html(title(s))+' · '+(s.practice?'练习区':'正式库')+' · 包含本会话 '+x.prior+' 轮历史。'+
        (cross?'其中包含其他后端的回复。':'')+'确认后发给 '+name(data.backend)+'，回复保存在本机。</p>'+
        (note?'<p>'+note+'可检索公开资料，写入前逐项确认。</p>':'')+
        '<details><summary>查看场景指令</summary><pre>'+html(x.instructions)+'</pre></details><b>发送正文</b><pre>'+html(x.prompt)+'</pre>',
-       '<div class="cx-ok">'+button('close','返回编辑')+button('send','确认发送','','primary')+'</div>')
+       '<div class="cx-ok">'+button('close','返回编辑')+button('confirm','确认发送','','primary')+'</div>')
    }catch(e){
      if(s===visible&&version===s.version){s.error=e.message;render(s)}
-   }finally{btn.disabled=!message(s).trim()}
+   }finally{
+     if(s.preparing===version){
+       s.preparing=null
+       if(s===visible&&!s.job&&find(s,'textarea'))syncSend(s)
+     }
+   }
  }
  async function poll(s,job){
    if(s.job!==job)return
@@ -327,14 +339,13 @@ const AiPanel=(()=>{
    }catch{} // The send request remains authoritative, even if a progress read fails.
    if(s.job===job&&!job.stopping)setTimeout(()=>poll(s,job),380)
  }
- async function send(s){
-   if(!s.confirmation||s.job)return
-   const data=s.confirmation
+ async function send(s,data){
+   if(!data||s.job)return
    if(s.scene==='knowledge'){
      const now=Knowledge.readingContext()
      if(data.folder!==now.folder||JSON.stringify(data.reading)!==JSON.stringify(now.reading)){
        dismiss(s)
-       toast('当前目录、原文或选段已变化，请重新预览。')
+       toast('当前目录、原文或选段已变化，请核对后重新发送。')
        return
      }
    }
@@ -394,16 +405,14 @@ const AiPanel=(()=>{
    if(s.job||s.loading)return
    switch(op){
      case 'refresh':return read(s)
-     case 'preview':return preview(s)
-     case 'send':return send(s)
+     case 'send':return prepare(s,false)
+     case 'preview':return prepare(s,true)
+     case 'confirm':return send(s,s.confirmation)
      case 'close':return dismiss(s)
      case 'backend':
        if(ChatPicker.isOpen())return ChatPicker.close(true)
        return ChatPicker.open(find(s,'[data-cx="backend"]'),s.groups,{backend:s.backend,...pick(s)},
          choice=>visible===s&&select(s.scene,s.practice,choice.backend,choice))
-     case 'mode':
-       return sheet(s,'发送前确认','<p>按 Enter 预览，按 Shift + Enter 换行。核对模型、历史和引用后，点击「确认发送」。</p>'+
-         '<p>切换模型会保留本会话的草稿和问答。可以点圆环选择随新消息发送的历史。</p>')
      case 'voice':
        find(s,'textarea').focus()
        return toast('已定位输入框，请使用系统听写快捷键输入。听写结束后可先核对文字。')
