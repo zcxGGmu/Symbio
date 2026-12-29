@@ -1,6 +1,8 @@
 """Run explicitly on macOS with python3 -B app/test_home.py. No installed app or personal profile."""
 from pathlib import Path
 import os
+from types import SimpleNamespace
+import uuid
 import shutil
 import subprocess
 import tempfile
@@ -15,9 +17,35 @@ import native_host
 import server
 
 
+def offline_frame(data, origin):
+    scene = data['scene']
+    if os.getenv('SYMBIO_TEST_REVIEW') != '1' or scene not in ('review', 'knowledge'):
+        raise ValueError('离线测试')
+    return dict(scene=scene, practice=data['practice'], origin=origin, path='/offline/'+scene)
+
+
 class Host(server.Local):
     def do_GET(self):
         ui = self.server.ui
+        if self.server.review_only and self.path in ('/offline/knowledge', '/offline/review'):
+            # Exercise the real native message bridge without starting a model or a user profile.
+            scene = self.path.split('/')[-1]
+            sid = self.server.sid
+            bridge = (server.BASE / 'frame-bridge.js').read_text()
+            page = f"""<!doctype html><meta charset="utf-8">
+                <body><div data-chat-group-part="response" data-chat-flow-kind="assistant-step"
+                    data-chat-turn="1"><p data-text-interaction-source>离线回复：需再次测量。</p></div>
+                <div contenteditable="true" data-composer-input></div>
+                <script>{bridge}
+                symbioFrame({{scene:'{scene}',origin:location.origin,focus:'{sid}',existing:['{sid}']}})
+                </script>""".encode()
+            self.send_response(200)
+            self.send_header('Content-Type', 'text/html; charset=utf-8')
+            self.send_header('Content-Length', str(len(page)))
+            self.send_header('Cache-Control', 'no-store')
+            self.end_headers()
+            self.wfile.write(page)
+            return
         prefs = {'classic': 'classic', 'rollback': 'damaged', 'restart': 'lanhuan', 'missing': 'lanhuan'}
         if self.path == '/appearance.js' and ui in prefs:
             seed = f"'use strict';localStorage.setItem('symbio.interface.v1','{prefs[ui]}');\n"
@@ -56,8 +84,21 @@ def run(folder):
         desk.action(dict(op='knowledgeAdd', scene='review', title='岸线调查原始记录', subject='自然观察 / 水文',
                          body='样方 A 水位升高了三厘米。', coverage='节选', author='调查组'))
         desk.action(dict(op='reviewSave', scene='review', note=dict(topic='reading', title='潮间带的观察方法',
-                         date=desk.date.today().isoformat(), body='## 怎样判断潮位变化？\n\n'+
-                         '在同一块礁石上记录潮痕，**对照潮位表**并记录天气。\n\n'*24,
+                         date=desk.date.today().isoformat(), body=(
+                             '## 怎样判断潮位变化？\n\n'
+                             '在同一块礁石上记录潮痕，**对照潮位表**并记录天气。两次读数相差三厘米，'
+                             '但风向也变了。下次把相机架在同一个位置，给照片留一个固定的参照点。\n\n'
+                             '> 先把观察和推测分开。光凭两张照片，还不知道水位变化的原因。\n\n'
+                             '## 回到岸边时要核对什么？\n\n'
+                             '| 记录项 | 现场做法 |\n| --- | --- |\n| 水位 | 从同一刻度读数 |\n'
+                             '| 风向 | 拍下岸边旗子的方向 |\n| 时间 | 记下拍摄时间和预报时刻 |\n\n'
+                             '## 还有哪些遗漏？\n\n'
+                             '原始记录只写了样方 A。沿岸还有一处背风的小水湾，可以在那里加一个对照点。\n\n'
+                             '下一次在同一个潮周期内多记几次，看看两个位置的变化是否同步。\n\n'
+                             '## 回看计划\n\n'
+                             '- 找回第一次观察的原图，核对拍摄时间。\n'
+                             '- 补齐缺失的天气记录。\n'
+                             '- 整理观测表，再决定是否调整原来的判断。\n\n'),
                          star=True, archived=False, rev=0)))
     with server.ThreadingHTTPServer(('127.0.0.1', 0), Host) as http:
         http.review_only = review_only
@@ -77,9 +118,28 @@ def run(folder):
                     if os.getenv('SYMBIO_TEST_SHOTS'):
                         (output / ui).mkdir(exist_ok=True)
                         env['SYMBIO_TEST_SHOTS'] = str(output / ui)
+                    if review_only:
+                        import knowledge_session
+                        http.sid = 'session-'+str(uuid.uuid4())
+                        worker = SimpleNamespace(ready=True, focus=http.sid, exit=threading.Event())
+                        worker.channel = knowledge_session.Channel(worker)
+                        signal = desk.DATA/'request'
+                        signal.touch()
+                        args = dict(action='folder', folder='潮汐复测', plan='先核对目录，再收集原始记录')
+                        proposal = threading.Thread(target=worker.channel.request, args=(http.sid, args, signal), daemon=True)
+                        with patch.dict(native_host.WORKERS, {(False,'knowledge'):worker}):
+                            proposal.start()
+                            try:
+                                subprocess.run([exe, str(http.server_port), str(w), str(h)], check=True,
+                                               env=env, timeout=100)
+                            finally:
+                                worker.exit.set()
+                                proposal.join(2)
+                            assert worker.channel.receipt['status'] == '目录已创建'
+                        continue
                     subprocess.run([exe, str(http.server_port), str(w), str(h)], check=True,
                                    env=env, timeout=100)
-                    if ui == 'lanhuan' and not review_only:
+                    if ui == 'lanhuan':
                         http.ui = 'restart'
                         before = desk.action(dict(op='boardOpen', scene='inspiration'))
                         subprocess.run([exe, str(http.server_port), str(w), str(h)], check=True,
@@ -110,5 +170,6 @@ if __name__ == '__main__':
     with tempfile.TemporaryDirectory() as tmp, patch.object(desk,'DATA',Path(tmp)/'records'), \
          patch.object(desk.engine,'STORAGE',Path(tmp)), \
          patch.object(desk.engine,'status',return_value=dict(configured=False,error='离线测试')), \
-         patch.object(native_host,'open_frame',side_effect=ValueError('离线测试')):
+         patch.object(native_host,'heartbeat',return_value=dict(online=True)), \
+         patch.object(native_host,'open_frame',side_effect=offline_frame):
         run(Path(tmp))

@@ -12,6 +12,8 @@
 .rv-context:not(:empty){border-left:1px solid var(--line);padding-left:12px;margin-left:6px}
 .rv-workspace #p-native .panelTools,.rv-workspace .rv-dsh-head>b{flex:none}
 #rvBottom{flex:none}
+.rv-workspace:has(#rvClosed:not([hidden])) #notice:not(:empty){bottom:calc(46px + 1.6em)}
+.rv-workspace #notice:not(:has(button)){pointer-events:none}
 #rvClosed{display:flex;gap:9px;align-items:center;width:100%;margin-top:9px;padding:9px 16px;border-radius:13px;background:var(--base);font-size:var(--fs-14);white-space:nowrap}
 #rvClosed b{margin-left:auto;font-size:var(--fs-13);font-weight:540;color:var(--accent)}
 #rvDesk{height:100%;display:flex;position:relative;isolation:isolate}
@@ -146,3 +148,12 @@
 @container(max-width:550px){
  #rvCenter .rv-pagebar button[data-rv=basis] span{display:none}
 }
+#rvContext{display:block;padding:4px 11px;border:0;box-shadow:none;background:var(--pale);color:var(--accent);font-size:var(--fs-12);border-radius:16px}
+#rvContext:hover{background:var(--muted-bg)}
+#shome.rv-workspace #studio #p-native:not(.enlarged):has(#kdDecision:not([hidden])){flex-basis:clamp(200px,47%,350px)}
+.rv-workspace #p-native:not(.enlarged):has(#kdDecision:not([hidden])) :is(#nativeBox,#kdReading){display:none}
+.rv-workspace #p-native:not(.enlarged) #kdDecision:not([hidden]){flex:1;min-height:0;max-height:none;padding:8px 15px;gap:5px}
+#shome.rv-workspace #kdDecision .kd-controls button{padding:5px 10px}
+#shome.rv-workspace #kdDecision .kd-scroll{flex:1}
+#pop:has(#rvResearch,#rvQuestion,#rvQuote) .rv-actions{gap:7px;flex-wrap:wrap}
+#pop:has(#rvResearch,#rvQuestion,#rvQuote) .rv-actions button{border-radius:16px;font-size:var(--fs-13)}

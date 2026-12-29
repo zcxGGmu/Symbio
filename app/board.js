@@ -153,7 +153,7 @@ const Board=(()=>{
    const light=k==='native'&&!isCodex()?'<i id="nativeLamp" title="DSH Web"></i>':''
    if(k==='native')extras=control('quote','','引用')+(isCodex()?'':control('extract','','摘取')+control('reload','','重新连接 DSH','reload','only'))
    if(k==='native'&&Review.active()){
-     el.firstElementChild.innerHTML='<div class="rv-dsh-head">'+glyph('native',17)+'<b>自我复盘</b>'+light+'<span>'+name+'</span><span id="rvContext" class="rv-context"></span></div><div class="panelTools">'+extras+control('expand',k,wide?'还原会话':'展开会话',wide?'fold':'expand','only')+'<button class="bc only" aria-label="关闭会话面板" title="关闭会话面板" data-rv="chat">'+glyph('cross')+'</button></div>'
+     el.firstElementChild.innerHTML='<div class="rv-dsh-head">'+glyph('native',17)+'<b>自我复盘</b>'+light+'<span>'+name+'</span><button data-rv="talk" id="rvContext" class="rv-context" hidden></button></div><div class="panelTools">'+extras+control('expand',k,wide?'还原会话':'展开会话',wide?'fold':'expand','only')+'<button class="bc only" aria-label="关闭会话面板" title="关闭会话面板" data-rv="chat">'+glyph('cross')+'</button></div>'
      Review.context?.()
      return
    }
@@ -746,11 +746,18 @@ const Board=(()=>{
    if(AiPanel.hasDraft()||[...frames.values()].some(f=>f.draft&&f.online))return 'draft'
    return 'ready'
  }
+ function reviewPrompt(){
+   const visit=mounted,id=frames.get(nativeKey())?.id
+   return {name:backendName(),fill:text=>{
+     if(!live(visit)||research()||(!isCodex()&&id&&id!==frames.get(nativeKey())?.id))throw Error('会话已切换，请重新选择笔记。')
+     insertText(text)
+   }}
+ }
  function insertReview(text){
    if(!Review.active()||!Review.chatOpen()||rec?.key!==scope())throw Error('请先打开复盘会话。')
    insertText(text,true)
  }
- return {follow,shortcut,jump,investChat,insertInvest,modelsChanged,reconnect,prepareExit,showReviewChat,insertReview,
+ return {follow,shortcut,jump,investChat,insertInvest,modelsChanged,reconnect,prepareExit,showReviewChat,reviewPrompt,insertReview,
    knowledgeLive:()=>!!(research()&&Review.chatOpen()&&frames.get(nativeKey())?.online),
    knowledgeSession:()=>research()?frames.get(nativeKey())?.id||'':''}
 })()

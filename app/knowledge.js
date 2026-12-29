@@ -90,6 +90,13 @@ const Knowledge=(()=>{
    x.status=entered
    await list(x)
    if(current!==x)return
+   if(x.actions.start){
+     const start=x.actions.start
+     x.actions.start=''
+     await startCollection(start)
+     if(current===x)await status(x)
+     return
+   }
    if(saved.folder&&!x.folder&&(x.folders.some(f=>KnowledgeDesk.contains({subject:f.path},saved.folder))||
       x.rows.some(r=>KnowledgeDesk.contains(r,saved.folder))))x.folder=saved.folder
    if(x.actions.source){
@@ -107,6 +114,35 @@ const Knowledge=(()=>{
      await read(x,recent.id,saved)
    }else render(x)
    await status(x)
+ }
+ async function startCollection(kind){
+   const x=current
+   if(!x)return
+   if(kind==='directory')return action(x,'shelf')
+   modal('<div class="stack"><h2>收集资料</h2>'+
+     '<div class="rv-actions">'+button('add','手动收录','write')+button('candidates','订阅候选','rss')+button('feeds','订阅设置','tune')+button('folder','新建目录','folder')+'</div>'+
+     field('rvResearch','或请 DSH 查找公开资料','',4,'描述想解决的问题、资料范围和希望收录的数量。','text',3000)+
+     '<label>知识目录<select id="rvFolder"><option value="">由 DSH 提议目录</option>'+
+     [...new Set([...x.folders.map(f=>f.path),...x.rows.flatMap(KnowledgeDesk.paths)])].map(folder=>
+       '<option value="'+html(folder)+'" '+(folder===x.folder?'selected':'')+'>'+html(folder)+'</option>').join('')+
+     '</select></label><small>回到目录，停止跟随当前文件。问题会追加到 DSH 草稿，发送后才开始研究。新目录、每份资料和报告分别由你确认。</small></div>',
+     '填入 DSH',async()=>{
+       if(current!==x)throw Error('资料区已变化，请重新打开。')
+       const text=val('rvResearch').trim(),folder=val('rvFolder')
+       if(!text)throw Error('请描述要查找的资料，或选择上方的收录方式。')
+       x.focus=false;x.actions.chat(true);layout(x)
+       Board.insertReview([text,folder?'收录至「'+folder+'」。':'请先提议一个合适的知识目录。',
+         '请先说明范围和计划，逐篇核对公开原始来源，等待我确认后再收录。'].join('\n'))
+       // Detach the previous reading only after a successful handoff to the draft.
+       const filtered=!!x.q
+       clearTimeout(x.debounce)
+       clear(x);x.request++;x.returnTo=null;x.drawer=false;$('kdPreview').hidden=true
+       x.folder=folder
+       if(folder)KnowledgeDesk.expand(x,folder)
+       render(x)
+       if(filtered)list(x).catch(e=>{if(current===x)toast(e.message)})
+     })
+   $('rvResearch').focus()
  }
  function locateExcerpt(x,ref){
    const v=snap(x),chars=Array.from(v.body),end=ref.offset+Array.from(ref.quote).length
@@ -769,6 +805,6 @@ const Knowledge=(()=>{
      else if(x.side){x.side=false;layout(x)}
    }
  })
- return {open,close,organize,canOrganize,reading:()=>current?.doc,directory:()=>current&&action(current,'shelf'),
+ return {open,close,organize,canOrganize,reading:()=>current?.doc,start:startCollection,
    select:id=>current&&action(current,'read',id),saveArticle:()=>current?.editor?.save(),syncReading:()=>current?.reading.sync(),layout:()=>current&&layout(current),focus:()=>!!current?.focus}
 })()

@@ -115,7 +115,11 @@ const ReviewDesk=(()=>{
    function context(){
      if(!here())return
      for(const el of document.querySelectorAll('#rvContext,#rvClosed span.rv-context')){
-       el.textContent=title();el.title=title()
+       if(el.id==='rvContext'){
+         el.hidden=!x.doc
+         el.textContent='引用 · '+title()
+         el.title='预览本篇或选段，确认后填入会话'
+       }else{el.textContent=title();el.title=title()}
      }
    }
    function layout(){
@@ -146,7 +150,7 @@ const ReviewDesk=(()=>{
      else if(p.tab==='recent')out=p.recent.map(id=>rows.find(n=>n.id===id)).filter(Boolean).map(leaf).join('')||none('还没有阅读记录')
      else for(const [k,t] of Object.entries({...topics,knowledge:['知识收集']})){
        const list=rows.filter(n=>(n.topic||'knowledge')===k)
-       const actions=k==='knowledge'?btn('collect','进入知识收集','plus'):k==='news'?btn('daily','分析日报','sun')+btn('feed','最新动态','rss'):''
+       const actions=k==='knowledge'?btn('directory','进入知识收集','plus'):k==='news'?btn('daily','分析日报','sun')+btn('feed','最新动态','rss'):''
        out+='<div '+swatch(k)+'>'+folder('group',k,t[0],list.length,open.has(k))+
          (open.has(k)?branch(actions+list.map(leaf).join('')+(!list.length&&k!=='knowledge'?btn('begin','在此记录','plus',k):'')):'')+'</div>'
      }
@@ -259,9 +263,9 @@ const ReviewDesk=(()=>{
        '<div id="rvFilters"></div><div class="rv-tree" id="rvRows"></div></aside>'+separator('books','调整书架宽度')+
        '<section id="rvCenter" aria-label="阅读与编辑">'+content+'</section><section class="rv-page" id="rvPeer" aria-label="对照阅读" hidden></section>'+
        separator('files','调整文件库宽度')+'<aside id="rvFiles" aria-label="文件库">'+
-       '<div class="rv-railhead">'+ico('folder')+'文件库'+tool('collect','进入知识收集','plus')+tool('files','收起文件库','hide')+'</div>'+
+       '<div class="rv-railhead">'+ico('folder')+'文件库'+tool('collect','收集资料','plus')+tool('files','收起文件库','hide')+'</div>'+
        '<div class="rv-search">'+ico('search')+'<input type="search" id="rvFileFind" aria-label="搜索文件" placeholder="文件、作者、标签" value="'+html(filter)+'"></div>'+
-       '<div class="rv-tree" id="rvFileRows"></div>'+btn('collect','知识目录与订阅','rss','','rv-plain')+'</aside></div>'
+       '<div class="rv-tree" id="rvFileRows"></div>'+btn('directory','知识目录与订阅','rss','','rv-plain')+'</aside></div>'
      $('notebook').insertAdjacentHTML('afterend','<div id="rvBottom">'+separator('height','调整阅读区高度')+
        '<button data-rv="chat" id="rvClosed">'+ico('chat')+'自我复盘<span class="rv-context"></span><b>展开会话 ↑</b></button></div>')
      $('rvFind').oninput=e=>{query=e.target.value;shelf()}
