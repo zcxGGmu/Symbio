@@ -1,0 +1,1030 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<title>个人复盘 · 共生 Symbio 交互原型</title>
+<style>
+:root{
+ color-scheme:dark;--bg:#0b1120;--nav:#10182b;--card:#131e33;--elev:#18263f;--inset:#101a2e;
+ --line:#26344e;--text:#eef4ff;--mid:#b4c2dd;--muted:#93a6c6;--a:#8ed7ff;--hi:#203b5b;--b:#bbaaff;
+ --mint:#68ddbe;--sun:#ffc380;--red:#ff9da2;--button:#92dcff;--btntext:#081e36;--shadow:#02081855;
+ --radius:16px;--rail:220px;
+ font:14px/1.65 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;
+}
+:root.light{
+ color-scheme:light;--bg:#f3f6fb;--nav:#ebf0f8;--card:white;--elev:#eef4fc;--inset:#f5f8fc;--line:#d8e2f0;
+ --text:#13233d;--mid:#3c506e;--muted:#586e8c;--a:#1162a0;--hi:#d6ebfc;--b:#6a50b8;--mint:#007961;
+ --sun:#a05b15;--red:#bb3947;--button:#1266a6;--btntext:white;--shadow:#1b42641a;
+}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--text);overflow-wrap:anywhere}
+h1,h2,h3,h4,p,blockquote,figure{margin:0}
+h1{font-size:27px;line-height:1.35;letter-spacing:.01em}h2{font-size:17px;line-height:1.55}h3{font-size:15px;line-height:1.55}
+strong,h1,h2,h3,h4,b{font-weight:620}
+p{color:var(--mid);line-height:1.8}
+small,.sub{font-size:12.5px;color:var(--muted);font-weight:400}
+a,button{color:inherit}
+button,input,textarea,select{font:inherit}
+button{min-height:35px;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;gap:7px;cursor:pointer;border:1px solid transparent;color:var(--mid);background:none;padding:6px 11px;border-radius:9px;transition:background .16s,color .16s,border .16s;line-height:1.55;text-align:center}
+button:hover{color:var(--text);background:var(--elev)}
+button:disabled{opacity:.48;cursor:default}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,summary:focus-visible{outline:2px solid var(--a);outline-offset:2px}
+input,textarea,select{background:var(--inset);color:var(--text);border:1px solid var(--line);border-radius:10px;padding:10px 12px;width:100%;line-height:1.6}
+input::placeholder,textarea::placeholder{color:var(--muted)}
+input[type=checkbox],input[type=radio]{width:16px;height:16px;accent-color:var(--button);flex-shrink:0;margin:2px}
+textarea{display:block;resize:vertical;min-height:78px}label{display:block}label:has(input[type=checkbox]){cursor:pointer}
+label>span:first-child{display:block;margin:0 0 6px;font-size:13px;color:var(--mid)}
+summary{cursor:pointer;color:var(--a)}details[open]>summary{margin-bottom:8px}
+hr{height:1px;background:var(--line);border:0;margin:0}
+.ic{stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;flex:none;vertical-align:-.18em}
+.primary{background:var(--button);color:var(--btntext);font-weight:620;padding:8px 15px;box-shadow:0 2px 8px var(--shadow)}
+.primary:hover{color:var(--btntext);background:var(--button);filter:brightness(1.09)}
+.soft{background:var(--hi);color:var(--a)}.outline{border-color:var(--line);color:var(--text)}
+.link{color:var(--a);font-size:13px;padding:4px 6px;min-height:29px}
+.danger{color:var(--red)}.ico{width:35px;height:35px;padding:0;border-radius:10px}.quiet{color:var(--muted);font-size:13px}
+.flex,.row,.between,.wrap,.name,.tools{display:flex;align-items:center;gap:10px}
+.row,.between,.wrap{flex-wrap:wrap}
+.between{justify-content:space-between}.wrap{gap:7px}.tools{margin-left:auto;gap:6px}
+.grow{flex:1}.even{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:15px}
+.stack{display:flex;flex-direction:column;gap:16px}.tight{gap:8px}.gap{gap:23px}.align{align-items:flex-start}
+.blue{color:var(--a)}.violet{color:var(--b)}.gold{color:var(--sun)}.green{color:var(--mint)}.dim{color:var(--muted)}
+.para{white-space:pre-wrap;line-height:1.85}.num{font-variant-numeric:tabular-nums}.tiny{font-size:12px}
+.tag,.count{font-size:12px;display:inline-flex;align-items:center;gap:5px;font-weight:500;white-space:nowrap;background:color-mix(in srgb,currentColor 10%,transparent);border-radius:6px;padding:2px 8px;line-height:1.65;flex-shrink:0}
+.count{padding:0 6px;font-variant-numeric:tabular-nums;font-size:12px}
+.dot{width:6px;height:6px;background:currentColor;display:inline-block;border-radius:50%;flex:none}
+#rail{position:fixed;left:0;top:0;bottom:0;width:var(--rail);background:var(--nav);border-right:1px solid var(--line);display:flex;flex-direction:column;z-index:7}
+.brand{display:flex;align-items:center;gap:10px;padding:0 23px;min-height:69px}
+.brand svg{width:30px;height:30px}.brand b{font-size:18px}.brand span{color:var(--muted);letter-spacing:.015em;font-size:15px}
+#rail nav{flex:1;overflow:auto;scrollbar-width:thin;padding:0 14px 14px;scrollbar-color:var(--line) transparent}
+.nav{display:flex;width:100%;justify-content:flex-start;padding:9px 13px;gap:12px;margin:3px 0;min-height:40px}
+.nav.active{background:var(--hi);color:var(--a);font-weight:590}
+.nav .count,.nav .tail{margin-left:auto}.nav .tail{color:var(--muted);font-size:12px}
+.nav.topic{padding:6px 13px;min-height:34px;font-size:13.5px}
+.section{font-size:12px;letter-spacing:.06em;color:var(--muted);padding:17px 13px 7px}
+#rail footer{border-top:1px solid var(--line);padding:12px 16px}
+#rail footer .nav{margin:0;padding:6px 9px}
+#shell{margin-left:var(--rail)}
+header{display:flex;align-items:center;gap:14px;height:63px;padding:0 3%;border-bottom:1px solid var(--line);background:color-mix(in srgb,var(--bg) 92%,transparent);backdrop-filter:blur(14px);position:sticky;top:0;z-index:4}
+.crumb{font-size:13px}.crumb button{padding:0 2px;min-height:29px}
+.find{min-width:205px;justify-content:flex-start;border:1px solid var(--line);background:var(--card);color:var(--muted);font-size:13px;padding:7px 11px}
+kbd{margin-left:auto;border:1px solid var(--line);padding:0 5px;border-radius:4px;background:var(--inset);font-size:11px;line-height:18px}
+#menu,#mask{display:none}
+main{max-width:1510px;margin:auto;padding:28px clamp(23px,3vw,50px) 60px}
+.head{margin-bottom:23px}.head p{font-size:13.5px;margin-top:6px;color:var(--muted)}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:21px 23px;box-shadow:0 5px 22px #03081b08}
+.split{display:grid;grid-template-columns:minmax(0,1.95fr) minmax(310px,1fr);align-items:start;gap:21px}
+.split>.stack{gap:20px}
+.hero{overflow:hidden;position:relative;isolation:isolate;color:white;border:1px solid #3a547b;border-radius:18px;min-height:252px;padding:27px 29px;display:flex;flex-direction:column;justify-content:center;align-items:flex-start;background:linear-gradient(117deg,#152f51,#18244e 54%,#433478)}
+.hero canvas{position:absolute;z-index:-2;inset:0;width:100%;height:100%}
+.hero:after{content:"";position:absolute;z-index:-1;inset:0;background:linear-gradient(90deg,#10213cbd,#10213c6b 40%,transparent 76%)}
+.hero h2{font-size:clamp(23px,1.9vw,30px);margin:13px 0 8px;width:74%;line-height:1.48;letter-spacing:.01em;text-wrap:balance}
+.hero p{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;color:#ccddf6;width:68%;font-size:13.5px;line-height:1.7}
+.hero .primary{background:#a3e0ff;color:#0a2543;box-shadow:none}
+.hero .row{margin-top:23px}.hero .row .link{color:#dfebff;background:#142c5185}
+.eyebrow{display:flex;gap:7px;align-items:center;font-size:13px;color:#a8dcff;font-weight:550}
+.hero>.ico{position:absolute;right:10px;top:9px;color:#c2d9ff;background:#12264c66;border:1px solid #9abfff33;min-height:29px;width:29px;height:29px}
+.tabs{display:flex;align-items:center;gap:5px;flex-wrap:wrap}
+.tabs button{min-height:30px;padding:4px 10px;font-size:13px;color:var(--muted)}
+.tabs .active{background:var(--hi);color:var(--a);font-weight:550}
+.tile{width:39px;height:39px;border-radius:12px;display:grid;place-items:center;flex-shrink:0;background:color-mix(in srgb,currentColor 11%,transparent)}
+.item{width:100%;justify-content:flex-start;gap:13px;padding:15px 0;border-radius:0;border:0;text-align:left;color:var(--text);font-weight:400}
+.item+.item,.divide>*+*{border-top:1px solid var(--line)}
+.item:hover{background:color-mix(in srgb,var(--hi) 32%,transparent)}
+.item>b,.item .grow b{display:block;color:var(--text);line-height:1.55}.item small{display:block;margin-top:4px;line-height:1.6}
+.list{margin-bottom:-9px}.list>.item:first-child{padding-top:10px}
+.list .item .ic:last-child{color:var(--muted)}.tile .ic:last-child{color:inherit!important}
+.aside .item{font-size:13.5px;gap:11px}.aside .item .tile{width:35px;height:35px;border-radius:10px}
+.chart{height:124px;display:flex;gap:4px;align-items:stretch;position:relative;margin-top:5px}
+.chart button{flex:1;flex-direction:column;padding:0 4px;justify-content:flex-end;gap:5px;position:relative;min-width:0;z-index:1;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+.chart button:hover,.chart .selected{background:var(--inset);color:var(--a)}
+.chart i{display:block;width:clamp(12px,1.4vw,24px);border-radius:5px 5px 2px 2px;background:linear-gradient(#759ded,#5459b6a6)}
+.chart button:last-child i{background:linear-gradient(#81e3ff,#4d99f0)}
+.chart::before{content:"";position:absolute;inset:0 0 24px;pointer-events:none;background:repeating-linear-gradient(0deg,var(--line) 0 1px,transparent 1px 31px)}
+.stat{display:flex;align-items:baseline;gap:8px}.stat b{font-size:28px;line-height:1.15;letter-spacing:-.03em}
+.callout{background:var(--inset);padding:15px 17px;border-radius:12px;border:1px solid var(--line)}
+.callout.tint{background:color-mix(in srgb,var(--a) 6%,var(--card));border-color:color-mix(in srgb,var(--a) 24%,var(--line))}
+blockquote{border-left:3px solid var(--b);padding:5px 0 5px 15px;color:var(--text);line-height:1.85;white-space:pre-wrap}
+.panel .sect{margin:6px 0}.reader{font-size:15px;line-height:1.9}.reader p{white-space:pre-wrap}
+mark{background:color-mix(in srgb,var(--sun) 17%,var(--card));color:var(--sun);border-radius:3px;padding:2px 0}
+.track{position:relative;padding:0 0 25px 25px;border-left:1px solid var(--line);margin-left:7px}
+.track:last-child{border-color:transparent;padding-bottom:0}
+.track:before{position:absolute;left:-5px;top:8px;content:"";width:9px;height:9px;border-radius:100%;background:var(--a);box-shadow:0 0 0 4px var(--card)}
+.track h3{margin:5px 0}.track p{font-size:14px}.track button.link{padding-left:0;text-align:left}
+.pin{position:sticky;top:84px}
+.stepper{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.stepper button{font-size:13px;padding:4px;gap:8px}.stepper i{font-style:normal;width:23px;height:23px;display:grid;place-items:center;border:1px solid var(--line);border-radius:50%}
+.stepper .active{font-weight:620;color:var(--a)}.active i{background:var(--hi);border-color:var(--a)}
+.reviewFoot{position:sticky;bottom:0;background:var(--card);z-index:2;border-top:1px solid var(--line);padding:13px 0 14px;margin-bottom:-13px}
+input,textarea,button,select{scroll-margin-block:85px}
+dialog:has(#sideBySide){max-width:min(900px,94vw)}
+#sideBySide .reader{flex:1}
+#sideBySide select{font-weight:600}
+.ev{padding:15px;border:1px solid var(--line);border-radius:12px;display:flex;align-items:flex-start;gap:12px}
+.ev:has(input:checked){border-color:color-mix(in srgb,var(--a) 53%,var(--line));background:color-mix(in srgb,var(--a) 5%,var(--card))}
+.ev input{margin-top:4px}.ev p{font-size:13px;margin:6px 0}.ev .link{padding-left:0}
+.seg{display:flex;gap:8px;flex-wrap:wrap}
+.seg label{border:1px solid var(--line);border-radius:9px;padding:9px 12px;font-size:13px;display:flex;align-items:center;gap:6px;flex:1;white-space:nowrap;justify-content:center}
+.seg label:has(:checked){border-color:var(--a);color:var(--a);background:var(--hi)}
+.empty{text-align:center;padding:23px 10px;color:var(--muted);font-size:13.5px}.empty .ic{display:block;margin:0 auto 10px}
+.end{display:flex;align-items:center;gap:10px;justify-content:flex-end;flex-wrap:wrap}
+.inline{display:flex;gap:9px;align-items:center;font-size:13px;color:var(--mid)}
+dialog{border:1px solid var(--line);color:var(--text);background:var(--card);box-shadow:0 18px 90px #0006;max-width:min(600px,94vw);width:100%;border-radius:19px;padding:0;max-height:90dvh}
+dialog::backdrop{background:#050b1cb8;backdrop-filter:blur(5px)}
+dialog form{padding:0 24px 22px;display:flex;flex-direction:column;gap:18px}
+.dialogHead{display:flex;align-items:center;justify-content:space-between;gap:10px;position:sticky;top:0;background:var(--card);padding:19px 0 12px;border-bottom:1px solid var(--line);z-index:1}
+dialog .end{padding-top:14px;border-top:1px solid var(--line)}
+#toast{position:fixed;bottom:28px;left:50%;transform:translate(-50%,15px);max-width:92vw;width:max-content;padding:12px 20px;border:1px solid var(--line);border-radius:12px;box-shadow:0 5px 22px var(--shadow);background:var(--elev);z-index:12;opacity:0;pointer-events:none;transition:.2s}
+#toast.show{opacity:1;transform:translate(-50%,0)}
+#results{max-height:52dvh;overflow:auto}
+.sr{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+@media(min-width:1530px){:root{--rail:240px;font-size:15px}.hero{min-height:282px}.split{gap:26px}.panel{padding:25px 28px}}
+@media(max-width:1220px){:root{--rail:194px}main{padding:24px 23px 52px}.split{grid-template-columns:minmax(0,1fr) 295px;gap:15px}.panel{padding:18px}.hero{padding:23px}.hero h2{width:75%}.nav{padding:8px 10px}.brand{padding:0 18px}.wide{display:none}}
+@media(max-width:1040px){
+ :root{--rail:216px}#shell{margin-left:0}#rail{visibility:hidden;transform:translateX(-101%)}#rail.shown{transform:none;visibility:visible}
+ #menu{display:inline-flex}#rail.shown+#mask{display:block;position:fixed;inset:0;background:#02081aac;z-index:6;width:100%;border-radius:0}
+}
+@media(max-width:850px){
+ .split{grid-template-columns:1fr}.pin{position:static}.aside{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}
+ .find{min-width:0;border:0;background:none}.find span,.find kbd{display:none}
+ .item{font-size:14px}
+}
+@media(max-width:620px){
+ main{padding:19px 14px 45px}header{gap:7px;padding:0 11px;height:54px}.crumb{gap:5px}.crumb .root,.crumb .ic,.tools .lbl{display:none}
+ h1{font-size:23px}.head{margin-bottom:17px}.head p{font-size:13px}
+ .hero{padding:21px;min-height:266px}.hero h2{font-size:22px;width:84%}.hero p{width:69%;font-size:13px}.hero .row{margin-top:18px}
+ .hero:after{background:linear-gradient(90deg,#10213ccb,#10213c75 58%,transparent)}
+ .tools{gap:0}.tools button{padding:6px}.panel{padding:16px}.aside,.even{grid-template-columns:1fr}
+ .nav{font-size:14px}.item{gap:10px}.tile{width:33px;height:33px}.item small{font-size:12px}.item>.tag{font-size:11px;padding:2px 6px}
+ .stepper{gap:4px;justify-content:space-between}.stepper button{font-size:12px;gap:4px}.stepper i{width:19px;height:19px}
+ dialog form{padding:0 16px 17px}.seg label{padding:7px}.deskOnly{display:none}.ev{padding:12px}.split>.stack{gap:15px}
+}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<aside id="rail" aria-label="个人复盘导航"></aside>
+<button id="mask" data-act="menu" aria-label="收起菜单"></button>
+<div id="shell"><header></header><main id="main" tabindex="-1"></main></div>
+<dialog id="modal" aria-labelledby="dialogTitle"></dialog>
+<div id="toast" role="status"></div>
+<script>
+'use strict'
+
+// Keep the logo and line icons from app/symbio.svg, visuals.js and review-art.js available offline.
+const brand=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-labelledby="logoTitle">
+  <title id="logoTitle">共生 · Symbio</title>
+  <defs>
+    <linearGradient id="spring" x1="49" y1="2" x2="10" y2="43" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#97d947"/><stop offset=".51" stop-color="#42c684"/><stop offset="1" stop-color="#059b78"/>
+    </linearGradient>
+    <linearGradient id="tide" x1="49" y1="21" x2="11" y2="63" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#0fb8ad"/><stop offset=".58" stop-color="#007f78"/><stop offset="1" stop-color="#09534f"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#spring)" d="M8 44C-1 29 7 10 26 6 35 4 43 7 53 2 52 18 42 27 29 29 21 30 12 34 8 44Z"/>
+  <path fill="#007b62" opacity=".38" d="M8 44C6 28 17 20 31 16 19 22 15 28 14 35Q10 38 8 44Z"/>
+  <path fill="url(#tide)" d="M56 20C65 35 57 54 38 58 29 60 21 57 11 62 12 46 22 37 35 35 43 34 52 30 56 20Z"/>
+  <path fill="#64ded0" opacity=".5" d="M56 20C58 36 47 44 33 48 45 42 49 36 50 29Q54 26 56 20Z"/>
+</svg>`
+const icons={
+ back:'M20 12H4m7-7-7 7 7 7',
+ minus:'M5 12h14',
+ sun:'M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1 1m12 12 1 1M5 19l1-1M18 6l1-1M17 12a5 5 0 1 1-10 0 5 5 0 0 1 10 0Z',
+ moon:'M20 15A9 9 0 0 1 9 3a9 9 0 1 0 11 12Z',
+ done:'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0ZM8 12l3 3 5-6',
+ rules:'M12 3 2 8l10 5 10-5-10-5ZM2.5 12l9.5 5 9.5-5M2.5 16l9.5 5 9.5-5',
+ mail:'M3 13V6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v7m-18 0h5l2 3h4l2-3h5v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-5ZM9 8h6',
+ grow:'M12 21v-7C12 6 18 4 22 4c0 7-4 11-10 11Zm0 3C5 17 2 14 2 8c5 0 8 2 10 7',
+ help:'M12 6Q8 3 2 4.5v15Q8 18 12 21q4-3 10-1.5v-15Q16 3 12 6Zm0 0v15',
+ lab:'M9 3h6m-5 0v7L4 19q-1 2 2 2h12q3 0 2-2l-6-9V3M7.5 14h9',
+ plus:'M12 5v14m-7-7h14',
+ date:'M6 5h12q3 0 3 3v10q0 3-3 3H6q-3 0-3-3V8q0-3 3-3Zm1-3v6m10-6v6M3 11h18M7 15h.4M12 15h.4M17 15h.4M7 18h.4M12 18h.4',
+ right:'m9 6 6 6-6 6',
+ next:'M4 12h16m-6-6 6 6-6 6',
+ grid:'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',
+ search:'M17.5 10.5a7 7 0 1 1-14 0 7 7 0 1 1 14 0Zm-2 5 5.5 5.5',
+ shield:'M12 2 4 5v6c0 6 4 9 8 11 4-2 8-5 8-11V5l-8-3ZM8.5 11.5l2.4 2.4 5-5',
+ check:'M5 12l4 4L19 6',
+ down:'m6 9 6 6 6-6',
+ newmem:'M14 5H6a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-7M9 15l1-4 9-9 3 3-9 9-4 1Z',
+ arrow:'M5 19 19 5M7 5h12v12',
+ play:'M7 4 20 12 7 20Z',
+ pause:'M8 5v14M16 5v14',
+ today:'M5 4h14q2 0 2 2v13q0 2-2 2H5q-2 0-2-2V6q0-2 2-2ZM7 2v4m10-4v4M3 9h18m-13 6 2.5 2.5L16 12',
+ notes:'M5 3h13a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5V3Zm3 0v18m3-13h6m-6 4h4M3 8h2m-2 8h2',
+ due:'M3 11a9 9 0 1 1 2.2 7M3 4v7h6m3-4v5l3 2',
+ news:'M5 4h13v14q0 3 2 3H5q-2 0-2-3V4h2Zm13 4h3v11q0 2-2 2M7 8h7m-7 4h7m-7 4h4',
+ invest:'M3 3v17h18M7 14l5-6 3 3 6-7m-5 0h5v5',
+ clarity:'M9 17v-1c0-2-4-4-4-7a7 7 0 0 1 14 0c0 3-4 5-4 7v1zm1 4h4M12 17v-6m-2-2 2 2 2-2',
+ society:'M2 12a10 10 0 1 0 20 0 10 10 0 0 0-20 0M2 12h20M12 2q-9 10 0 20 9-10 0-20Z',
+ dialogue:'M5 4h14q2 0 2 2v10q0 2-2 2H9l-6 4V6q0-2 2-2M7 9h10M7 13h6',
+ reading:'M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1Zm0 0v14',
+ resume:'M8 8a4 4 0 1 0 8 0 4 4 0 1 0-8 0M5 21v-2q0-4 4-4h6q4 0 4 4v2',
+ agents:'M12 2 3 7v10l9 5 9-5V7L12 2ZM3 7l9 5 9-5M12 12v10M7.5 4.5l9 5',
+ knowledge:'M2 7 12 2l10 5-10 5ZM2 12l10 5 10-5M2 17l10 5 10-5',
+ spark:'M10 4q1 9 9 9-8 1-9 9-1-8-8-9 7-1 8-9Zm8-3q0 4 4 4-4 0-4 4 0-4-4-4 4 0 4-4Z',
+ menu:'M4 5h16M4 12h16M4 19h16',close:'M6 6l12 12M18 6 6 18',clock:'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 6v6l4 2',
+ timeline:'M7 4v16M5 5a2 2 0 1 1 4 0 2 2 0 1 1-4 0M4 12h6M5 19a2 2 0 1 1 4 0 2 2 0 1 1-4 0M13 5h7m-7 7h5m-5 7h7',
+ mic:'M9 5a3 3 0 0 1 6 0v7a3 3 0 0 1-6 0zM5 11a7 7 0 0 0 14 0M12 18v4m-4 0h8',
+ video:'M5 6h9a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2ZM16 10l5-3v10l-5-3',
+ info:'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 11v5m0-9h.01',eye:'M2 12q10-16 20 0-10 16-20 0ZM9 12a3 3 0 1 0 6 0 3 3 0 0 0-6 0',
+ download:'M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5',bookmark:'M5 4a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v17l-7-5-7 5Z',
+}
+const $=id=>document.getElementById(id)
+const esc=s=>String(s??'').replace(/[&<>"']/g,k=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[k]))
+const I=(k,n=17)=>k?`<svg class="ic" aria-hidden="true" width="${n}" height="${n}" viewBox="0 0 24 24"><path d="${icons[k]}"/></svg>`:''
+const B=(action,text,icon='',cls='',title='')=>`<button type="button" data-act="${esc(action)}" class="${cls}" ${title?'aria-label="'+esc(title)+'" title="'+esc(title)+'"':''}>${I(icon)}${text}</button>`
+const tag=(t,cls='blue')=>`<span class="tag ${cls}">${esc(t)}</span>`
+const tile=(ic,c='blue')=>`<span class="tile ${c}">${I(ic,20)}</span>`
+const empty=(s,ic='done')=>`<div class="empty">${I(ic,29)}${esc(s)}</div>`
+const field=(label,name,v='',type='text',required=false,ph='')=>`<label><span>${esc(label)}</span>${type==='area'?
+ `<textarea rows="3" maxlength="1800" name="${name}" placeholder="${esc(ph)}" ${required?'required':''}>${esc(v)}</textarea>`:
+ `<input type="${type}" maxlength="120" name="${name}" value="${esc(v)}" placeholder="${esc(ph)}" ${required?'required':''} ${type==='date'?'min="'+S.today+'"':''}>`}</label>`
+const select=(label,name,pairs,value)=>`<label><span>${label}</span><select name="${name}">${pairs.map(([v,t])=>`<option value="${esc(v)}" ${value===v?'selected':''}>${esc(t)}</option>`).join('')}</select></label>`
+const item=(action,ic,c,title,desc,right='')=>B(action,`${tile(ic,c)}<span class="grow"><b>${esc(title)}</b><small>${esc(desc)}</small></span>${right}${I('right',15)}`,'','item')
+const topics={
+ news:['AI 每日新闻','blue','哪条消息值得持续追踪？'],invest:['投资复盘','green','在当时的信息条件下，我为什么做出这个决定？'],
+ clarity:['人间清醒','gold','哪些是事实，哪些是我自己的解读？'],society:['社会观察','blue','换一种立场，结论还成立吗？'],
+ dialogue:['与神对话','violet','我现在最想问自己什么？'],reading:['读书笔记','violet','书中的哪句话可以在生活里试一次？'],
+ resume:['个人简历','green','这次工作的结果能用什么证明？'],agents:['Agent 项目汇总','blue','什么结果会让我改变技术选择？'],
+ knowledge:['知识收集','blue','上次的判断经得起新材料的检验吗？']
+}
+const pages={home:['今日复盘','today'],inbox:['复盘收件箱','mail'],timeline:['时间线','timeline'],cases:['我的判断','bookmark'],trials:['行为实验','lab'],memory:['长期记忆','rules'],week:['复盘周报','grow']}
+const roles=['支持','反例','待核实']
+const colors={'支持':'green','反例':'gold','待核实':'violet','维持':'green','修正':'blue','待验证':'gold'}
+const initDay='2026-12-29',storageKey='symbio.review.interactive.3'
+const plus=(d,n)=>new Date(Date.parse(d)+86400000*n).toISOString().slice(0,10)
+const short=d=>d.slice(5).replace('-',' / ')
+const md=d=>Number(d.slice(5,7))+' 月 '+Number(d.slice(8))+' 日'
+const weekday=d=>'日一二三四五六'[new Date(d).getUTCDay()]
+const dateLabel=d=>d===S.today?'今天':d===plus(S.today,-1)?'昨天':md(d)
+const id=()=>Math.random().toString(36).slice(2,12)
+const pick=(arr,k)=>arr.find(x=>x.id===k)
+const sorted=arr=>arr.slice().sort((a,b)=>b.day.localeCompare(a.day))
+function seed(){
+ const D=n=>'2026-12-'+n
+ const cases=[
+  ['v','agents','视频开头先讲结论，能减少返工吗？','先展示一个具体结果，再解释做法，应该能减少开头的修改次数。','比较下一期的修改轮数，并记下每次返工的原因。',22],
+  ['r','knowledge','先给目录，助手能找准原文吗？','有了结构化目录，助手定位原文的准确率会提高。','用相同的十道题分别测一次，核对每个命中。',23],
+  ['b','reading','读完一章，合上书能复述多少？','先凭记忆复述，再翻回原文，我会更容易发现自己遗漏的条件。','下一章先写三句话，第二天检查。',24],
+  ['t','clarity','上午留出半小时，能完整读完一篇长文吗？','先读长文再回消息，我能减少注意力切换。','工作日上午试三次，记录中断次数。',25],
+  ['s','society','热门评论能代表沉默的读者吗？','留言最多的人可能恰好也是最熟悉产品的人。','补看首次使用者的访谈记录。',26],
+  ['d','dialogue','我真正想保留的工作节奏是什么？','我愿意给探索留出时间，不用每个想法都立刻变成项目。','周末重读这段话。',27],
+  ['i','invest','是否每次都先写下反面证据？','预先写下改变看法的条件，能帮助我减少事后解释。','只检查记录是否完整，不以结果倒推。',23],
+  ['n','news','新发布的工具，哪些值得亲手试用？','先看可复现的示例，再决定是否投入测试时间。','等首个可运行样例。',28],
+  ['p','resume','怎样证明我改进了交付流程？','修改记录和验收日期能帮助我还原实际贡献。','找到改造前后的两份验收记录。',26]
+ ].map(([id,topic,title,claim,next,day])=>({id,topic,title,claim,next,day:D(day)}))
+ const evidence=[
+  ['a','v','第 01 期 · 开头修改记录','视频制作 · 版本 4 · 第 2 段','原稿先讲背景，开头共改了 3 轮。','第一版用 42 秒介绍背景。','三条意见都要求更早展示成品。','支持',23],
+  ['b','v','第 02 期 · 成片验收','视频制作 · 版本 2 · 第 3 段','开场先放成品，只改了 1 轮。','两期由同一人剪辑，交给同一人验收。','第二期比第一期短两分钟，题材也更简单。','支持',26],
+  ['c','v','第 03 期 · 重剪原因','视频制作 · 版本 4 · 备注 01','开头已先讲结论，仍改了 3 轮。','这期需要解释一个陌生术语。','验收意见集中在缺少定义和对比画面，没有要求调整结论的位置。','反例',28],
+  ['d','r','检索练习 A · 只查标题','知识收集 / 记忆 / 检索 · v1 · 第 1 行','十道题中，有六道找到正确原段。','只提供文章标题和正文。','第七题要核对文章中的一个例子。','支持',24],
+  ['e','r','检索练习 B · 提供目录','知识收集 / 记忆 / 检索 · v2 · 第 3 行','十道题中，有九道找到正确原段。','在标题和正文之外，附上章节目录。','本轮第七题换成了小节标题，难度可能下降。','待核实',28],
+  ['f','b','第三章 · 阅读摘录','书籍阅读 · 练习讲义 · 第 32 页','尝试复述时暴露的遗漏，可以成为下一遍阅读的起点。','有些内容熟悉，却未必能解释。','要对照原文找出漏掉的条件。','支持',26],
+  ['g','t','周五上午的观察','人间清醒 · 私人笔记 · 本机','关掉消息提醒后仍主动查了两次邮件。','计划在早上九点开始阅读。','下次把邮箱窗口一起关掉。','反例',25]
+ ].map(([id,c,title,loc,quote,before,after,role,day])=>({id,c,title,loc,quote,before,after,role,day:D(day)}))
+ const tasks=[
+  ['one','v','笔记','视频开头先讲结论，能减少返工吗？',29],
+  ['two','r','资料','检索练习 B · 核对两轮题目',29,'e'],
+  ['three','r','笔记','先给目录，助手能找准原文吗？',29],
+  ['four','b','笔记','读完一章，合上书能复述多少？',30],
+  ['five','t','笔记','上午留出半小时，能完整读完一篇长文吗？',31]
+ ].map(([id,c,type,title,day,ref])=>({id,c,type,title,day:D(day),ref}))
+ const inbox=[
+  ['i1','v','mic','violet','直播记录','直播回放 · 开头反馈','场次 1228 · 语音转写',28,[
+   ['00:02:14','观众问，能不能先放一遍最终效果，再讲参数？'],['00:04:35','展示成品之后，大家主要在问哪个步骤最费时间。'],['00:26:10','一段与选题无关的私人交流。']]],
+  ['i2','v','video','blue','视频制作','第 04 期 · 验收意见','项目 04 · 成片 v2',29,[
+   ['备注 01','开头用成片对比引出问题，第一次验收通过。'],['备注 02','录音电平偏低，补录了一句话。']]],
+  ['i3','b','reading','green','书籍阅读','第四章 · 闭卷复述练习','阅读讲义 · 第 46 页',27,[
+   ['第 1 段','三分钟后能复述主要结论，但漏掉了两个适用条件。'],['第 2 段','隔天重读时，先写下自己记得的部分，再核对原文。']]]
+ ].map(([id,c,icon,color,scene,title,loc,day,parts])=>({id,c,icon,color,scene,title,loc,day:D(day),parts,status:'待处理'}))
+ return {today:initDay,cases,evidence,tasks,inbox,logs:[],events:[],
+  trials:[{id:'tr1',c:'v',title:'用三期视频比较开头的返工次数',metric:'同一位编辑验收，只数开头修改轮数。三期中至少两期不超过 1 轮。',day:D(23),checks:['第 01 期，3 轮','第 02 期，1 轮']},
+   {id:'tr2',c:'r',title:'固定题目，重新比较有无目录',metric:'相同十道题、相同模型、相同资料。记录正确定位的原段数量。',day:D(28),checks:[]}],
+  mem:[{id:'m1',c:'v',text:'教程类视频可以先展示成品，让读者知道接下来能学到什么。',limit:'仅用于展示操作步骤的教程，叙事类内容除外。',refs:['a','b'],status:'已批准',day:D(29)},
+   {id:'m2',c:'b',text:'读完一章先闭卷复述，再对照原文检查遗漏。',limit:'适用于需要理解和应用的章节。',refs:['f'],status:'待批准',day:D(28)}]}
+}
+let S,localOK=true
+try{S=JSON.parse(localStorage.getItem(storageKey))||seed()}catch{S=seed();localOK=false}
+let ui={page:'home'},draft=null,timer,saveHandler,sky
+const C=k=>pick(S.cases,k),E=k=>pick(S.evidence,k)
+const logs=k=>S.logs.filter(x=>x.c===k)
+const latest=k=>logs(k)[0]||C(k)
+const materials=k=>sorted(S.evidence.filter(e=>e.c===k))
+const active=k=>materials(k).filter(e=>!e.off)
+const due=()=>S.tasks.filter(t=>!t.done&&t.day<=S.today).sort((a,b)=>a.day.localeCompare(b.day))
+const incoming=()=>S.inbox.filter(r=>r.status==='待处理')
+const casesSelect=k=>select('关联到哪一个问题','c',S.cases.map(x=>[x.id,x.title]),k)
+const roleSelect=()=>select('这份材料对当前判断的作用','role',roles.map(x=>[x,x]),roles[2])
+const sc=k=>topics[C(k).topic]
+function recordEvent(c,title,note='',kind='操作'){S.events.unshift({day:S.today,c,title,note,kind})}
+function timeline(){
+ const start=S.cases.map(x=>({day:x.day,c:x.id,title:x.title,note:x.claim,kind:'判断'}))
+ const evidence=S.evidence.map(e=>({day:e.added||e.day,c:e.c,title:e.title,note:e.quote,kind:'证据',ref:e.id}))
+ const log=S.logs.map(l=>({day:l.day,c:l.c,title:l.result+' · '+C(l.c).title,note:l.fact,kind:'回看',log:l.id}))
+ return sorted([...S.events,...log,...evidence,...start])
+}
+function notice(t){
+ clearTimeout(timer);$('toast').textContent=t;$('toast').className='show'
+ timer=setTimeout(()=>$('toast').className='',3400)
+}
+function store(){
+ try{localStorage.setItem(storageKey,JSON.stringify(S));localOK=true}catch{localOK=false}
+}
+function go(page,props={},msg=''){
+ $('modal').close();ui={page,...props};$('rail').classList.remove('shown')
+ render();window.scrollTo(0,0)
+ if(msg)notice(msg)
+}
+function changed(msg,page=ui.page,props=ui){store();go(page,props,msg)}
+function modal(title,content,submit='',handler=null){
+ const d=$('modal')
+ saveHandler=handler
+ d.innerHTML=`<form><div class="dialogHead"><h2 id="dialogTitle">${esc(title)}</h2>${B('close','','close','ico','关闭')}</div>${content}
+ <small role="alert" class="danger" id="err" hidden></small>
+ ${submit?`<div class="end">${B('close','取消','','outline')}<button class="primary">${submit}</button></div>`:''}</form>`
+ if(!d.open)d.showModal()
+ d.scrollTop=0
+}
+function data(form){return Object.fromEntries([...new FormData(form)].map(([k,v])=>[k,v.trim()]))}
+function valid(form){
+ const bad=Array.from(form.elements).find(x=>x.required&&!x.value.trim())
+ if(bad){bad.focus();return false}return form.reportValidity()
+}
+$('modal').onsubmit=e=>{
+ e.preventDefault()
+ if(!valid(e.target)||!saveHandler)return
+ const message=saveHandler(data(e.target),e.target)
+ if(message){$('err').hidden=false;$('err').textContent=message;$('err').scrollIntoView({block:'nearest'})}
+}
+function heading(title,desc,buttons=''){
+ return `<div class="head between"><div><h1>${esc(title)}</h1>${desc?'<p>'+esc(desc)+'</p>':''}</div><div class="wrap">${buttons}</div></div>`
+}
+const tabs=(options,selected,act='filter')=>`<div class="tabs">${options.map(x=>B(act+':'+x,x,'',selected===x?'active':'')).join('')}</div>`
+function shell(){
+ const k=ui.page==='case'||ui.page==='review'?'cases':ui.page
+ const top=ui.page==='topic'?topics[ui.topic][0]:({case:'判断详情',review:'核对与回看'}[ui.page]||pages[k][0])
+ const totals={inbox:incoming().length,memory:S.mem.filter(m=>['待批准','判断待核','来源待核','反例待核'].includes(memoryStatus(m))).length}
+ const pos=$('rail').querySelector('nav')?.scrollTop||0
+ $('rail').innerHTML=`<div class="brand">${brand}<b>共生</b><span>Symbio</span></div>
+ <nav><div class="section">个人复盘</div>
+ ${Object.entries(pages).map(([p,[t,ic]])=>B('go:'+p,t+(totals[p]?'<span class="count blue">'+totals[p]+'</span>':''),ic,'nav '+(p===k?'active':''))).join('')}
+ <div class="section">我的专题</div>${Object.entries(topics).map(([p,[t,c]])=>B('topic:'+p,`<span class="${c}">${I(p,16)}</span>${t}<span class="tail">${S.cases.filter(x=>x.topic===p).length}</span>`,'','nav topic '+(ui.topic===p?'active':''))).join('')}</nav>
+ <footer>${B('guide','原型导览','info','nav')}${B('settings',localOK?'本机演示数据':'仅本次有效','shield','nav quiet')}</footer>`
+ $('rail').querySelector('nav').scrollTop=pos
+ document.querySelector('header').innerHTML=`${B('menu','','menu','ico','切换导航').replace('<button','<button id="menu"')}
+ <div class="crumb flex">${B('go:home','个人复盘','','root')}${I('right',13)}<b>${top}</b></div>
+ <div class="tools">${B('search','<span>搜索判断和材料</span><kbd>⌘ K</kbd>','search','find','搜索判断和材料')}
+ ${B('calendar','<span class="lbl">演示日期</span> '+short(S.today),'date','quiet num','调整演示日期')}
+ ${B('theme','',S.light?'moon':'sun','ico',S.light?'切换深色':'切换浅色')}
+ ${B('guide','<span class="lbl">体验指南</span>','help','soft','体验指南')}</div>`
+}
+
+// Render the landscape locally. Its density depends on viewport size, never on user data.
+function paintSky(){
+ sky?.disconnect()
+ const cv=$('sky')
+ if(!cv)return
+ function draw(){
+  const w=cv.clientWidth,h=cv.clientHeight,d=Math.min(devicePixelRatio||1,2)
+  cv.width=w*d;cv.height=h*d
+  const g=cv.getContext('2d');g.scale(d,d)
+  let seed=97
+  const random=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)
+  const x=w*.805,y=h*.42,r=Math.min(w*.112,h*.269),pi=Math.PI
+  const halo=(a,b,size,color)=>{
+   let z=g.createRadialGradient(a,b,0,a,b,size)
+   z.addColorStop(0,color);z.addColorStop(1,color.slice(0,7)+'00')
+   g.fillStyle=z;g.fillRect(a-size,b-size,size*2,size*2)
+  }
+  halo(x,y,3.8*r,'#493de6db');halo(x+r*.66,y+26,r*1.85,'#db7eff88');halo(x-r*.7,y+10,r*1.8,'#16b3ff98')
+  for(let i=0;i<w*1.2;i++){
+   let a=w*random(),b=random()*h*.86,s=random()**6*1.3+.24
+   g.globalAlpha=(.22+random()*.7)*a/w;g.fillStyle='#c4eaff';g.fillRect(a,b,s,s)
+   if(i%45===1){g.fillRect(a-2,b,5,.8);g.fillRect(a,b-2,.8,5)}
+  }
+  g.globalAlpha=1
+  g.strokeStyle='#c4deff60';g.lineWidth=.65
+  for(let i=0;i<3;i++){
+   g.beginPath();g.ellipse(x,y,r*(1.48+i*.53),r*(1.03+i*.26),-.47,0,pi*2);g.stroke()
+  }
+  let moon=g.createLinearGradient(x-r,y-r,x+r,y+r)
+  for(const [v,c] of [[0,'#e2ffff'],[.25,'#7ddfff'],[.55,'#7387f8'],[.84,'#815ddb'],[1,'#ffa6ff']])moon.addColorStop(v,c)
+  g.save()
+  g.beginPath();g.arc(x,y,r,0,pi*2);g.fillStyle=moon;g.fill();g.clip()
+  halo(x+r*.5,y+r*.22,1.5*r,'#251866de')
+  for(let i=0;i<12500;i++){
+   g.fillStyle=random()>.5?'#f3fbff40':'#25117625'
+   g.fillRect(x+(random()*2-1)*r,y+(random()*2-1)*r,.8,.8)
+  }
+  for(let i=0;i<43;i++){
+   g.strokeStyle='#e7ffff36';g.beginPath();g.ellipse(x,y,r,r*i/43,-.69,0,pi*2);g.stroke()
+  }
+  g.restore()
+  g.save();g.translate(x,y);g.rotate(-.37)
+  for(let i=0;i<8;i++){
+   g.beginPath();g.ellipse(0,0,r*(1.7+i*.043),r*(.28+i*.009),0,-.45,pi+.45)
+   g.strokeStyle=i===3?'#d9fdff':'#b9eefe62';g.lineWidth=i===3?1.35:.55;g.stroke()
+  }
+  g.restore()
+  for(let i=0;i<6;i++){
+   const a=x+r*(i%2===0?-1:1)*(.45+random()*1.3),b=y+(random()*2-1)*r
+   halo(a,b,9,'#c1edffc9');g.fillStyle='#efffff';g.fillRect(a-1.2,b-1.2,2.4,2.4)
+  }
+  for(let j=0;j<4;j++){
+   const path=new Path2D()
+   for(let k=0;k<=w;k+=2){
+    const t=k/w,b=h*(.69+j*.098+.088*Math.sin(t*11+j*2.2)+.052*Math.sin(t*16+j*.7)+.035*Math.sin(t*24+j*2))
+    if(!k)path.moveTo(k,b);else path.lineTo(k,b)
+   }
+   const colors=['#7897ff','#677af1','#639ee5','#7271e7']
+   const z=g.createLinearGradient(0,0,w,0);z.addColorStop(0,'#0c183100');z.addColorStop(.64,colors[j]+'bf');z.addColorStop(1,'#d895ff')
+   g.strokeStyle=z;g.lineWidth=.9;g.stroke(path)
+   for(let k=1;k<56;k++){
+    g.save();g.translate(0,k*2.3);g.globalAlpha=.53-k*.009;g.lineWidth=.56;g.stroke(path);g.restore()
+   }
+  }
+ }
+ sky=new ResizeObserver(draw);sky.observe(cv);draw()
+}
+function taskRow(t){
+ const completed=t.done||t.day>S.today
+ return item(t.done?'log:'+t.done:'review:'+t.id,t.type==='笔记'?'notes':'knowledge',t.type==='笔记'?'violet':'blue',t.title,
+  t.type+'  ·  '+sc(t.c)[0]+'  ·  '+(t.ref?E(t.ref).loc.split(' · ').slice(-1)[0]:active(t.c).length+' 份可用证据'),
+  tag(t.done?'已回看':t.day<S.today?'已逾期':dateLabel(t.day),completed?'green':'gold'))
+}
+function inboxRow(r){return item('incoming:'+r.id,r.icon,r.color,r.title,r.scene+'  ·  '+dateLabel(r.day))}
+function weekData(){
+ const start=plus(S.today,-6),all=timeline().filter(x=>x.day>=start&&x.day<=S.today)
+ return {all,days:Array.from({length:7},(_,i)=>plus(start,i))}
+}
+function chart(){
+ const {all,days}=weekData(),counts=days.map(d=>all.filter(e=>e.day===d).length)
+ const max=Math.max(...counts,2)
+ return `<div class="chart">${days.map((d,i)=>`<button data-act="day:${d}" title="${md(d)} · ${counts[i]} 条" aria-label="查看 ${md(d)} 的记录">
+ <span>${counts[i]||''}</span><i style="height:${Math.max(2,counts[i]*71/max)}px"></i>${d===S.today?'今':weekday(d)}</button>`).join('')}</div>`
+}
+function timelineList(arr,details=false){
+ return arr.length?arr.map(x=>`<div class="track"><div class="wrap">${tag(x.kind,({判断:'blue',证据:'violet',回看:'green',实验:'gold'})[x.kind]||'blue')}<small>${dateLabel(x.day)} · ${sc(x.c)[0]}</small></div>
+ <h3>${esc(x.title)}</h3>${details?`<p class="para">${esc(x.note)}</p>`:''}
+ ${B(x.ref?'source:'+x.ref:x.log?'log:'+x.log:'case:'+x.c,(x.ref?'查看原文':x.log?'回看详情':'打开判断')+' '+I('right',13),'','link')}</div>`).join(''):empty('这里还没有记录。')
+}
+function home(){
+ const pending=due(),box=incoming(),pickTask=pending[0],q=pickTask&&C(pickTask.c),focus=ui.filter||'待回看'
+ const list=focus==='待回看'?pending:focus==='已完成'?S.tasks.filter(t=>t.done).reverse():S.tasks.filter(t=>!t.done&&t.day>S.today).sort((a,b)=>a.day.localeCompare(b.day))
+ const {all}=weekData()
+ const hero=q?{type:pickTask.type==='笔记'?'今日重点':'资料复查',title:pickTask.title,detail:pickTask.ref?'先凭记忆回答，再对照原段，找出自己漏掉的条件。':latest(q.id).next||latest(q.id).claim,go:'review:'+pickTask.id,action:'开始复盘'}:
+ {type:'每日一问',title:'今天，哪件事改变了你的看法？',detail:'今天的到期记录已处理。可以写下一条新的观察，或看看接下来的安排。',go:'new:clarity',action:'写下回答'}
+ return heading('今日复盘',`${S.today.slice(0,4)} 年 ${md(S.today)}  ·  星期${weekday(S.today)}`,B('new:','记一笔','plus','primary'))+
+ `<div class="split"><div class="stack">
+ <section class="hero"><canvas id="sky" aria-hidden="true"></canvas>
+ <div class="eyebrow">${I('spark')} ${hero.type} ${q?' · '+(q.id==='v'?'视频制作':sc(q.id)[0]):''}</div>
+ <h2>${esc(hero.title)}</h2><p>${esc(hero.detail)}</p>
+ <div class="row">${B(hero.go,hero.action+' '+I('next',17),'','primary')}${q?B('case:'+q.id,'查看来龙去脉','','link'):B('filter:接下来','接下来','','link')}</div></section>
+ <section class="panel stack"><div class="between"><div class="name"><h2>回看清单</h2><span class="count blue">${pending.length}</span></div>
+ ${tabs(['待回看','接下来','已完成'],focus)}</div>
+ <div class="list">${list.map(taskRow).join('')||empty(focus==='已完成'?'完成一次回看后，可以在这里找回当时的记录。':'当前没有安排。')}</div></section>
+ <section class="panel stack"><div class="between"><h2>最近动态</h2>${B('go:timeline','全部记录 '+I('right',14),'','link')}</div>
+ ${timelineList(timeline().slice(0,3))}</section>
+ </div><div class="stack aside">
+ <section class="panel stack"><div class="between"><h2>近 7 天</h2>${B('go:week','查看周报 '+I('right',14),'','link')}</div>
+ <div class="stat"><b>${all.length}</b><small>条记录 · 涉及 ${new Set(all.map(x=>x.c)).size} 个问题</small></div>${chart()}</section>
+ <section class="panel stack"><div class="between"><div class="name"><h2>来自工作台</h2><span class="count violet">${box.length}</span></div>${B('go:inbox','收件箱 '+I('right',14),'','link')}</div>
+ <div class="list">${box.map(inboxRow).join('')||empty('已处理全部待选材料')}</div></section>
+ <section class="panel stack"><div class="between"><h2>进行中的实验</h2>${B('go:trials','查看 '+I('right',14),'','link')}</div>
+ ${S.trials.filter(t=>!t.done).map(t=>item('trial:'+t.id,'lab','green',t.title,t.checks.length+' 次观察')).join('')||empty('目前没有进行中的实验')}</section>
+ </div></div>`
+}
+function caseRow(q){
+ return item('case:'+q.id,q.topic,sc(q.id)[1],q.title,`${sc(q.id)[0]} · ${active(q.id).length} 份证据 · ${logs(q.id).length} 次回看`,tag(latest(q.id).result||'待验证',colors[latest(q.id).result]||'gold'))
+}
+function cases(){
+ const topic=topics[ui.topic],choice=ui.filter||'全部'
+ const rows=S.cases.filter(c=>(!topic||c.topic===ui.topic)&&(choice==='全部'||(latest(c.id).result||'待验证')===choice))
+ return heading(topic?.[0]||'我的判断',topic?.[2]||'从一个问题出发，查看自己的原话、证据和每次改变看法的原因。',B('new:'+(ui.topic||''),'记一笔','plus','primary'))+
+ `<section class="panel stack">${tabs(['全部','待验证','维持','修正'],choice)}<div class="list">${rows.map(caseRow).join('')||empty('当前筛选下还没有判断。')}</div></section>`
+}
+function timelinePage(){
+ const f=ui.filter||'全部'
+ const rows=timeline().filter(x=>(!ui.day||x.day===ui.day)&&(f==='全部'||x.kind===f))
+ return heading('时间线',ui.day?ui.day+' 的记录':'按记录日期回顾判断、来源和每次复查。',ui.day?B('go:timeline','显示所有日期','date','outline'):B('new:','记一笔','plus','primary'))+
+ `<div class="split"><section class="panel stack gap">${tabs(['全部','判断','证据','回看','实验','操作'],f)}<div>${timelineList(rows,true)}</div></section>
+ <section class="panel stack pin"><h2>按日期查看</h2>${chart()}<small>点柱形图查看当天记录</small><input type="date" id="chooseDay" aria-label="选择日期" value="${ui.day||S.today}" max="${S.today}"></section></div>`
+}
+function sourceRow(e){
+ return item('source:'+e.id,'notes',e.off?'dim':colors[e.role],e.title,md(e.day)+' · '+e.loc,tag(e.off?'已撤回':e.role,e.off?'danger':colors[e.role]))
+}
+function memoryStatus(m){
+ if(m.status==='已撤销')return m.status
+ if(m.refs.some(r=>E(r).off))return '来源待核'
+ return m.status
+}
+function question(){
+ const q=C(ui.c),now=latest(q.id),dueOne=due().find(t=>t.c===q.id&&t.type==='笔记')
+ const list=S.tasks.filter(t=>t.c===q.id&&!t.done)
+ const entries=timeline().filter(x=>x.c===q.id&&x.kind!=='证据')
+ const mem=S.mem.filter(m=>m.c===q.id)
+ return heading(q.title,sc(q.id)[0]+'  ·  起于 '+q.day,B('review:'+(dueOne?.id||'')+':'+q.id,'用新材料复查','spark','primary'))+
+ `<div class="split"><div class="stack"><section class="panel stack">
+ <div class="between"><h2>当前判断</h2>${tag(now.result||'待验证',colors[now.result]||'gold')}</div>
+ <blockquote>${esc(now.claim)}</blockquote>
+ ${now.next?`<div class="callout"><small>下一步</small><p class="para">${esc(now.next)}</p></div>`:''}
+ <div class="wrap">${B('trialNew:'+q.id,'设计实验','lab','outline')}${B('memNew:'+q.id,'提炼为记忆','rules','outline')}${B('plan:'+q.id,'安排回看','date','outline')}</div></section>
+ <section class="panel stack"><div class="between"><h2>判断演变</h2><small>保留每次原话</small></div>
+ ${logs(q.id).map(l=>`<div class="track">${tag(l.result,colors[l.result])} <small>${l.day} · ${l.type}</small>
+ <h3>${esc(l.claim)}</h3><p class="para">${esc(l.fact)}</p>${B('log:'+l.id,'当时的依据 '+I('right',14),'','link')}</div>`).join('')}
+ <div class="track"><small>${q.day} · 最初记录</small><h3>${esc(q.claim)}</h3><p>${esc(q.next)}</p></div></section>
+ <section class="panel stack"><h2>相关活动</h2>${timelineList(entries.filter(x=>x.kind==='操作'||x.kind==='实验').slice(0,6),true)}</section>
+ </div><div class="stack">
+ <section class="panel stack"><div class="between"><h2>证据 · ${active(q.id).length}</h2>${B('add:'+q.id,'添加','plus','link')}</div>
+ <div class="list">${materials(q.id).map(sourceRow).join('')||empty('支持、反例、待核实材料都可以补充。')}</div></section>
+ <section class="panel stack"><h2>回看安排</h2><div class="list">${list.map(taskRow).join('')||B('plan:'+q.id,'安排下一次','date','soft')}</div></section>
+ <section class="panel stack"><h2>相关记忆</h2>${mem.map(m=>item('mem:'+m.id,'rules','green',m.text,memoryStatus(m))).join('')||empty('提炼后需要手动批准。')}</section>
+ </div></div>`
+}
+
+// A review finishes only the chosen task. References point to independent, immutable excerpts.
+function startReview(tid,c){
+ const t=pick(S.tasks,tid)
+ c=t?.c||c
+ draft={c,tid,type:t?.type||'笔记',step:0,revealed:!t?.ref,recall:'',limit:'',refs:active(c).map(x=>x.id),result:'待验证',fact:'',claim:'',next:'',day:'',memory:false}
+ go('review')
+}
+function selection(){
+ return draft.refs.map(E).filter(e=>!e.off)
+}
+function changes(list){
+ const last=logs(draft.c)[0]
+ if(!last)return ''
+ const added=list.filter(e=>!last.refs.includes(e.id))
+ const removed=last.refs.filter(k=>!list.some(e=>e.id===k))
+ return `<div class="callout stack tight"><b>和 ${last.day} 那次相比</b>
+ <p>${list.length-added.length} 份沿用，${added.length} 份首次或重新选入，${removed.length} 份不再使用。</p>
+ ${added.length?'<small>这次多看的材料</small>'+evidenceLinks(added):''}
+ ${removed.length?'<small>这次未采用</small><p>'+removed.map(k=>esc(E(k).title)).join('、')+'</p>':''}</div>`
+}
+function reason(list){
+ if(!list.length)return '没有选入证据。可以先记下这次观察，之后再补材料。'
+ const count=r=>list.filter(e=>e.role===r).length
+ if(list.some(e=>e.receipt==='i2:0')&&list.some(e=>e.id==='c'))return '第四期开头第一次验收通过，第三期却返工 3 轮。第四期是否也有陌生术语，是否补了定义？仅凭验收结果还不能确定原因。'
+ if(list.some(e=>e.id==='e')&&list.some(e=>e.id==='d'))return '两次分别命中 6 段和 9 段，但第七题变了。要区分目录和题目难度的影响，需要固定题目后复测。'
+ if(list.some(e=>e.id==='c')&&list.some(e=>e.id==='b'))return '第二期和第三期都先给结论，返工却从 1 轮变成 3 轮。第三期缺少术语定义。下次可以保持开场顺序不变，只补定义。'
+ if(count('反例'))return '选中的材料有 '+count('反例')+' 条反例。哪些条件不同？它们会推翻原判断，还是只需要缩小适用范围？'
+ if(count('待核实'))return '还有 '+count('待核实')+' 条材料待核实。能否回到原文，确认时间、样本和比较方法？'
+ return '当前只有支持材料。还可以找一个不符合预期的例子，检查这个判断在什么条件下会失效。'
+}
+function evidenceChoice(e){
+ return `<div class="ev"><input type="checkbox" data-ref="${e.id}" aria-label="选入${esc(e.title)}" ${draft.refs.includes(e.id)?'checked':''}>
+ <div class="grow"><div class="between"><b>${esc(e.title)}</b><div class="wrap">${logs(e.c).length?tag(latest(e.c).refs.includes(e.id)?'上次已用':'上次未用','blue'):''}${tag(e.role,colors[e.role])}</div></div><p>${esc(e.quote)}</p>
+ <div class="between"><small>${esc(e.loc)}</small>${B('source:'+e.id,'核对原文 '+I('arrow',13),'','link')}</div></div></div>`
+}
+function reviewPage(){
+ const {c,step,tid}=draft,q=C(c),prev=latest(c),t=pick(S.tasks,tid),list=selection()
+ if(!draft.revealed){
+  const task=t.ref==='e'?'两次检索用了完全相同的题目吗？你记得两次各命中几道？':'这份材料主要说了什么？有哪些条件容易忘记？'
+  return heading(t.title,sc(c)[0]+'  /  资料回看 · 计划 '+t.day,B('leaveReview','退出复盘','close','outline'))+
+   `<div class="split"><section class="panel stack"><div class="name blue">${I('knowledge')}<b>先凭记忆回答</b></div>
+   <h2>${task}</h2>${field('我的第一反应（选填）','recall',draft.recall,'area',false,'记不清也没关系，可以写下不确定的地方。')}
+   <div class="between"><small>揭开后可以对照两段原文，核对之前的回答。</small>${B('reveal','揭开原文 '+I('next'),'','primary')}</div></section>
+   <section class="panel stack"><h2>关联问题</h2><p>${esc(q.title)}</p><small>这一步先隐藏原文和上次的判断。保存后可以在回看记录中比较自己的第一反应与核对结果。</small></section></div>`
+ }
+ const steps=['核对材料','对照判断','记录结果']
+ let primary=''
+ if(step===0)primary=`<div class="between"><h2>本次用哪些材料？</h2>${B('add:'+c,'补充证据','plus','link')}</div>
+ ${t?.ref?'<div class="stack tight"><small>本次复习的原文 · '+esc(E(t.ref).title)+'</small>'+reader(E(t.ref))+'</div>':''}
+ <p>点「核对原文」查看上下文。取消勾选只影响本次回看，原有记录会保留。</p>
+ ${active(c).map(evidenceChoice).join('')||empty('还没有证据，可以直接写下自己的观察。')}
+ <div class="callout flex"><span class="green">${I('shield')}</span><small>只在此页面使用选中的片段，不联网，也不会读取其他专题。</small></div>`
+ if(step===1)primary=`<div class="between"><h2>新材料改变了哪些认识？</h2>${list.length>=2?B('compare','并排核对原文','eye','soft'):''}</div>
+ ${changes(list)}
+ <div class="callout tint stack tight"><div class="wrap blue">${I('spark')} <b>复盘助手</b>${tag('离线示例')}</div><p>${reason(list)}</p></div>
+ ${roles.map(r=>`<div class="stack tight"><div>${tag(r,colors[r])}</div>${list.filter(e=>e.role===r).map(e=>`<div class="callout"><p>${esc(e.quote)}</p>${B('source:'+e.id,esc(e.title)+' '+I('arrow',13),'','link')}</div>`).join('')||'<small>没有选入此类材料</small>'}</div>`).join('')}
+ <small>分组来自添加材料时的标记。助手只整理已选内容，最后的判断由你填写。</small>`
+ if(step===2)primary=`<div class="between"><h2>这次，你怎么看？</h2>${B('fill','填入示例','newmem','soft')}</div>
+ <form id="record" class="stack">
+ ${field('实际发生了什么？','fact',draft.fact,'area',true,'只写这一次能确认的事实')}
+ <div class="seg">${['维持','修正','待验证'].map(r=>`<label><input type="radio" name="result" value="${r}" ${draft.result===r?'checked':''}>${r}</label>`).join('')}</div>
+ ${field('我现在的判断','claim',draft.claim,'area',true,'说明依据、变化和适用条件')}
+ ${field('下一步只做一件事（选填）','next',draft.next)}
+ ${field('下次回看（选填，留空结束本轮）','day',draft.day,'date')}
+ <div class="wrap">${[1,3,7,30].map(n=>B('after:'+n,n===1?'明天':n+' 天后','','outline tiny')).join('')}${B('after:0','清空日期','','quiet')}</div>
+ <label class="inline"><input name="memory" type="checkbox" ${draft.memory?'checked':''}>同时提炼为记忆候选，稍后单独审批</label>
+ <div id="scope" ${draft.memory?'':'hidden'}>${field('这条经验在什么条件下适用？','limit',draft.limit,'text',false,'默认仅限当前问题，复用前先核对条件。')}</div>
+ <small>将保留原判断，追加一条结果。只处理本条${draft.type}，其他笔记和资料的日期不变。</small>
+ <small class="danger" id="recordErr" role="alert"></small>
+ </form>`
+ return heading(t?.title||q.title,sc(c)[0]+'  /  '+draft.type+'回看'+(t?'  ·  计划 '+t.day:''),B('leaveReview','退出复盘','close','outline'))+
+ `<div class="split"><section class="panel stack"><div class="stepper">${steps.map((k,i)=>`<button data-act="step:${i}" class="${i===step?'active':''}" ${i===step?'aria-current="step"':''}><i>${i<step?I('check',14):i+1}</i>${k}</button>`).join(I('right',14))}</div>
+ <hr>${draft.recall?'<div class="callout"><small>揭开原文前，我记得</small><p class="para">'+esc(draft.recall)+'</p></div>':''}${primary}<div class="between reviewFoot">${step?B('step:'+(step-1),'上一步','back','outline'):'<small id="selectedCount">已选 '+list.length+' 份</small>'}
+ ${step<2?B('step:'+(step+1),steps[step+1]+' '+I('next'),'','primary'):B('complete','保存本次复盘','check','primary')}</div></section>
+ <div class="stack pin">
+ <section class="panel stack"><div class="between"><h2>上次的判断</h2><small>${prev.day}</small></div>
+ ${t?.ref?'<b>'+esc(q.title)+'</b>':''}<blockquote>${esc(prev.claim)}</blockquote>
+ ${prev.next?'<small>当时的下一步</small><p>'+esc(prev.next)+'</p>':''}
+ </section>
+ ${S.mem.filter(m=>m.c===c&&memoryStatus(m)==='已批准').map(m=>`<section class="panel stack tight"><div class="name green">${I('rules')}<b>之前批准的经验</b></div><p>${esc(m.text)}</p><small>${esc(m.limit)}</small></section>`).join('')}
+ <section class="panel stack"><h2>本次依据</h2><div id="referenceList">${evidenceLinks(list)}</div>
+ ${step===2?'<hr><small>'+reason(list)+'</small>':''}</section></div></div>`
+}
+function evidenceLinks(rows){
+ return rows.map(e=>B('source:'+e.id,`${tag(e.off?'已撤回':e.role,e.off?'danger':colors[e.role])}<span class="grow">${esc(e.title)}</span>${I('arrow',14)}`,'','item')).join('')||'<small>未附材料</small>'
+}
+function readDraft(){
+ if(!$('record')){
+  const answer=$('main').querySelector('[name=recall]')
+  if(answer)draft.recall=answer.value.trim()
+  return
+ }
+ const f=$('record')
+ Object.assign(draft,data(f),{memory:f.elements.memory.checked})
+}
+function fillExample(){
+ readDraft()
+ const refs=selection().map(r=>r.id),has=(a,b)=>refs.includes(a)&&refs.includes(b)
+ const values=selection().some(e=>e.receipt==='i2:0')&&refs.includes('c')?
+ ['第三期开头修改 3 轮，第四期开头首次通过验收。','待验证','第四期的结果符合预期，但还需要核对两期的概念难度和解释方式。','查第四期脚本，标记术语第一次出现的位置和解释。']:
+ has('b','c')?
+ ['第二期只改了 1 轮，第三期仍改了 3 轮。第三期的意见主要涉及陌生术语。','修正','先展示结果有助于理解目标，但遇到新概念时，还要先解释术语。','下一期保持成品开场，增加一句定义，记录返工原因。']:
+ has('d','e')?['两组命中数分别为 6 和 9，但第七题不同。','待验证','目前无法把准确率的变化归因于目录。','固定十道题，使用同一版本的材料重测。']:
+ [selection().map(e=>e.quote).join('\n').slice(0,1450)||'这次还没有可以核对的新证据。','待验证','先保留原有想法，等下一次独立观察后再下结论。','再找一个不同条件下的例子。']
+ const f=$('record').elements
+ ;['fact','result','claim','next'].forEach((k,i)=>{f[k].value=values[i]})
+ f.day.value=plus(S.today,7);readDraft()
+}
+function schedule(c,day,type='笔记',ref=''){
+ const t=S.tasks.find(t=>t.c===c&&t.type===type&&!t.done&&(t.ref||'')===ref)
+ if(t){t.day=day;return}
+ S.tasks.push({id:id(),day,type,c,ref,title:ref?E(ref).title:C(c).title})
+}
+function complete(){
+ const form=$('record')
+ if(!valid(form))return
+ readDraft()
+ if(draft.day&&draft.day<=S.today){$('recordErr').textContent='请选择演示日期之后的一天，或清空日期。';return}
+ const {c,tid,refs,claim,fact,next,type,result}=draft,t=pick(S.tasks,tid)
+ const l={id:id(),c,recall:draft.recall,refs:[...refs],claim,fact,next,type,result,day:S.today,again:draft.day,previous:latest(c).claim}
+ S.logs.unshift(l)
+ if(t)t.done=l.id
+ if(draft.day)schedule(c,draft.day,type,t?.ref)
+ if(result==='修正'||result==='待验证')pauseMemory(c,'判断待核')
+ if(draft.memory)propose(c,claim,draft.limit||'仅用于当前问题，复用前核对条件。',refs)
+ draft=null;store();go('case',{c})
+ modal('已保存本次复盘',`<div class="callout stack tight"><div>${tag(result,colors[result])}</div><h3>${esc(claim)}</h3><small>保留了原判断和 ${refs.length} 份依据。${l.again?'下次回看 '+l.again:'本轮回看结束。'}</small></div>
+ <p>今天还有 ${due().length} 项到期。${S.mem.some(m=>m.c===c&&memoryStatus(m)!=='已批准'&&memoryStatus(m)!=='已撤销')?'此问题有待核对的记忆，请决定能否复用。':''}</p>
+ <div class="wrap">${B('close','查看判断演变','timeline','primary')}${B('go:memory','检查记忆','rules','outline')}${B('go:home','回到今日','','outline')}</div>`)
+}
+function viewLog(k){
+ const l=pick(S.logs,k)
+ modal('回看记录 · '+l.day,`<h3>${esc(C(l.c).title)}</h3><small>上次的判断</small><blockquote>${esc(l.previous)}</blockquote>
+ ${l.recall?'<div class="callout"><small>揭开原文前，我记得</small><p class="para">'+esc(l.recall)+'</p></div>':''}
+ <div><small>这次观察到的事实</small><p class="para">${esc(l.fact)}</p></div>
+ <div>${tag(l.result,colors[l.result])}<p class="para">${esc(l.claim)}</p></div>
+ <div class="callout"><small>下一步 · ${l.again||'未再安排'}</small><p>${esc(l.next||'本轮结束')}</p></div>
+ <div><small>当时的依据</small>${evidenceLinks(l.refs.map(E))}</div>${B('case:'+l.c,'打开完整判断','timeline','soft')}`)
+}
+function reader(e){
+ return `<section class="callout reader"><p>${esc(e.before)}</p><mark class="para">${esc(e.quote)}</mark><p>${esc(e.after)}</p></section>`
+}
+function sourceContext(e){
+ return `<div class="wrap">${tag(e.role,colors[e.role])}<small>${e.day} · ${esc(e.loc)}</small></div>${reader(e)}`
+}
+function compareSources(){
+ const entries=selection().reverse(),pairs=entries.map(e=>[e.id,e.title])
+ const pair=entries.slice(-2)
+ modal('并排核对原文',`<p>高亮的是引用片段。留意前后文，尤其是两次比较时有没有改变其他条件。</p>
+ <div id="sideBySide" class="even">${pair.map((e,i)=>{
+  const k=i?'sideB':'sideA'
+  return `<div class="stack">${select(i?'右侧材料':'左侧材料',k,pairs,e.id)}<div id="${k}" class="stack tight grow">${sourceContext(e)}</div></div>`
+ }).join('')}</div>
+ <div class="end">${B('close','返回对照判断','back','primary')}</div>`)
+ for(const input of $('sideBySide').querySelectorAll('select'))input.dataset.last=input.value
+}
+function showSource(k){
+ const e=E(k),m=S.mem.filter(m=>m.refs.includes(k)&&m.status!=='已撤销')
+ modal('核对原文',`<div class="stack tight"><div class="wrap">${tag(e.off?'已撤回':e.role,e.off?'danger':colors[e.role])}<small>${e.day} · ${esc(e.loc)}</small></div><h2>${esc(e.title)}</h2></div>
+ ${reader(e)}
+ <p>${esc(C(e.c).title)}</p><small>${logs(e.c).filter(l=>l.refs.includes(k)).length} 次回看引用 · ${m.length} 条相关记忆。${e.off?'仅保留历史快照，不能继续引用。':'高亮部分是可用于复查的引文。'}</small>
+ <div class="end">${ui.page!=='review'&&!e.off?B('withdraw:'+k,'撤回来源','','danger'):''}${B('close','返回','','primary')}</div>`)
+}
+function withdraw(k){
+ const e=E(k),mem=S.mem.filter(m=>m.refs.includes(k)&&m.status!=='已撤销')
+ modal('撤回这份来源？',`<b>${esc(e.title)}</b><p>不会删除历史引用。将取消这份资料单独安排的回看，并从新复盘中排除。${mem.length} 条相关记忆会标为「来源待核」。其他来源仍然可以使用。</p>`,'确认撤回',()=>{
+  e.off=true
+  S.tasks=S.tasks.filter(t=>t.done||t.ref!==k)
+  recordEvent(e.c,'撤回来源',e.title);changed('已撤回，历史快照已保留。')
+ })
+}
+function pauseMemory(c,status){
+ S.mem.filter(m=>m.c===c&&m.status==='已批准').forEach(m=>m.status=status)
+}
+function attach(e){
+ S.evidence.unshift(e)
+ if(e.role==='反例')pauseMemory(e.c,'反例待核')
+}
+function addSource(c){
+ modal('给判断补充证据',`<p>${esc(C(c).title)}</p>${field('材料标题','title','','text',true,'例如 第 04 期验收单')}
+ ${field('原文摘录','quote','','area',true)}${field('文件及位置（选填）','loc','','text',false,'例如 研究报告 v2 · 第 5 页')}${roleSelect()}`,'保存并关联',d=>{
+  const e={...d,id:id(),day:S.today,c,loc:d.loc||'本机手动摘录'}
+  attach(e)
+  if(ui.page==='review')draft.refs.push(e.id)
+  changed('已添加证据。原判断保持不变。')
+ })
+}
+
+function newNote(topic){
+ const t=topic||'clarity'
+ modal('记一笔',`${select('专题','topic',Object.entries(topics).map(([k,v])=>[k,v[0]]),t)}
+ <small id="hint">${topics[t][2]}</small>
+ ${field('这次想弄清什么？','title','','text',true,'给自己留下一个具体的问题')}
+ ${field('我的想法或观察','claim','','area',true,'可以只写一句。之后随时补充材料。')}
+ ${field('我准备怎么做（选填）','next')}
+ ${field('安排回看（选填）','day',S.today,'date')}
+ <small>演示数据仅保存在当前浏览器，建议使用虚构内容。</small>`,'保存记录',d=>{
+  const q={...d,id:id(),day:S.today}
+  S.cases.unshift(q)
+  if(d.day)schedule(q.id,d.day)
+  changed('已保存，可以补充证据或创建实验。','case',{c:q.id})
+ })
+}
+function plan(c){
+ const t=S.tasks.find(t=>t.c===c&&t.type==='笔记'&&!t.done)
+ modal('安排笔记回看',`<b>${esc(C(c).title)}</b>${field('回看日期','day',t?.day||plus(S.today,7),'date',true)}<small>仅调整这条笔记。知识资料保留自己的复查日期。</small>`,'确认安排',d=>{
+  if(t)t.day=d.day;else schedule(c,d.day)
+  changed('已安排在 '+d.day+' 回看。')
+ })
+}
+function inbox(){
+ const f=ui.filter||'待处理',rows=S.inbox.filter(r=>r.status===f)
+ return heading('复盘收件箱','其他场景只交来候选片段。选中并接受后，才会出现在个人判断里。')+
+ `<div class="split"><section class="panel stack">${tabs(['待处理','已接收','已忽略'],f)}
+ <div class="list">${rows.map(inboxRow).join('')||empty('该分组暂时没有材料。')}</div></section>
+ <section class="panel stack"><h2>哪些内容会被保留？</h2>
+ <p>以直播为例，先核对时间点，只选与问题有关的发言。原始音频、完整对话和未选中的段落都不会写入判断。</p><hr>
+ <small>这里用虚构的场景回执演示。没有连接录制服务或读取电脑文件。</small></section></div>`
+}
+function take(k){
+ const r=pick(S.inbox,k)
+ if(r.status==='已接收'){
+  modal('已接收的片段',`<h3>${esc(r.title)}</h3><div>${evidenceLinks(r.refs.map(E))}</div>${B('case:'+r.target,'查看关联判断','arrow','primary')}`)
+  return
+ }
+ if(r.status==='已忽略'){
+  modal('已忽略这份材料',`<b>${esc(r.title)}</b><p>没有将任何片段加入判断或记忆。</p>`,'恢复到收件箱',()=>{
+   r.status='待处理';changed('已恢复','inbox',{})
+  });return
+ }
+ modal('核对交接内容',`<div><small>${r.scene} / ${r.loc} · ${r.day}</small><h2>${r.title}</h2></div>
+ <div class="stack tight">${r.parts.map(([stamp,quote],i)=>`<label class="ev"><input type="checkbox" name="part" value="${i}" ${i===0?'checked':''}><span><b class="blue num">${stamp}</b><p>${quote}</p></span></label>`).join('')}</div>
+ ${casesSelect(r.c)}${roleSelect()}
+ <label class="inline"><input type="checkbox" name="due" checked>安排今天复查选中的材料</label>
+ <div class="between"><small id="partCount">仅关联选中的 1 段，不批准记忆。</small>${B('dismiss:'+k,'忽略整份','','danger')}</div>`,'接收并查看', (d,form)=>{
+  const parts=new FormData(form).getAll('part')
+  if(!parts.length)return '请选中至少一段。'
+  r.refs=parts.map(num=>{
+   const [loc,quote]=r.parts[num]
+   const e={id:id(),c:d.c,receipt:r.id+':'+num,day:r.day,added:S.today,title:r.title+' · '+loc,quote,loc:r.scene+' / '+r.loc+' · '+loc,role:d.role}
+   attach(e)
+   if(d.due)schedule(d.c,S.today,'资料',e.id)
+   return e.id
+  })
+  r.status='已接收';r.target=d.c
+  changed('已关联 '+parts.length+' 段，未选内容留在原场景。','case',{c:d.c})
+ })
+}
+function trialList(){
+ const f=ui.filter||'进行中',xs=S.trials.filter(t=>!!t.done===(f==='已结束'))
+ return heading('行为实验','先约定怎么判断是否有效，再按次记录。观察结果会加入相应问题的证据。',B('trialNew:','新建实验','plus','primary'))+
+ `<div class="stack">${tabs(['进行中','已结束'],f)}<div class="even">${xs.map(t=>`<section class="panel stack">
+ <div class="between">${tile('lab','green')}<small>${t.day} · ${t.checks.length} 次观察</small></div><h2>${esc(t.title)}</h2><p>${esc(t.metric)}</p>
+ <div class="callout"><small>最近一次观察</small><p>${esc(t.checks.at(-1)||'还未记录')}</p></div>
+ <div class="between">${B('case:'+t.c,'关联判断','bookmark','link')}${B('trial:'+t.id,t.done?'查看记录':'记录观察','notes','soft')}</div></section>`).join('')||empty('这一组没有实验。')}</div></div>`
+}
+function newTrial(c){
+ modal('设计一个小实验',`${casesSelect(c)}${field('这次只改变什么？','title','','text',true)}
+ ${field('怎样判断有效？','metric','','area',true,'写下观察次数、比较条件和判断标准')}`,'开始实验',d=>{
+  const t={...d,id:id(),day:S.today,checks:[]}
+  S.trials.unshift(t);recordEvent(d.c,'开始实验 · '+d.title,d.metric,'实验')
+  changed('已开始新实验。','trials',{})
+ })
+}
+function observe(k){
+ const t=pick(S.trials,k)
+ modal('实验记录',`<div><h2>${esc(t.title)}</h2><p>${esc(t.metric)}</p></div>
+ <div class="callout stack tight">${t.checks.map((v,i)=>`<p>${i+1}. ${esc(v)}</p>`).join('')||'<small>还没有观察记录</small>'}</div>
+ ${t.done?B('case:'+t.c,'查看关联判断','arrow','primary'):`${field('这次观察到什么？','fact','','area',true)}${roleSelect()}<label class="inline"><input type="checkbox" name="finish">记录后结束实验，今天回看原判断</label>`}`,
+ t.done?'':'保存观察',d=>{
+  t.checks.push(d.fact);t.done=!!d.finish
+  const e={id:id(),day:S.today,c:t.c,title:'观察 '+t.checks.length+' · '+t.title,role:d.role,loc:'行为实验 · '+S.today,quote:d.fact,before:t.metric}
+  attach(e)
+  if(t.done)schedule(t.c,S.today)
+  recordEvent(t.c,t.done?'结束实验':'记录观察',d.fact,'实验')
+  changed(t.done?'实验已结束，已安排今天回看。':'已作为独立证据保存。','case',{c:t.c})
+ })
+}
+function propose(c,text,limit,refs){
+ S.mem.unshift({id:id(),text,c,limit,refs:refs.slice(),day:S.today,status:'待批准'})
+ recordEvent(c,'提炼记忆候选',text)
+}
+function newMemory(c){
+ modal('提炼为记忆候选',`<p>仅限「${sc(c)[0]}」专题。审核通过前不会用于建议。</p>
+ ${field('下次遇到类似问题，可以怎么做？','text',latest(c).claim,'area',true)}
+ ${field('适用条件和例外','limit','','area',true)}
+ <div class="stack tight"><small>选择支持这一经验的原始依据</small>
+ ${active(c).map(e=>`<label class="inline"><input type="checkbox" name="ref" value="${e.id}" checked>${esc(e.title)} · ${e.role}</label>`).join('')||'<p>将保留当前判断的文字，标记为本人手记。</p>'}</div>`,'提交候选',(d,f)=>{
+  propose(c,d.text,d.limit,new FormData(f).getAll('ref'));changed('已提交，仍需本人批准。','memory',{})
+ })
+}
+function memory(){
+ const f=ui.filter||'全部'
+ const rows=S.mem.filter(m=>f==='全部'||(f==='待核对'?memoryStatus(m).endsWith('待核'):memoryStatus(m)===f))
+ const valid=S.mem.filter(m=>memoryStatus(m)==='已批准')
+ return heading('长期记忆','只有你批准且依据有效的经验，才能在同一专题中复用。')+
+ `<div class="split"><section class="panel stack">${tabs(['全部','待批准','已批准','待核对','已撤销'],f)}
+ <div class="list">${rows.map(m=>item('mem:'+m.id,'rules',memoryStatus(m)==='已批准'?'green':'violet',m.text,
+ sc(m.c)[0]+' · '+m.refs.length+' 份依据',tag(memoryStatus(m),memoryStatus(m)==='已批准'?'green':'gold'))).join('')||empty('没有符合筛选条件的记忆。')}</div></section>
+ <div class="stack"><section class="panel stack"><div class="name green">${I('shield')}<h2>下次可以带入什么？</h2></div>
+ <p>当前有 ${valid.length} 条有效经验。选择专题，预览下一次复盘允许参考的内容。</p>
+ ${select('预览专题','preview',Object.entries(topics).map(([k,v])=>[k,v[0]]),ui.preview||'agents')}<div id="eligible"></div></section>
+ <section class="panel stack"><h2>为什么有些记忆会暂停？</h2>
+ <p>补充普通观察会保留原记录。加入反例、修正判断或改为待验证时，暂停同一问题的已批准经验。撤回原文只会暂停引用该原文的记忆。</p></section></div></div>`
+}
+function previewMemory(k){
+ $('eligible').innerHTML=S.mem.filter(m=>memoryStatus(m)==='已批准'&&C(m.c).topic===k).map(m=>`<div class="callout"><b>${esc(m.text)}</b><p>${esc(m.limit)}</p></div>`).join('')||empty('此专题暂无可复用的经验。')
+}
+function inspectMemory(k){
+ const m=pick(S.mem,k),st=memoryStatus(m),can=st==='待批准'||st==='判断待核'||st==='反例待核'
+ modal('记忆审批',`<div class="between">${tag(st,can?'gold':'green')}<small>${sc(m.c)[0]} · ${m.day}</small></div>
+ <div><small>经验</small><blockquote>${esc(m.text)}</blockquote></div>
+ <div><small>适用条件和例外</small><p>${esc(m.limit)}</p></div>
+ <div class="callout"><small>目前的个人判断</small><p>${esc(latest(m.c).claim)}</p></div>
+ <div><small>证据快照</small>${m.refs.length?evidenceLinks(m.refs.map(E)):'<p>本人手记，无外部引文。</p>'}</div>
+ ${st==='反例待核'?'<div class="gold">这个问题新增了反例，请核对适用条件。'+evidenceLinks(active(m.c).filter(e=>e.role==='反例'))+'</div>':''}
+ ${st==='来源待核'?'<p class="gold">引用的原件已撤回。请回到判断，选择有效来源重新提炼。</p>':''}
+ <div class="between">${B('case:'+m.c,'打开原判断','arrow','link')}
+ ${st!=='已撤销'?B('revoke:'+m.id,can?'不采用':'撤销记忆','','danger'):''}</div>`,can?'核对并批准':'',()=>{
+  m.status='已批准';recordEvent(m.c,'批准记忆',m.text);changed('已批准，仅限本专题复用。','memory',{preview:C(m.c).topic})
+ })
+}
+function week(){
+ const {all,days}=weekData(),l=S.logs.filter(x=>x.day>=days[0]),n=S.tasks.filter(t=>t.day>S.today&&!t.done&&t.day<=plus(S.today,7))
+ const qs=[...new Set(all.map(x=>x.c))]
+ const updates=l.map(x=>C(x.c).title+'\n'+x.result+' · '+x.claim+'\n事实记录 · '+x.fact)
+ const text=['个人复盘 · '+days[0]+' 至 '+S.today,'共 '+all.length+' 条记录，涉及 '+qs.length+' 个问题。','本周回看',updates.join('\n\n')||'本周还没有完成回看。','未来七天',n.map(t=>t.day+' · '+t.title).join('\n')||'暂无安排'].join('\n\n')
+ return heading('复盘周报',days[0]+' 至 '+S.today+' · 按本机记录整理，未调用模型。',B('download','导出周报','download','outline'))+
+ `<div class="split"><div class="stack"><section class="panel stack"><h2>本周有变化的问题</h2>
+ <div class="list">${l.map(x=>item('log:'+x.id,'notes','green',C(x.c).title,x.claim,tag(x.result,colors[x.result]))).join('')||empty('保存一次回看后，这里会显示事实与最新判断。')}</div></section>
+ <section class="panel stack"><h2>这周关注过什么？</h2><div class="list">${qs.map(c=>caseRow(C(c))).join('')||empty('这周还没有记录')}</div></section></div>
+ <div class="stack"><section class="panel stack"><h2>${all.length} 条记录 · ${l.length} 次回看</h2>${chart()}</section>
+ <section class="panel stack"><h2>未来七天</h2><div class="list">${n.sort((a,b)=>a.day.localeCompare(b.day)).map(taskRow).join('')||empty('没有即将到期的记录')}</div></section></div></div>
+ <textarea hidden id="report">${esc(text)}</textarea>`
+}
+
+function calendar(){
+ modal('演示日期',`<p>今天是 ${S.today}。可以把演示时间往后调，观察下一次回看如何出现。不会改变电脑日期或设置真实提醒。</p>
+ ${field('跳到哪一天','day',plus(S.today,1),'date',true)}
+ <div class="wrap">${[1,3,7,30].map(n=>B('jump:'+n,'推进 '+n+' 天','','outline')).join('')}</div>
+ <small>演示日期只能向后推进。要回到最初的样例，可在「本机演示数据」中重置。</small>`,'应用日期',d=>{
+  S.today=d.day;changed('演示日期已更新。','home',{})
+ })
+}
+function findResults(q){
+ const hit=(...v)=>v.join(' ').toLowerCase().includes(q.trim().toLowerCase())
+ const list=S.cases.filter(c=>hit(c.title,c.claim,c.next,sc(c.id)[0],...logs(c.id).flatMap(l=>[l.claim,l.fact,l.next])))
+ const ev=S.evidence.filter(e=>hit(e.title,e.loc,e.quote,e.before,e.after))
+ $('results').innerHTML=`<small>判断 · ${list.length}</small>${list.map(caseRow).join('')}<hr><small>证据 · ${ev.length}</small>${ev.map(sourceRow).join('')}${list.length+ev.length?'':empty('换个词试试，例如「目录」或「开头」。','search')}`
+}
+function search(){
+ modal('搜索当前演示库','<input id="q" type="search" placeholder="搜索原话、观察、材料或专题" aria-label="输入关键词"><div id="results"></div>')
+ findResults('');$('q').focus()
+}
+function settings(){
+ modal('本机演示数据',`<div class="callout stack tight"><h3>离线交互原型</h3><p>这里使用虚构的笔记、直播片段和项目数据。复盘助手的提示根据选择在本页生成，没有发送内容给 AI 或访问你的工作台。</p></div>
+ <p>${localOK?'更改保存在当前浏览器。更换浏览器或移动文件后，可能看不到这些更改。':'浏览器未允许本地保存，关闭本页后更改可能丢失。'}</p>
+ <p>${S.cases.length} 个问题 · ${S.evidence.length} 份材料 · ${S.logs.length} 次回看</p>
+ <div class="between">${B('guide','体验指南','help','outline')}${B('reset','重置演示数据','due','danger')}</div>`)
+}
+function guide(){
+ modal('体验指南',`<div class="callout"><b>建议先试第一个例子，再试试改变证据。</b><p>材料都是虚构样例，所有操作仅作用于本机演示数据。每一项可直接进入。</p></div>
+ <div>${item('review:one:v','today','blue','01  核对一次视频返工','勾选第 02、03 期，比较返工原因。第三步可用「填入示例」并改写，勾选提炼记忆。')}
+ ${item('go:inbox','mail','violet','02  接收一条直播反馈','只勾选一段转写，关联到视频问题。检查原判断是否保留。')}
+ ${item(pick(S.tasks,'two')&&!pick(S.tasks,'two').done?'review:two':'case:r','knowledge','blue','03  复查原文检索的判断','凭记忆写下两轮结果，再揭开原文。在第二步点「并排核对原文」，看看两次的第七题是否相同。')}
+ ${item('go:trials','lab','green','04  记录实验结果','结束实验，把观察作为证据交给今天的复盘。')}
+ ${item('go:memory','rules','violet','05  决定经验能否复用','审批读书经验。到原判断的证据中撤回摘录，再查看记忆状态。')}
+ ${item('calendar','date','gold','06  模拟一周后','将演示日期推进 7 天，查看到期清单和周报。')}</div>
+ <div class="wrap">${B('settings','数据与重置','shield','link')}${B('go:home','返回今日','back','outline')}</div>`)
+}
+const views={home,inbox,timeline:timelinePage,cases,topic:cases,case:question,review:reviewPage,memory,trials:trialList,week}
+function render(){
+ document.documentElement.classList.toggle('light',!!S.light)
+ shell()
+ $('main').innerHTML=views[ui.page]()
+ if($('eligible'))previewMemory(ui.preview||'agents')
+ if($('record'))$('record').onsubmit=e=>{e.preventDefault();complete()}
+ paintSky()
+}
+function action(code){
+ const [a,k,c]=code.split(':')
+ switch(a){
+  case 'go':return go(k)
+  case 'topic':return go('topic',{topic:k})
+  case 'case':return go('case',{c:k})
+  case 'day':return go('timeline',{day:k})
+  case 'filter':ui.filter=k;render();break
+  case 'menu':$('rail').classList.toggle('shown');break
+  case 'close':$('modal').close();break
+  case 'theme':S.light=!S.light;store();document.documentElement.classList.toggle('light',S.light);shell();break
+  case 'search':search();break
+  case 'calendar':calendar();break
+  case 'jump':$('modal').querySelector('[name=day]').value=plus(S.today,Number(k));break
+  case 'guide':guide();break
+  case 'settings':settings();break
+  case 'reset':modal('清空演示更改？','<p>会删除本页新增的记录和修改，恢复最初的虚构样例与演示日期。正式资料不受影响。</p>','确认重置',()=>{
+   S=seed();draft=null;changed('演示数据已还原。','home',{})
+  });break
+  case 'new':newNote(k);break
+  case 'plan':plan(k);break
+  case 'review':startReview(pick(S.tasks,k)?.done?'':k,c);break
+  case 'source':showSource(k);break
+  case 'withdraw':withdraw(k);break
+  case 'add':addSource(k);break
+  case 'log':viewLog(k);break
+  case 'reveal':readDraft();draft.revealed=true;go('review');break
+  case 'compare':compareSources();break
+  case 'step':readDraft();draft.step=Number(k);go('review');break
+  case 'leaveReview':go('case',{c:draft.c});draft=null;break
+  case 'fill':
+   if($('record').elements.fact.value||$('record').elements.claim.value||$('record').elements.next.value){
+    modal('使用演示文字？','<p>将替换已填的事实、判断、下一步和日期。不会改动已保存的记录。</p>','替换为示例',()=>{$('modal').close();fillExample()})
+   }else fillExample()
+   break
+  case 'after':$('record').elements.day.value=+k?plus(S.today,+k):'';readDraft();break
+  case 'complete':complete();break
+  case 'incoming':take(k);break
+  case 'dismiss':pick(S.inbox,k).status='已忽略';changed('已忽略，可在「已忽略」中恢复。','inbox',{});break
+  case 'trial':observe(k);break
+  case 'trialNew':newTrial(k);break
+  case 'memNew':newMemory(k);break
+  case 'mem':inspectMemory(k);break
+  case 'revoke':{
+   const m=pick(S.mem,k)
+   modal('停止使用这条记忆？','<p>原始记录和证据会全部保留，以后的建议将不再引用这条经验。</p>','确认停止',()=>{
+    m.status='已撤销';recordEvent(m.c,'撤销记忆',m.text);changed('此经验已停止复用。','memory',{preview:C(m.c).topic})
+   });break
+  }
+  case 'download':{
+   const link=document.createElement('a')
+   link.href=URL.createObjectURL(new Blob([$('report').value],{type:'text/plain;charset=utf-8'}))
+   link.download='个人复盘周报-'+S.today+'.txt';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),3000);break
+  }
+ }
+}
+document.addEventListener('click',ev=>{
+ const el=ev.target.closest('[data-act]')
+ if(!el||el.disabled)return
+ const cmd=el.dataset.act
+ if(ui.page==='review'&&draft&&/^(go|topic|case|review|leaveReview|calendar|reset|day)(:|$)/.test(cmd)){
+  readDraft()
+  if(draft.claim||draft.fact||draft.next||draft.recall||draft.limit||draft.memory){
+   modal('离开本次复盘？','<p>已经添加的证据会保留，尚未保存的结果将丢失。</p>','放弃并离开',()=>{
+    $('modal').close()
+    if(cmd==='calendar'||cmd==='reset')go('case',{c:draft.c})
+    action(cmd)
+   });return
+  }
+ }
+ action(cmd)
+})
+document.addEventListener('change',ev=>{
+ const el=ev.target
+ if(el.name==='memory')$('scope').hidden=!el.checked
+ if(el.name==='sideA'||el.name==='sideB'){
+  const f=el.form.elements,other=f[el.name==='sideA'?'sideB':'sideA']
+  if(el.value===other.value)other.value=el.dataset.last
+  for(const input of [el,other]){
+   input.dataset.last=input.value
+   $(input.name).innerHTML=sourceContext(E(input.value))
+  }
+ }
+ if(el.dataset.ref){
+  draft.refs=[...document.querySelectorAll('[data-ref]:checked')].map(x=>x.dataset.ref)
+  $('selectedCount').textContent='已选 '+draft.refs.length+' 份'
+  $('referenceList').innerHTML=evidenceLinks(selection())
+ }
+ if(el.name==='part')$('partCount').textContent='仅关联选中的 '+document.querySelectorAll('[name=part]:checked').length+' 段，不批准记忆。'
+ if(el.name==='topic'&&$('hint'))$('hint').textContent=topics[el.value][2]
+ if(el.id==='chooseDay'&&el.validity.valid)go('timeline',{day:el.value})
+ if(el.name==='preview'){ui.preview=el.value;previewMemory(el.value)}
+})
+document.addEventListener('input',ev=>{if(ev.target.id==='q')findResults(ev.target.value)})
+document.addEventListener('keydown',ev=>{
+ if(ev.isComposing)return
+ if(ev.key==='Escape')$('rail').classList.remove('shown')
+ if((ev.metaKey||ev.ctrlKey)&&ev.key.toLowerCase()==='k'&&!$('modal').open){ev.preventDefault();search()}
+})
+render()
+</script>
+</body>
+</html>
