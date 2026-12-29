@@ -40,16 +40,16 @@
 #rvFiles .rv-railhead>svg{color:var(--gold)}
 #rvDesk .rv-search{margin:10px 10px 6px;width:auto}
 #rvDesk .rv-search input{background:var(--field);height:32px;border-radius:10px}
-#rvFilters{display:flex;margin:2px 10px 5px;background:var(--muted-bg);border-radius:14px;padding:2px}
-#rvDesk #rvFilters button{flex:1;background:none;padding:3px 5px;min-height:25px;border:0;box-shadow:none;font-size:var(--fs-12);color:var(--sub);border-radius:13px}
-#rvDesk #rvFilters .selected{background:var(--base);color:var(--accent);box-shadow:0 1px 4px #17352b10}
+#rvFilters{display:flex;margin:2px 10px 5px;background:var(--field);border-radius:9px;padding:3px}
+#rvDesk #rvFilters button{flex:1;background:none;padding:3px 5px;min-height:25px;border:0;box-shadow:none;font-size:var(--fs-12);color:var(--sub);border-radius:7px}
+#rvDesk #rvFilters .selected{background:#274164;color:var(--deep)}
 .rv-tree{flex:1;overflow:auto;scrollbar-width:thin;overscroll-behavior:contain;padding:4px 8px 10px}
 #rvDesk .rv-tree button{
  display:flex;align-items:center;justify-content:flex-start;gap:7px;width:100%;min-height:33px;font-size:var(--fs-13);
  padding:6px 7px;border:none;background:none;box-shadow:none;text-align:left;color:var(--body-text);margin-bottom:1px
 }
 #rvDesk .rv-tree button:is(:hover,:focus-visible){background:var(--muted-bg)}
-#rvDesk .rv-tree .chosen{color:var(--accent);background:var(--pale);font-weight:600}
+#rvDesk .rv-tree .chosen{font-weight:600}
 .rv-tree button span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .rv-tree svg{flex:none;color:var(--sub)}
 .rv-tree .gold svg{color:#cd932c}
@@ -68,16 +68,16 @@
 #rvBottom .rv-grip{height:10px;cursor:row-resize}
 #rvBottom .rv-grip::before{width:42px;height:3px}
 #rvDesk .rv-paper{padding:clamp(16px,5cqw,44px);font-size:calc(var(--rv-font) + var(--font-delta));user-select:text;-webkit-user-select:text}
-#rvDesk .rv-hero{position:relative;isolation:isolate;margin-bottom:1.4em;padding:20px 20% 20px 22px;border-radius:16px;background:linear-gradient(105deg,var(--field),color-mix(in srgb,var(--tone) 12%,var(--base)))}
+#rvDesk .rv-hero{position:relative;isolation:isolate;margin-bottom:1.4em;padding:20px 20% 20px 22px;border-radius:16px}
 #rvDesk .rv-hero .rv-art{width:16%;max-width:105px;position:absolute;top:50%;right:4%;transform:translateY(-50%);z-index:-1}
 #rvDesk .rv-paper h1{font-size:calc(clamp(22px,4.7cqw,33px) + var(--font-delta));letter-spacing:.01em;line-height:1.38;font-weight:640;padding:0;border:none;margin:9px 0}
-#rvDesk .rv-hero small{font-size:var(--fs-12);color:var(--sub)}
+#rvDesk .rv-hero small{font-size:var(--fs-12);color:color-mix(in srgb,var(--tone) 65%,var(--ink))}
 #rvDesk .rv-prose :is(p,li,blockquote){font:inherit;letter-spacing:inherit}
 #rvDesk .rv-prose :is(img,table,pre){max-width:100%;overflow:auto}
 #rvDesk .rv-prose table{border-collapse:collapse;display:block}
 #rvDesk .rv-prose :is(td,th){border:1px solid var(--line);padding:6px 10px}
 #rvDesk .rv-prose pre{padding:14px;border-radius:10px;background:var(--muted-bg)}
-#rvDesk .rv-compose{padding:16px 5cqw}
+#rvDesk .rv-compose{padding:16px 5cqw;max-width:920px}
 #rvDesk #rvBody{min-height:84px}
 #rvDesk #rvTitle{font-size:calc(clamp(21px,4cqw,29px) + var(--font-delta));margin:8px 0 4px}
 #rvCenter #kn{border:none;flex:1;min-height:0}
@@ -103,7 +103,6 @@
 }
 [data-ui=lanhuan] #rvDesk :is(.rv-railhead,.rv-pagebar),[data-ui=lanhuan] #shome.rv-workspace #p-native .widgetHead{background:var(--lh-panel);border-color:var(--lh-rule);font:var(--lh-heading)}
 [data-ui=lanhuan] #rvDesk :is(#rvBooks,#rvFiles){background:var(--lh-rail)}
-[data-ui=lanhuan] #rvDesk .rv-tree .chosen{background:var(--lh-selected);color:var(--lh-primary)}
 [data-ui=lanhuan] #rvDesk .rv-tree button:hover{background:var(--lh-hover)}
 [data-ui=lanhuan] #rvDesk .rv-prose{font-family:var(--lh-font)}
 @container(max-width:919px){
@@ -205,3 +204,62 @@
 #rvFileScope>small,.rv-related{font-size:var(--fs-12);color:var(--sub)}
 .rv-related{margin:10px 6px 2px;border-top:1px solid var(--line);padding-top:7px}
 .kn-mode #p-native .rv-dsh-head #rvFolderContext{flex:0 1 auto;color:var(--accent)}
+
+/* Quiet reading surfaces share the dashboard's topic colors and selection cues. */
+#rvDesk :is(#rvBooks,#rvFiles){background:var(--rail-bg)}
+#rvDesk :is(.rv-railhead,.rv-pagebar),#rvCenter #kn .kn-bar,#shome.rv-scene #rvClosed{
+ background:var(--rv-head);border-color:var(--line)
+}
+#rvDesk .rv-start{height:auto;min-height:100%;padding-block:22px}
+#rvDesk .rv-pagebar .rv-trail svg{vertical-align:-3px;margin-right:7px}
+#rvDesk .rv-tree .chosen,#rvDesk .rv-tree .chosen:is(:hover,:focus-visible){
+ color:var(--deep);background:var(--rv-active);box-shadow:inset 2px 0 0 var(--accent)
+}
+#rvDesk .rv-tree .gold>svg{color:var(--gold);fill:var(--cream)}
+#rvDesk .rv-twigs{border-color:color-mix(in srgb,var(--tone,var(--accent)) 20%,var(--line))}
+#rvDesk .rv-grip:is(:hover,:focus-visible)::before,#rvBottom .rv-grip:is(:hover,:focus-visible)::before{box-shadow:0 0 9px #53bbff91}
+#rvDesk .rv-hero,#rvDesk .rv-news-head{
+ overflow:hidden;background:radial-gradient(ellipse at 94% 35%,var(--tint),transparent 65%),var(--rv-head);
+ box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--tone) 22%,transparent)
+}
+#rvDesk .rv-hero::before{
+ content:"";position:absolute;inset:0;z-index:-2;pointer-events:none;
+ background:var(--rv-grid);mask-image:linear-gradient(90deg,transparent 30%,#000)
+}
+#rvDesk .rv-hero .rv-art,#rvDesk .rv-start .rv-art{filter:drop-shadow(0 0 15px var(--tone))}
+#rvDesk .rv-hero [data-rv=result]{margin-top:4px;font-size:var(--fs-13)}
+#rvDesk :is(.rv-start,.rv-compose){background:radial-gradient(ellipse at 50% 0%,var(--tint),transparent 58%)}
+#rvDesk .rv-outline,#rvDesk .rv-source{box-shadow:inset 0 0 0 1px var(--line);background:var(--field)}
+#rvDesk .rv-outline>div+div{border-top:1px solid var(--line)}
+#rvDesk .rv-outline>div{padding-block:6px}
+#rvDesk .rv-paper blockquote{background:linear-gradient(95deg,var(--pale),var(--field));border-radius:0 10px 10px 0}
+#rvDesk .rv-prose :is(h2,h3),#rvCenter #kn .kn-paper>h2{color:var(--ink);line-height:1.55}
+#rvDesk .rv-prose table th{background:var(--pale);color:var(--deep)}
+#rvDesk .rv-prose table tr:nth-child(2n){background:var(--field)}
+#rvDesk .rv-compose #rvTitle{padding-bottom:12px;border-bottom:1px solid var(--line)}
+#rvDesk .rv-compose :is(#rvTitle,#rvBody){caret-color:var(--accent);outline:none}
+#rvDesk .rv-compose #rvTitle:focus{border-color:var(--tone)}
+#rvDesk .rv-compose #rvBody{font-size:calc(var(--rv-font) + var(--font-delta));color:var(--body-text)}
+#rvDesk #rvStatus{font-variant-numeric:tabular-nums}
+#rvDesk #rvStatus.saved::before{
+ content:"";display:inline-block;width:5px;height:5px;vertical-align:2px;margin-right:7px;
+ border-radius:50%;background:var(--accent);box-shadow:0 0 6px #6ed0ff88
+}
+#rvCenter #knPage{background:var(--rv-glow),var(--paper)}
+#rvCenter #kn .kn-caption button{color:var(--accent)}
+#rvCenter #kn .kn-paper>h1{font-weight:620;letter-spacing:0}
+#rvCenter #kn .kn-tools{border:1px solid var(--line);background:var(--field);border-radius:11px;padding:6px;gap:4px}
+#rvCenter #kn button:not(.on,.chosen,.kn-primary,.km-delete):not(:hover){color:var(--body-text)}
+#rvCenter #kn button.kn-primary{background:var(--rv-gradient);color:var(--on-accent)}
+#rvCenter #kn button.kn-primary:hover{filter:brightness(1.09)}
+#rvCenter #kn .kn-tools :is(.on,.chosen){background:#243f65;color:var(--deep)}
+#rvCenter #kn .kr-reading{--syntax:#d3abf4;--literal:#f6bf91;--name:#8cc9ff}
+#rvCenter #kn .km-delete{color:var(--rust)}
+#shome.rv-scene #p-native .cx-box:focus-within{border-color:var(--accent);box-shadow:0 0 16px #388aff16}
+#shome.rv-scene #p-native .cx-mark{background:var(--pale);color:var(--accent)}
+#shome.rv-scene #p-native .cx-model-picker{
+ --mp-edge:var(--line);--mp-text:var(--ink);--mp-bg:var(--base);--mp-sub:var(--sub);
+ --mp-select:var(--pale);--mp-soft:var(--field);--mp-rail:var(--line);--mp-match:var(--deep);
+ --mp-stop:var(--accent);--mp-track:var(--line);--mp-fill:var(--accent);--mp-thumb:var(--ink);
+ --mp-outline:var(--accent);--mp-scroll:var(--soft)
+}

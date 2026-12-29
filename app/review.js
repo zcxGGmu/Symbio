@@ -64,6 +64,7 @@ const Review=(()=>{
    shown=scene==='review'&&where==='home'&&!components
    if(scene==='review')space=getSpace(practice)
    root().hidden=!shown
+   document.body.classList.toggle('rv-scene',scene==='review'&&where!=='help')
    document.body.classList.toggle('rv-mode',shown)
    if(!shown){Daily.close();root().replaceChildren()}
  }
@@ -266,7 +267,7 @@ const Review=(()=>{
  function collection(){
    const x=space,k=x.topic,t=topics[k]
    return '<div class="rv-page" '+swatch(k)+'><div class="rv-pagebar">'+
-     '<span class="rv-trail">'+t[0]+'</span><span id="rvStatus" role="status"></span>'+pageActions()+'</div>'+
+     '<span class="rv-trail">'+ico(k,16)+t[0]+'</span><span id="rvStatus" role="status"></span>'+pageActions()+'</div>'+
      '<div class="rv-document" id="rvMain" tabindex="0">'+(x.feed?'<div id="rvHeadlines"></div>':x.doc?documentBody():start(k))+'</div></div>'
  }
  function start(k){
@@ -407,6 +408,7 @@ const Review=(()=>{
  }
  function status(x){
    if(x!==space||!shown||!$('rvStatus')||!x.doc)return
+   $('rvStatus').classList.toggle('saved',!x.error&&!x.saving&&!x.pending&&!!x.doc.id)
    $('rvStatus').innerHTML=x.error?btn('save','重试保存','refresh','','rv-error'):
     x.saving||x.pending?'保存中…':x.doc.id?'已存本机':'尚未填写'
  }
@@ -567,7 +569,7 @@ const Review=(()=>{
  }
  function recordResult(n){
    const x=space,rev=n.rev
-   const last=n.body.trim().split('\n').filter(line=>line.trim()&&!line.startsWith('#')).slice(-2).join(' ').slice(-240)
+   const last=n.body.trim().split('\n').filter(line=>line.trim()&&!line.startsWith('#')).slice(-2).join(' ').slice(-240)||n.body.trim().slice(-240)
    modal(`<div class="stack rv-result" ${swatch(n.topic)}>
      <small>${ico(n.topic)} ${scopeName(n.topic)}　·　${html(n.reviewAt)} 到期</small>
      <h2>${html(label(n))}</h2>

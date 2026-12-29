@@ -157,7 +157,7 @@ const ReviewDesk=(()=>{
        '" aria-expanded="'+expanded+'" aria-label="'+(expanded?'收起':'展开')+html(name)+'" class="rv-disclosure">'+ico('next',13)+'</button>':''
      return '<div class="rv-node">'+toggle+'<button data-rv="knowledgeFolder" data-value="'+html(path)+
        '" class="rv-folder'+(active?' chosen':'')+'" title="'+html(path||'进入知识收集')+'"'+(active?' aria-current="true"':'')+'>'+
-       ico('folder')+'<span>'+html(name)+'</span><small>'+count+'</small></button></div>'
+       ico(path?'folder':'knowledge')+'<span>'+html(name)+'</span><small>'+count+'</small></button></div>'
    }
    function knowledgeRows(entries,prefix=''){
      let out=''
@@ -195,7 +195,7 @@ const ReviewDesk=(()=>{
        for(const [k,t] of Object.entries(topics)){
          const list=notes().filter(n=>n.topic===k)
          const actions=k==='news'?btn('daily','分析日报','sun')+btn('feed','最新动态','rss'):''
-         out+='<div '+swatch(k)+'>'+folder('group',k,t[0],list.length,open.has(k))+
+         out+='<div '+swatch(k)+'>'+folder('group',k,t[0],list.length,open.has(k),k)+
            (open.has(k)?branch(actions+list.map(leaf).join('')+(!list.length?btn('begin','在此记录','plus',k):'')):'')+'</div>'
        }
      }
@@ -300,6 +300,7 @@ const ReviewDesk=(()=>{
          '<blockquote>'+html(ref.quote)+'</blockquote>'+(primary?btn('basis','核对出处','back')+btn('verify','并排对照','compare'):'')+'</section>')
      }
      if(n.reviewAt)el.querySelector('.rv-hero small').append('　·　'+(due(n)?'已到回看日':'回看')+' '+n.reviewAt)
+     if(due(n)&&el.id==='rvMain')el.querySelector('.rv-hero').insertAdjacentHTML('beforeend',btn('result','记录结果','write',n.id,'rv-on'))
      if(n.body.trim())KnowledgeEditor.preview(el.querySelector('.rv-prose'),n.body)
      track(el,n.id)
    }

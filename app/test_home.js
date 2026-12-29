@@ -426,6 +426,7 @@
    await click('#rvRows .rv-leaf:not(.chosen)')
    assert($('rvMain').scrollTop>0,'restore reading')
    await click('[data-rv=preview]')
+   await snapshot('editor')
    const editor=$('rvBody')
    editor.value+='这是草稿'
    editor.dispatchEvent(new Event('input',{bubbles:true}))
@@ -434,6 +435,7 @@
    await click(control('books'))
    assert($('rvBody')===editor&&editor.selectionDirection==='backward','selection across layout')
    await go('home')
+   assert(!document.body.classList.contains('rv-scene'),'leave review palette behind')
    await go('review')
    await until(()=>$('rvBody')?.value.endsWith('这是草稿'),'saved editor')
    assert($('rvBody').selectionStart===2&&$('rvBody').selectionDirection==='backward','selection across scenes')
@@ -682,7 +684,11 @@
      $('rvDue').value=Review.stamp()
      await click('#ok')
      await until(()=>!$('pop').open,'save due date')
+     await click('#rvMain [data-rv=result]')
+     assert(q('.rv-result'),'record a result from the reader')
+     await click('#cancel')
      await click('#boardbar [data-rv=overview]')
+     await snapshot('due')
      await click('.rv-ticket[data-rv=result]')
      const original=q('.rv-result pre').textContent
      await click('#cancel')
@@ -710,8 +716,14 @@
    await click('#boardbar [data-rv=overview]')
    await click('.rv-topic[data-value=news]')
    await until(()=>$('dn')||q('[data-rv=daily]'),'daily reader')
+   if(reviewOnly){
+     await until(()=>q('.dn-cover .dn-orb #dnLight'),'daily cover')
+     await snapshot('daily')
+   }
    await click('#boardbar [data-rv=overview]')
    await click('#boardbar [data-rv=board]')
+   await until(()=>q('.rv-scene.component-board #boardStatus'),'review component board')
+   if(reviewOnly)await snapshot('review-board')
    await click('#boardbar [data-rv=library]')
    await until(()=>q('.rv-topic'),'back to library')
  }

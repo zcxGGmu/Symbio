@@ -24,7 +24,9 @@ const tint=k=>color(k)+'1a'
 function art(k){
  return '<svg class="rv-art" aria-hidden="true" viewBox="0 0 84 84" fill="none" stroke="'+color(k)+'">'+
   '<circle cx="42" cy="42" r="33" fill="'+tint(k)+'" stroke-opacity=".36"/>'+
-  '<circle cx="42" cy="42" r="39" stroke-dasharray="1 5" opacity=".76"/>'+
+  '<circle cx="42" cy="42" r="38" stroke-dasharray="1 4.4" opacity=".74"/>'+
+  '<path d="M5 42a37 37 0 0 1 24-34m50 34a37 37 0 0 1-24 34" opacity=".68"/>'+
+  '<g fill="#d1f0ff" stroke-width=".6"><circle cx="5" cy="42" r="1.5"/><circle cx="79" cy="42" r="1.5"/></g>'+
   '<path transform="translate(22 22) scale(1.666)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" d="'+paths[k]+'"/></svg>'
 }
 const motionPref=matchMedia('(prefers-reduced-motion: reduce)')

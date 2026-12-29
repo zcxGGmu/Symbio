@@ -23,16 +23,24 @@ const Daily=(()=>{
  const root=()=>document.getElementById('notebook')
  const orb=(()=>{
    let grid='',dots=''
+   // Project points on the front half of the globe. Keep it still while reading.
+   const points=['','','']
+   for(let i=0;i<1450;i++){
+     const angle=i*2.39996323,r=119*Math.sqrt(1-(i/1450)**2)
+     const x=(185+r*Math.cos(angle)).toFixed(1),y=(145+r*Math.sin(angle)).toFixed(1)
+     points[i%3]+='M'+x+' '+y+'h.1'
+   }
+   const stars=points.map((path,i)=>'<path d="'+path+'" stroke-width="'+[1,1.6,2][i]+'" stroke-linecap="round" opacity="'+[.55,.8,.9][i]+'"/>').join('')
    for(let x=1;x<10;x++)grid+='<ellipse cx="185" cy="145" rx="'+(120*Math.sin(x*Math.PI/20)).toFixed(1)+'" ry="120"/>'
    for(let y=-108;y<=108;y+=18){
      const w=Math.sqrt(14400-y*y)
      grid+='<path d="M'+(185-w)+' '+(145+y)+'q'+w+' '+(y*.31)+' '+2*w+' 0"/>'
    }
    for(const [x,y,r] of [[93,70,4],[219,63,2],[68,173,4],[279,122,3.7],[300,181,2],[54,53,1.3],[106,39,1.4],[250,16,1.3],[314,47,1.5],[31,112,1.4],[156,98,2],[274,65,1.8]]){
-     dots+='<circle cx="'+x+'" cy="'+y+'" r="'+r+'" fill="#f1d5a0"/>'
-     if(r>3)dots+='<circle cx="'+x+'" cy="'+y+'" r="9" stroke="#f1d5a0" opacity=".47" fill="none"/>'
+     dots+='<circle cx="'+x+'" cy="'+y+'" r="'+r+'" fill="#e3f7ff"/>'
+     if(r>3)dots+='<circle cx="'+x+'" cy="'+y+'" r="9" stroke="#9ed8ff" opacity=".47" fill="none"/>'
    }
-   return '<svg class="dn-orb" viewBox="0 0 348 240" aria-hidden="true"><g fill="none" stroke="#a9e3cd" stroke-width=".85"><g transform="rotate(18 185 145)" opacity=".5"><circle cx="185" cy="145" r="120"/>'+grid+'</g><g transform="rotate(-22 185 145)"><ellipse cx="185" cy="145" rx="183" ry="43"/><ellipse cx="185" cy="145" rx="194" ry="52" stroke-dasharray="2 5"/></g><path stroke="#e3c38a" d="M5 177Q144 7 279 122T365 99"/></g>'+dots+'</svg>'
+   return '<svg class="dn-orb" viewBox="0 0 348 240" aria-hidden="true"><defs><linearGradient id="dnLight"><stop stop-color="#68e2ff"/><stop offset=".42" stop-color="#519aff"/><stop offset="1" stop-color="#d2a0ff"/></linearGradient></defs><g fill="none" stroke="url(#dnLight)" stroke-width=".85">'+stars+'<g transform="rotate(18 185 145)" opacity=".37"><circle cx="185" cy="145" r="120"/>'+grid+'</g><g transform="rotate(-22 185 145)"><ellipse cx="185" cy="145" rx="183" ry="43"/><ellipse cx="185" cy="145" rx="194" ry="52" stroke-dasharray="2 5"/></g><path stroke="#87e3ff" d="M5 177Q144 7 279 122T365 99"/></g>'+dots+'</svg>'
  })()
  let current=null
  const prefs={scale:1}
