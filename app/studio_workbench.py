@@ -50,11 +50,14 @@ body{max-width:1500px;margin:auto}
 def helpers():
     """Reuse the real API and modal functions, without mounting other workbenches."""
     source=(BASE/'app.js').read_text()
-    pieces=[source[:source.index('let listMode')],
+    # Only import the two declarations, never the desktop's DOM bootstrap.
+    pieces=["'use strict'"]+[next(line for line in source.splitlines() if line.startswith(name))
+                             for name in ('const $=', 'const html=')]
+    pieces.extend([
             source[source.index('let practice='):source.index('let sceneOrder')],
             source[source.index('function modal('):source.index('const tag=')],
             source[source.index('function routeCard('):source.index('function modelPanel(')],
-            source[source.index('async function sending('):source.index('function showRequest(')]]
+            source[source.index('async function sending('):source.index('function showRequest(')]])
     for name in ('const val=', 'const ptr='):
         pieces.append(next(line for line in source.splitlines() if line.startswith(name)))
     return '\n'.join(pieces)+'\n'

@@ -10,7 +10,10 @@ import studio_workbench as host
 
 class Workbench(TestCase):
     def test_scope_and_assets(self):
-        self.assertIn('function modal(',host.helpers())
+        source=host.helpers()
+        for definition in ('const $=', 'const html=', 'function modal(', 'async function api('):
+            self.assertEqual(source.count(definition), 1)
+        self.assertNotIn("$('engine')",source)
         self.assertNotIn('setInterval',host.ENTRY)
         self.assertIn('makerContentJobStart',host.ALLOWED)
         self.assertIn('makerContentResearchDeepStart',host.ALLOWED)
