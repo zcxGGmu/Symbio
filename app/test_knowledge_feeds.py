@@ -55,10 +55,10 @@ class Discovery(Store):
             for _ in range(150):
                 if not self.call('Status')['running']:break
                 time.sleep(.03)
-            self.assertEqual(download.call_count,4)
+            self.assertEqual(download.call_count,len(feeds.DEFAULT['feeds']))
             self.call('Configure',config=feeds.DEFAULT,enabled=False)
             self.assertFalse(self.call('Enter')['enabled'])
-            self.assertEqual(download.call_count,4)
+            self.assertEqual(download.call_count,len(feeds.DEFAULT['feeds']))
             model.assert_not_called()
 
     def test_version_in_rss_header(self):

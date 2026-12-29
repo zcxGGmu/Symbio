@@ -344,7 +344,7 @@ def action(d):
         if op=='knowledgeDecide' and d.get('approve') and result.get('id') and 'title' in result:
             knowledge_assets.schedule(result['id'])
         return result
-    if op in ('knowledgeEnter','knowledgeConfigure','knowledgeRefresh','knowledgeStatus','knowledgeInbox','knowledgeAccept'):
+    if op in ('knowledgeBrief','knowledgeBriefProcess','knowledgeEnter','knowledgeConfigure','knowledgeRefresh','knowledgeStatus','knowledgeInbox','knowledgeAccept'):
         import knowledge_feeds
         result=knowledge_feeds.action(d)
         if op=='knowledgeEnter':

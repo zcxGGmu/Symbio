@@ -1,7 +1,6 @@
 """Independent public discovery, with no model, archive or notebook inputs."""
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
-import hashlib
 import json
 import re
 import subprocess
@@ -10,6 +9,7 @@ import time
 
 import desk
 import knowledge as library
+import knowledge_daily as daily
 import news_sources
 import review
 
@@ -19,7 +19,7 @@ for code, label in [('AI','人工智能'),('IR','信息检索'),('LG','机器学
     CATALOG[name]=dict(name=name,url='https://rss.arxiv.org/rss/cs.'+code,host='arxiv.org',
                        mode='paper',custom=False,category='研究',mixed=False)
 DEFAULT=dict(hours=24,include='agent, memory, retrieval, benchmark, 记忆, 检索, 评测, 智能体',exclude='',
-             feeds=['arXiv · 人工智能','arXiv · 信息检索','OpenAI','DeepMind'],custom=[])
+             feeds=daily.PRESETS,custom=[])
 RUNNING=set()
 GUARD=threading.Lock()
 
@@ -37,6 +37,7 @@ def normalize(d):
     for name,query in tracks.items():
         desk.check(desk.clean(name,80) and terms(desk.clean(query,300)),'请核对跟踪目录和关键词。')
     return dict(hours=d['hours'],feeds=feeds,tracks=tracks,custom=list(dict.fromkeys(custom)),
+                focus=daily.normalize(d.get('focus',daily.DEFAULTS)),
                 include=desk.clean(d['include'],500),exclude=desk.clean(d['exclude'],500))
 
 
@@ -106,6 +107,7 @@ def candidates(spec,cfg):
     parse=review.model_entries if spec['mode']=='hub' else review.feed_entries
     rules=[terms(cfg[k]) for k in ('include','exclude')]
     tracks={name:terms(query) for name,query in cfg.get('tracks',{}).items()}
+    focus=daily.rules(cfg['focus']) if 'focus' in cfg else {}
     matches=[]
     for row in parse(spec,raw,clock):
         if spec['mode']=='research':row=paper_entry(row)
@@ -113,19 +115,27 @@ def candidates(spec,cfg):
         text=library.fold(row['title']+' '+row['text'])
         hits=[w for w in rules[0] if w in text]
         watched=[name for name,words in tracks.items() if any(word in text for word in words)]
-        if (rules[0] and not hits and not watched) or any(w in text for w in rules[1]):continue
+        topics=daily.match(text,focus)
+        if (rules[0] and not hits and not watched and not topics) or any(w in text for w in rules[1]):continue
         subject='AI 前沿'
         for pattern,category in [('memory|记忆','记忆 / 记忆架构'),('retrieval|检索','检索 / 检索方法'),
                 ('agent|智能体','Agent'),('benchmark|评测','评测'),('model|模型','模型')]:
             if re.search(pattern,text):
                 subject=category
                 break
-        matches.append(dict(watched=watched,title=row['title'],url=row['url'],author=row['source'],body=row['text'],
+        matches.append(dict(watched=watched,topics=topics,title=row['title'],url=row['url'],author=row['source'],body=row['text'],
                    coverage='摘要' if spec['mode']=='research' or row['kind']=='摘要' else '节选',
-                   locator=row['at'][:10],subject=subject,reason=', '.join(hits)[:200] or '订阅全部',
+                   locator=row['at'][:10],subject=subject,reason=', '.join([*topics,*hits])[:200] or '订阅全部',
                    kind={'research':'论文','release':'项目','hub':'项目'}.get(spec['mode'],'文章')))
-    matches.sort(key=lambda r:bool(r['watched']),reverse=True)
-    yield from matches[:30]
+    matches.sort(key=lambda r:(bool(r['watched']),r['locator']),reverse=True)
+    if not focus:
+        yield from matches[:30]
+        return
+    # Preserve room for explicit folder subscriptions and non-topic keywords.
+    reserved=[r for r in matches if r['watched'] or not r['topics']][:10]
+    remaining=[r for r in matches if r not in reserved]
+    yield from reserved
+    yield from daily.fair(remaining,daily.order(cfg['focus']),30-len(reserved))
 
 
 def fetch(spec,cfg):
@@ -136,7 +146,7 @@ def fetch(spec,cfg):
 
 
 def fingerprint(data):
-    return hashlib.sha256((data['url']+'\n'+data['body']).encode()).hexdigest()[:24]
+    return daily.identity(data)
 
 
 def discovery(query):
@@ -182,13 +192,16 @@ def queue(rows):
     size=2
     for row in rows+inbox():
         key=fingerprint(row)
-        if key in merged:continue
+        if key in merged:
+            item=merged[key]
+            item['watched']=list(dict.fromkeys(item.get('watched',[])+row.get('watched',[])))
+            continue
         uid=key_for(row['url'])
         if (library.base()/(uid+'.json')).exists():
             old=library.read(uid)
             pub=library.canonical(row['url'])[1]
-            if old['state'] in ('已撤回','已忽略') or any(
-                    v['publication']==pub and (not row['body'] or v['body']==row['body'])
+            if old.get('trashed') or old['state'] in ('已撤回','已忽略') or any(
+                    v['publication']==pub and (pub or not row['body'] or v['body']==row['body'] or v.get('origin'))
                     for v in old['versions']):continue
         data=dict(row,key=key)
         size+=len(json.dumps(data,ensure_ascii=False).encode())+1
@@ -201,26 +214,25 @@ def run(root,practice,cfg,token):
     desk.ZONE.practice=practice
     try:
         results=[]
+        batch=[]
         with ThreadPoolExecutor(max_workers=4) as pool:
             jobs=[(s,pool.submit(fetch,s,cfg)) for s in specs(cfg)]
             for spec,job in jobs:
                 rows,error=job.result()
-                if rows:
-                    try:
-                        with library.writing():
-                            if load('clock.json',{}).get('token')!=token:return
-                            current=config()['tracks']
-                            if current!=cfg['tracks']:
-                                for item in rows:
-                                    text=library.fold(item['title']+' '+item['body'])
-                                    item['watched']=[name for name,q in current.items() if any(w in text for w in terms(q))]
-                            queue(rows)
-                    except (KeyError,ValueError,OSError):
-                        error='候选缓存更新失败，请检查链接或存储。'
+                batch.extend(rows)
                 results.append(dict(name=spec['name'],count=len(rows),error=error))
         with library.writing():
             state=load('clock.json',{})
             if state.get('token')!=token:return
+            try:
+                current=config()
+                for row in batch:
+                    text=library.fold(row['title']+' '+row['body'])
+                    row['watched']=[k for k,v in current['tracks'].items() if any(w in text for w in terms(v))]
+                daily.publish(batch,results,current['focus'])
+                if batch:queue(batch)
+            except (ValueError,KeyError,OSError,TypeError):
+                results.append(dict(name='本机简报',count=0,error='请检查书架资料和简报存储。'))
             failed=all(r['error'] for r in results)
             delay=cfg['hours']*3600
             tries=state.get('tries',0)+1 if failed else 0
@@ -231,7 +243,7 @@ def run(root,practice,cfg,token):
         with GUARD:RUNNING.discard(root)
 
 
-def start(manual=False):
+def start(manual=False,*,wait=False):
     root=desk.root()
     with GUARD:
         if root in RUNNING:return
@@ -243,12 +255,18 @@ def start(manual=False):
             state.update(token=token,due=time.time()+900)
             library.write(library.base()/'clock.json',state)
         RUNNING.add(root)
-        threading.Thread(target=run,args=(root,getattr(desk.ZONE,'practice',False),cfg,token),
-                         name='knowledge-feeds',daemon=True).start()
+        job=threading.Thread(target=run,args=(root,getattr(desk.ZONE,'practice',False),cfg,token),
+                             name='knowledge-feeds',daemon=True)
+        job.start()
+    if wait:job.join()
 
 
 def action(d):
     op=d['op']
+    if op=='knowledgeBrief':
+        with library.writing():return daily.view(d)
+    if op=='knowledgeBriefProcess':
+        with library.writing():return daily.process(d)
     if op=='knowledgeInbox':return inbox()
     if op=='knowledgeAccept':return accept(d['key'],d.get('subject',''))
     if op=='knowledgeEnter' and not getattr(desk.ZONE,'practice',False):
@@ -261,10 +279,13 @@ def action(d):
         start()
     if op=='knowledgeConfigure':
         with library.writing():
-            tracks=config()['tracks']
+            previous=config()
+            tracks=previous['tracks']
+            desk.check(d.get('seenConfig',previous)==previous,'订阅有变动，请重新打开设置。')
             keep=d.get('keepTracks',tracks)
             desk.check(d.get('seenTracks',tracks)==tracks,'目录跟踪有变化，请重新打开订阅设置。')
-            cfg=normalize(dict(d['config'],tracks={k:v for k,v in tracks.items() if k in keep}))
+            cfg=normalize(dict(d['config'],focus=d['config'].get('focus',previous['focus']),
+                               tracks={k:v for k,v in tracks.items() if k in keep}))
             library.write(library.base()/'subscriptions.json',cfg)
             library.write(library.base()/'clock.json',dict(enabled=d.get('enabled') is True))
         if d.get('enabled') is True:start()
