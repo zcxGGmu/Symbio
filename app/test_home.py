@@ -9,12 +9,17 @@ import time
 from unittest.mock import patch
 
 import desk
+import invest_store
+from test_invest_store import NOW, tx
 import native_host
 import server
 
 
 class Host(server.Local):
     def do_GET(self):
+        if self.server.ui == 'rollback' and self.path == '/appearance.js':
+            seed = "'use strict';localStorage.setItem('symbio.interface.v1','damaged');\n"
+            return self.send(seed + (server.BASE / 'appearance.js').read_text(), 'application/javascript')
         if self.server.ui in ('restart', 'missing'):
             if self.path == '/appearance.js':
                 seed = "'use strict';localStorage.setItem('symbio.interface.v1','lanhuan');\n"
@@ -70,6 +75,17 @@ def run(folder):
                         before = desk.action(dict(op='boardOpen', scene='inspiration'))
                         subprocess.run([exe, str(http.server_port), str(w), str(h)], check=True,
                                        env=env, timeout=60)
+                        assert desk.action(dict(op='boardOpen', scene='inspiration')) == before
+                        # Reuse the same edited records after a classic cold start.
+                        desk.action(dict(op='save', scene='media', title='临时平台稿', text='观察街角的声音。',
+                                         fields=[''] * 4, state='待处理', step=desk.SCENES['media']['steps'][0]))
+                        with patch.object(invest_store, 'clock', return_value=NOW), \
+                             patch.object(invest_store, 'fetch', return_value=tx()):
+                            assert invest_store.refresh('600519.SH')['ok']
+                        http.ui = 'rollback'
+                        print(f'WebKit {w}×{h} classic → lanhuan → classic', flush=True)
+                        subprocess.run([exe, str(http.server_port), str(w), str(h)], check=True,
+                                       env=env, timeout=90)
                         assert desk.action(dict(op='boardOpen', scene='inspiration')) == before
                         if w == 1390:
                             http.ui = 'missing'

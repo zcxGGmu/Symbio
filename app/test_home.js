@@ -170,7 +170,8 @@
      }
      for(const tab of ['ideas','library','schedule','metrics','write']){
        await shadowClick(root,'.nav [data-mk="tab:'+tab+'"]')
-       assert(root.querySelector('.nav .on').dataset.mk==='tab:'+tab,'media '+tab)
+       // Calendar and metrics wait for the current local project to load.
+       await until(()=>root.querySelector('.nav .on')?.dataset.mk==='tab:'+tab,'media '+tab)
      }
    }
  }
@@ -259,7 +260,7 @@
      field.dispatchEvent(new Event('input',{bubbles:true}))
    }
    const note=q('#p-note textarea')
-   if(edition==='restart'){
+   if(edition==='restart'||edition==='rollback'){
      assert(note.value==='雨声 · 线索'&&$('studio').classList.contains('locked'),'reopened layout')
      assert(!$('p-steps').hidden&&q('#p-steps input').checked,'reopened checks')
      const layout=await saved(),key=innerWidth<900?'small':'wide'
@@ -337,6 +338,57 @@
  try{
    await until(()=>q('#hlake')&&$('hlake').width>500,'dashboard')
    const root=document.documentElement
+   if(edition==='rollback'){
+     await until(()=>document.readyState==='complete','rollback start')
+     assert(root.dataset.ui==='classic','invalid preference fallback')
+     const tasks=JSON.stringify(S.tasks)
+     const visit=async(ui)=>{
+       for(const id of Object.keys(S.scenes)){
+         await go(id)
+         assert(root.dataset.ui===ui&&scene===id,'revisit '+id)
+         if(id==='inspiration'){
+           await until(()=>$('boardStatus'),'saved board')
+           await checkCanvas()
+         }
+         if(id==='invest'){
+           const question=()=>$('investment').shadowRoot.querySelector('#mistQuestion')
+           await until(question,'research workspace')
+           const field=question()
+           field.value='请检查目前的变化和反向证据'
+           field.dispatchEvent(new Event('input'))
+           field.focus()
+           field.setSelectionRange(2,7,'backward')
+           const confirmBefore=window.confirm
+           let warned=false
+           try{
+             window.confirm=()=>{warned=true;return true}
+             await SymbioDesktop.perform('video')
+             assert(scene==='video'&&warned,'notice before leaving research')
+             await SymbioDesktop.perform('invest')
+           }finally{window.confirm=confirmBefore}
+           await until(question,'research return')
+           const back=question()
+           assert(back.value===field.value&&back.selectionStart===2&&back.selectionEnd===7&&
+             back.selectionDirection==='backward'&&back.getRootNode().activeElement===back,'return to research selection')
+           back.value=''
+           back.dispatchEvent(new Event('input'))
+         }
+         if(id==='media'){
+           await until(()=>$('production').shadowRoot.querySelector('.platforms'),'saved media')
+           if(ui==='lanhuan')await checkMaker(id)
+         }
+       }
+       await go('home')
+       assert(JSON.stringify(S.tasks)===tasks,'no changes to tasks')
+     }
+     for(const ui of ['classic','lanhuan','classic']){
+       Appearance.open()
+       await click('[data-interface='+ui+']')
+       await click('#closeSettings')
+       await visit(ui)
+     }
+     return finish('PASS')
+   }
    if(edition==='restart'||edition==='missing'){
      await until(()=>document.readyState==='complete','styles settled')
      if(edition==='missing'){
