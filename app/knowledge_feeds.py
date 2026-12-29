@@ -10,6 +10,7 @@ import time
 import desk
 import knowledge as library
 import knowledge_daily as daily
+import knowledge_clock
 import news_sources
 import review
 
@@ -78,8 +79,8 @@ def status():
     cached=inbox()
     for item in cached:
         for folder in item.get('watched',[]):counts[folder]=counts.get(folder,0)+1
-    return dict(count=len(cached),counts=counts,config=config(),catalog=list(CATALOG),enabled=state.get('enabled',False),
-                last=state.get('last',''),results=state.get('results',[]),running=desk.root() in RUNNING)
+    return dict(count=len(cached),counts=counts,config=config(),due=state.get('due',0),catalog=list(CATALOG),enabled=state.get('enabled',False),
+                last=state.get('last',''),results=state.get('results',[]),running=desk.root() in RUNNING or state.get('started',0)>time.time()-900)
 
 
 def specs(cfg):
@@ -234,10 +235,9 @@ def run(root,practice,cfg,token):
             except (ValueError,KeyError,OSError,TypeError):
                 results.append(dict(name='本机简报',count=0,error='请检查书架资料和简报存储。'))
             failed=all(r['error'] for r in results)
-            delay=cfg['hours']*3600
             tries=state.get('tries',0)+1 if failed else 0
-            if 0<tries<3:delay=1800*tries
-            state.update(last=library.now(),results=results,tries=tries%3,due=time.time()+delay)
+            state.update(last=library.now(),results=results,tries=tries%3,started=0,
+                         due=knowledge_clock.next_run(cfg['hours'],tries))
             library.write(library.base()/'clock.json',state)
     finally:
         with GUARD:RUNNING.discard(root)
@@ -252,7 +252,7 @@ def start(manual=False,*,wait=False):
             state=load('clock.json',{})
             if not manual and (not state.get('enabled') or state.get('due',0)>time.time()):return
             token=desk.uid()
-            state.update(token=token,due=time.time()+900)
+            state.update(token=token,due=time.time()+900,started=time.time())
             library.write(library.base()/'clock.json',state)
         RUNNING.add(root)
         job=threading.Thread(target=run,args=(root,getattr(desk.ZONE,'practice',False),cfg,token),
@@ -263,6 +263,7 @@ def start(manual=False,*,wait=False):
 
 def action(d):
     op=d['op']
+    if op=='knowledgeClock':return knowledge_clock.action(d)
     if op=='knowledgeBrief':
         with library.writing():return daily.view(d)
     if op=='knowledgeBriefProcess':

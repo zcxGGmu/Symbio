@@ -507,6 +507,10 @@ if __name__=='__main__':
     os.umask(0o077)
     if sys.argv[1:] not in (['--scheduled'],['--generate']):
         raise SystemExit('Usage: daily.py --scheduled | --generate')
+    if sys.argv[1]=='--scheduled' and os.environ.get('SYMBIO_SCHEDULED_TASK')=='knowledge':
+        import knowledge_clock
+        knowledge_clock.scheduled()
+        raise SystemExit(0)
     try:
         print(run(automatic=sys.argv[1]=='--scheduled'))
     except (ValueError,OSError):
