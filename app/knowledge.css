@@ -542,6 +542,13 @@ body.kn-mode {--muted:var(--sub);--paper:var(--base);--wash:var(--bg);--tint:var
 #kn .kb-match button,.kb-dialog .kb-match button{padding:4px 0;color:var(--accent);text-align:left;white-space:normal}
 .kb-digest{padding:15px;background:var(--wash);border:1px solid var(--line);border-radius:12px}
 .kb-dialog{overflow-wrap:anywhere}
+#pop:has(.kb-daily){width:min(95%,830px)}
+.kb-daily .kb-idea{padding:14px 0 4px;line-height:1.75}
+.kb-daily .kb-idea b{font-size:var(--fs-14);color:var(--accent)}
+.kb-daily .kb-experiment{padding:12px 14px;margin:9px 0;background:var(--paper);border-left:3px solid var(--accent);border-radius:8px}
+.kb-daily .kb-prior{border-top:1px solid var(--line);margin:5px 0 10px}
+.kb-daily .kb-prior[open]{padding:6px 14px;background:var(--paper);border-radius:8px}
+.kb-daily .kb-digest :is(p,details){line-height:1.75}
 .kb-dialog .kb-digest :is(h3,p,small){margin:8px 0;display:block}
 .kb-dialog details summary{cursor:pointer;font-weight:600;padding:10px 0}
 .kb-dialog input[type=checkbox]{width:auto;min-height:initial;accent-color:var(--accent)}

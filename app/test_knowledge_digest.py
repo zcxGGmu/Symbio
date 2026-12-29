@@ -17,6 +17,7 @@ class Digest(Store):
         profile.start()
         self.addCleanup(profile.stop)
         self.mock=patch.object(engine,'run',return_value=json.dumps([dict(index=1,finding='研究问题',
+            plain='通俗解读',value='改进共生',experiment='在同一份资料上对照',
             limit='范围有限',next='还缺什么？',quote='We present a new method')]))
         self.remote=self.mock.start()
         self.addCleanup(self.mock.stop)
@@ -37,6 +38,9 @@ class Digest(Store):
         self.call('Add',title='private material',body='vault secret')
         p=self.call('DigestPreview',day=TODAY)
         self.assertEqual(p['count'],1)
+        self.assertIn('Symbio',p['prompt'])
+        self.assertIn('最多 10 次模型调用',p['prompt'])
+        for key in digest.COLUMNS:self.assertIn('"'+key+'"',p['prompt'])
         for value in ['vault secret','private material','custom feed','VLA sensors',daily.DEFAULT['世界模型']['question']]:
             self.assertNotIn(value,p['prompt'])
         self.remote.assert_not_called()
@@ -58,9 +62,36 @@ class Digest(Store):
             digest.run(next_day)
         self.assertEqual(self.remote.call_count,2)
         self.assertFalse(digest.status()['error'])
+        report=self.call('Brief',day=next_day)
+        note,=report['digest']['notes'].values()
+        self.assertEqual(note['experiment'],'在同一份资料上对照')
+        self.assertNotIn('previousDigest',report)
         self.call('DigestOff')
         self.assertFalse(digest.status()['enabled'])
         self.assertNotIn('authorized',self.call('Brief',day=TODAY)['interpretation'])
+
+    def test_upgrade_preserves_last_good_edition_and_keeps_it_local(self):
+        self.request(enable=True)
+        old=daily.load(TODAY)
+        note,=old['digest']['notes'].values()
+        for k in ('plain','value','experiment'):note.pop(k)
+        note['finding']='previous private analysis'
+        daily.store(old)
+        valid=self.remote.return_value
+        for k in ('plain','value','experiment'):
+            invalid=json.loads(valid)
+            invalid[0].pop(k)
+            self.remote.return_value=json.dumps(invalid)
+            with self.assertRaises(ValueError):self.request()
+            self.assertEqual(daily.load(TODAY),old)
+        self.remote.return_value=valid
+        self.request()
+        self.assertNotIn('previous private analysis',self.remote.call_args.args[1])
+        new=self.call('Brief',day=TODAY)
+        self.assertEqual(new['previousDigest'],old['digest'])
+        self.assertTrue(new['interpretation']['enabled'])
+        self.request()
+        self.assertEqual(daily.load(TODAY)['previousDigest'],new['digest'])
 
     def test_changed_service_and_fake_quotes(self):
         self.request(enable=True)
