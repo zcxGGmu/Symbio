@@ -342,6 +342,13 @@
    await click('#booksBack')
    await until(()=>!$('books').hidden,'back to books')
  }
+ function checkReviewWidth(){
+   const body=getComputedStyle(document.body)
+   const usable=document.body.clientWidth-parseFloat(body.paddingLeft)-parseFloat(body.paddingRight)
+   const studio=$('studio').getBoundingClientRect(),bar=$('boardbar').getBoundingClientRect()
+   assert(studio.width>=usable-42&&studio.width<=usable&&Math.abs(bar.width-studio.width)<1&&
+     Math.abs(bar.left-studio.left)<1,'review fills the space between navigation and window edge')
+ }
  async function checkDesk(){
    await go('review')
    if(sessionStorage.reviewRestart){
@@ -354,6 +361,7 @@
      return true
    }
    await until(()=>q('.rv-cover .rv-stream')?.width&&q('.rv-nav .rv-topic'),'review landing')
+   checkReviewWidth()
    const cover=q('.rv-cover'),toggle=q('[data-rv=motion]')
    assert(cover.clientWidth>0&&q('.rv-stream').width===cover.clientWidth*2,'particle layer fits cover')
    assert(q('.rv-duo .rv-beat')&&q('.rv-duo .rv-plane'),'shortcuts when no notes are due')
@@ -376,6 +384,7 @@
    assert(!q('.rv-cover')&&q('.rv-row .rv-star'),'starred notes only')
    await click('#boardbar [data-rv=desk]')
    await until(()=>q('#rvFileRows .rv-leaf')&&q('#rvMain strong'),'review desk')
+   checkReviewWidth()
    const desk=$('rvDesk'),main=$('rvMain'),chat=$('p-native')
    const mode=k=>'#boardbar [data-rv=mode][data-value='+k+']'
    const control=k=>'#boardbar [data-rv='+k+']'
@@ -717,8 +726,23 @@
    await click('.rv-topic[data-value=news]')
    await until(()=>$('dn')||q('[data-rv=daily]'),'daily reader')
    if(reviewOnly){
-     await until(()=>q('.dn-cover .dn-orb #dnLight'),'daily cover')
+     await until(()=>q('.dn-cover .dn-orb #dnLight')&&q('#part0 .dn-analysis'),'daily issue')
+     checkReviewWidth()
+     const checkArticle=()=>{
+       const box=$('dnScroll'),rect=s=>q(s).getBoundingClientRect()
+       assert(box.scrollWidth===box.clientWidth&&rect('.dn-cover').width>=box.clientWidth-82,'daily cover fits reader')
+       const wide=q('.dn-work').clientWidth>=1120
+       for(const [a,b] of [['.dn-thesis','.dn-quick'],['#part0 .dn-events','#part0 .dn-analysis']]){
+         assert(wide?rect(a).right<=rect(b).left:rect(a).bottom<=rect(b).top,'daily columns follow reader width')
+       }
+     }
+     checkArticle()
      await snapshot('daily')
+     await click('#boardbar [data-rv=chat]')
+     checkArticle()
+     await click('#boardbar [data-rv=chat]')
+     await click('.dn-quick [data-key=part1]')
+     assert($('dnScroll').scrollTop>0,'daily section navigation')
    }
    await click('#boardbar [data-rv=overview]')
    await click('#boardbar [data-rv=board]')

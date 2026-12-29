@@ -1,8 +1,9 @@
 /* The review library and the movable scene board share one live DSH frame. */
 .desktop body.arranged.rv-mode,body.arranged.rv-mode{
- --width:min(calc(100% - 52px),1450px);background:var(--bg);color:var(--ink)
+ --width:calc(100% - 32px);background:var(--bg);color:var(--ink)
 }
 .desktop body.rv-mode{display:flex;flex-direction:column;height:100dvh;overflow:hidden}
+#shome.rv-scene:not([data-rail]) :is(#hmainbar,#hscenes){width:100%}
 .rv-mode #boardbar{margin:0 auto;min-height:74px;flex:none}
 .rv-mode #studio.canvas{display:flex;flex:1;min-height:0;align-items:stretch;margin:0 auto;gap:16px;padding:0 0 18px;background:none}
 .rv-mode #p-native{flex:0 0 clamp(364px,36%,585px);border-radius:16px}
@@ -114,7 +115,7 @@
  #notebook .rv-pagebar button:not(.rv-tool){padding:5px}
  .rv-meta input{width:130px}
 }
-[data-ui=lanhuan] #shome.rv-mode:not(.kn-mode){--width:min(calc(100% - 2 * var(--lh-gutter)),1450px)}
+[data-ui=lanhuan] #shome.rv-mode:not(.kn-mode){--width:calc(100% - 2 * var(--lh-gutter))}
 [data-ui=lanhuan] #shome.rv-mode #boardbar{min-height:var(--lh-toolbar);padding-block:7px;gap:8px;flex-wrap:wrap}
 [data-ui=lanhuan] .rv-mode #boardbar .rv-left>h1:first-child,
 [data-ui=lanhuan] .rv-mode #boardbar .rv-left>h1:first-child+.rv-divider{display:none}

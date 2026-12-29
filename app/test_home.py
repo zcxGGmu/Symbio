@@ -124,6 +124,25 @@ class Host(server.Local):
         super().do_GET()
 
 
+def seed_daily_issue():
+    import daily
+    from test_daily import DAY, NOW, entry
+
+    sections = []
+    for i, (category, heading) in enumerate([
+        ('模型评估', '用同一批原图比较不同模型'), ('推理成本', '按有效读数核算成本'),
+        ('现场应用', '固定机位后重新采样'), ('数据质量', '给低可信度的读数加标记')
+    ]):
+        source = entry('OpenAI', i + 1)
+        item = dict(title=heading, fact='示例记录中，逆光和浪花遮挡了水位尺。复测时保留原图，标记拍摄时间和现场条件。', sources=[source])
+        sections.append(dict(category=category, heading=heading, items=[item],
+                             analysis='样本只覆盖了一个潮汐周期，需要把不同天气和时段的数据分开比较。', watch='下一轮复测是否保留了完整的拍摄条件？'))
+    daily.publish(daily.storage(), dict(date=DAY, start=DAY+'T00:00:00+08:00', cutoff=NOW.isoformat(),
+                  title='从图像识别到潮位测量，如何评估模型在现场的表现？', model='offline', failed=[], candidates=4,
+                  thesis='这是一份离线示例日报。识别潮位时，机位、光照和水面反光都会影响读数。先把同一批原图交给不同模型，再对照人工记录，才能比较误差和复测成本。',
+                  sections=sections))
+
+
 def run(folder):
     exe = folder / 'check'
     subprocess.run(['clang', '-fobjc-arc', '-framework', 'Cocoa', '-framework', 'WebKit',
@@ -139,6 +158,7 @@ def run(folder):
     desk.action(dict(op='reviewSave', scene='review', note=dict(topic='reading', title='合成的复盘笔记',
                      date=desk.date.today().isoformat(), body='雪山与湖泊', star=False, archived=False, rev=0)))
     if review_only:
+        seed_daily_issue()
         desk.action(dict(op='knowledgeAdd', scene='review', title='岸线调查原始记录', subject='自然观察 / 水文',
                          body='样方 A 水位升高了三厘米。', coverage='节选', author='调查组'))
         desk.action(dict(op='reviewSave', scene='review', note=dict(topic='reading', title='潮间带的观察方法',
@@ -167,7 +187,10 @@ def run(folder):
             if os.getenv('SYMBIO_TEST_SHOTS'):
                 output = Path(os.environ['SYMBIO_TEST_SHOTS']).resolve()
                 output.mkdir(parents=True, exist_ok=True)
-            for w,h in [(1390,890), (1280,720), (815,622)]:
+            sizes = [(1390,890), (1280,720), (815,622)]
+            if review_only:
+                sizes.insert(0, (1985,1158))
+            for w,h in sizes:
                 for ui in ['classic','lanhuan']:
                     desk.DATA = folder/f'{ui}-{w}'
                     shutil.copytree(data, desk.DATA)

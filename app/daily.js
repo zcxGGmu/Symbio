@@ -289,15 +289,15 @@ const Daily=(()=>{
        const hits=[...new Set(item.sources.flatMap(src=>src.hits||[]))]
      return '<div class="dn-item"><h4>'+html(item.title)+'</h4><p>'+html(item.fact)+'</p><div class="dn-links">'+chips+(hits.length?'<small>命中　'+html(hits.join(' · '))+'</small>':'')+'</div></div>'
      }).join('')
-     return '<section class="dn-part dn-color'+i+'" id="part'+i+'"><div class="dn-cat"><em>'+two(i+1)+'</em>'+html(s.category)+'</div><h3>'+headline(s.heading)+'</h3>'+items+
+     return '<section class="dn-part dn-color'+i+'" id="part'+i+'"><div class="dn-events"><div class="dn-cat"><em>'+two(i+1)+'</em>'+html(s.category)+'</div><h3>'+headline(s.heading)+'</h3>'+items+'</div>'+
        '<div class="dn-analysis"><b>'+glyph('target',17)+' 深度解读</b><p>'+html(s.analysis)+'</p><p class="dn-watch"><strong>后续观察</strong>'+html(s.watch)+'</p></div></section>'
    }).join('')
    const sources=refs.map((ref,i)=>'<a href="'+html(ref.url)+'" rel="noreferrer noopener"><em>'+two(i+1)+'</em><span><b>'+html(ref.title)+'</b><small>'+html(ref.source)+'　·　'+html(ref.at.slice(0,16).replace('T',' '))+'　·　'+html(ref.kind)+'</small></span>'+glyph('arrow')+'</a>').join('')
    return '<article><div class="dn-cover">'+orb+
     '<small>'+glyph('globe',17)+' AI 每日新闻 <i></i>'+dateName(r.date)+'<span class="dn-cutoff">·　截至 '+html(r.cutoff.slice(11,16))+'</span></small><h2>'+headline(r.title)+'</h2>'+
     '<p>'+total+' 个事件<span></span>'+refs.length+' 篇原文<span></span>约 '+Math.max(1,Math.ceil(length/400))+' 分钟读完</p></div>'+
-    '<div class="dn-inner"><div class="dn-thesis"><h3>核心观点</h3><p>'+html(r.thesis)+'</p></div>'+
-    '<div class="dn-quick" aria-label="本期目录">'+contents+'</div>'+sections+
+    '<div class="dn-inner"><div class="dn-overview"><div class="dn-thesis"><h3>核心观点</h3><p>'+html(r.thesis)+'</p></div>'+
+    '<div class="dn-quick" aria-label="本期目录">'+contents+'</div></div>'+sections+
     '<section id="dnRefs"><h3>原文出处 <small>'+refs.length+'</small></h3>'+sources+'</section>'+
     '<div class="dn-colophon"><b>本期采集说明</b><p>本期范围　'+html(r.keywords?describe(r.keywords):'全部领域')+'</p><p>'+html(r.start.slice(0,16).replace('T',' '))+' 至 '+html(r.cutoff.slice(0,16).replace('T',' '))+'（北京时间），共筛选 '+r.candidates+' 条候选报道。</p>'+
     '<p>由 DSH 使用 '+html(r.model)+' 根据公开订阅材料归纳，解读和观察点属于推断，请以原文为准。</p>'+
