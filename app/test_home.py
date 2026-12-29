@@ -16,12 +16,34 @@ import invest_store
 from test_invest_store import NOW, tx
 import native_host
 import server
-from ai_providers import codex
+from ai_providers import codex, dsh
+
+
+def offline_catalog():
+    return dict(id='dsh', name='DSH', revision='test-only', model='offline-tide',
+                models=[dict(id='offline-tide', efforts=['default', 'medium', 'high'], effort='default')])
+
+
+def offline_profile(context):
+    assert context['backend'] == 'dsh' and context['model'] == 'offline-tide'
+    assert context['effort'] == 'high'
+    info = dict(backend='dsh', provider='test', model=context['model'], reasoningEffort=context['effort'],
+                configured=True, host='offline.invalid')
+    return dict(backend='dsh', info=info, knowledge=False), context['instructions']
+
+
+def offline_dsh(route, prompt, cancel, progress, tool=None):
+    assert tool is None and not cancel.is_set()
+    assert route['info']['model'] == 'offline-tide' and prompt == '下一次测量要保持什么不变？'
+    progress('每次都')
+    return '每次都使用同一把标尺。'
 
 
 def offline_codex(self, route, prompt, *, timeout):
     tool = self.knowledge_tool
-    assert tool is not None
+    if tool is None:
+        assert '每次都使用同一把标尺。' in prompt and prompt.endswith('再补充一个条件。')
+        return '还要固定观测点。'
     if '创建水文研究目录' in prompt and '请核对第二次记录' not in prompt:
         result = tool(dict(action='folder', plan='准备按月收集资料', folder='河口实测/潮位'))
         assert result['status'] == '目录已创建'
@@ -163,9 +185,7 @@ def run(folder):
                         signal.touch()
                         args = dict(action='folder', folder='潮汐复测', plan='先核对目录，再收集原始记录')
                         proposal = threading.Thread(target=worker.channel.request, args=(http.sid, args, signal), daemon=True)
-                        with patch.dict(native_host.WORKERS, {(False,'knowledge'):worker}), \
-                             patch.object(codex,'executable',return_value=Path(sys.executable)), \
-                             patch.object(codex.CodexBackend,'complete',offline_codex):
+                        with patch.dict(native_host.WORKERS, {(False,'knowledge'):worker}):
                             proposal.start()
                             try:
                                 subprocess.run([exe, str(http.server_port), str(w), str(h)], check=True,
@@ -208,6 +228,12 @@ if __name__ == '__main__':
     with tempfile.TemporaryDirectory() as tmp, patch.object(desk,'DATA',Path(tmp)/'records'), \
          patch.object(desk.engine,'STORAGE',Path(tmp)), \
          patch.object(desk.engine,'status',return_value=dict(configured=False,error='离线测试')), \
+         patch.dict(os.environ, CODEX_HOME=tmp), \
+         patch.object(codex,'executable',return_value=Path(sys.executable)), \
+         patch.object(codex.CodexBackend,'complete',offline_codex), \
+         patch.object(dsh,'catalog',offline_catalog), \
+         patch.object(dsh,'resolve',offline_profile), \
+         patch.object(dsh,'complete',offline_dsh), \
          patch.object(native_host,'heartbeat',return_value=dict(online=True)), \
          patch.object(native_host,'open_frame',side_effect=offline_frame):
         run(Path(tmp))

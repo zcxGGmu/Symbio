@@ -115,9 +115,11 @@ Suppose you flag “treating a guess as a fact” while reviewing two tasks unde
 
 ## Agent backends
 
-The source build supports **DeepSeek Harness (DSH)** and **Codex** in chat. Each keeps its own history. Codex currently handles text chat. Task drafts, AI reading, and news digests still use DSH. Planned integrations include **Claude Code, OpenClaw, and Hermes**.
+**DeepSeek Harness (DSH) and Codex share one conversation in the source build.** Start with DSH, the default, then choose a Codex model below the message box to ask a follow-up. Your draft and previous replies stay in place. Use the ring to choose which turns to include, then review the request before sending.
 
-[![The backend selector next to a draft Codex question, with task cards and a note on the right.](docs/images/ai-chat.png)](docs/images/ai-chat.png)
+All nine workspaces use the same chat panel. Each workspace and library keeps its own conversations. Task drafting and news digests still use DSH. Planned integrations include **Claude Code, OpenClaw, and Hermes**.
+
+[![The Inspiration workspace showing the shared model picker, with tasks and notes on the right.](docs/images/ai-chat.png)](docs/images/ai-chat.png)
 
 **Your records stay on your computer. Inference runs remotely.** Messages, relevant history, workspace instructions, and references may reach the selected provider, including in practice sessions. Scheduled news digests also call a remote model when enabled. [Setup and data sharing][backend] · [Backups][restore]
 
@@ -140,7 +142,7 @@ The 4.0.1 DMG is for Apple Silicon Macs. It is ad hoc signed and has no Apple no
 | Area | Entry points |
 | :--- | :--- |
 | Mac window and local service | [AppKit / WebKit](app/Symbio.m) · [Python service](app/server.py) · [DMG packaging](app/packaging/README.md) |
-| Chat and inference | [Native chat](app/native_host.py) · [Codex](app/ai_providers/) · [Drafting](app/engine.py) · [DSH routing](dsh-core/dsh_route.py) |
+| Chat and inference | [Shared chat](app/ai_providers/) · [Legacy DSH chat](app/native_host.py) · [Drafting](app/engine.py) · [DSH routing](dsh-core/dsh_route.py) |
 | Tasks and memory | [Versions and permissions](app/desk.py) · [Feedback](app/learning.py) · [Layout](app/boards.py) · [Workspaces](app/scenes.py) · [Skills](workspace/.dsh/skills/) |
 | Specialist tools | [Reading](app/books/) · [Investment research](app/investment/) · [News sources](docs/news-sources.md) · [Creator studio](docs/creator-studio/README.md) |
 
@@ -168,7 +170,7 @@ Thanks to [Luanyujia Workbench](https://github.com/mashanglinyu/luanyujia-workbe
 [editor]: docs/creator-studio/README.md#在自媒体工作台立项
 [handoff]: docs/quickstart.en.md#turn-the-question-into-a-video-opening
 [cases]: USER_GUIDE.md#九个场景的任务示例
-[components]: USER_GUIDE.md#自由摆放组件和原生会话
+[components]: USER_GUIDE.md#自由摆放组件和统一会话
 [appearance]: USER_GUIDE.md#外观
 [week]: docs/quickstart.en.md#start-with-a-habit-you-want-to-change
 [memory]: docs/quickstart.en.md#revoke-a-handoff-or-correct-a-memory

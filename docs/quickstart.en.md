@@ -50,12 +50,18 @@ node app/test_grid.cjs
 
 ## Agent backends
 
-In the source build, switch between **DeepSeek Harness (DSH)** and **Codex** in the lower right of the AI chat component (AI 会话). They keep separate histories. Unsent drafts stay with the original chat when you switch. Save anything important before quitting.
-
-[![Reading canvas with an unsent Codex question, the backend selector, three tasks, and a note for a book club.](images/ai-chat.png)](images/ai-chat.png)
+In the source build, all nine workspaces use the same AI chat panel (AI 会话). **DeepSeek Harness (DSH)** is the default. You can switch to **Codex** mid-conversation and keep your draft and earlier replies. Each workspace and library has its own history.
 
 - **DSH** — Install [DeepSeek Harness for desktop](https://www.deepseek.com/download/), sign in, and choose a default model. Restart Symbio and check the provider and model under DSH 核心. Both builds support account sign-in and custom `llm-pi-ai` HTTPS services configured in DSH.
-- **Codex** — Install and sign in to the Codex CLI or desktop app. Chat currently supports text. Press `Enter` to review the request, then choose 确认发送 to send it. Switching providers here affects this panel only. Task drafts, AI reading, and news digests still use DSH.
+- **Codex** — Install and sign in to the Codex CLI or desktop app.
+
+1. **Choose who replies next.** Click the model below the message box. Browse agents on the left or search by name. Select a model and adjust reasoning effort where available.
+2. **Review what you share.** Click the ring to choose which previous turns to include. Earlier replies may go to a different provider when you switch. Press `Enter` to preview the request, then choose 确认发送. Save important drafts before quitting.
+3. **Revisit an older chat.** Existing Symbio Codex chats appear in 历史 automatically. For a native DSH session, choose 历史 → 旧版 DSH. Choose 返回统一会话 to go back. Native DSH history and drafts stay separate.
+
+Ordinary chat uses text and the references you choose. Native tools are unavailable there. Knowledge Collection (知识收集) adds research tools, including image selection with DSH. Codex reads text. Task drafting and news digests still use DSH.
+
+[![The Inspiration workspace showing the shared model picker, with tasks and notes on the right.](images/ai-chat.png)](images/ai-chat.png)
 
 > [!NOTE]
 > **Records are stored locally. AI inference runs remotely.** Messages, relevant history, workspace instructions, and references may reach the selected provider, including in practice sessions. Check for sensitive content, fees, and retention policies. [Scheduled news digests][news] also call a remote model when enabled.
@@ -77,15 +83,15 @@ Suppose you want your weekly review to distinguish what happened from your inter
 
 [Watch the 52-second recording](https://github.com/zcxGGmu/Symbio/raw/refs/heads/main/docs/images/scenes/knowledge-r1.mp4) · [Open the full-size screenshot](images/scenes/knowledge-r1.png)
 
-Open 练习区 → 个人复盘 → 笔记库 → 知识收集 in the source build. The research chat uses DSH even when general chat uses Codex. Queries go to search providers. The remote model receives the material it reads, including full page images for visual analysis. Usage may incur charges in practice mode too. For a local exercise, [compare two test logs][logs].
+Open 练习区 → 个人复盘 → 知识收集 in the source build. Choose DSH for the visual analysis in this exercise. Queries go to search providers. The remote model receives the material it reads, including full page images for visual analysis. Usage may incur charges in practice mode too. For a local exercise, [compare two test logs][logs].
 
-The recording began with an empty library. Send the original prompt in the right pane.
+The recording shows an earlier layout with an empty library. In the current version, send the original prompt from the chat panel at the bottom.
 
 > 帮我研究 DeepSeek-R1，搜索首版论文（2501.12948v1）、中文发布公告和官方 GitHub 仓库，收进「DeepSeek-R1」目录，再写一份带出处的中文报告，用论文图 1 说明 R1 比 V3 强在哪。
 
 1. **Create the folder.** Check the plan and choose 确认新建目录. DeepSeek-R1 appears on the left.
 2. **Check each source.** Choose 确认收录这一篇 for the [first paper](https://arxiv.org/pdf/2501.12948v1) and the [launch announcement](https://www.deepseek.com/news/deepseek-r1/). For the [GitHub repository](https://github.com/deepseek-ai/DeepSeek-R1/tree/0cf78561f1d51c84a21b2190626b21116d5c68bb), verify the commit before selecting 确认保存仓库. The recording uses `0cf78561f1d5`.
-3. **Review the draft.** Select 在左侧预览全文. Compare the figure with the repository’s evaluation table. On AIME 2024 the difference is 79.8 − 39.2 = 40.6 percentage points. On MMLU it is 90.8 − 88.5 = 2.3.
+3. **Review the draft.** Select 预览全文. Compare the figure with the repository’s evaluation table. On AIME 2024 the difference is 79.8 − 39.2 = 40.6 percentage points. On MMLU it is 90.8 − 88.5 = 2.3.
 4. **Save and trace a citation.** Select 确认保存研究报告. Open Figure 1 in the saved report to inspect page 1 of the paper, then choose 返回报告.
 
 [![The saved report with Figure 1, the three sources in the folder on the left, and the DSH summary on the right.](images/scenes/knowledge-r1.png)](images/scenes/knowledge-r1.png)
@@ -94,9 +100,9 @@ The video condenses waiting time and adds bilingual captions and click markers. 
 
 ### Compare two test logs
 
-Switch to 练习区 and open 个人复盘 → 笔记库 → 知识收集. This separate exercise uses fictional logs. You can save, compare, and annotate them without a model.
+Switch to 练习区 and open 个人复盘 → 知识收集. This separate exercise uses fictional logs. You can save, compare, and annotate them without a model.
 
-Choose 收集 for each log. Set 主题 to 原文检索, 类型 to 实测, and 原文范围 to 实测记录. Copy each heading into 标题 and the text below it into 原文, then choose 保存到书架.
+Choose 收集资料 → 手动收录 for each log. Set 主题 to 原文检索, 类型 to 实测, and 原文范围 to 实测记录. Copy each heading into 标题 and the text below it into 原文, then choose 保存到书架.
 
 **A 组 · 不提供目录**
 
@@ -118,7 +124,7 @@ It found the correct passage for 9 of 10 questions.
 
 1. **Compare the inputs.** Open B and choose 对照. In 研究问题, ask “What explains the three extra matches?” Under 加入对照材料 select A, then choose ＋ 添加选段 → 仅在本机对照.
 2. **Save a judgment.** Choose 待验证 and write “Only B saw the titles. Repeat with identical questions and vary only the index.” Choose 保存本机对照. In the [saved comparison](images/scenes/knowledge-compare.png), 定位原版 takes you to the version and starting line of each passage.
-3. **Optional report.** The library uses DSH even when general chat uses Codex. The remote model receives library listings, titles, and the text it reads, including in practice mode. If you are comfortable sharing this material, ask “Read only A and B in 原文检索. Compare the conditions and results in a table, cite each number, and save a report in that folder.” Preview the draft with 在左侧预览全文 and confirm to save. Follow the citation for B, then choose 返回报告. The [sample report](images/scenes/knowledge-report.png) uses `[2]` for B. Wording and numbering can vary.
+3. **Optional report.** Select the 原文检索 folder and choose DSH or Codex in the chat panel. The remote model receives the titles and text it reads, including in practice mode. If you are comfortable sharing this material, ask “Read only A and B in 原文检索. Compare the conditions and results in a table, cite each number, and save a report in that folder.” Preview the draft with 预览全文 and confirm to save. Follow the citation for B, then choose 返回报告. The [sample report](images/scenes/knowledge-report.png) uses `[2]` for B. Wording and numbering can vary.
 4. **Plan the retest.** From B or the report, choose 实测. Enter the question and plan, then choose 保存到 Agent 项目汇总. Run the test yourself and add the environment, results, and failed examples to the same note. In the [fictional retest](images/scenes/knowledge-retest.png) the scores match, yet questions 4 and 8 have different outcomes. Choose 研究原文 to revisit the source and expand 实测与反例 to see the note there.
 
 ### Read a passage and check your interpretation
@@ -193,6 +199,6 @@ Drag workspace names to reorder the sidebar. Shortcuts `⌘1` through `⌘9` fol
 [memory]: ../USER_GUIDE.md#资料怎样长期积累
 [handoff]: ../USER_GUIDE.md#场景之间怎样合作
 [news]: ../USER_GUIDE.md#ai-每日新闻
-[components]: ../USER_GUIDE.md#自由摆放组件和原生会话
+[components]: ../USER_GUIDE.md#自由摆放组件和统一会话
 [appearance]: ../USER_GUIDE.md#外观
 [restore]: ../USER_GUIDE.md#本地存储和备份

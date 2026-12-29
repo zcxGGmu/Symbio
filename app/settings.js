@@ -105,7 +105,7 @@ const Settings=(()=>{
      group('经典对话',
        row('发送消息','Shift + Enter 始终换行。',select('sendKey','发送消息',[['enter','Enter'],['command','⌘ + Enter']]))+
        row('每次发送前预览','核对本轮消息、指令和上下文后再发送。',toggle('preview','每次发送前预览')))+
-     '<p class="pref-note">附带引用或服务变更时仍需确认。原生 DSH 输入框沿用自己的发送方式。</p>'
+     '<p class="pref-note">附带引用或服务变更时仍需确认。AI 会话始终先预览再确认发送。</p>'
  }
  async function loadModels(){
    const target=$('prefModels'),refresh=$('checkModels')

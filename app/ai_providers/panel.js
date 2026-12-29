@@ -1,33 +1,50 @@
 'use strict'
 // Drafts stay in memory. Only backend, model and effort choices enter localStorage.
 const AiPanel=(()=>{
- const states=new Map(),levels={low:'低',medium:'中',high:'高'}
- let visible=null,menu=null
+ const states=new Map()
+ const closeMenu=()=>ChatPicker.close()
+ let visible=null
+ const name=id=>id==='dsh'?'DSH':'Codex'
+ const title=s=>s.scene==='knowledge'?'知识收集':sc(s.scene)
+ const omitted=s=>s.exclusions.get(s.view.id)||[]
+ const pick=s=>s.picks[s.backend]||{}
+ const group=(s,id=s.backend)=>s.groups?.find(g=>g.id===id)
  function state(scene,practice){
    const key='symbio.ai.'+(practice?'practice.':'main.')+scene
    if(!states.has(key)){
      let pref={}
      try{pref=JSON.parse(localStorage.getItem(key))||{}}catch{}
-     states.set(key,{key,scene,practice,backend:pref.backend==='codex'?'codex':'dsh',
-       model:pref.model,effort:pref.effort,drafts:new Map(),job:null,error:'',version:0})
+     const picks={codex:pref.picks?.codex||{model:pref.model,effort:pref.effort},dsh:pref.picks?.dsh}
+     states.set(key,{key,scene,practice,backend:pref.backend==='codex'?'codex':'dsh',picks,
+       drafts:new Map(),refs:new Map(),exclusions:new Map(),job:null,error:'',version:0})
    }
    return states.get(key)
  }
- function remember(s){
-   const {backend,model,effort}=s
-   try{localStorage.setItem(s.key,JSON.stringify({backend,model,effort}))}catch{}
- }
- function select(scene,practice,backend){
+ function select(scene,practice,backend,choice){
    const s=state(scene,practice)
    if(!['codex','dsh'].includes(backend))return false
-   if(s.job||s.view?.busy||s.saving){toast('请先停止生成或等待会话更新完成。');return false}
+   if(s.job||s.view?.busy||s.saving||s.confirmation||s.loading){
+     toast('请先完成当前操作或返回编辑。');return false
+   }
+   if(scene==='knowledge'&&Knowledge.confirming()){toast('请先完成当前知识操作的确认。');return false}
+   const changed=s.backend!==backend
+   s.version++
    s.backend=backend
-   remember(s)
+   if(choice){
+     s.picks[backend]={model:choice.model,effort:choice.effort}
+     const selected=group(s)?.models.find(m=>m.id===choice.model)
+     if(selected)selected.effort=choice.effort
+   }
+   try{localStorage.setItem(s.key,JSON.stringify({backend,picks:s.picks}))}catch{}
+   if(s===visible&&s.view){
+     updateTools(s)
+     if(changed)s.onChange?.()
+   }
    return true
  }
  const active=(scene,practice)=>state(scene,practice).backend==='codex'
  const running=()=>[...states.values()].some(s=>!!s.job||!!s.saving)
- const hasDraft=()=>[...states.values()].some(s=>[...s.drafts.values()].some(v=>v.trim()))
+ const hasDraft=()=>[...states.values()].some(s=>s.refs.size||[...s.drafts.values()].some(v=>v.trim()))
  const draft=s=>s.drafts.get(s.view?.id)||''
  const call=(s,op,data={})=>api('aiPanel'+op,{...data,scene:s.scene},s.practice)
  const bound=s=>({id:s.view.id,rev:s.view.rev})
@@ -43,11 +60,11 @@ const AiPanel=(()=>{
    s.el.remove()
    s.el=null
  }
- function mount({box,scene,practice,onSwitch,onExtract}){
+ function mount({box,scene,practice,onChange,onLegacy,onExtract}){
    hide()
-   if(!active(scene,practice))return false
    const s=visible=state(scene,practice)
-   s.onSwitch=onSwitch
+   s.onChange=onChange
+   s.onLegacy=onLegacy
    s.onExtract=onExtract
    s.el=document.createElement('div')
    s.el.className='cx'
@@ -74,14 +91,22 @@ const AiPanel=(()=>{
    return true
  }
  function knowledgeOptions(practice){
-   const s=state('knowledge',practice)
-   return {backend:'codex',model:s.model,effort:s.effort||'medium'}
+   const {model,effort}=state('knowledge',practice).picks.codex
+   return {backend:'codex',model,effort:effort||'medium'}
  }
  function update(s,v){
    if(v.scene!==s.scene||v.practice!==s.practice||v.backend!=='codex')throw Error('资料区已切换，请重新载入。')
    s.view=v
-   if(!v.models.includes(s.model))s.model=v.models[0]
-   if(!v.efforts.includes(s.effort))s.effort='medium'
+   if(v.groups){
+     s.groups=v.groups
+     for(const g of s.groups){
+       const saved=s.picks[g.id]
+       const m=g.models.find(m=>m.id===saved?.model)||g.models.find(m=>m.id===g.model)||g.models[0]
+       if(m)s.picks[g.id]={model:m.id,effort:m.efforts.includes(saved?.effort)?saved.effort:m.effort}
+       else s.picks[g.id]={}
+       if(m)m.effort=s.picks[g.id].effort
+     }
+   }
  }
  async function read(s,op='Open',data={}){
    if(s.saving||s.job)return
@@ -92,7 +117,7 @@ const AiPanel=(()=>{
    s.error=''
    render(s)
    try{
-     const v=await call(s,op,data)
+     const v=await call(s,op,op==='Open'?{catalog:true}:data)
      if(version===s.version||s.saving)update(s,v)
    }catch(e){
      if(version===s.version||s.saving){s.error=e.message;s.view=null}
@@ -107,79 +132,34 @@ const AiPanel=(()=>{
  const stamp='<span class="cx-mark"><svg class="ic" viewBox="0 0 24 24" width="19" height="19" aria-hidden="true"><path d="M7 18H6a4.5 4.5 0 0 1-.2-9 6.5 6.5 0 0 1 12.6-.6A5 5 0 0 1 18 18h-6M8 9l3 3-3 3m5-1h3"/></svg></span>'
  const button=(cmd,content,label='',cls='',disabled=false)=>'<button type="button" data-cx="'+cmd+'" class="'+cls+'"'+
    (label?' aria-label="'+label+'" title="'+label+'"':'')+(disabled?' disabled':'')+'>'+content+'</button>'
- function switcher(backend,disabled=false){
-   const name=backend==='codex'?'Codex':'DSH'
-   return '<button type="button" data-cx="backend" class="cx-backend" aria-label="切换后端，当前 '+name+
-     '" aria-expanded="false"'+(disabled?' disabled':'')+'>'+name+icon('down',12)+'</button>'
- }
- function closeMenu(restore=false){
-   if(!menu)return
-   const previous=menu
-   menu=null
-   document.removeEventListener('pointerdown',outsideMenu,true)
-   window.removeEventListener('resize',outsideMenu)
-   previous.layer.remove()
-   previous.anchor?.setAttribute('aria-expanded','false')
-   previous.dismiss?.(restore)
-   if(restore)previous.anchor?.focus({preventScroll:true})
- }
- function outsideMenu(e){
-   if(e.type==='resize'||!menu?.layer.contains(e.target))closeMenu()
- }
- // The DSH frame reports coordinates in its viewport. Both clients use this same menu.
- function backendMenu(host,anchor,backend,change,dismiss){
-   closeMenu()
-   const local=!!anchor?.getBoundingClientRect
-   const rect=local?anchor.getBoundingClientRect():anchor
-   if(!rect||![rect.left,rect.top,rect.bottom].every(Number.isFinite)||rect.bottom<rect.top)return
-   const layer=document.createElement('div')
-   layer.className='cx cx-picker'
-   const item=(key,mark,title,hint)=>'<button type="button" data-backend="'+key+'" aria-pressed="'+
-     (backend===key)+'">'+mark+'<span>'+title+'<small>'+hint+'</small></span>'+
-     (backend===key?icon('check',15):'')+'</button>'
-   layer.innerHTML='<div class="cx-pop" role="group" aria-label="会话后端"><small>会话后端</small>'+
-     item('dsh',icon('rules',18),'DeepSeek Harness','DSH 原生会话')+
-     item('codex',stamp,'Codex','共生统一会话')+'</div>'
-   host.append(layer)
-   const box=layer.getBoundingClientRect(),pop=layer.firstElementChild
-   const top=rect.top-(local?box.top:0),bottom=rect.bottom-(local?box.top:0)
-   const left=rect.left-(local?box.left:0)
-   pop.style.left=Math.max(6,Math.min(left,box.width-pop.offsetWidth-6))+'px'
-   pop.style.top=Math.max(6,Math.min(top>=pop.offsetHeight+8?top-pop.offsetHeight-6:bottom+6,
-     box.height-pop.offsetHeight-6))+'px'
-   menu={layer,anchor:local?anchor:null,dismiss}
-   document.addEventListener('pointerdown',outsideMenu,true)
-   window.addEventListener('resize',outsideMenu)
-   menu.anchor?.setAttribute('aria-expanded','true')
-   layer.onclick=e=>{
-     e.stopPropagation()
-     if(menu?.layer!==layer)return
-     const target=e.target.closest('[data-backend]')?.dataset.backend
-     if(!target&&e.target!==layer)return
-     closeMenu(true)
-     if(target&&target!==backend)change()
-   }
-   const choices=[...pop.querySelectorAll('button')]
-   layer.onkeydown=e=>{
-     if(!['Escape','ArrowDown','ArrowUp','Tab'].includes(e.key))return
-     e.preventDefault();e.stopPropagation()
-     if(e.key==='Escape'||e.key==='Tab')closeMenu(true)
-     else choices.find(el=>el!==document.activeElement).focus({preventScroll:true})
-   }
-   pop.querySelector('[aria-pressed="true"]').focus({preventScroll:true})
+ const svg=path=>'<svg class="ic" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="'+path+'"/></svg>'
+ const hand=svg('M8 12V5a1.5 1.5 0 0 1 3 0v6-8a1.5 1.5 0 0 1 3 0v8-6a1.5 1.5 0 0 1 3 0v7-4a1.5 1.5 0 0 1 3 0v6a8 8 0 0 1-14 5l-4-5a1.7 1.7 0 0 1 2.5-2.3L8 15z')
+ const microphone=svg('M9 5a3 3 0 0 1 6 0v7a3 3 0 0 1-6 0zM5 10v2a7 7 0 0 0 14 0v-2M12 19v3')
+ const device=svg('M3 4h18v6H3zM3 14h18v6H3zM6 7h.1M6 17h.1')
+ const folder=svg('M3 5h7l2 2h9v13H3z')
+ function updateTools(s){
+   const anchor=find(s,'[data-cx="backend"]'),{model,effort}=pick(s)
+   if(!anchor)return
+   anchor.innerHTML=ChatPicker.logo(s.backend)+'<span>'+html(model||name(s.backend))+'</span>'+
+     '<span class="cx-level">'+html(effort||'选择模型')+'</span>'+icon('down',12)
+   anchor.title='选择模型和智能体 · '+name(s.backend)+(model?' · '+model+' '+effort:'')
+   anchor.setAttribute('aria-label',anchor.title)
+   const scope=find(s,'[data-cx="scope"]'),total=s.view.turns.length,count=total-omitted(s).length
+   scope.title='历史范围 · 已选 '+count+' / '+total+' 轮'
+   scope.setAttribute('aria-label',scope.title)
+   scope.innerHTML='<svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke-width="2.4">'+
+     '<circle cx="10" cy="10" r="8" stroke="currentColor" opacity=".2"/><circle cx="10" cy="10" r="8" stroke="currentColor" pathLength="100" transform="rotate(-90 10 10)" stroke-dasharray="'+
+     (total?100*count/total:6)+' 100"/></svg>'
  }
  function turn(t,i,pending=false,rich=false){
+   const backend=t.backend||'codex'
    const tail=pending?'<small class="cx-status">正在生成…</small>':
-     '<details><summary>已完成</summary><small>'+html(t.model)+' · 推理强度'+html(levels[t.effort])+' · '+html(t.at.slice(0,16).replace('T',' '))+'</small></details>'
-   return '<div class="cx-turn"><div class="cx-q">'+html(t.text)+'</div><div class="cx-agent">'+stamp+'<b>Codex</b>'+tail+'</div>'+
+     '<small title="'+html(t.at)+'">'+html(t.at.slice(11,16))+'</small>'
+   return '<div class="cx-turn"><div class="cx-q">'+html(t.text)+'</div><div class="cx-agent">'+ChatPicker.logo(backend)+
+     '<b>'+name(backend)+'</b><small class="cx-source" title="'+html(t.model+' · '+t.effort)+'">'+html(t.model)+' · '+html(t.effort)+'</small>'+tail+'</div>'+
      '<div class="cx-answer'+(pending?' cx-live':rich?' cx-reading':'')+'">'+(rich?Review.knowledgeAnswer(t.answer):html(t.answer))+'</div>'+
      (pending?'':'<div class="cx-actions">'+button('extract:'+i,icon('newmem',14)+'摘取')+
        button('reply:'+i,icon('back',14)+'引用回复')+button('copy:'+i,'复制')+'</div>')+'</div>'
- }
- function selector(key,values,value,label){
-   return '<label class="cx-select" title="'+label+'"><span>'+html(levels[value]||value)+'</span>'+icon('down',12)+
-     '<select aria-label="'+label+'" data-choice="'+key+'">'+values.map(v=>'<option value="'+html(v)+'"'+
-       (value===v?' selected':'')+'>'+html(levels[v]||v)+'</option>').join('')+'</select></label>'
  }
  function render(s){
    if(s!==visible)return
@@ -188,54 +168,51 @@ const AiPanel=(()=>{
    const v=s.view,job=s.job
    if(s.loading||!v||v.busy){
      s.el.innerHTML='<div class="cx-empty">'+stamp+'<small role="status">'+html(s.loading?'正在打开会话…':s.error||'另一个窗口正在生成，请稍后刷新。')+
-       '</small>'+(s.loading?'':button('refresh','重新载入')+(v?.busy?'':switcher('codex')))+'</div>'
+       '</small>'+(s.loading?'':button('refresh','重新载入'))+'</div>'
      return
    }
    const knowledge=s.scene==='knowledge'
    const log=v.turns.map((t,i)=>turn(t,i,false,knowledge)).join('')+(job?turn(job,0,true):'')
-   const welcome=knowledge?'<div class="cx-empty"><small>向 Codex 提问或请它查找公开资料。读图和独立复核请切换到 DSH。</small></div>':'<div class="cx-empty">'+stamp+'<h2>和 Codex 开始新会话</h2><small>'+html(sc(s.scene))+
-     ' · 不带入其他会话的内容</small><div>'+button('attach',icon('plus',15)+'添加引用')+button('history',icon('due',15)+'打开历史')+'</div></div>'
+   const welcome='<div class="cx-empty">'+stamp+'<h2>开始新会话</h2><small>'+
+     (knowledge?'可以就当前材料提问，或查找公开资料。':html(title(s))+' · 切换模型可继续当前对话')+'</small></div>'
    const send=job?button('stop','<i></i>',job.stopping?'正在停止':'停止生成','cx-up',job.stopping):
-     button('preview','<svg class="ic" width="19" height="19" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20V4m-7 7 7-7 7 7"/></svg>','预览发送内容','cx-up')
-   const tools=(knowledge?'':button('attach',icon('plus'),'添加引用','cx-add',!!job))+'<span class="cx-space"></span>'+
-     switcher('codex',!!job)+
-     selector('model',v.models,s.model,'选择模型')+selector('effort',v.efforts,s.effort,'推理强度')+send
+     button('preview',svg('M12 20V4m-7 7 7-7 7 7'),'预览发送内容','cx-up')
+   const tools=button('attach',icon('plus',19),knowledge?'查看阅读引用':'添加引用','cx-tool',!!job)+
+     button('mode',hand,'发送前确认','cx-tool',!!job)+'<span class="cx-space"></span>'+
+     '<button type="button" data-cx="backend" class="cx-backend" aria-haspopup="dialog" aria-expanded="false"'+(job?' disabled':'')+'></button>'+
+     button('scope','','历史范围','cx-tool',!!job)+button('voice',microphone,'使用系统听写','cx-tool cx-voice',!!job)+send
    s.el.innerHTML='<div class="cx-top">'+icon('due',15)+'<b>'+html(v.title)+'</b>'+
      button('history','历史','会话历史','',!!job)+button('new',icon('plus',14)+'新会话','新建会话','',!!job||!v.turns.length)+'</div>'+
-     '<div class="cx-log">'+(log?'<div class="cx-inner">'+log+'</div>':welcome)+'</div>'+
-     '<div class="cx-bottom cx-inner">'+(s.error?'<div class="cx-error" role="alert">'+html(s.error)+button('refresh','重新载入')+'</div>':'')+
-     '<div class="cx-box"><textarea rows="2" maxlength="19000" aria-label="消息内容" placeholder="'+
-       (job?'正在等待 Codex 回复…':'给 Codex 发消息，Enter 预览，Shift + Enter 换行')+'"></textarea>'+
-       '<div class="cx-tools">'+tools+'</div></div><div class="cx-foot">'+icon('shield',13)+
-       (s.practice?'练习区':'正式库')+(knowledge?' · 文字研读 · 检索公开资料 · 保存前逐项确认':' · 仅发送核对过的文字')+'</div></div>'
+     '<div class="cx-log" role="log" aria-label="聊天记录">'+(log?'<div class="cx-inner">'+log+'</div>':welcome)+'</div>'+
+     '<div class="cx-bottom cx-inner"><button type="button" data-cx="end" class="cx-end" hidden title="回到最新消息" aria-label="回到最新消息">'+
+       svg('M12 4v16m-7-7 7 7 7-7')+'</button>'+(s.error?'<div class="cx-error" role="alert">'+html(s.error)+button('refresh','重新载入')+'</div>':'')+
+     '<div class="cx-box"><div class="cx-chips" hidden></div><textarea rows="2" maxlength="19000" aria-label="消息内容" placeholder="'+
+       (job?'正在等待 '+name(job.backend)+' 回复…':knowledge?'向当前材料提问，或查找公开资料':'输入消息，或用 + 添加引用')+'"></textarea>'+
+       '<div class="cx-tools">'+tools+'</div></div><div class="cx-foot">'+device+'本机'+folder+
+       '<span>'+html(title(s))+' · '+(s.practice?'练习区':'正式库')+'</span></div></div>'
+   updateTools(s)
    const input=find(s,'textarea')
+   chips(s)
    input.value=job?'':draft(s)
    input.readOnly=!!job
    input.oninput=()=>{
      s.drafts.set(v.id,input.value)
      sync(s)
    }
-   for(const el of s.el.querySelectorAll('select')){
-     el.disabled=!!job
-     el.onchange=()=>{
-       if(job||s.confirmation)return
-       s[el.dataset.choice]=el.value
-       el.parentElement.querySelector('span').textContent=levels[el.value]||el.value
-       remember(s)
-     }
-   }
    sync(s)
    const area=find(s,'.cx-log')
-   if(job||v.turns.length>1)area.scrollTop=area.scrollHeight
-   if(knowledge&&v.turns.length){
-     // A late reading strip or a split resize must not hide the latest actions.
-     // Keep the user's position if they have scrolled up to an earlier reply.
-     area.scrollTop=area.scrollHeight
+   if(log){
+     // Follow new text and reader resizes until the user scrolls up.
+     const latest=find(s,'.cx-end')
      let pinned=true
-     area.onscroll=()=>{pinned=area.scrollHeight-area.clientHeight-area.scrollTop<3}
-     s.logSize=new ResizeObserver(()=>{
-       if(pinned&&area.isConnected)area.scrollTop=area.scrollHeight
-     })
+     const follow=()=>{if(pinned&&area.isConnected)area.scrollTop=area.scrollHeight}
+     area.onscroll=()=>{
+       const gap=area.scrollHeight-area.scrollTop-area.clientHeight
+       pinned=gap<4
+       latest.hidden=gap<72
+     }
+     follow()
+     s.logSize=new ResizeObserver(follow)
      s.logSize.observe(area)
      s.logSize.observe(find(s,'.cx-log .cx-inner'))
    }
@@ -244,20 +221,40 @@ const AiPanel=(()=>{
    const input=find(s,'textarea')
    input.style.height='auto'
    input.style.height=Math.min(112,Math.max(52,input.scrollHeight))+'px'
-   if(!s.job)find(s,'[data-cx="preview"]').disabled=!draft(s).trim()
+   if(!s.job)find(s,'[data-cx="preview"]').disabled=!message(s).trim()
  }
- function insert(scene,practice,text){
+ const references=(s,id=s.view.id)=>s.refs.get(id)||[]
+ const message=s=>[draft(s),...references(s).map(r=>r.text)].filter(Boolean).join('\n\n')
+ function chips(s){
+   const row=find(s,'.cx-chips')
+   if(!row)return
+   const refs=s.job?[]:references(s)
+   row.hidden=!refs.length
+   row.innerHTML=refs.map((ref,i)=>'<div>'+button('inspect:'+i,html(ref.label),'查看引用')+
+     button('remove:'+i,'×','移除引用')+'</div>').join('')
+ }
+ function insert(scene,practice,text,label){
    const s=visible
-   if(!s||s.scene!==scene||s.practice!==practice||s.job||s.loading||s.confirmation||!find(s,'textarea'))return false
-   const value=[draft(s),text].filter(Boolean).join('\n\n')
-   if(value.length>19000){toast('草稿过长，请缩短后再引用。');return false}
+   if(!s||s.scene!==scene||s.practice!==practice||s.job||s.loading||s.confirmation||!find(s,'textarea')||find(s,'.cx-sheet'))return false
+   if([message(s),text].filter(Boolean).join('\n\n').length>19000){
+     toast('草稿过长，请缩短后再引用。')
+     return false
+   }
    const input=find(s,'textarea')
-   input.value=value
-   input.oninput()
+   if(label){
+     const refs=references(s)
+     if(!refs.some(r=>r.text===text))s.refs.set(s.view.id,[...refs,{label,text}])
+     chips(s)
+     sync(s)
+   }else{
+     input.value=[draft(s),text].filter(Boolean).join('\n\n')
+     input.oninput()
+   }
    input.focus()
    return true
  }
  function dismiss(s){
+   s.version++
    s.confirmation=null
    closeMenu()
    const sheet=find(s,'.cx-sheet')
@@ -268,34 +265,50 @@ const AiPanel=(()=>{
    find(s,'textarea')?.focus({preventScroll:true})
  }
  function sheet(s,title,content,footer=''){
+   s.version++
    closeMenu()
    for(const el of s.el.children)el.inert=true
    s.el.insertAdjacentHTML('beforeend','<div class="cx-sheet" role="dialog" aria-label="'+title+'"><div class="cx-top"><b>'+
      title+'</b>'+button('close','关闭')+'</div><div class="cx-paper">'+content+'</div>'+footer+'</div>')
    find(s,'.cx-sheet button').focus({preventScroll:true})
  }
+ function historyRange(s){
+   const omit=omitted(s)
+   const rows=s.view.turns.map((t,i)=>'<label class="cx-range"><input type="checkbox" value="'+i+'"'+
+     (omit.includes(i)?'':' checked')+'><span><small>第 '+(i+1)+' 轮 · '+name(t.backend)+'</small>'+
+     html(t.text.slice(0,120))+'<small>'+html(t.answer.slice(0,140))+'</small></span></label>').join('')
+   sheet(s,'历史范围','<p>选中的问答会随新消息发送给 '+name(s.backend)+'。取消勾选不会删除历史。</p>'+
+     (rows||'<small>新会话暂无历史。</small>'),
+     '<div class="cx-ok">'+button('toggleAll','全选 / 清空')+button('applyRange','确定','','primary')+'</div>')
+ }
  async function preview(s){
-   if(s.job||s.loading||s.confirmation||!draft(s).trim()||find(s,'.cx-sheet'))return
-   const version=++s.version,data={...bound(s),model:s.model,effort:s.effort,text:draft(s)}
+   if(s.job||s.loading||s.confirmation||!message(s).trim()||find(s,'.cx-sheet'))return
+   if(message(s).length>19000)return toast('消息和引用总长超过 19000 字，请先缩短。')
+   if(!pick(s).model)return toast(group(s)?.error||'请先选择模型。')
+   const version=++s.version,data={...bound(s),backend:s.backend,...pick(s),text:message(s),omit:omitted(s)}
+   if(s.backend==='dsh')data.revision=group(s).revision
    const knowledge=s.scene==='knowledge'
    if(knowledge)Object.assign(data,Knowledge.readingContext())
    const btn=find(s,'[data-cx="preview"]')
    btn.disabled=true
    try{
      const x=await call(s,'Preview',data)
-     if(s!==visible||s.version!==version||s.job||find(s,'.cx-sheet')||data.text!==draft(s)||
-        s.model!==data.model||s.effort!==data.effort)return
-     if(!x.ticket)throw Error(x.runtime.error||'请检查 Codex 配置。')
+     if(s!==visible||s.version!==version||s.job||find(s,'.cx-sheet')||data.text!==message(s))return
+     if(!x.ticket)throw Error(x.runtime.error||'请检查模型配置。')
      const r=x.runtime
+     const cross=s.view.turns.some((t,i)=>!data.omit.includes(i)&&(t.backend||'codex')!==data.backend)
+     const note=knowledge?(s.backend==='dsh'?'DSH 可读取本资料区的知识库，读图和复核会调用默认 DSH 模型。':
+       '本轮允许按需读取'+(data.reading?'当前原文':data.folder?'目录「'+html(data.folder)+'」中的材料':'本轮新收录的材料')+'。Codex 仅支持文字研读。'):''
      s.confirmation={...data,ticket:x.ticket}
-     sheet(s,'核对本轮输入','<strong>Codex · OpenAI · '+html(r.model)+' · 推理强度'+levels[r.reasoningEffort]+'</strong>'+
-       '<p>'+html(knowledge?'知识收集':sc(s.scene))+' · '+(s.practice?'练习区':'正式库')+' · 包含本会话 '+x.prior+' 轮历史。确认后由本机 Codex 发送以下文字，回复保存在本机。</p>'+
-       (knowledge?'<p>本轮允许搜索和提取公开资料，按需读取'+(data.reading?'当前原文':data.folder?'目录「'+html(data.folder)+'」中的材料':'本轮新收录的材料')+'。创建目录、收录和保存报告仍需逐项确认。只支持文字，读图与独立复核请切换到 DSH。</p>':'')+
+     sheet(s,'核对本轮输入','<strong>'+html([name(data.backend),r.host,r.model,r.reasoningEffort||data.effort].filter(Boolean).join(' · '))+'</strong>'+
+       '<p>'+html(title(s))+' · '+(s.practice?'练习区':'正式库')+' · 包含本会话 '+x.prior+' 轮历史。'+
+       (cross?'其中包含其他后端的回复。':'')+'确认后发给 '+name(data.backend)+'，回复保存在本机。</p>'+
+       (note?'<p>'+note+'可检索公开资料，写入前逐项确认。</p>':'')+
        '<details><summary>查看场景指令</summary><pre>'+html(x.instructions)+'</pre></details><b>发送正文</b><pre>'+html(x.prompt)+'</pre>',
        '<div class="cx-ok">'+button('close','返回编辑')+button('send','确认发送','','primary')+'</div>')
    }catch(e){
      if(s===visible&&version===s.version){s.error=e.message;render(s)}
-   }finally{btn.disabled=false}
+   }finally{btn.disabled=!message(s).trim()}
  }
  async function poll(s,job){
    if(s.job!==job)return
@@ -327,7 +340,7 @@ const AiPanel=(()=>{
    }
    s.confirmation=null
    s.error=''
-   const job=s.job={text:data.text,ticket:data.ticket,answer:'',stopping:false}
+   const job=s.job={backend:data.backend,model:data.model,effort:data.effort,text:data.text,ticket:data.ticket,answer:'',stopping:false}
    render(s)
    try{
      const request=call(s,'Send',data)
@@ -335,6 +348,7 @@ const AiPanel=(()=>{
      const v=await request
      update(s,v)
      s.drafts.delete(data.id)
+     s.refs.delete(data.id)
    }catch(e){s.error=e.message}
    finally{
      s.job=null
@@ -371,6 +385,11 @@ const AiPanel=(()=>{
    if(s!==visible)return
    const [op,id]=cmd.split(':')
    if(op!=='backend')closeMenu()
+   if(op==='end'){
+     const area=find(s,'.cx-log')
+     area.scrollTop=area.scrollHeight
+     return
+   }
    if(op==='stop')return stop(s,s.job)
    if(s.job||s.loading)return
    switch(op){
@@ -378,21 +397,64 @@ const AiPanel=(()=>{
      case 'preview':return preview(s)
      case 'send':return send(s)
      case 'close':return dismiss(s)
-     case 'backend':return backendMenu(s.el,find(s,'.cx-backend'),'codex',()=>{
-       if(visible!==s||s.job||s.confirmation)return
-       if(draft(s).trim()&&!confirm('草稿会留在当前 Codex 会话，不会转交给 DSH。确认切换？'))return
-       s.onSwitch()
-     })
+     case 'backend':
+       if(ChatPicker.isOpen())return ChatPicker.close(true)
+       return ChatPicker.open(find(s,'[data-cx="backend"]'),s.groups,{backend:s.backend,...pick(s)},
+         choice=>visible===s&&select(s.scene,s.practice,choice.backend,choice))
+     case 'mode':
+       return sheet(s,'发送前确认','<p>按 Enter 预览，按 Shift + Enter 换行。核对模型、历史和引用后，点击「确认发送」。</p>'+
+         '<p>切换模型会保留本会话的草稿和问答。可以点圆环选择随新消息发送的历史。</p>')
+     case 'voice':
+       find(s,'textarea').focus()
+       return toast('已定位输入框，请使用系统听写快捷键输入。听写结束后可先核对文字。')
+     case 'scope':return historyRange(s)
+     case 'toggleAll':{
+       const items=[...s.el.querySelectorAll('.cx-range input')]
+       const checked=items.some(el=>!el.checked)
+       items.forEach(el=>el.checked=checked)
+       return
+     }
+     case 'applyRange':
+       s.exclusions.set(s.view.id,[...s.el.querySelectorAll('.cx-range input:not(:checked)')].map(el=>Number(el.value)))
+       updateTools(s)
+       return dismiss(s)
+     case 'inspect':{
+       const ref=references(s)[id]
+       return sheet(s,'查看引用','<strong>'+html(ref.label)+'</strong><pre>'+html(ref.text)+'</pre>',
+         '<div class="cx-ok">'+button('remove:'+id,'移除')+button('editRef:'+id,'放入正文编辑','','primary')+'</div>')
+     }
+     case 'editRef':
+     case 'remove':{
+       const refs=references(s),ref=refs[id]
+       if(!ref)return
+       if(op==='editRef'&&message(s).length>19000)return toast('请先缩短消息。')
+       refs.splice(Number(id),1)
+       if(!refs.length)s.refs.delete(s.view.id)
+       dismiss(s)
+       if(op==='editRef')insert(s.scene,s.practice,ref.text)
+       chips(s)
+       return sync(s)
+     }
+     case 'legacy':
+       dismiss(s)
+       return s.onLegacy?.()
      case 'history':
-       sheet(s,'会话历史',s.view.history.map(t=>button('thread:'+t.id,
-         '<span>'+html(t.title)+'<small>'+html(t.at.slice(0,10))+' · '+t.count+' 轮'+(s.drafts.get(t.id)?.trim()?' · 有草稿':'')+
-         '</small></span>'+(t.id===s.view.id?icon('check',16):''),'','cx-item')).join('')||'<small>还没有历史会话。</small>')
+       sheet(s,'会话历史',(s.view.history.map(t=>button('thread:'+t.id,
+         '<span>'+html(t.title)+'<small>'+html(t.at.slice(0,10))+' · '+t.count+' 轮'+(s.drafts.get(t.id)?.trim()||references(s,t.id).length?' · 有草稿':'')+
+         '</small></span>'+(t.id===s.view.id?icon('check',16):''),'','cx-item')).join('')||'<small>还没有历史会话。</small>')+
+         button('legacy','旧版 DSH'+icon('down',12),'查看旧版 DSH 的独立会话','cx-legacy'))
        return
      case 'thread':
        if(id===s.view.id)return dismiss(s)
        return read(s,'Select',{...bound(s),target:id})
      case 'new':return read(s,'New',bound(s))
      case 'attach':{
+       if(s.scene==='knowledge'){
+         const {reading,folder}=Knowledge.readingContext()
+         const source=reading?reading.region?'跟随框选图片和整图':reading.quote?'已引用选段':'跟随当前原文':folder?'关联目录「'+html(folder)+'」':'暂无阅读引用'
+         return sheet(s,'阅读引用','<b>'+source+'</b>'+(reading?.quote?'<pre>'+html(reading.quote)+'</pre>':'')+
+           '<p>在知识库中打开材料，选中文字后即可提问。用「暂停跟随」取消当前阅读引用。</p>')
+       }
        const target=s.el.closest('#p-native')?.querySelector('#investQuote,[data-board="quote"]')
        if(target)target.click()
        else toast('请先结束布局编辑，再添加引用。')
@@ -405,13 +467,291 @@ const AiPanel=(()=>{
      const sel=window.getSelection(),el=s.el.querySelectorAll('.cx-answer')[id]
      const part=sel&&!sel.isCollapsed&&el.contains(sel.anchorNode)&&el.contains(sel.focusNode)?sel.toString():''
      if((part||t.answer).length>40000)return toast('回复较长，请选中需要的部分后摘取。')
-     return s.onExtract(part||t.answer,t.reading)
+     return s.onExtract(part||t.answer,t.reading,t.backend||'codex')
    }
-   if(op==='reply')return insert(s.scene,s.practice,'> '+t.answer.replaceAll('\n','\n> ')+'\n\n')
+   if(op==='reply')return insert(s.scene,s.practice,'> '+t.answer.replaceAll('\n','\n> '),name(t.backend)+' · 第 '+(Number(id)+1)+' 轮')
    if(op==='copy'){
      try{await navigator.clipboard.writeText(t.answer);if(s===visible)toast('已复制回复。')}
      catch{if(s===visible)toast('无法复制，请选中文字后手动复制。')}
    }
  }
- return {mount,select,active,hide,insert,hasDraft,running,backendMenu,switcher,knowledgeOptions,ready:async()=>visible?.opening}
+ return {mount,select,active,hide,insert,hasDraft,running,knowledgeOptions,
+   modelsChanged:revision=>!!visible&&group(visible,'dsh')?.revision!==revision,
+   async refresh(){
+     if(!visible||visible.job||visible.confirmation||visible.saving)return false
+     await (visible.opening=read(visible));return true
+   },ready:async()=>visible?.opening}
+})()
+/* Agent icons via stablyai/orca · agent-icons/dsh.png and provider-icons.tsx
+MIT License
+
+Copyright (c) 2026 Lovecast Inc.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+*/
+const ChatPicker=(()=>{
+ const dsh='<img alt="" class="cx-agent-logo" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAMAAACdt4HsAAAAJFBMVEVHcExNa/5Na/5Nav1Na/5Na/5Na/5Na/5Na/5Na/5Na/5Na/5wJ/S4AAAAC3RSTlMAx94TQvSsdluSJwUKMW4AAAIOSURBVFiF7VZJgsQgCHTB/f//najRAGI6mTlOc0pUyqIAVamvfe2l2T/6xJLfOUMypRQz/01Jn51yhghw7ATelWoO5tTxcx9ETqY7HSvHB2IdKx2GAOgfTBFMXwtCG/BUFT8+rZbcsQIqnUOAIQcAyO6HRcagR2Vj8k2kdIW3s6n83MRPMqWED/u3KM6o7RhwKNxMZjY2MinIZHYTzGBHNBJxbqxL6flwT/ID/8GBlUpX5wmBiUCiPdUVC3CLcCXQ9QzWFnloEVWM8bPAQv9PXn+kkqaOuK39ZHfUp3e3CC5atwDUfXFPLkXhQljGMIAruL/U2tYVHRizyADw/5JYH456zxQBGECgAMoSEqaup8lSDMArbqhog2rzuOMNBzALAC4Y3RkiJcnh3NgK530qzAEFQUTXRRCBRcG63q07CTGQJtEZK0sl6+JIdxY5qHChg7BszYPaHrWcrt5SWE+gZqzsxoUjASiptxa9rIzbTDrvYVnVMy5fvGnxF274k4JeZ9R64IkJP7vvkiEWPYjyE09+IBjGruZP5+v7TgCyzYiiBxUIv73SeBt9MuzanW+Jqxpkmeg2AVEYt+qF4NL2nTYRTMjWJoqHo9AbGXY3XF8fcUlKvV+Nn7yTtk4paDS5VXL3zmpEbA7H3eWM9lv/ynR3u+1YP4Twrx7ZwO5HE96/0SHq0xL85oX/tX9oPzfJQBauYBFiAAAAAElFTkSuQmCC">'
+ const codex='<svg class="cx-agent-logo" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor" fill-rule="evenodd"><path d="M9.205 8.658v-2.26c0-.19.072-.333.238-.428l4.543-2.616c.619-.357 1.356-.523 2.117-.523 2.854 0 4.662 2.212 4.662 4.566 0 .167 0 .357-.024.547l-4.71-2.759a.797.797 0 00-.856 0l-5.97 3.473zm10.609 8.8V12.06c0-.333-.143-.57-.429-.737l-5.97-3.473 1.95-1.118a.433.433 0 01.476 0l4.543 2.617c1.309.76 2.189 2.378 2.189 3.948 0 1.808-1.07 3.473-2.76 4.163zM7.802 12.703l-1.95-1.142c-.167-.095-.239-.238-.239-.428V5.899c0-2.545 1.95-4.472 4.591-4.472 1 0 1.927.333 2.712.928L8.23 5.067c-.285.166-.428.404-.428.737v6.898zM12 15.128l-2.795-1.57v-3.33L12 8.658l2.795 1.57v3.33L12 15.128zm1.796 7.23c-1 0-1.927-.332-2.712-.927l4.686-2.712c.285-.166.428-.404.428-.737v-6.898l1.974 1.142c.167.095.238.238.238.428v5.233c0 2.545-1.974 4.472-4.614 4.472zm-5.637-5.303l-4.544-2.617c-1.308-.761-2.188-2.378-2.188-3.948A4.482 4.482 0 014.21 6.327v5.423c0 .333.143.571.428.738l5.947 3.449-1.95 1.118a.432.432 0 01-.476 0zm-.262 3.9c-2.688 0-4.662-2.021-4.662-4.519 0-.19.024-.38.047-.57l4.686 2.71c.286.167.571.167.856 0l5.97-3.448v2.26c0 .19-.07.333-.237.428l-4.543 2.616c-.619.357-1.356.523-2.117.523zm5.899 2.83a5.947 5.947 0 005.827-4.756C22.287 18.339 24 15.84 24 13.296c0-1.665-.713-3.282-1.998-4.448.119-.5.19-.999.19-1.498 0-3.401-2.759-5.947-5.946-5.947-.642 0-1.26.095-1.88.31A5.962 5.962 0 0010.205 0a5.947 5.947 0 00-5.827 4.757C1.713 5.447 0 7.945 0 10.49c0 1.666.713 3.283 1.998 4.448-.119.5-.19 1-.19 1.499 0 3.401 2.759 5.946 5.946 5.946.642 0 1.26-.095 1.88-.309a5.96 5.96 0 004.162 1.713z"/></svg>'
+ const logo=id=>id==='dsh'?dsh:id==='codex'?codex:''
+ const icon=path=>'<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+path+'</svg>'
+ const check=icon('<path d="m5 12 4 4L20 5"/>')
+ const searchIcon=icon('<circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/>')
+ const clearIcon=icon('<path d="m6 6 12 12M18 6 6 18"/>')
+ let dismiss=null
+ function close(restore=false){dismiss?.(restore)}
+ function open(anchor,groups,value,onChange){
+   close()
+   if(!anchor?.isConnected||!groups.length)return
+   let selected={...value},browse=groups.find(g=>g.id===value.backend)||groups[0]
+   let rows=[],highlight=-1,mouse=false
+   // Browsing a different agent never changes the next send. Only a model pick commits it.
+   const pending=new Map()
+   const active=()=>browse.models.find(m=>browse.id===selected.backend&&m.id===selected.model)||browse.models[0]
+   function effort(group,model){
+     if(!model)return ''
+     const live=selected.backend===group.id&&selected.model===model.id
+     const choices=model.efforts
+     return [pending.get(group.id),live?selected.effort:null,model.effort,choices[0]].find(x=>choices.includes(x))??''
+   }
+   const panel=document.createElement('div')
+   panel.className='cx-model-picker'
+   panel.setAttribute('role','dialog')
+   panel.setAttribute('aria-label','选择智能体和模型')
+   panel.innerHTML='<div class="mp-search">'+searchIcon+
+     '<input role="combobox" aria-autocomplete="list" aria-controls="cx-model-list" aria-expanded="true" autocomplete="off" spellcheck="false" aria-label="搜索所有模型和智能体" placeholder="搜索所有模型和智能体…">'+
+     '<button type="button" hidden aria-label="清空搜索">'+clearIcon+'</button></div>'+
+     '<div class="mp-split"><div role="group" class="mp-rail" aria-label="智能体"></div>'+
+     '<div role="listbox" id="cx-model-list" class="mp-list" aria-label="可用模型"></div></div>'+
+     '<div class="mp-level"><span aria-live="polite"></span><div class="mp-steps"><div class="mp-track" aria-hidden="true"><div class="mp-fill"></div><div class="mp-ticks"></div></div>'+
+     '<input aria-label="推理强度" type="range" min="0" step="0.001"></div></div>'
+   const get=q=>panel.querySelector(q)
+   const search=get('.mp-search input'),clear=get('.mp-search button'),rail=get('.mp-rail'),list=get('.mp-list')
+   const level=get('.mp-level span'),steps=get('.mp-steps'),range=get('.mp-steps input'),ticks=get('.mp-ticks')
+   const focus=el=>el.focus({preventScroll:true})
+   const scope=anchor.closest('.cx,.frameSlot')||anchor.parentElement
+   const events=new AbortController()
+   const stop=restore=>{
+     events.abort()
+     size.disconnect()
+     panel.remove()
+     anchor.setAttribute('aria-expanded','false')
+     dismiss=null
+     if(restore&&anchor.isConnected)focus(anchor)
+   }
+   function place(){
+     if(!anchor.isConnected||!anchor.getClientRects().length){stop(false);return}
+     const a=anchor.getBoundingClientRect(),width=document.documentElement.clientWidth,height=window.innerHeight
+     const available=scope.getBoundingClientRect().width
+     const w=Math.round(Math.min(340,Math.max(272,available*.54),available-18,width-18))
+     const above=a.top-12,below=height-a.bottom-12,room=Math.max(above,below)
+     const row=Math.min(w>=332?31:w>=306?30:29,Math.max(26,Math.floor((room-2)*36/292)))
+     panel.style.setProperty('--mp-u',row/36+'px')
+     panel.style.fontSize=w>=332?'13px':w>=306?'12.5px':'12px'
+     panel.style.width=Math.min(width-18,Math.max(218,w))+'px'
+     panel.style.maxHeight=Math.min(height-12,Math.max(145,room))+'px'
+     panel.style.left=Math.max(8,Math.min(width-panel.offsetWidth-9,a.right-panel.offsetWidth+4))+'px'
+     const y=above>=panel.offsetHeight||above>=below?a.top-panel.offsetHeight-3:a.bottom+3
+     panel.style.top=Math.max(6,Math.min(height-panel.offsetHeight-6,y))+'px'
+   }
+   function paint(x){
+     const stops=active()?.efforts||[],name=stops[Math.round(x)]||'—'
+     level.textContent=level.title=name
+     range.setAttribute('aria-valuetext',name)
+     steps.style.setProperty('--mp-at',x/Math.max(1,stops.length-1))
+     Array.from(ticks.children).forEach((dot,i)=>dot.classList.toggle('mp-before',i<x))
+   }
+   function renderLevel(){
+     const model=active(),stops=model?.efforts||[],last=stops.length-1
+     steps.style.width='calc('+Math.min(194,22+Math.max(4,last)*21.5)+' * var(--mp-u))'
+     steps.classList.toggle('mp-empty',!stops.length)
+     range.disabled=last<1
+     range.max=Math.max(1,last)
+     range.value=Math.max(0,stops.indexOf(effort(browse,model)))
+     ticks.innerHTML=stops.map((_,i)=>'<i style="left:'+i*100/Math.max(1,last)+'%"></i>').join('')
+     paint(range.valueAsNumber)
+   }
+   function commit(group,model,nextEffort){
+     const next={backend:group.id,model:model.id,effort:nextEffort}
+     if(onChange({...next})===false||dismiss!==stop)return false
+     selected=next
+     pending.delete(group.id)
+     if(!anchor.isConnected){stop(false);return false}
+     place()
+     return true
+   }
+   function adjust(x){
+     const model=active()
+     if(!model||range.disabled)return
+     const i=Math.min(model.efforts.length-1,Math.max(0,Math.round(x))),next=model.efforts[i]
+     if(browse.id===selected.backend&&model.id===selected.model){
+       if(next!==selected.effort&&!commit(browse,model,next)){renderLevel();return}
+     }else pending.set(browse.id,next)
+     range.value=i
+     paint(i)
+   }
+   function mark(pos,reveal=false){
+     highlight=pos
+     Array.from(list.children).forEach((el,i)=>el.classList.toggle('mp-hot',i===pos))
+     const el=list.children[pos]
+     if(!el){search.removeAttribute('aria-activedescendant');return}
+     search.setAttribute('aria-activedescendant',el.id)
+     if(reveal){
+       const box=list.getBoundingClientRect(),item=el.getBoundingClientRect()
+       if(item.bottom>box.bottom)list.scrollTop+=item.bottom-box.bottom
+       else if(item.top<box.top)list.scrollTop+=item.top-box.top
+     }
+   }
+   const chosen=()=>rows.findIndex(r=>r.group.id===selected.backend&&r.model?.id===selected.model)
+   const initial=()=>search.value.trim()&&rows.length?0:chosen()
+   function render(){
+     const q=search.value.trim().toLowerCase(),words=q.split(/\s+/)
+     clear.hidden=!search.value
+     rows=[]
+     if(q)for(const group of groups)if(group.name.toLowerCase().includes(q))rows.push({group})
+     for(const group of q?groups:[browse])for(const model of group.models){
+       const key=(group.name+' '+model.id).toLowerCase()
+       const level=model.efforts.find(x=>words.includes(x.toLowerCase()))
+       if(!q||words.every(w=>key.includes(w)||level?.toLowerCase()===w))rows.push({group,model,level})
+     }
+     groups.forEach((group,i)=>{
+       const button=rail.children[i]
+       button.setAttribute('aria-pressed',String(browse===group))
+       button.className=q?(rows.some(r=>r.group===group)?'mp-match':'mp-dim'):''
+     })
+     const current=chosen()
+     list.replaceChildren()
+     rows.forEach(({group,model,level},i)=>{
+       const name=model?.id||group.name
+       const btn=document.createElement('button')
+       btn.type='button'
+       btn.id='cx-model-'+i
+       btn.setAttribute('role','option')
+       btn.setAttribute('aria-selected',String(current===i))
+       btn.title=[model&&group.name,name,level].filter(Boolean).join(' · ')
+       btn.setAttribute('aria-label',btn.title)
+       btn.innerHTML=(q?logo(group.id):'')+'<span></span>'+(current===i?check:'')
+       const label=btn.querySelector('span'),start=q?name.toLowerCase().indexOf(q):-1
+       if(start<0)label.textContent=name
+       else{
+         const match=document.createElement('b')
+         match.textContent=name.slice(start,start+q.length)
+         label.append(name.slice(0,start),match,name.slice(start+q.length))
+       }
+       if(level)btn.append(level)
+       btn.onclick=e=>choose(i,e.detail===0)
+       btn.onpointermove=e=>{
+         if(e.pointerType!=='touch'&&highlight!==i){mouse=true;mark(i)}
+       }
+       list.append(btn)
+     })
+     if(!rows.length){
+       const empty=document.createElement('div')
+       empty.setAttribute('role','status')
+       empty.textContent=q?'未找到匹配的模型或智能体':browse.error||'暂无可用模型'
+       list.append(empty)
+     }
+     list.scrollTop=0
+     mouse=false
+     mark(initial(),true)
+     renderLevel()
+   }
+   function show(group,focusRail=false){
+     browse=group
+     search.value=''
+     render()
+     focus(focusRail?rail.children[groups.indexOf(group)]:search)
+   }
+   function choose(index,finish){
+     const row=rows[index]
+     if(!row)return
+     const {group,model,level}=row
+     if(!model){show(group);return}
+     if(!commit(group,model,level??effort(group,model)))return
+     if(finish)stop(true)
+     else show(group)
+   }
+   for(const group of groups){
+     const btn=document.createElement('button')
+     btn.type='button'
+     btn.title=group.name
+     btn.setAttribute('aria-label',group.name)
+     btn.innerHTML=logo(group.id)
+     btn.onclick=()=>show(group)
+     rail.append(btn)
+   }
+   clear.onclick=()=>show(browse)
+   search.oninput=render
+   list.onpointerleave=()=>{if(mouse){mouse=false;mark(initial())}}
+   range.oninput=()=>paint(range.valueAsNumber)
+   range.onchange=()=>adjust(range.valueAsNumber)
+   range.onpointercancel=renderLevel
+   panel.onmousedown=e=>{if(e.target.closest('button'))e.preventDefault()}
+   panel.onclick=e=>e.stopPropagation()
+   panel.onkeydown=e=>{
+     e.stopPropagation()
+     if(e.isComposing||e.keyCode===229)return
+     const k=e.key,t=e.target
+     if(k==='Escape'){e.preventDefault();stop(true);return}
+     const jump=k==='Home'||k==='End',up=k==='ArrowUp',down=k==='ArrowDown'
+     if(t===range){
+       const step={ArrowLeft:-1,ArrowDown:-1,ArrowRight:1,ArrowUp:1,PageDown:-1,PageUp:1}[k]
+       if(step||jump){
+         e.preventDefault()
+         adjust(jump?(k==='Home'?0:Number(range.max)):Math.round(range.valueAsNumber)+step)
+       }
+       return
+     }
+     if(rail.contains(t)){
+       if(k==='ArrowRight'){e.preventDefault();focus(search)}
+       if(up||down||jump){
+         e.preventDefault()
+         const i=Array.from(rail.children).indexOf(t),n=groups.length
+         show(groups[jump?(k==='Home'?0:n-1):(i+(up?-1:1)+n)%n],true)
+       }
+       return
+     }
+     if(t===search&&k==='Tab'&&e.shiftKey){e.preventDefault();focus(rail.children[groups.indexOf(browse)]);return}
+     if(t===search&&k==='Enter'){e.preventDefault();choose(Math.max(0,highlight),true);return}
+     if((t===search||list.contains(t))&&(up||down||jump)&&rows.length){
+       e.preventDefault()
+       mouse=false
+       const i=t===search?highlight:Array.from(list.children).indexOf(t),n=rows.length
+       const next=jump?(k==='Home'?0:n-1):i<0?(up?n-1:0):(i+(up?-1:1)+n)%n
+       mark(next,true)
+       if(t!==search)focus(list.children[next])
+     }
+   }
+   const outside=e=>{if(!panel.contains(e.target)&&!anchor.contains(e.target))stop(false)}
+   const options={capture:true,signal:events.signal}
+   document.addEventListener('pointerdown',outside,options)
+   document.addEventListener('focusin',outside,options)
+   document.addEventListener('scroll',e=>{if(!panel.contains(e.target))place()},options)
+   window.addEventListener('resize',place,options)
+   const size=new ResizeObserver(place)
+   size.observe(scope)
+   size.observe(anchor)
+   dismiss=stop
+   anchor.setAttribute('aria-expanded','true')
+   document.body.append(panel)
+   place()
+   render()
+   focus(search)
+ }
+ return {open,close,logo,isOpen:()=>!!dismiss}
 })()

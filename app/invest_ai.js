@@ -81,7 +81,7 @@ const InvestAI=(()=>{
     <div class="compose"><div class="tabs">${c.tabs('aiTask',previous?tasks:tasks.slice(0,2),form.task)}</div>
     ${stale?'<p class="alert">本轮证据与所选历史版本不同。可用「跟踪假设」复核。</p>':''}
     <textarea id="aiQuestion" rows="4" maxlength="500" aria-label="研究问题">${html(question)}</textarea>
-    <div class="dbinfo">${btn('aiPreview',v.reviewBusy?'分析中…':'预览并请求分析　↗','','primary')}<i></i>${btn('dsh','DSH 会话')}</div>
+    <div class="dbinfo">${btn('aiPreview',v.reviewBusy?'分析中…':'预览并请求分析　↗','','primary')}<i></i>${btn('dsh','AI 会话')}</div>
     <small>仅在确认后发送所列证据与问题。跟踪时附加所选历史判断。</small>
     <p class="alert" role="status">${html(form.error||'')}</p></div>
     <header><b>研判记录</b><i></i>${previous?`<select id="aiVersion" aria-label="历史版本">${r.history.map((x,i)=>`<option value="${html(x.id)}" ${x===previous?'selected':''}>${i===0?'最新 · ':''}${html(x.created.slice(5,16).replace('T',' '))}</option>`).join('')}</select>`:'<small>本机保存</small>'}</header>
@@ -3557,7 +3557,7 @@ const InvestAI=(()=>{
    editPlan(c,edit)
  }
  function view(c){
-   if(!c.v.live)return `<main class="empty"><h2>AI 投研使用本机行情库</h2><p>模拟和临时 CSV 会话中可以从右上角更多菜单打开 DSH。进入行情库后可持续跟踪判断。</p>${c.btn('database','切换到行情库','','primary')}</main>`
+   if(!c.v.live)return `<main class="empty"><h2>AI 投研使用本机行情库</h2><p>模拟和临时 CSV 会话中可以从右上角更多菜单打开 AI 会话。进入行情库后可持续跟踪判断。</p>${c.btn('database','切换到行情库','','primary')}</main>`
    if(lab(c))return shell(c,labPage(c,lab(c)),true)
    if(sector(c))return shell(c,sectorPage(c,sector(c)),true)
    if(shelf(c)?.opened)return shell(c,shelfPage(c,shelf(c)),true)

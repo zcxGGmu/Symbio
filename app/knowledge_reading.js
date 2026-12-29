@@ -83,13 +83,19 @@ const KnowledgeReading=(()=>{
    function sync(){
      if(!active())return
      const sid=Board.knowledgeSession(),codex=Board.knowledgeCodex(),doc=x.doc,v=doc?.versions[x.v-1]
-     // Clear the outgoing DSH pointer even if its last update has not returned.
-     if(codex&&session!==sid&&(last||retry)){last='';publish(null)}
+     const unified=id=>id==='codex-knowledge'||id==='dsh-knowledge'
+     // Only the legacy client owns a live pointer. Keep text selections across model changes.
+     if(unified(sid)&&!unified(session)&&(last||retry)){last='';publish(null)}
      const current=v?.origin?.archive?x.repo.current():null
      const node=$('knBody')
      const draft=node?.dataset?.draft==='yes'
      const key=doc&&[doc.id,doc.rev,x.v,x.folder,current?.file,node?.dataset?.page,draft,node?.dataset?.view].join(':')
-     if(node!==body||key!==identity||session!==undefined&&session!==sid||!$('kdPreview').hidden){area.clear();section=null}
+     const switched=session!==undefined&&session!==sid
+     const incompatible=switched&&codex&&section?.region
+     if(incompatible)toast('Codex 仅支持文字研读，本次图片框选已取消。')
+     if(node!==body||key!==identity||switched&&(!unified(sid)||!unified(session)||incompatible)||!$('kdPreview').hidden){
+       area.clear();section=null
+     }
      body=node;identity=key;session=sid;file=current
      const available=body&&v&&$('kdPreview').hidden&&(!v.origin?.archive||file)
      const live=available&&!draft&&x.v===doc.version&&!['已撤回','已忽略'].includes(doc.state)&&!doc.trashed
@@ -115,9 +121,9 @@ const KnowledgeReading=(()=>{
      }
      const reading=live&&online&&!paused?{id:doc.id,version:x.v,rev:doc.rev,folder:x.folder,
        file:file?.file,region,page:Number(node.dataset?.page)||undefined,quote:section?.quote,offset:section?.offset,unit:section?.unit,truncated:section?.truncated}:null
-     // Codex receives the exact pointer in both preview and send. No DSH side channel.
+     // Each shared turn binds the reading directly to its preview and send.
      snapshot=reading
-     if(codex){pending=0;retry=false;return}
+     if(unified(sid)){pending=0;retry=false;return}
      // A directory is also a question target. Never downgrade a paused, draft
      // or obsolete document to a broader directory context.
      const folder=!doc&&online&&$('kdPreview').hidden?x.folder:''
@@ -150,6 +156,8 @@ const KnowledgeReading=(()=>{
      if(!area.finish(e))capture()
    }
    function keyup(e){
+     // Escape and arrows in the chat belong to its sheets, picker or draft.
+     if(e.target?.closest?.('.cx,.cx-model-picker'))return
      if(e.target?.id==='kwText'&&e.key!=='Escape'){
        if(e.target.selectionStart!==e.target.selectionEnd)capture()
        else if(section)reset()
@@ -171,7 +179,7 @@ const KnowledgeReading=(()=>{
      if(last||retry)publish(null)
      area.clear();bar.remove()
    }
-   return {sync,close,locate:area.locate,snapshot:()=>{sync();return snapshot}}
+   return {sync,close,locate:area.locate,frames:()=>section?.frames,snapshot:()=>{sync();return snapshot}}
  }
  return {connect,selected,inputSelection}
 })()

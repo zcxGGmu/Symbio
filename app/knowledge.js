@@ -880,7 +880,8 @@ const Knowledge=(()=>{
  })
  function readingContext(){
    const reading=current?.reading.snapshot()||null
-   return {folder:current?.doc&&!reading?'':current?.folder||'',reading}
+   return {folder:current?.doc&&!reading?'':current?.folder||'',reading,
+     ...(reading?.region?{frames:current.reading.frames()}:{})}
  }
  return {open,close,organize,canOrganize,readingContext,confirming:()=>!!(current?.sending||current?.proposal),passage,reading:()=>current?.doc,start,
    select:(id,folder)=>start({id,folder}),saveArticle:()=>current?.editor?.save(),syncReading:()=>current?.reading.sync(),layout:()=>current&&layout(current),focus:()=>!!current?.focus}

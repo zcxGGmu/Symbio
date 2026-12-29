@@ -137,7 +137,7 @@ function head(){
  const quick=B('quick','一键成片','spark','soft',v?.phase==='running')
  const status=video()&&v?T(phases[v.phase],['sent','accepted'].includes(v.phase)?'':'amber'):''
  const top=video()?`${Content.modes()}${t?B('choose',html(videoName(t)),'more','title'):''}${status}<span class="end"></span>${quick}${B('media','自媒体工作台','media','outline')}${next()}`:
- `<h2><span class="desk-name">自媒体工作台</span><span class="channel-name">频道创作</span></h2><small class="em">●　${practice?'练习区':'本地保存'}</small><span class="end"></span>${quick}${B('board','DSH 会话','core','outline')}${B('new','＋ 记灵感','','primary')}`
+ `<h2><span class="desk-name">自媒体工作台</span><span class="channel-name">频道创作</span></h2><small class="em">●　${practice?'练习区':'本地保存'}</small><span class="end"></span>${quick}${B('board','AI 会话','core','outline')}${B('new','＋ 记灵感','','primary')}`
  const example=(profile.localSample?B('sample:local','配音示例','sound','soft'):'')+(profile.cinema?B('sample:film','光影示例','film','soft'):'')+(profile.example?B('sample','载入示例','book','outline'):'')
  return `<div class="top">${top+example}</div><nav class="nav">${video()?'':B('switch',html(profile.name)+' ﹀','book','brandname')+B('choose','期次','list','narrow')}
  ${tabs[scene].map(([k,l,i])=>B('tab:'+k,l,i,tab===k?'on':'')).join('')}<span class="end"></span>
@@ -2601,7 +2601,7 @@ async function handle(action){
  if(a==='media')return go('media',t?.handoff?.origin==='media'?t.parent:'','write')
  if(a==='switch'){
     const roster=Object.entries(profile.profiles)
-    return dialog('切换频道',select('chooseIdentity','本机创作身份',[...roster.map(row=>row[1].name),'＋ 新建频道'],profile.name)+tip('频道分别保留母稿、平台稿和风格。DSH 会话仍按场景共享。'),'继续',async()=>{
+    return dialog('切换频道',select('chooseIdentity','本机创作身份',[...roster.map(row=>row[1].name),'＋ 新建频道'],profile.name)+tip('频道分别保留母稿、平台稿和风格。AI 会话仍按场景共享。'),'继续',async()=>{
       const row=roster[$('chooseIdentity').selectedIndex]
       if(!row)return handle('newProfile')
       await api('makerSelect',{version:profile.rev,key:row[0]})

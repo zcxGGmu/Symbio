@@ -5,7 +5,9 @@ $('engine').insertAdjacentHTML('afterbegin',icon('shield',15))
 let practice=false, S,scene='',current=null,dirty=false,busy=false,timer,view='home',filter='',keyword=''
 function toast(text,duration=4600){$('notice').textContent=text;clearTimeout(timer);timer=setTimeout(()=>$('notice').textContent='',duration)}
 async function api(op,body={},zone=practice){
- const r=await fetch(op==='knowledgeReading'&&body.frames?'/knowledge-region':'/api',{method:'POST',headers:{'Content-Type':'application/json','X-Local':document.querySelector('meta[name=local-key]').content},body:JSON.stringify({...body,op,practice:zone})})
+ const region=body.frames&&(op==='knowledgeReading'||(['aiPanelPreview','aiPanelSend'].includes(op)&&
+   body.scene==='knowledge'&&body.backend==='dsh'&&body.reading?.region))
+ const r=await fetch(region?'/knowledge-region':'/api',{method:'POST',headers:{'Content-Type':'application/json','X-Local':document.querySelector('meta[name=local-key]').content},body:JSON.stringify({...body,op,practice:zone})})
  const v=await r.json(); if(!r.ok)throw Error(v.error||'本机操作失败');return v
 }
 let sceneOrder
@@ -360,7 +362,7 @@ function routeCard(r){
 }
 function modelPanel(root,c,message='',tested=new Map()){
  if(c.managed){
-   root.textContent='使用 DeepSeek 账号直连。会话模型请在 DSH 输入框下方选择，默认模型跟随桌面版。'
+   root.textContent='使用 DeepSeek 账号直连。会话模型请在 AI 会话输入框下方选择，默认模型跟随桌面版。'
    return
  }
  const stale=Board.modelsChanged(c.revision)
@@ -369,7 +371,7 @@ function modelPanel(root,c,message='',tested=new Map()){
    '<button class="link" data-model="Refresh">获取模型列表</button></div>'+
    '<div class="modelRow"><select id="'+root.id+'Choice" data-model="Choice"></select>'+
    '<button data-model="Probe">测试远程连接</button><button class="primary" data-model="Save">应用默认</button></div>'+
-   '<small data-model="Hint"></small><small>仅切换当前对话，请点 DSH 输入框下方的模型名。获取列表只查询型号，实际使用权限以服务回复为准。</small>'+
+   '<small data-model="Hint"></small><small>仅切换当前对话，请点 AI 会话输入框下方的模型名。获取列表只查询型号，实际使用权限以服务回复为准。</small>'+
    '<small role="status"></small>'+(stale?'<div class="line"><small>面板需重新连接，已有会话保留原选择。</small><button data-model="Reconnect">重新连接当前面板</button></div>':'')
  const selector=field('Choice'),note=root.querySelector('[role=status]')
  function options(value){
@@ -429,7 +431,7 @@ async function runtimePanel(){
  const catalog=S.available?await api('modelCatalog'):null
  modal(`<div class="stack"><h2>DSH 核心</h2><div id="runtimeRoute">${routeCard(catalog?.runtime||S.runtime)}</div>
  <section id="modelPanel" class="modelPanel" ${catalog?'':'hidden'}></section>
- <div class="line"><h3>工作场景</h3><small>各自绑定原生会话、布局与记忆</small></div>
+ <div class="line"><h3>工作场景</h3><small>各自绑定会话、布局与记忆</small></div>
  <div class="routeList">${Object.entries(S.scenes).map(([k,s])=>button('toScene',s.name,k)).join('')}</div>
  <h3>本地组件</h3><div class="coreParts">
  ${[['任务记录',S.tasks.length+' 项','版本与验收'],['长期记忆',S.memories.filter(m=>m.active).length+' 条有效','按场景匹配'],['协作箱',S.letters.length+' 次移交','摘要与授权'],['成长记录',S.patterns.length+' 组重复问题','反馈与修订']].map(([name,n,hint])=>`<div><b>${name}</b><span>${n}</span><small>${hint}</small></div>`).join('')}
@@ -484,7 +486,7 @@ function help(){
  setMain(heading('指南与备份','共生 · Symbio '+S.version+'　/　'+(practice?'隔离练习区':'正式资料库'),button('backup','创建本地备份','','primary'))+
  `<div class="columns"><section class="panel help"><h2>人与智能，共同进化</h2><p class="info">你决定什么值得记住，共生帮你在下次任务中找回它。各个场景可以分别积累经验，也能通过协作箱传递你选出的摘要。</p>
  <h3>自媒体与视频制作</h3><p>在「自媒体工作台」建立选题与母稿，再到「视频制作」接收。预览 DSH 请求后拆分镜头。选择 ComfyUI 时，可先「仅生成首帧」。在「素材」导入已获授权的图片、视频或录音，也可导出配音单，在对话中用 Sound 配音后接收 WAV。在制作计划选择 WhisperX 对齐中文口播。审看横竖两版样片，再精渲、验收、回传并关联平台稿。导出发布包后仍需手动发布。本机已有示例时，在练习区点「光影示例」或「载入示例」。</p>
- <h3>原生 DSH 与工作区</h3><p>点「组件」或「DSH 会话」进入组件工作台，使用 DeepSeek Harness 自带的输入框、会话侧栏和模型选择。点「引用」核对任务或记忆，只会放进输入框。点「摘取」可取选中文字或最后可见的答复，转为任务、记忆候选或追加到第一张便笺。原生会话中已经发送的内容无法跟随授权撤回。带授权摘要的资料仍使用「经典对话」。</p>
+ <h3>AI 会话与工作区</h3><p>在输入框下方选择 DSH 或 Codex 的模型，保留当前草稿和历史。点圆环选择本轮历史，按 Enter 核对后发送。点「引用」添加任务或记忆，点回复下的「摘取」保存选段或整条回复。通过「历史」打开独立的旧版 DSH。带授权摘要的资料仍使用「经典对话」。</p>
  <h3>按场景摆放组件</h3><p>通过「添加组件」选择需要的面板。拖住标题栏移动，拖右下角缩放。点面板的「⋯」可以填入精确位置和大小，或移除组件。移除只隐藏组件。点「布局」可锁定、撤销、重新排列或恢复默认。窄屏单列有独立的顺序和高度。布局与便笺自动保存在本机。退出前请等保存结束。</p>
  <h3>01　先试再用</h3><p>点击顶部资料区名称切换到练习区，在任一场景新建任务并填入练习。正式库与练习区的数据和统计分开。退出客户端重新打开，默认回到正式库。</p>
  <h3>02　留下一条长期记忆</h3><p>可以先写一个领域目标，也可以在验收后由模型提炼。填写内容、例外和依据，在长期记忆页批准。清空复查日可长期使用。常驻优先参与匹配，其他条目按主题和内容匹配。预览输入可以核对实际采用的版本。在任务中点「查原文与指定记忆」可直接核实原文，手动指定本轮仅可用的条目。</p>

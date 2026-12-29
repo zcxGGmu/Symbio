@@ -9,7 +9,7 @@ const events={addEventListener:(name,fn)=>{handlers[name]=fn}}
 const element=()=>({
  ...events,hidden:false,isConnected:true,firstElementChild:{},dataset:{},style:{},clientWidth:640,clientHeight:400,
  classList:{toggle(){},add(){},remove(){}},contentWindow:{postMessage:m=>posts.push(m)},
- setAttribute(){},querySelector(q){if(q==='.cx-fallback button')return this.fallback??={}},
+ setAttribute(){},querySelector(){return null},
  querySelectorAll:()=>[],scrollIntoView(){},insertAdjacentHTML(){},
  prepend(frame){this.frame=frame},append(slot){slots.push(slot)},remove(){this.isConnected=false}
 })
@@ -26,13 +26,12 @@ $('studio').style={setProperty:(k,v)=>offsets.set(k,v),removeProperty:k=>offsets
 class Observer{observe(){} disconnect(){}}
 const head=()=>$('p-native').firstElementChild.innerHTML
 const selected=new Set()
-let panel,status={},confirm=true,topic='',draft=false,running=false,popup,prompt='核对内容',menu
+let panel,status={},confirm=true,topic='',draft=false,running=false,popup,prompt='核对内容'
 const AiPanel={
  ready:async()=>{},
- switcher:id=>{assert.equal(id,'dsh');return '<button>DSH</button>'},
- backendMenu:(host,anchor,id,change,close)=>{assert.equal(id,'dsh');menu={host,anchor,change,close}},
+ refresh:async()=>true,
  active:(scene,zone)=>selected.has(scene+'/'+zone),
- mount(ctx){assert.equal(ctx.box,$('nativeBox'));panel=ctx;return this.active(ctx.scene,ctx.practice)},
+ mount(ctx){assert.equal(ctx.box,$('nativeBox'));panel=ctx;return true},
  select(scene,zone,backend){
    if(running)return false
    if(backend==='codex')selected.add(scene+'/'+zone)
@@ -71,92 +70,65 @@ async function click(board,k=''){
 function emit(slot,scene,event,data={}){
  handlers.message({origin:'local',source:slot.frame.contentWindow,data:{type:'symbio-native',scene,event,...data}})
 }
-const anchor={left:300,top:330,bottom:360}
-// Exercise the injected script separately. DSH can replace its entire toolbar
-// while hydrating or opening a conversation, even if the iframe stays mounted.
+// The legacy frame reports draft presence but never sends its contents.
 function verifyComposer(scene){
  const sent=[],listeners={},parent={postMessage:(m,to)=>{assert.equal(to,'local');sent.push(m)}}
- let row=null,trigger,count=0,insertions=0,poll
- const input={textContent:'',closest:sel=>{
-   assert.equal(sel,'[data-composer-card]')
-   return {querySelector:()=>row}
- }}
- const document={querySelector:()=>input,createElement(tag){
-   assert.equal(tag,'button');count++
-   return {style:{},setAttribute(k,v){this[k]=v},getBoundingClientRect:()=>anchor,
-     addEventListener(k,fn){this[k]=fn},remove(){this.parentNode=null;this.isConnected=false}}
- }}
- const env={config:{origin:'local',scene,existing:[]},document,window:{parent},parent,
-   localStorage:{getItem:()=>null},addEventListener:(k,fn)=>{listeners[k]=fn},setInterval:fn=>{poll=fn}}
+ const input={textContent:''}
+ const env={config:{origin:'local',scene,existing:[]},document:{querySelector:()=>input},window:{parent},parent,
+   localStorage:{getItem:()=>null},addEventListener:(k,fn)=>{listeners[k]=fn},setInterval(){}}
  vm.runInNewContext(readFileSync(require.resolve('./frame-bridge.js'),'utf8')+'\nsymbioFrame(config)',env)
  listeners.DOMContentLoaded()
- const toolbar=()=>({prepend(b){insertions++;trigger=b;b.parentNode=this;b.isConnected=true}})
- row=toolbar();poll();poll()
- assert.equal(insertions,1)
- assert.equal(trigger['aria-label'],'切换后端，当前 DSH')
- row=toolbar();poll()
- assert.equal(count,1)
- assert.equal(insertions,2)
  input.textContent='未发送的私有草稿'
- trigger.click({preventDefault(){},stopPropagation(){}})
- assert.equal(sent.at(-2).draft,true)
- assert.equal(sent.at(-1).event,'backendMenu')
- assert.equal(sent.at(-1).anchor.top,330)
+ listeners.input()
+ assert.equal(sent.at(-1).draft,true)
  assert(!JSON.stringify(sent).includes(input.textContent))
- const message={source:parent,origin:'local',data:{type:'symbio-panel',event:'backendClosed',scene}}
+ const message={source:parent,origin:'local',data:{type:'symbio-panel',event:'ping',scene}}
  listeners.message({...message,origin:'wrong'})
- assert.equal(trigger['aria-expanded'],'true')
+ assert.equal(sent.at(-1).event,'draft')
  listeners.message(message)
- assert.equal(trigger['aria-expanded'],'false')
- row=null;poll()
- assert.deepEqual(sent.filter(x=>x.event==='backendAttached').map(x=>x.attached),[false,true,false])
-}
-async function chooseCodex(slot,scene='read'){
- menu=null
- emit(slot,scene,'backendMenu',{anchor})
- assert.equal(menu.host,slot)
- assert.equal(menu.anchor.left,anchor.left)
- menu.close(true)
- menu.change()
- menu=null
- await tick()
+ assert.equal(sent.at(-1).event,'ready')
 }
 async function verify(){
  verifyComposer('read');verifyComposer('knowledge')
  board.follow('home');await tick()
+ assert.deepEqual(opens,[])
+ assert.equal(panel.scene,'read')
+ assert.match(head(),/AI 会话/)
+ const shared=panel
+ AiPanel.select('read',false,'codex')
+ assert.equal(panel,shared)
+ assert.equal(panel.onLegacy(),true)
+ await tick()
  assert.deepEqual(opens,[['read',false]])
  const first=slots[0]
  emit(first,'read','ready')
- assert.doesNotMatch(head(),/toCodex|切到 Codex/)
- emit(first,'read','backendAttached',{attached:true})
- for(const a of [null,{...anchor,left:-1},{...anchor,top:Infinity},{...anchor,bottom:700}]){
-   emit(first,'read','backendMenu',{anchor:a})
-   assert.equal(menu,undefined)
- }
- const data={type:'symbio-native',scene:'read',event:'backendMenu',anchor}
+ assert.match(head(),/返回统一会话/)
+ const data={type:'symbio-native',scene:'read',event:'error',message:'invalid'}
  handlers.message({origin:'wrong',source:first.frame.contentWindow,data})
  handlers.message({origin:'local',source:{},data})
- emit(first,'invest','backendMenu',{anchor})
- assert.equal(menu,undefined)
+ emit(first,'invest','error',{message:'invalid'})
+ assert.equal(alerts.length,0)
  for(status of [{busy:true},{warning:true}]){
-   await chooseCodex(first)
+   await click('shared')
    assert.match(alerts.pop(),/同步/)
    assert.equal(first.hidden,false)
  }
  status={online:true}
  emit(first,'read','draft',{draft:true})
- confirm=false;await chooseCodex(first)
+ confirm=false;await click('shared')
  assert.equal(first.hidden,false)
- confirm=true;await chooseCodex(first)
+ confirm=true;await click('shared')
  assert.equal(first.hidden,true)
- emit(first,'read','backendMenu',{anchor})
- assert.equal(menu,null)
+ emit(first,'read','error',{message:'hidden'})
+ assert.equal(alerts.length,0)
  assert.doesNotMatch(head(),/toCodex|extract|reload/)
  assert.match(head(),/expand/)
  assert.equal(await board.prepareExit(),'draft')
  emit(first,'read','draft',{draft:false})
  const current=panel
- current.onExtract('文字')
+ current.onExtract('文字',null,'dsh')
+ assert.match(popup.body,/read · DSH/)
+ current.onExtract('文字',null,'codex')
  assert.match(popup.body,/read · Codex/)
  await click('citeTask','item')
  assert.equal(popup.label,'填入 Codex')
@@ -166,19 +138,18 @@ async function verify(){
  await click('citeTask','item');await popup.save()
  assert.deepEqual(drafts,[['read',false,'已变化']])
  assert(!posts.some(m=>m.event==='insert'))
- assert.equal(await board.reconnect(),false)
+ assert.equal(await board.reconnect(),true)
  running=true
- assert.equal(current.onSwitch(),false)
  assert.equal(await board.prepareExit(),'saving')
  running=false;draft=true
  assert.equal(await board.prepareExit(),'draft')
  draft=false
- assert.equal(current.onSwitch(),true)
+ assert.equal(current.onLegacy(),true)
  assert.equal(first.hidden,false)
  assert.equal(slots.length,1)
  assert.equal(await board.prepareExit(),'ready')
  await assert.rejects(popup.save(),/重新选择/)
- assert.equal(current.onSwitch(),false)
+ assert.equal(current.onLegacy(),false)
  const before=popup
  current.onExtract('已关闭的会话')
  assert.equal(popup,before)
@@ -188,31 +159,27 @@ async function verify(){
 
  let finish
  status=new Promise(done=>{finish=done})
- await chooseCodex(first)
+ await click('shared')
  env.practice=true;board.follow('home');await tick()
  finish({online:true});await tick()
- assert.equal(selected.size,0)
- assert.deepEqual(opens.at(-1),['read',true])
+ assert.equal(AiPanel.active('read',true),false)
+ assert.equal(panel.practice,true)
  AiPanel.select('invest',true,'codex')
  env.scene='invest';board.follow('home');board.investChat(true)
- assert.equal(opens.length,2)
+ assert.equal(opens.length,1)
  assert.match(head(),/investClose/)
  assert.equal(offsets.get('--invest-start'),'114px')
  assert.equal(offsets.get('--invest-end'),'45px')
  bar.bottom=34
  handlers.scroll()
  assert.equal(offsets.get('--invest-start'),'54px')
- assert.equal(panel.onSwitch(),true)
+ assert.equal(panel.onLegacy(),true)
  await tick()
  assert.deepEqual(opens.at(-1),['invest',true])
  assert.doesNotMatch(head(),/toCodex|切到 Codex/)
  status={online:false}
- slots.at(-1).fallback.onclick()
- assert.equal(menu.host,slots.at(-1))
- menu.change();menu=null;await tick()
+ await click('shared')
  assert.equal(slots.at(-1).hidden,true)
- confirm=false
- assert.throws(()=>board.insertInvest('材料'),/取消/)
  confirm=true;board.insertInvest('材料')
  assert.deepEqual(drafts.at(-1),['invest',true,'材料'])
  const closed=panel
@@ -220,23 +187,28 @@ async function verify(){
  assert.equal(offsets.size,0)
  assert.equal(handlers.scroll,undefined)
  assert.equal(panel,null)
- assert.equal(closed.onSwitch(),false)
+ assert.equal(closed.onLegacy(),false)
  assert.throws(()=>board.insertInvest('材料'),/先打开/)
 
  AiPanel.select('review',true,'codex')
  env.scene='review';board.follow('home');await tick()
  const review=panel
- assert.equal(opens.length,3)
+ assert.equal(opens.length,2)
  board.insertReview('复盘')
  assert.deepEqual(drafts.at(-1),['review',true,'复盘'])
  topic='knowledge';board.showReviewChat();await tick()
+ assert.equal(board.knowledgeSession(),'dsh-knowledge')
+ const initial=panel
+ assert.equal(await board.chooseKnowledge('Codex'),true)
+ assert.equal(panel,initial)
+ assert.equal(board.knowledgeSession(),'codex-knowledge')
+ assert.equal(panel.onLegacy(),true)
+ await tick()
  assert.equal(panel,null)
- assert.equal(review.onSwitch(),false)
+ assert.equal(review.onLegacy(),false)
  assert.doesNotMatch(head(),/toCodex/)
  assert.deepEqual(opens.at(-1),['knowledge',true])
  emit(slots.at(-1),'knowledge','ready')
- emit(slots.at(-1),'knowledge','backendAttached',{attached:true})
- assert.ok(slots.at(-1).fallback)
  board.insertReview('知识')
  assert.equal(posts.at(-1).scene,'knowledge')
  assert.equal(posts.at(-1).text,'知识')
@@ -252,19 +224,19 @@ async function verify(){
  assert.equal(drafts.length,3)
  const knowledge=slots.at(-1)
  status={online:true,busy:true}
- await chooseCodex(knowledge,'knowledge')
+ await click('shared')
  assert.equal(panel,null)
  status={online:true}
  env.Knowledge.confirming=()=>true
- await chooseCodex(knowledge,'knowledge')
+ await click('shared')
  assert.equal(panel,null)
  env.Knowledge.confirming=()=>false
- await chooseCodex(knowledge,'knowledge')
+ await click('shared')
  assert.equal(panel.scene,'knowledge')
  assert.equal(board.knowledgeSession(),'codex-knowledge')
  assert.ok(board.knowledgeLive())
  assert.equal(knowledge.hidden,true)
- assert.match(head(),/知识收集 · Codex/)
+ assert.match(head(),/知识收集 · AI 会话/)
  activeDocument.version=2
  panel.onExtract('无效版本',{id:activeDocument.id,version:1,epoch:1})
  assert.equal(organized,'研读记录')
@@ -279,11 +251,11 @@ async function verify(){
  await board.insertReview('论文问题')
  assert.deepEqual(drafts.at(-1),['knowledge',true,'论文问题'])
  const switched=panel
- assert.equal(switched.onSwitch(),true)
+ assert.equal(switched.onLegacy(),true)
  assert.equal(knowledge.hidden,false)
  assert.equal(AiPanel.active('review',true),true)
  assert.equal(board.knowledgeSession(),'')
- assert.equal(switched.onSwitch(),false)
+ assert.equal(switched.onLegacy(),false)
  switched.onExtract('过期')
  assert.equal(organized,'Codex 研读记录')
 

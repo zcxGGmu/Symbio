@@ -47,7 +47,7 @@ const env=vm.createContext({
  document:{createElement(){
    const controls={}
    return {querySelectorAll:()=>[],remove(){this.removed=true},
-     querySelector:q=>controls[q]??={style:{},focus(){}},closest:()=>null}
+     querySelector:q=>q==='.cx-sheet'?null:controls[q]??={style:{},focus(){},setAttribute(){}},closest:()=>null}
  }},
  icon:()=>'',html:String,sc:String,toast:()=>{},
  api(op,d,zone){return new Promise(resolve=>requests.push({op,d,zone,resolve}))}
@@ -56,12 +56,11 @@ const ui=vm.runInContext(fs.readFileSync('ai_providers/panel.js','utf8')+'\nAiPa
 let el
 const mount=p=>ui.mount({scene:'read',practice:p,box:{append:n=>el=n}})
 const resolve=(r,id)=>r.resolve({scene:'read',practice:r.zone,id,rev:1,backend:'codex',
-   models:['sample'],efforts:['medium'],turns:[],history:[]})
+   groups:['dsh','codex'].map(id=>({id,models:[{id:id+'-test',efforts:['medium'],effort:'medium'}]})),turns:[],history:[]})
 ;(async()=>{
- assert.equal(mount(false),false)
- assert.equal(requests.length,0)
- assert.equal(ui.select('read',false,'codex'),true)
  assert.equal(mount(false),true)
+ assert.equal(requests[0].d.catalog,true)
+ assert.equal(ui.active('read',false),false)
  const old=el
  ui.hide()
  ui.select('read',true,'codex')
@@ -75,15 +74,28 @@ const resolve=(r,id)=>r.resolve({scene:'read',practice:r.zone,id,rev:1,backend:'
  assert.ok(old.removed)
  assert.equal(el.querySelector('textarea').value,'private-draft')
  assert.ok(ui.hasDraft())
+ const composer=el.querySelector('textarea')
+ assert.equal(ui.insert('read',true,'private-quote','引用'),true)
+ assert.equal(composer.value,'private-draft')
+ el.onclick({target:{closest:()=>({dataset:{cx:'preview'}})}})
+ assert.equal(requests[2].d.backend,'codex')
+ assert.equal(requests[2].d.text,'private-draft\n\nprivate-quote')
  assert.equal(ui.select('read',true,'dsh'),true)
- assert.equal(mount(true),false)
+ assert.equal(el.querySelector('textarea'),composer)
+ assert.equal(composer.value,'private-draft')
  assert.equal(ui.hasDraft(),true)
- ui.select('read',true,'codex')
+ requests[2].resolve({ticket:'stale',runtime:{model:'codex-test'}})
+ await tick()
+ assert.equal(ui.select('read',true,'codex'),true)
+ assert.equal(el.querySelector('textarea'),composer)
+ assert.equal(el.querySelector('textarea').value,'private-draft')
+ ui.hide()
  mount(true)
- resolve(requests[2],'practice')
+ resolve(requests[3],'practice')
  await tick()
  assert.equal(el.querySelector('textarea').value,'private-draft')
- assert.ok(![...prefs.values()].join('').includes('private-draft'))
- assert.deepEqual(requests.map(x=>x.op),Array(3).fill('aiPanelOpen'))
+ assert.ok(![...prefs.values()].join('').includes('private-'))
+ assert.ok(el.querySelector('.cx-chips').innerHTML.includes('引用'))
+ assert.deepEqual(requests.map(x=>x.op),['aiPanelOpen','aiPanelOpen','aiPanelPreview','aiPanelOpen'])
 })().catch(e=>{console.error(e);process.exitCode=1})
 """

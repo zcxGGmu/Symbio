@@ -26,7 +26,8 @@
                 return;
             }
             NSString *name=m.body[@"snapshot"];
-            if(![@[@"home",@"inspiration",@"drawer",@"home-light",@"inspiration-light",@"review",@"review-alt",@"compare",@"material",@"reading",@"evidence",@"codex",@"shelf",@"folder",@"collected",@"illustrated"] containsObject:name])exit(2);
+            if(![@[@"home",@"inspiration",@"drawer",@"home-light",@"inspiration-light",@"review",@"review-alt",@"compare",@"material",@"reading",@"evidence",@"codex",@"shelf",@"folder",@"collected",@"illustrated",
+                   @"chat-inspiration",@"chat-read",@"chat-invest",@"chat-video",@"chat-media",@"chat-career",@"chat-film",@"chat-radar",@"chat-review",@"chat-knowledge"] containsObject:name])exit(2);
             NSString *folder=NSProcessInfo.processInfo.environment[@"SYMBIO_TEST_SHOTS"];
             void (^done)(void)=^{
                 [self.board evaluateJavaScript:@"window.snapshotDone()" completionHandler:nil];

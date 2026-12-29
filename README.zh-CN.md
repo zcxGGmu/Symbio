@@ -111,9 +111,11 @@ DSH 找到 [22 页的首版论文](https://arxiv.org/pdf/2501.12948v1)、[中文
 
 ## Agent 后端
 
-源码版的 AI 会话支持 **DeepSeek Harness（DSH）** 和 **Codex**，两者各自保留历史。Codex 目前支持文字会话，任务起草、AI 研读和日报仍由 DSH 提供。后续计划接入 **Claude Code、OpenClaw、Hermes** 等。
+**源码版的 DeepSeek Harness（DSH）和 Codex 共用一个对话窗口。** 默认由 DSH 回复。想让 Codex 接着回答，在输入框下方选择 Codex 的模型即可。草稿和之前的回复都留在原处。点圆环勾选本轮要带上的历史，预览后再确认发送。
 
-[![会话输入框右下角的后端菜单。左侧是尚未发送的 Codex 问题，右侧是任务和便笺。](docs/images/ai-chat.png)](docs/images/ai-chat.png)
+九个场景都用这套会话面板，记录按场景和资料区分开。任务起草和日报仍由 DSH 提供。后续计划接入 **Claude Code、OpenClaw、Hermes** 等。
+
+[![灵感收集工作台，AI 会话下方的模型菜单可切换 Codex 和 DSH，右侧保留工作区与便笺。](docs/images/ai-chat.png)](docs/images/ai-chat.png)
 
 **记录保存在本机，模型推理会联网。** 发送的内容可能包括消息、相关历史、场景指令和引用材料，练习区也一样。启用定时日报后，计划任务也会调用远程模型。[连接与发送范围][backend] · [本地存储和备份][restore]
 
@@ -134,7 +136,7 @@ Symbio 面向 macOS、Windows 和 Linux，**目前仅适配 macOS**。上面的�
 | 模块 | 入口 |
 | :--- | :--- |
 | 客户端与本机服务 | [AppKit / WebKit](app/Symbio.m) · [Python 服务](app/server.py) · [构建 DMG](app/packaging/README.md) |
-| 会话与推理 | [原生会话](app/native_host.py) · [Codex](app/ai_providers/) · [起草引擎](app/engine.py) · [DSH 路由](dsh-core/dsh_route.py) |
+| 会话与推理 | [统一会话](app/ai_providers/) · [旧版 DSH](app/native_host.py) · [起草引擎](app/engine.py) · [DSH 路由](dsh-core/dsh_route.py) |
 | 任务与记忆 | [版本与授权](app/desk.py) · [记忆与反馈](app/learning.py) · [布局](app/boards.py) · [场景定义](app/scenes.py) · [场景技能](workspace/.dsh/skills/) |
 | 专用工作台 | [书籍阅读](app/books/) · [投资体系](app/investment/) · [新闻来源](docs/news-sources.md) · [创作工具](docs/creator-studio/README.md) |
 
@@ -162,7 +164,7 @@ Symbio 面向 macOS、Windows 和 Linux，**目前仅适配 macOS**。上面的�
 [editor]: docs/creator-studio/README.md#在自媒体工作台立项
 [handoff]: USER_GUIDE.md#场景之间怎样合作
 [cases]: USER_GUIDE.md#九个场景的任务示例
-[components]: USER_GUIDE.md#自由摆放组件和原生会话
+[components]: USER_GUIDE.md#自由摆放组件和统一会话
 [appearance]: USER_GUIDE.md#外观
 [week]: USER_GUIDE.md#练习一--把周复盘变成一次小实验
 [memory]: USER_GUIDE.md#资料怎样长期积累

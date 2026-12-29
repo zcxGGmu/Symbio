@@ -309,7 +309,7 @@ const Daily=(()=>{
     tool('size','切换字号','size')+tool('theme','全局外观设置','sun')+tool('focus',x.focus?'退出专注':'专注阅读',x.focus?'exit':'focus')+'</div>'+
     '<div id="dnRange">'+rangeInfo(x)+'</div><div class="dn-progress"><i id="dnBar"></i></div><div id="dnScroll">'+(r?story(x):placeholder(x))+'</div>'+
     (r?'<div class="dn-footer">'+button('jump','原文出处','link','dnRefs')+'<div class="dn-spacer"></div>'+button('copy','复制全文','copy')+
-      button('note','存为笔记','newmem')+button('ask','问 DSH','panel','','dn-primary')+'</div>':'')+'</div></div>'
+      button('note','存为笔记','newmem')+button('ask','问 AI','panel','','dn-primary')+'</div>':'')+'</div></div>'
    $('dnSearch').oninput=e=>{x.search=e.target.value;$('dnDates').innerHTML=dates(x)}
    $('dnScroll').onscroll=()=>{
      const box=$('dnScroll')
@@ -328,7 +328,7 @@ const Daily=(()=>{
       toast(result.enabled?(result.registered?'已启用每日生成':'计划未运行，请核对登录项'):'已关闭自动生成')
     })
  }
- // Restore the visible paragraph after toggling the native DSH pane or font.
+ // Restore the visible paragraph after toggling the conversation pane or font.
  function bookmark(){
    const box=$('dnScroll')
    if(!current||!box||!box.scrollTop)return ()=>{}

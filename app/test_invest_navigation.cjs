@@ -105,7 +105,7 @@ async function navigation(){
   assert.equal(studio.hidden,false)
   assert.equal(press('k',{ctrlKey:true}),false)
   invest.preview()
-  assert.match(dialog.innerHTML,/核对材料后填入 DSH/)
+  assert.match(dialog.innerHTML,/核对材料后填入 AI 会话/)
   assert.equal(press('Escape'),false)
   fields['#quoteInput'].value='合成引用'
   click('insert')
