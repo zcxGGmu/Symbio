@@ -138,7 +138,7 @@
 #shome[data-rail] #railDrawer{position:fixed;inset:0;margin:0;padding:0;width:max(196px,var(--rail-full));height:100dvh;max-height:none;border:0;border-radius:0}
 #shome[data-rail] #railDrawer #hscenes{width:100%;position:static}
 #shome:has(#railDrawer[open]){overflow:hidden}
-#shome[data-rail].invest-mode #investmentViewport{display:block;overflow:auto;height:calc(100dvh - var(--nav-height))}
+#shome[data-rail].invest-mode #investmentViewport{display:block;container-type:inline-size;overflow:auto;height:calc(100dvh - var(--nav-height))}
 @media(max-height:690px){
  #shome[data-rail] #hscenes{--entry:30px}
 }

@@ -14,7 +14,7 @@ from test_invest_payload import SCRIPTS, web_checks
 from test_invest_reports import ReportFixture
 
 APP = Path(__file__).resolve().parent
-ALLOWED = {'investStore', 'investAlerts', 'investDiscover', 'investRunList', 'investReportList', 'investReportRead',
+ALLOWED = {'investStore', 'investStatements', 'investWire', 'investAlerts', 'investDiscover', 'investRunList', 'investReportList', 'investReportRead',
            'investReportCompare', 'investStepPreview', 'investStepGenerate', 'investRunRead'}
 
 HEAD = """<!doctype html><html><head><meta charset="utf-8">
@@ -52,17 +52,42 @@ const click=async (act,v)=>(await wait(btn(act,v))).click()
 const check=(ok,label)=>{if(!ok)throw Error(label)}
 async function walk(){
   home()
+  await wait('#mistQuestion')
+  const host=$('investment')
+  check(root.querySelectorAll('.mist-pages [data-i="page"]').length===7,'available pages')
+  for(const theme of ['黑金','冰蓝','雾紫深色','雾紫浅色']){
+    await click('layoutMenu')
+    await click('theme',theme)
+    for(const layout of ['三栏盘口','专注布局']){
+      await click('layoutMenu')
+      await click('layout',layout)
+      for(const name of ['盯盘','研究','资讯','量化','组合','简报','AI 投研']){
+        await click('page',name)
+        check(q('.mist-pages .on').dataset.v===name&&host.dataset.theme===theme,'page '+name+' '+theme)
+        if(name==='盯盘'){
+          check(q('.desk').classList.contains('triple')===(layout==='三栏盘口'),'layout')
+          const style=getComputedStyle(host),colors=['--up','--down'].map(k=>style.getPropertyValue(k))
+          host.dataset.ui='classic'
+          check(colors[0]!==colors[1]&&colors.every((v,i)=>v===style.getPropertyValue(['--up','--down'][i])),'sign colors')
+          host.dataset.ui='lanhuan'
+        }
+      }
+    }
+  }
   const box=await wait('#mistQuestion')
   box.focus()
   box.value='请核对目前的变化和反向证据'
   box.dispatchEvent(new Event('input'))
-  box.setSelectionRange(2,6)
+  box.setSelectionRange(2,7,'backward')
+  host.dataset.ui='classic'
+  host.dataset.ui='lanhuan'
+  check(root.activeElement===box&&box.selectionDirection==='backward','keep editor')
   check(Invest.closeState()==='draft','draft')
   Invest.components()
   check(!q('#mistQuestion'),'unmount')
   Invest.back()
   const back=await wait('#mistQuestion')
-  check(back.selectionStart===2&&back.selectionEnd===6&&back.value===box.value,'selection')
+  check(back.selectionStart===2&&back.selectionEnd===7&&back.selectionDirection==='backward'&&back.value===box.value,'selection')
   back.value=''
   back.dispatchEvent(new Event('input'))
   check(Invest.closeState()==='ready','cleared')
@@ -119,7 +144,9 @@ def page(old, new):
     end = (f"const oldEdition={json.dumps(old)},newEdition={json.dumps(new)};"
            f"const css=document.createElement('style');css.textContent={style};"
            "$('investment').shadowRoot.prepend(css);")
-    return HEAD + ''.join('<script>' + s + '</script>' for s in scripts + [end + FLOW]) + '</body></html>'
+    tokens = ''.join((APP / name).read_text() for name in ('appearance.css', 'lanhuan.css'))
+    head = HEAD.replace('<html>', '<html data-ui="lanhuan">').replace('id="investment"', 'id="investment" data-ui="lanhuan"')
+    return head.replace('</style>', tokens + '</style>') + ''.join('<script>' + s + '</script>' for s in scripts + [end + FLOW]) + '</body></html>'
 
 
 def drive(exe, path, send):

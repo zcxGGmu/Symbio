@@ -198,7 +198,40 @@ const Board=(()=>{
    if(!show){hidePanel();return}
    mount()
  }
+ // The secondary toolbar, guide, research path and ticker can all change
+ // independently of the window, including while the 840px viewport scrolls.
+ let releaseDrawer
+ function trackDrawer(){
+   const viewport=$('investmentViewport'),terminal=$('investment').shadowRoot.querySelector('.terminal')
+   const style=$('studio').style
+   function fit(){
+     const bounds=viewport.getBoundingClientRect()
+     const start=Array.from(terminal.querySelectorAll(':scope > :is(nav,.mist-guide,.mist-path)')).at(-1)
+     const end=terminal.querySelector(':scope > footer')
+     style.setProperty('--invest-start',Math.max(bounds.top,start?.getBoundingClientRect().bottom||0)+'px')
+     style.setProperty('--invest-end',Math.max(0,innerHeight-(end?.getBoundingClientRect().top??innerHeight))+'px')
+   }
+   const size=new ResizeObserver(fit)
+   function bind(){
+     size.disconnect()
+     size.observe(viewport)
+     for(const strip of terminal.querySelectorAll(':scope > :is(nav,.mist-guide,.mist-path,footer)'))size.observe(strip)
+     fit()
+   }
+   const children=new MutationObserver(bind)
+   children.observe(terminal,{childList:true})
+   viewport.addEventListener('scroll',fit)
+   bind()
+   return ()=>{
+     size.disconnect()
+     children.disconnect()
+     viewport.removeEventListener('scroll',fit)
+     style.removeProperty('--invest-start')
+     style.removeProperty('--invest-end')
+   }
+ }
  function investHeader(){
+   releaseDrawer??=trackDrawer()
    const head=build('native').firstElementChild
    const tools=isCodex()?'':control('reload','','重新连接 DSH','reload','only')
    head.innerHTML='<b>✦　'+backendName()+(isCodex()?'':'　<i id="nativeLamp"></i>')+'</b><div class="panelTools"><button class="bc" id="investQuote">引用当前页</button>'+tools+'<button class="bc only" id="investClose" aria-label="关闭投资会话">'+glyph('cross')+'</button></div>'
@@ -266,6 +299,7 @@ const Board=(()=>{
    $('nativeLamp').title=f.online?(f.runtime?.model?'面板默认 · '+f.runtime.model:'DSH')+' · '+(f.id?f.id.slice(-8):'新会话'):'未连接'
  }
  function hidePanel(){
+   releaseDrawer?.();releaseDrawer=null
    mounted=null
    AiPanel.hide()
    for(const f of frames.values()){

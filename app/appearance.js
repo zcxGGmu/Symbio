@@ -17,7 +17,7 @@ const Appearance=(()=>{
    root.dataset.ui=next
    if(!panel)return
    // Shadow trees inherit tokens, but need an explicit selector on the live host.
-   for(const host of document.querySelectorAll('#production'))host.dataset.ui=next
+   for(const host of document.querySelectorAll('#production,#investment'))host.dataset.ui=next
    for(const b of panel.querySelectorAll('[data-interface]'))b.setAttribute('aria-pressed',b.dataset.interface===next)
    if(save){
      try{

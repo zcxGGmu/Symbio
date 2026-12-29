@@ -238,3 +238,17 @@ body.invest-mode #p-native .sizer{display:none}
 [data-ui=lanhuan] .component-board #main .item:focus-visible{background:var(--lh-selected)}
 [data-ui=lanhuan] .component-board #main .tasks .tools{gap:8px;flex-wrap:wrap}
 [data-ui=lanhuan] .component-board #main .tasks .tools :is(input,select){font:var(--lh-control);min-height:var(--lh-height)}
+
+/* Bound the investment drawer to the visible trading area. */
+[data-ui=lanhuan] #shome.invest-mode #studio.canvas:not([hidden]){
+ top:var(--invest-start,var(--nav-height));bottom:var(--invest-end,0);box-shadow:-12px 0 32px #03091626
+}
+[data-ui=lanhuan] #shome.invest-mode #studio #p-native{border-color:var(--lh-line);background:var(--lh-panel)}
+[data-ui=lanhuan] #shome.invest-mode #p-native .widgetHead{
+ background:var(--lh-surface);color:var(--lh-text);border-color:var(--lh-rule);font:var(--lh-heading)
+}
+[data-ui=lanhuan] #shome.invest-mode #p-native .widgetHead button{
+ background:var(--lh-field);color:var(--lh-body);border-radius:18px;font:var(--lh-control)
+}
+[data-ui=lanhuan] #shome.invest-mode #p-native .widgetHead #investQuote{background:var(--lh-selected);color:var(--lh-primary)}
+[data-ui=lanhuan] #shome.invest-mode #p-native .widgetHead button:focus-visible{outline:2px solid var(--lh-primary)}

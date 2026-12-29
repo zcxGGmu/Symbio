@@ -2982,3 +2982,75 @@ dialog:has(.mist-panel[data-panel=route]){width:min(860px,calc(100vw - 28px))}
  .bookHead{padding:5px 8px;gap:2px 4px}
  .bookHead button{font-size:11px;padding-inline:5px}
 }
+
+/* Keep all four local palettes, including the canvas and price variables.
+   Only the controls and surface treatments follow the desktop interface. */
+:host([data-ui=lanhuan]){
+ --radius:var(--lh-radius);--control-radius:9px;
+ --wash:color-mix(in srgb,var(--a) 7%,var(--panel));
+ --choice:color-mix(in srgb,var(--a) 15%,var(--panel));
+ --rim:color-mix(in srgb,var(--a) 22%,var(--line));
+ --tint:linear-gradient(140deg,var(--wash),var(--panel) 76%);
+ font-family:var(--lh-font);font-variant-numeric:tabular-nums;
+ & button{transition:color var(--lh-speed),background-color var(--lh-speed)}
+ & :is(button,input,select,textarea):focus-visible{outline:2px solid var(--a);outline-offset:-2px}
+ & button.primary{border-radius:18px}
+ & .terminal>.onboard{
+   background:radial-gradient(ellipse at 50% 27%,var(--choice),transparent 63%),var(--bg);gap:24px
+ }
+ & .onboard h2,& .mist-column h1{font-weight:570;font-size:clamp(23px,3cqi,29px);letter-spacing:.02em}
+ & .onboard>div{gap:9px}
+ & .onboard button{padding:8px 14px;border-radius:21px;font:var(--lh-control)}
+ & .onboard button:not(.primary){border:1px solid var(--rim);background:var(--panel);color:var(--fg)}
+ & .onboard button:not(.primary):hover{background:var(--choice)}
+ /* Only the navigation fits the visible scrollport. Other rows retain the
+    complete trading width, including when the viewport is below 840px. */
+ & .terminal{grid-template-columns:min(100%,100cqi) minmax(0,1fr)}
+ & .terminal>:not(nav){grid-column:1/-1}
+ & .terminal>nav.mist-bar{position:sticky;left:0;padding-inline:var(--lh-gutter);min-height:var(--lh-toolbar);gap:8px}
+ & .mist-bar .mist-brand{
+   padding:0;width:32px;min-width:32px;height:32px;border-radius:10px;justify-content:center;color:var(--dim)
+ }
+ & .mist-brand :is(svg,strong){display:none}
+ & .mist-brand:before{content:"←";font-size:18px}
+ & .mist-pages{align-self:center;overflow-x:auto;min-width:0}
+ & .mist-pages button{
+   flex:none;height:32px;padding:3px clamp(7px,.86vw,15px);font:var(--lh-control);border-radius:18px
+ }
+ & .mist-pages button.on:after,& :is(.watch,.box) .tabs button.on:after{display:none}
+ & .mist-pages button.on,& :is(.watch,.box) .tabs button.on,& .controls button.on,& .mist-side button.active{
+   color:var(--a);background:var(--choice);box-shadow:inset 0 0 0 1px var(--rim);font-weight:560
+ }
+ & .mist-tools button{border-radius:17px}
+ & .mist-tools .mist-zone{font:var(--lh-minor);border-radius:10px}
+ & .mist-path,& .terminal>footer{font:var(--lh-minor)}
+ & .mist-side,& .stocks,& .watch{background:var(--tint);border-color:var(--line)}
+ & .mist-side .mist-new{justify-content:center}
+ & .mist-quick>button,& .choices button{border-radius:20px;font:var(--lh-control)}
+ & .mist-landing{background:radial-gradient(ellipse 80% 58% at 50% 8%,var(--choice),transparent),var(--bg)}
+ & .mist-composer{border-radius:21px;background:var(--panel);border-color:var(--rim);box-shadow:var(--lh-shadow)}
+ & .mist-composer:focus-within{border-color:var(--a)}
+ & .mist-composer textarea,& .mist-thread{font:var(--lh-copy)}
+ & .mist-submit.primary{padding:0;border-radius:50%;height:36px;width:36px}
+ & .mist-answer{line-height:1.8;padding:var(--lh-inset)}
+ & :is(.watch,.book)>header{padding-inline:13px;border-color:var(--line)}
+ & :is(.watch,.book)>header strong{font:var(--lh-heading)}
+ & :is(.watch,.box) .tabs{gap:3px;padding:3px 8px;border-color:var(--line);background:transparent}
+ & :is(.watch,.box) .tabs button,& .controls button:not(.step){
+   font:var(--lh-minor);padding:3px 8px;border-radius:16px;min-height:26px;gap:4px
+ }
+ & .controls{gap:3px;overflow-x:auto;min-width:0}
+ & .stockrow.selected{background:var(--choice);border-radius:10px}
+ & .dock{gap:8px;padding:8px}
+ & .dock .box,& .breadth{border:1px solid var(--line);border-radius:12px;background:var(--tint)}
+ & .dock .box>header,& .breadth>header{font:var(--lh-control);background:transparent}
+ & dialog{border:1px solid var(--rim);border-radius:var(--radius);box-shadow:0 16px 50px #080d2226}
+ & dialog>header{font:var(--lh-heading);background:var(--tint)}
+ & dialog :is(input,select,textarea){border-radius:10px}
+ & dialog .mist-pref-grid button.active{background:var(--choice);border-color:var(--a)}
+}
+@container terminal (max-width:980px){
+ :host([data-ui=lanhuan]) .terminal>nav.mist-bar{padding-inline:10px;gap:4px}
+ :host([data-ui=lanhuan]) .mist-pages button{padding-inline:6px}
+ :host([data-ui=lanhuan]) .controls button:not(.step){padding-inline:5px}
+}

@@ -83,6 +83,59 @@
    await click('#closeSettings')
    await sleep()
  }
+ async function checkInvestment(){
+   const host=$('investment'),root=host.shadowRoot,find=s=>root.querySelector(s)
+   const press=(action,value)=>shadowClick(root,'[data-i="'+action+'"]'+(value?'[data-v="'+value+'"]':''))
+   await press('demo')
+   const palette=host.dataset.theme
+   const tools=find('nav .mist-tools')
+   assert(tools.getBoundingClientRect().right<=innerWidth,'investment tools clipped')
+   assert(host.dataset.ui==='lanhuan'&&find('.graph canvas'),'market terminal')
+   for(const theme of ['黑金','冰蓝','雾紫深色','雾紫浅色']){
+     await press('layoutMenu')
+     await press('theme',theme)
+     for(const layout of ['三栏盘口','专注布局']){
+       await press('layoutMenu')
+       await press('layout',layout)
+       assert(host.dataset.theme===theme&&!!find('.desk.triple')===(layout==='三栏盘口'),'palette and layout')
+       const chart=find('.graph canvas'),box=chart.getBoundingClientRect()
+       assert(box.width>90&&box.height>90&&chart.width===Math.round(chart.clientWidth*devicePixelRatio),'chart resolution')
+       const x=box.left+box.width*.5,y=box.top+box.height*.46
+       assert(root.elementFromPoint(x,y)===chart,'market chart covered')
+       chart.dispatchEvent(new PointerEvent('pointermove',{clientX:x,clientY:y}))
+       assert(chart.style.cursor==='crosshair'||chart.style.cursor==='pointer','chart pointer')
+     }
+   }
+   await press('layoutMenu')
+   await press('theme',palette)
+   await press('period','周K')
+   await press('volume')
+   const volume=find('[data-i=volume]').classList.contains('accent')
+   await press('replay')
+   await press('cut')
+   await press('step','-1')
+   await press('live')
+   const chart=find('.graph canvas')
+   assert(!chart.dispatchEvent(new WheelEvent('wheel',{deltaY:-45,cancelable:true})),'zoom wheel')
+   await swapLook()
+   assert(find('.graph canvas').getAttribute('aria-label').includes('周K')&&host.dataset.theme===palette,'price interval and theme')
+   assert(find('[data-i=volume]').classList.contains('accent')===volume,'volume visibility')
+   await press('more')
+   await press('dsh')
+   const viewport=$('investmentViewport')
+   viewport.scrollTop=viewport.scrollHeight
+   await sleep()
+   await sleep()
+   const drawer=$('studio').getBoundingClientRect()
+   assert(drawer.top>=find('nav').getBoundingClientRect().bottom-1&&drawer.bottom<=find('footer').getBoundingClientRect().top+1,'conversation bounds')
+   await click('#investQuote')
+   assert(find('#quoteInput').value.length>0,'quote preview')
+   await press('close')
+   await click('#investClose')
+   assert($('studio').hidden,'close drawer')
+   viewport.scrollTop=viewport.scrollLeft=0
+   await press('volume')
+ }
  async function checkMaker(id){
    const host=$('production'),root=host.shadowRoot
    await until(()=>root.querySelector('.nav'),'maker '+id)
@@ -459,6 +512,7 @@
      }
      if(lan&&['video','media'].includes(id))await checkMaker(id)
      if(lan&&id==='read')await checkBooks()
+     if(lan&&id==='invest')await checkInvestment()
      if(lan&&id==='review')await checkReview()
      if(lan&&['career','film','radar'].includes(id))await checkTaskBoard(id)
      if(id==='inspiration'){
