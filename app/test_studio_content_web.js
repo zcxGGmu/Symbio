@@ -3,6 +3,7 @@ let pending=false
 const alerts=[]
 window.alert=msg=>alerts.push(msg)
 const root=$('production').shadowRoot
+document.documentElement.dataset.ui=$('production').dataset.ui=testUI
 const buttonFor=k=>root.querySelector('[data-mk="'+k+'"]')
 const finish=msg=>window.webkit.messageHandlers.check.postMessage(msg)
 const assert=(x,msg)=>{if(!x)throw Error(msg)}
@@ -31,6 +32,7 @@ async function save(){
 }
 function layout(){
  const base=root.querySelector('.base')
+ assert(getComputedStyle(root.querySelector('#sy-video-desk')).getPropertyValue('--radius').trim()===(testUI==='lanhuan'?'15px':'12px'),'Wrong studio appearance')
  assert(base.clientWidth>0&&base.scrollWidth<=base.clientWidth+1,'Overflow '+base.scrollWidth+' / '+base.clientWidth)
 }
 async function run(){

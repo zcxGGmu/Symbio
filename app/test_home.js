@@ -83,6 +83,44 @@
    await click('#closeSettings')
    await sleep()
  }
+ async function checkMaker(id){
+   const host=$('production'),root=host.shadowRoot
+   await until(()=>root.querySelector('.nav'),'maker '+id)
+   const nav=root.querySelector('.nav')
+   assert(nav.querySelectorAll('[data-mk^="tab:"]').length===5,'tools '+id)
+   const current=nav.querySelector('.on')
+   await swapLook()
+   assert(host.dataset.ui==='lanhuan'&&current.isConnected&&current.matches('.on'),'maker tab '+id)
+   if(id==='video'){
+     if(root.querySelector('#seek')){
+       await shadowClick(root,'[data-mk="fmt:V"]')
+       await shadowClick(root,'[data-mk=next]')
+       const seek=root.querySelector('#seek'),position=seek.value
+       await swapLook()
+       assert(seek.isConnected&&position===seek.value&&root.querySelector('[data-mk="fmt:V"].active'),'timeline and format')
+       await shadowClick(root,'[data-mk="fmt:H"]')
+     }
+     await shadowClick(root,'[data-mk=cvStart]')
+     await until(()=>root.querySelector('.cv-grid'),'content mode')
+     const stages=root.querySelectorAll('.cv-nav button')
+     assert(stages.length===4&&stages[1].disabled,'content approvals')
+     await swapLook()
+     assert(stages[1].isConnected&&stages[1].disabled,'keep approvals')
+     await shadowClick(root,'[data-mk=cvQuick]')
+     await until(()=>root.querySelector('[data-mk="tab:cut"]'),'quick mode')
+   }else{
+     if(root.querySelector('.platforms')){
+       await shadowClick(root,'.platforms [data-mk="channel:抖音"]')
+       const selected=root.querySelector('.platforms .soft')
+       await swapLook()
+       assert(selected.isConnected&&selected.dataset.mk==='channel:抖音','platform selection')
+     }
+     for(const tab of ['ideas','library','schedule','metrics','write']){
+       await shadowClick(root,'.nav [data-mk="tab:'+tab+'"]')
+       assert(root.querySelector('.nav .on').dataset.mk==='tab:'+tab,'media '+tab)
+     }
+   }
+ }
  async function checkBooks(){
    const shell=$('books').firstElementChild,root=shell.shadowRoot
    await shadowClick(root,'[data-do=library]')
@@ -419,6 +457,7 @@
          for(const limit of [975,1192,1248])assert(innerWidth<limit||width>=limit,'maker columns '+limit)
        }
      }
+     if(lan&&['video','media'].includes(id))await checkMaker(id)
      if(lan&&id==='read')await checkBooks()
      if(lan&&id==='review')await checkReview()
      if(lan&&['career','film','radar'].includes(id))await checkTaskBoard(id)

@@ -6,6 +6,7 @@ dispatch and SQLite. Never run the desktop shell or use the real data directory.
 import base64
 from io import BytesIO
 import json
+import os
 from pathlib import Path
 import subprocess
 import tempfile
@@ -34,6 +35,7 @@ PAGE = """<!doctype html><html lang="zh-CN"><meta charset="utf-8">
 <meta name="local-key" content="TOKEN_PLACEHOLDER">
 <script src="/appearance.js"></script>
 <link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/appearance.css">
+<link rel="stylesheet" href="/lanhuan.css">
 <section id="production"></section><section id="studio"></section><span id="notice"></span>
 <dialog id="pop"><div id="content"></div><div class="actions">
 <button id="cancel">关闭</button><button id="ok">保存</button></div></dialog>
@@ -41,7 +43,8 @@ PAGE = """<!doctype html><html lang="zh-CN"><meta charset="utf-8">
 
 
 def harness():
-    return studio_workbench.helpers()+(BASE / 'test_studio_content_web.js').read_text()
+    ui = 'classic' if os.getenv('SYMBIO_TEST_CLASSIC') else 'lanhuan'
+    return studio_workbench.helpers()+f"const testUI='{ui}';\n"+(BASE / 'test_studio_content_web.js').read_text()
 
 
 class Host(server.Local):
@@ -54,7 +57,7 @@ class Host(server.Local):
             return self.send(PAGE.replace('TOKEN_PLACEHOLDER', server.TOKEN), 'text/html')
         if self.path == '/test.js':
             return self.send(harness(), 'application/javascript')
-        if self.path in ('/style.css', '/appearance.js', '/appearance.css', '/maker.js', '/maker.css'):
+        if self.path in ('/style.css', '/appearance.js', '/appearance.css', '/lanhuan.css', '/maker.js', '/maker.css'):
             return super().do_GET()
         self.send({}, code=404)
 

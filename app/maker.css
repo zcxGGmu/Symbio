@@ -527,3 +527,82 @@ font:var(--fs-14)/1.52 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft
   & .cv-notes{max-height:none}
  }
 }
+
+#sy-video-desk .top .channel-name{display:none}
+:host([data-ui=lanhuan]) #sy-video-desk .top .channel-name{display:inline}
+:host([data-ui=lanhuan]) #sy-video-desk .top .desk-name{display:none}
+
+/* Keep the two original container contexts, including the 16px desktop
+   insets. Do not style inside the image, subtitle or timeline tracks. */
+:host([data-ui=lanhuan]) #sy-video-desk{
+ --bg:var(--lh-bg);--rail:var(--lh-rail);--paper:var(--lh-panel);--sub:var(--lh-dim);
+ --fg:var(--lh-text);--rule:var(--lh-rule);--teal:var(--lh-primary);--ink:var(--lh-on);
+ --pale:var(--lh-selected);--paler:var(--lh-field);--warn:var(--lh-warm);--bad:var(--lh-danger);
+ --gap:var(--lh-gap);--radius:var(--lh-radius);--line:1px solid var(--lh-rule);
+ font-family:var(--lh-font);font-variant-numeric:tabular-nums;background:var(--lh-bg);
+ & .base>.top{min-height:var(--lh-toolbar);padding:8px 0;gap:8px}
+ & .top h2{font:var(--lh-heading)}
+ & .top .title{font:var(--lh-control);font-weight:540;overflow-wrap:anywhere}
+ & .top .em{color:var(--lh-active);font:var(--lh-minor)}
+ & .cv-modes{border-radius:22px;background:var(--lh-field)}
+ & .cv-modes button{padding:6px 12px;font:var(--lh-control);border-radius:18px}
+ & .cv-modes .cv-on{font-weight:550;box-shadow:inset 0 0 0 1px var(--lh-line);background:var(--lh-current);color:var(--lh-active)}
+ & .nav{min-height:42px;align-items:center;gap:3px;padding:3px;border-radius:22px;background:var(--lh-field);margin-bottom:var(--lh-gap)}
+ & .nav button{min-height:32px;padding:5px 12px;font:var(--lh-control);border-radius:20px;color:var(--lh-dim)}
+ & .nav button.on:after{display:none}
+ & .nav button.on{color:var(--lh-primary);background:var(--lh-selected);box-shadow:inset 0 0 0 1px var(--lh-line);font-weight:550}
+ & .nav .brandname{color:var(--lh-active)}
+ & .nav button:enabled:hover,& .episode:enabled:hover,& .cv-project:enabled:hover{background:var(--lh-hover);color:var(--lh-text);border-color:var(--lh-line)}
+ & .panel{border-radius:var(--lh-radius);background:var(--lh-surface);box-shadow:var(--lh-shadow)}
+ & .panel>.cap{min-height:var(--lh-head);padding-block:5px;gap:7px}
+ & .cap h3{font:var(--lh-heading)}
+ & .cap>.ico{color:var(--lh-ice)}
+ & :is(.director,.episodes,.cv-grid>.stack:last-child) .cap>.ico{color:var(--lh-warm)}
+ & :is(.primary,.soft,.outline,.calm,.chip,.tag,.platforms button,.toggle button){border-radius:18px}
+ & :is(button.primary,button.outline,button.soft):not(.square,.cv-project,.shot,.player){font:var(--lh-control)}
+ & button.primary{font-weight:550}
+ & .panel :is(.pad,.spacious){overflow-wrap:anywhere}
+ & .summary{border-left-color:var(--lh-active);color:var(--lh-body)}
+ & .summary.error{border-left-color:var(--lh-danger);color:var(--lh-danger)}
+ & .pad :is(input:not([type=checkbox],[type=range]),textarea,select),& .composer textarea{
+   color:var(--lh-body);border:1px solid var(--lh-line);background:var(--lh-field);border-radius:10px
+ }
+ & :is(input,select,textarea,button):focus-visible{outline:2px solid var(--lh-primary);outline-offset:-2px}
+ & :is(.cv-project b,.shot strong,.episode strong){font-weight:540}
+ & .cv-project{border-radius:11px}
+ & .cv-heading h2{font:var(--lh-title)}
+ & .cv-paper{padding:var(--lh-inset)}
+ & .cv-chapters button{border-radius:10px}
+ & .stage:not(.maximized){background:var(--lh-field)}
+ & :is(.shot.picked,.episode.slt){background:var(--lh-selected);color:var(--lh-primary);border-color:var(--lh-line)}
+ & .transport{background:var(--lh-panel);border-color:var(--lh-rule)}
+ & .transport .player{background:var(--lh-primary);color:var(--lh-on);border-radius:50%}
+ & .transport .player:hover{background:var(--lh-active);color:var(--lh-on)}
+ & .timeline .cap,& .foot{border-color:var(--lh-rule)}
+ & .episodes .shelf{display:flex;flex-direction:column;padding:8px;gap:6px}
+ & .episodes button.episode{margin:0;flex:none;width:100%;gap:8px;border-radius:11px;font:var(--lh-control);text-align:left}
+ & .episode .row{gap:4px;flex-wrap:wrap}
+ & .episode .row small{font:var(--lh-minor);white-space:nowrap}
+ & .episode .tag{padding:1px 5px;font-size:var(--fs-11);line-height:1.6}
+ & .platforms button{font:var(--lh-minor)}
+ & .platforms button.soft{color:var(--lh-active);background:var(--lh-current)}
+}
+@container page (max-width:1159px){
+ :host([data-ui=lanhuan]) #sy-video-desk{
+   & .base .nav button{padding-inline:8px;gap:5px}
+   & .top .cv-modes button,& .top :is(button.primary,button.outline,button.soft){font:var(--lh-minor);padding-inline:9px}
+   & .panel .cap{padding-inline:12px}
+   & .episodes .episode .thumb{width:39px}
+ }
+}
+@container page (max-width:942px){
+ :host([data-ui=lanhuan]) #sy-video-desk .base .nav{border-radius:16px}
+ :host([data-ui=lanhuan]) #sy-video-desk .base .nav button{font:var(--lh-minor);padding:5px 7px}
+}
+@container page (max-width:680px){
+ :host([data-ui=lanhuan]) #sy-video-desk .base .top{gap:5px}
+ :host([data-ui=lanhuan]) #sy-video-desk .base .top .cv-modes button{padding:5px 8px}
+}
+@media(pointer:coarse){
+ :host([data-ui=lanhuan]) #sy-video-desk .base .nav button{min-height:44px}
+}
