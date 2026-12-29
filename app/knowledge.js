@@ -56,6 +56,7 @@ const Knowledge=(()=>{
    <div id="knShelfMenu" role="menu" aria-label="目录操作" hidden></div>
    <button id="kdNotice" data-kn="resume" hidden>知识会话正在等待确认 · 打开会话</button>
    </div>`
+   x.topics=typeof KnowledgeTopics==='undefined'?null:KnowledgeTopics.connect(x,{call,button,live:()=>current===x,list,read,reset:clear})
    x.brief=typeof KnowledgeBrief==='undefined'?null:KnowledgeBrief.connect(x,{call,button,live:()=>current===x,reset:clear,render,list,read,status})
    $('knPage').onscroll=()=>remember(x)
    $('knQuery').oninput=e=>{
@@ -402,6 +403,7 @@ const Knowledge=(()=>{
      (r.state==='收件箱'?button('keep','开始研读','','','kn-primary')+button('later','稍后')+button('ignore','忽略'):''):button('use','将此版设为当前','','','kn-primary')}
      ${active&&v.sources&&!v.sources.some(s=>s.current===false)?button('audit','独立复核','search','','on'):''}
      ${active&&!r.trashed&&v.body&&r.state!=='已忽略'?(v.sources?'':button('illustrate','写图文笔记','write','','on'))+button('notebook','整理成笔记','write') :''}
+     ${active&&x.topics?x.topics.tools(r,v):''}
      ${active?Research.tools(r,button):''}
      ${v.url?'<a href="'+html(v.url)+'" rel="noopener noreferrer">原始链接 ↗</a>':''}</div>
      ${!live?'<p class="kn-callout">正在查看历史或待核版本。笔记和研读操作仅对当前版本开放。</p>':''}
@@ -664,6 +666,7 @@ const Knowledge=(()=>{
    return {id:x.doc.id,version:x.v}
  }
  async function action(x,a,k,folder){
+   if(a.startsWith('kt'))return x.topics.action(a,k)
    if(a.startsWith('kb'))return x.brief.action(a,k)
    if(['tab','clear','root','branch','index'].includes(a))x.briefHome=false
    if(x.removal.handles(a))return x.removal.action(a,k,folder)

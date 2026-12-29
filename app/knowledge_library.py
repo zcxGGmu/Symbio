@@ -177,7 +177,7 @@ def citation(row):
     return dict(study.pointer(row),title=v['title'],url=v['url'],coverage=v['coverage'],locator=v['locator'])
 
 
-def report(d, session, *, author='DSH'):
+def report(d, session, *, author='DSH', topic=None):
     target=destination(d['folder'])
     title=clean(d['title'],250)
     body=clean(d['body'],100000)
@@ -204,4 +204,5 @@ def report(d, session, *, author='DSH'):
         row=dict(id=uid,rev=0,key='report:'+uid,version=1,pending=0,versions=[snap],
                  via=['知识收集 · '+author],state='研读中',kind='研究报告',star=False,
                  subject=target,tags='',reason='',question='',reviewAt='',notes='',events=[])
+    if topic:row['topicSeries']=topic
     return lib.commit(row)

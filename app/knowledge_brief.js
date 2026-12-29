@@ -25,12 +25,12 @@ const KnowledgeBrief=(()=>{
      if(!r)return ''
      const why=e.kindOfMatch==='新版'?'同一来源有更新，收录后请手动核对版本。':e.kindOfMatch==='同名待核'?'标题相同但来源不同，请核对是否为同一材料。':
        '标题共有词　'+(e.common||[]).join('、')+'。仅提示相关性。'
-     return `<div class="kb-match"><small>书架对照 · ${html(why)}</small><br>${button('kbRead',text(r.title,95),'book',r.id)}</div>`
+     return `<div class="kb-match"><small>书架对照 · ${html(why)}</small><br>${button('kbRead',text(r.title,95),'file',r.id)}</div>`
    }
    function actions(e){
      if(e.filed)return button('kbRead',classify(e)==='稍后'?'继续精读':'打开已收录资料','',e.filed,'kn-primary')
      if(e.skip)return button('kbRestore','恢复候选','',e.key,'on')
-     return button('kbView','看摘要与对照','',e.key,'on')+button('kbSave','收录','plus',e.key)+
+     return button('kbView','看摘要与对照','',e.key,'on')+button('kbDeep','深读','write',e.key)+button('kbSave','收录','plus',e.key)+
        button('kbLater','稍后读','',e.key)+button('kbSkip','略过','',e.key)
    }
    function card(e,i){
@@ -144,16 +144,19 @@ const KnowledgeBrief=(()=>{
      ${Object.entries(e.topics).map(([t,words])=>`<div>${tag(t)}　${html(words.join('、'))}</div>`).join('')}
      ${record(e)}<p>${html(e.body||'仅标题，尚无摘要。')}</p>
      <div class="kb-row">${e.filed?button('kbRead','打开已收录资料','',e.filed):e.skip?button('kbRestore','恢复','',e.key):
-       button('kbSave','收录','plus',e.key)+button('kbLater','稍后精读','',e.key)+button('kbSkip','略过','',e.key)}</div></div>`)
+       button('kbDeep','深读','write',e.key)+button('kbSave','收录','plus',e.key)+button('kbLater','稍后精读','',e.key)+button('kbSkip','略过','',e.key)}</div></div>`)
    }
-   function collect(e,later){
+   function collect(e,later,deep=false){
      const c=Object.keys(e.topics)
      modal(`<div class="stack kb-dialog"><h2>${later?'加入稍后精读':'确认收录'}</h2><b>${html(e.title)}</b><small>${meta(e)}</small>
       ${record(e)}<p>${html(e.body||'仅标题，尚无摘要。')}</p>
       <h3>收录位置</h3>${topics().map(t=>`<label><input name="kbFolder" type="checkbox" value="${html(t)}" ${c.includes(t)?'checked':''}> ${html(t)}</label>`).join('')}
-      <small>共享同一份资料，只保存订阅提供的内容。不会自动调用模型。</small></div>`,later?'加入稍后精读':'收录并打开',async()=>{
+      <small>共享同一份资料，只保存订阅提供的内容。不会自动调用模型。</small></div>`,later?'加入稍后精读':deep?'收录并选择研读范围':'收录并打开',async()=>{
         const subjects=Array.from($('content').querySelectorAll('[name=kbFolder]:checked'),el=>el.value)
-        await process(e,later?'later':'save',subjects)
+        const lead=topic||data.leads.find(l=>l.key===e.key)?.topic
+        if(subjects.includes(lead))subjects.unshift(...subjects.splice(subjects.indexOf(lead),1))
+        const res=await process(e,later?'later':'save',subjects)
+        if(deep&&res?.id&&live()&&x.doc?.id===res.id)await x.topics.choose(res.id,subjects[0])
       })
    }
    async function process(e,mode,subjects=[]){
@@ -166,6 +169,7 @@ const KnowledgeBrief=(()=>{
      if(ready())await load(day,true)
      if(res.id&&mode==='save'&&ready())await read(x,res.id)
      else if(mode==='later')toast('已保存至书架的稍后精读。')
+     return res
    }
    function details(){
      modal(`<div class="stack"><h2>收集明细 · ${html(data.day)}</h2>
@@ -176,10 +180,10 @@ const KnowledgeBrief=(()=>{
    async function action(a,k){
      if(a==='kbHome')return home()
      if(a==='kbRead'){close();return read(x,k)}
-     if(a==='kbShelf'||a==='kbWaiting'||a==='kbReports'){
+     if(a==='kbReports')return x.topics.overview()
+     if(a==='kbShelf'||a==='kbWaiting'){
        reset(x);x.briefHome=false
        if(a==='kbWaiting')x.filter='稍后'
-       if(a==='kbReports')x.kind='研究报告'
        render(x);return
      }
      if(!data)return
@@ -193,6 +197,7 @@ const KnowledgeBrief=(()=>{
      const e=item(k)
      if(!e)throw Error('本期材料有变化，请刷新。')
      if(a==='kbView')return detail(e)
+     if(a==='kbDeep')return collect(e,false,true)
      if(a==='kbSave'||a==='kbLater')return collect(e,a==='kbLater')
      if(a==='kbSkip'||a==='kbRestore')return process(e,a==='kbSkip'?'skip':'restore')
    }

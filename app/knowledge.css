@@ -552,3 +552,15 @@ body.kn-mode {--muted:var(--sub);--paper:var(--base);--wash:var(--bg);--tint:var
  #kn .kb-lead{padding:13px}
  #kn .kb-row{gap:4px}
 }
+
+#pop:has(.kt-plan){width:min(95%,840px)}
+.kt-plan pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:38vh;overflow-y:auto;font-size:14px;line-height:1.7;padding:12px;background:var(--paper);border:1px solid var(--line);border-radius:10px}
+.kt-plan .kb-row input{flex:1;min-width:120px}
+#ktMaterials{max-height:25vh;overflow-y:auto;border:1px solid var(--line);border-radius:10px}
+#ktMaterials label,.kt-ref{display:flex;align-items:baseline;gap:12px;padding:10px 12px;line-height:1.5;border-bottom:1px solid var(--line)}
+#ktMaterials label{cursor:pointer}
+#ktMaterials label:has(input:checked){background:color-mix(in srgb,var(--accent) 10%,transparent)}
+#ktMaterials small,.kt-ref small{display:block;font-weight:400;line-height:1.65}
+.kt-ref b{color:var(--accent);user-select:all;min-width:54px}
+#ktBody{font-size:15px;line-height:1.8;min-height:32vh;resize:vertical}
+.kt-warn{padding:10px 14px;border-left:3px solid #d59240}
