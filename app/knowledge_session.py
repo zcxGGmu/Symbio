@@ -22,6 +22,7 @@ import native_host
 from desk import check, clean, ident
 
 WAIT=600
+DSH_SESSION='dsh-knowledge'
 ILLUSTRATED="""
 用户说“写图文笔记、做一篇深度笔记、写成图文文档”时，用 report 在原目录提交可保存的中文研究报告，别只在聊天里给提纲。只问问题、摘录或只收集时不生成文档。以下写法适用于图文笔记和深度报告，用户指定的体裁、篇幅优先。
 先读足原始材料，按问题组织证据。标题单独填。开头用一段 Markdown 引言（> ）点出问题、核心判断和适用边界。接着先给读者一张能解释关键关系的图，再用有内容的二级标题展开。用具体例子和反例讲清机制、变化、影响与代价。分开写来源事实、你的推断和仍缺哪些证据。最后给出读者可执行的验证办法。重要判断就地引用。材料充分时写约 1800–3200 个汉字，必要时更长；材料薄弱时宁可缩短并说明缺口，不重复凑数。
@@ -669,8 +670,11 @@ def forget(ids):
 
 
 def action(d):
-    if d.get('backend')=='codex':
+    if d.get('backend')=='codex' or d.get('session')==DSH_SESSION:
         from ai_providers import panel
+        if d.get('session')==DSH_SESSION:
+            check(d.get('backend','dsh')=='dsh' and d['op'] in ('knowledgePoll','knowledgeDecide'),
+                  '请核对知识会话后端。')
         return panel.knowledge_action(d)
     check(d.get('backend','dsh')=='dsh','请核对知识会话后端。')
     with native_host.LOCK:

@@ -1,4 +1,4 @@
-"""Confirmed workbench requests. DSH is the default outside the Codex panel."""
+"""Preview-bound workbench requests and explicit per-turn chat routing."""
 import hashlib
 import json
 import os
@@ -27,6 +27,8 @@ import dsh_route
 import model_selection
 
 mutex=threading.Lock()
+# The knowledge agent may call the normal engine for page vision or a second review.
+knowledge_mutex=threading.Lock()
 _tickets={}
 _guard=threading.Lock()
 DISABLED="""tool-plugin-manager tool-bash tool-pwsh tool-jobs tool-fs tool-fs-search
@@ -61,6 +63,9 @@ def digest(prompt,context,route):
     return hashlib.sha256(raw.encode()).digest()
 
 def scoped_profile(context):
+    if context.get('op')=='aiPanel' and context.get('backend')=='dsh':
+        from ai_providers import dsh
+        return dsh.resolve(context)
     if context.get('op')=='aiPanel' or (context.get('op')=='knowledgeStudy' and context.get('backend')=='codex'):
         from ai_providers.codex import CodexBackend
         route=CodexBackend(context['model'],context['effort']).resolve()
@@ -105,13 +110,17 @@ def preview(prompt,context):
 
 def generate(prompt,*,ticket,context,trace,native=None,progress=None,images=(),knowledge_tool=None):
     route,_=scoped_profile(context)
-    if not mutex.acquire(False):raise ValueError('正在处理另一项请求，请稍后再试。')
+    lock=knowledge_mutex if route.get('backend')=='dsh' and route.get('knowledge') else mutex
+    if not lock.acquire(False):raise ValueError('正在处理另一项请求，请稍后再试。')
     try:
         with _guard:
             exp,expected=_tickets.pop(ticket,(0,None)) if isinstance(ticket,str) else (0,None)
         if exp<time.monotonic() or digest(prompt,context,route)!=expected:
             raise ValueError('请重新预览。任务、授权、模型或配置可能已变化，或本次确认已过期。')
         trace.update(route['info'])
+        if context.get('op')=='aiPanel' and route.get('backend')=='dsh':
+            from ai_providers import dsh
+            return dsh.complete(route,prompt,native,progress,knowledge_tool)
         if route.get('backend')=='codex':
             from ai_providers.codex import CodexBackend
             if images or context.get('images'):
@@ -130,7 +139,7 @@ def generate(prompt,*,ticket,context,trace,native=None,progress=None,images=(),k
                 raise ValueError('原页附件与预览不一致，请重新确认。')
             return run(route,prompt,images=images)
         return run(route,prompt)
-    finally:mutex.release()
+    finally:lock.release()
 
 def probe(candidate=None):
     route,_=profile(test=True,candidate=candidate)

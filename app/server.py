@@ -168,7 +168,12 @@ class Local(BaseHTTPRequestHandler):
             region=self.path=='/knowledge-region'
             if not 0<n<=(5100000 if region else 512000):raise ValueError('请求大小超出限制。')
             data=json.loads(self.rfile.read(n))
-            if region and data.get('op')!='knowledgeReading':raise ValueError('仅支持阅读选区。')
+            if not isinstance(data,dict):raise ValueError('请求格式错误。')
+            if region and data.get('op')!='knowledgeReading' and not (
+                    data.get('op') in ('aiPanelPreview','aiPanelSend') and data.get('scene')=='knowledge'
+                    and data.get('backend')=='dsh' and isinstance(data.get('reading'),dict)
+                    and data['reading'].get('region') and data.get('frames')):
+                raise ValueError('仅支持阅读选区。')
             if isinstance(data,dict) and data.get('op')=='shutdown':
                 if getattr(self.server,'desktop_key',None):
                     return self.send({'error':'请从共生菜单退出。'},code=403)
@@ -195,7 +200,7 @@ def prepare_stop():
     import daily
     if any(t.is_alive() for t in tuple(daily.WORKERS.values())):
         raise ValueError('正在生成日报，完成后再退出。')
-    if desk.engine.mutex.locked() or conversations.RUNNING:
+    if desk.engine.mutex.locked() or desk.engine.knowledge_mutex.locked() or conversations.RUNNING:
         raise ValueError('模型仍在工作，请在结束后停止。')
     import studio_comfy
     studio_comfy.shutdown()

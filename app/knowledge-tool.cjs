@@ -1,4 +1,4 @@
-// Loaded only by the standard preset of the isolated knowledge profile.
+// The headless panel binds a private per-turn channel. The Web client has a live session.
 // The private channel transports proposals and receipts. It cannot grant approval.
 'use strict'
 const fs=require('node:fs/promises')
@@ -8,7 +8,7 @@ const string=description=>({type:'string',description})
 const titles={files:'浏览仓库文件',fileText:'阅读仓库文件',delete:'从目录删除文章',trash:'查看回收站',restore:'恢复文章',search:'搜索公开来源',inspect:'提取公开原文',watch:'跟踪目录',unwatch:'停止跟踪',folder:'新建目录',list:'查看目录与标题',discover:'检索公开论文和资讯',collect:'收录候选',
   audit:'独立复核报告',vision:'多模态图表研读',read:'读取目录材料',report:'保存研究报告',revise:'修订研究报告',link:'关联到目录',move:'移动材料'}
 async function request(args,exec){
- const session=exec.agent?.session?.id
+ const session=process.env.SYMBIO_KNOWLEDGE_SESSION||exec.agent?.session?.id
  if(!session||!process.env.SYMBIO_CHANNEL)throw Error('知识会话未绑定')
  const key=randomUUID().replaceAll('-','')+'.json'
  const file=prefix=>path.join(process.env.SYMBIO_CHANNEL,prefix+key)

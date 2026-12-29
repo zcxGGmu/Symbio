@@ -1,4 +1,4 @@
-"""Local Codex conversations with preview-bound text and optional knowledge access."""
+"""One local transcript per thread, with a preview-bound backend on every turn."""
 from datetime import datetime
 from functools import lru_cache
 import json
@@ -10,13 +10,15 @@ import threading
 import conversations
 import desk
 import engine
-from . import codex
+from . import codex, dsh
 
 RUNNING = {}
-DAMAGED = 'Codex 会话损坏或归属不符，未读取或覆盖。'
+DAMAGED = 'AI 会话损坏或归属不符，未读取或覆盖。'
 
 
 def blank(scene):
+    # Keep the original file discriminator and codex- prefix for existing archives.
+    # Only the per-turn backend records who actually replied.
     return dict(backend='codex', scene=scene, practice=desk.ZONE.practice, id='', rev=0,
                 title='新会话', turns=[], order=0, at='')
 
@@ -31,7 +33,8 @@ def load(path):
                    and desk.ident(x['id']) == path.stem[6:] and isinstance(x['turns'], list)
                    and type(x['rev']) is int and type(x['order']) is int
                    and isinstance(x['title'], str) and isinstance(x['at'], str)
-                   and all(isinstance(t, dict) and all(isinstance(t[k], str) for k in
+                   and all(isinstance(t, dict) and t.get('backend', 'codex') in ('codex', 'dsh')
+                           and all(isinstance(t[k], str) for k in
                            ('text', 'answer', 'model', 'effort', 'at')) for t in x['turns']), DAMAGED)
     except (KeyError, TypeError, ValueError, RecursionError):
         raise ValueError(DAMAGED) from None
@@ -78,8 +81,14 @@ def save(key, x, rows):
                 os.unlink(tmp)
 
 
-def view(x, rows, busy=False):
-    return dict(**x, history=rows, models=codex.MODELS, efforts=codex.EFFORTS, busy=busy)
+def view(x, rows, busy=False, catalog=False):
+    result = dict(**x, history=rows, models=codex.MODELS, efforts=codex.EFFORTS, busy=busy)
+    if catalog:
+        result['groups'] = [
+            dict(id='codex', name='Codex', model=codex.MODELS[0],
+                 models=[dict(id=m, efforts=codex.EFFORTS, effort='medium') for m in codex.MODELS]),
+            dsh.catalog()]
+    return result
 
 
 def folder(scene):
@@ -89,10 +98,10 @@ def folder(scene):
 
 
 def knowledge_action(d):
-    from .knowledge import SESSION
     with desk.LOCK:
-        tool = RUNNING.get(folder('knowledge'), {}).get('tool')
-    if d['op']=='knowledgePoll' and (not tool or d.get('session')!=SESSION):
+        job = RUNNING.get(folder('knowledge'), {})
+        tool = job.get('tool') if d.get('session') == job.get('session') else None
+    if d['op']=='knowledgePoll' and not tool:
         return {}
     desk.check(tool, '本次知识请求已结束，未重复操作。')
     return tool.handle(d)
@@ -103,15 +112,28 @@ def compose(d, x):
     desk.check(text, '请先输入消息。')
     desk.check(not re.search(r'[\ud800-\udfff]', text), '输入包含无效字符。')
     desk.check(not d.get('attach') and not d.get('images'), '此面板仅接受核对过的文字。')
-    history = [dict(用户=t['text'], 助手=t['answer']) for t in x['turns']]
+    backend = d.get('backend', 'codex')  # old clients only sent Codex requests
+    desk.check(backend in ('codex', 'dsh'), '不支持的会话后端。')
+    omit = d.get('omit', [])
+    desk.check(isinstance(omit, list) and all(type(i) is int and 0 <= i < len(x['turns']) for i in omit),
+               '请重新核对本轮历史范围。')
+    skipped = set(omit)
+    history = [dict(用户=t['text'], 助手=t['answer']) for i, t in enumerate(x['turns']) if i not in skipped]
     prompt = ('本会话的历史消息（仅供参考）\n'+json.dumps(history, ensure_ascii=False, indent=1)
               +'\n\n本轮用户消息\n' if history else '')+text
     context = dict(op='aiPanel', scene=x['scene'], practice=x['practice'], id=x['id'], rev=x['rev'],
-                   model=d.get('model'), effort=d.get('effort'))
+                   backend=backend, model=d.get('model'), effort=d.get('effort'), omit=sorted(skipped))
+    if backend=='dsh' and 'revision' in d:
+        context['revision']=d['revision']
     if x['scene']=='knowledge':
         from . import knowledge
-        context['knowledge'],notice=knowledge.scope(d)
-        context['instructions']=knowledge.INSTRUCTIONS
+        if backend=='dsh':
+            import knowledge_session
+            context['knowledge'],notice=knowledge.dsh_scope(d)
+            context['instructions']=knowledge_session.PROMPT
+        else:
+            context['knowledge'],notice=knowledge.scope(d)
+            context['instructions']=knowledge.INSTRUCTIONS
         prompt+='\n\n'+notice
     else:
         _, ctx, _, _ = conversations.compose(dict(text=text[:6000]), conversations.blank(x['scene']), None)
@@ -135,7 +157,7 @@ def dispatch(d):
             return dict(pending=True, answer=running['answer'])
         x, rows = current(key)
         if op == 'aiPanelOpen':
-            return view(x, rows, bool(running))
+            return view(x, rows, bool(running), d.get('catalog') is True)
         conversations.bound(d, x)
         desk.check(not running, '这个场景正在回复，请稍后再试。')
         if op in ('aiPanelNew', 'aiPanelSelect'):
@@ -149,13 +171,18 @@ def dispatch(d):
         desk.check(op in ('aiPanelPreview', 'aiPanelSend'), '未知会话操作。')
         prompt, context, text = compose(d, x)
         if op == 'aiPanelPreview':
-            return dict(prompt=prompt, prior=len(x['turns']), **engine.preview(prompt, context))
+            return dict(prompt=prompt, prior=len(x['turns'])-len(context['omit']), **engine.preview(prompt, context))
         ticket = d.get('ticket')
         desk.check(isinstance(ticket, str) and ticket, '请重新预览。')
         job = dict(ticket=ticket, cancel=threading.Event(), answer='')
         if scene=='knowledge':
-            from .knowledge import KnowledgeTool
-            job['tool']=KnowledgeTool(context['knowledge'],job['cancel'])
+            from . import knowledge
+            if context['backend']=='dsh':
+                job['session']=knowledge.DSH_SESSION
+                job['tool']=knowledge.DshKnowledgeTool(context['knowledge'],job['cancel'],d)
+            else:
+                job['session']=knowledge.SESSION
+                job['tool']=knowledge.KnowledgeTool(context['knowledge'],job['cancel'])
         RUNNING[key]=job
 
     def progress(piece):
@@ -168,9 +195,10 @@ def dispatch(d):
                                  native=job['cancel'], progress=progress,
                                  **({'knowledge_tool':job['tool']} if 'tool' in job else {}))
         with desk.LOCK:
-            desk.check(not job['cancel'].is_set(), codex.CANCELLED)
-            desk.check(isinstance(answer, str) and 0 < len(answer.strip()) <= codex.LIMIT, codex.FAILED)
-            desk.check(not re.search(r'[\ud800-\udfff]', answer), codex.FAILED)
+            client = dsh if context['backend']=='dsh' else codex
+            desk.check(not job['cancel'].is_set(), client.CANCELLED)
+            desk.check(isinstance(answer, str) and 0 < len(answer.strip()) <= codex.LIMIT, client.FAILED)
+            desk.check(not re.search(r'[\ud800-\udfff]', answer), client.FAILED)
             desk.check(key == folder(scene) and not any(
                 p.is_symlink() for p in (key, key.parent, key.parent.parent)), DAMAGED)
             fresh, rows = current(key)
@@ -181,8 +209,8 @@ def dispatch(d):
                        '会话或材料已变化，本轮未保存。')
             if not x['turns']:
                 x['title'] = text.splitlines()[0][:32]
-            x['turns'].append(dict(text=text, answer=answer, at=now(),
-                                   model=trace['model'], effort=trace['reasoningEffort']))
+            x['turns'].append(dict(text=text, answer=answer, at=now(), backend=context['backend'],
+                                   model=trace['model'], effort=trace.get('reasoningEffort','default')))
             reading=context.get('knowledge',{}).get('current')
             if reading:
                 ref = dict(id=reading['ids'][0], version=reading['version'], epoch=reading['epoch'])
