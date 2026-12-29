@@ -42,7 +42,7 @@ ASSETS={
     '/knowledge_study.js':('knowledge_study.js','application/javascript'),
     '/knowledge_desk.js':('knowledge_desk.js','application/javascript'),
     **{'/'+file:(file,'application/javascript') for file in (
-        'vendor/marked.min.js','vendor/highlight.min.js','knowledge_topics.js','knowledge_brief.js','knowledge_repository.js','knowledge_editor.js','knowledge_organize.js','knowledge_removal.js','knowledge_reading.js','knowledge_region.js')},
+        'vendor/marked.min.js','vendor/highlight.min.js','knowledge_topics.js','knowledge_media.js','knowledge_brief.js','knowledge_repository.js','knowledge_editor.js','knowledge_organize.js','knowledge_removal.js','knowledge_reading.js','knowledge_region.js')},
     '/knowledge.js':('knowledge.js','application/javascript'),
     '/knowledge.css':('knowledge.css','text/css'),
     '/review_desk.js':('review_desk.js','application/javascript'),
@@ -119,6 +119,11 @@ class Local(BaseHTTPRequestHandler):
         except (BrokenPipeError,ConnectionResetError):pass
 
     def do_GET(self):
+        clip=re.fullmatch(r'/knowledge-video/([a-f0-9]{48})',self.path)
+        if clip and self.headers.get('Host')==self.origin():
+            import knowledge_media
+            try:return self.media_file(knowledge_media.stream(clip[1]))
+            except (OSError,ValueError,KeyError):return self.send({},code=404)
         match=re.fullmatch(r'/production/([a-f0-9]{48})/([A-Za-z0-9.]+)',self.path)
         if match and self.headers.get('Host')==self.origin():
             return self.media_stream(*match.groups())
@@ -191,6 +196,10 @@ class Local(BaseHTTPRequestHandler):
         self.send(result)
 
 def prepare_stop():
+    import knowledge_media
+    with knowledge_media.LOCK:
+        if any(t['running'] for t in knowledge_media.JOBS.values()):
+            raise ValueError('知识收集仍在处理视频或文章，请在完成后退出。')
     import production
     if production.ACTIVE:raise ValueError('视频仍在制作，请等待完成或取消。')
     import conversations

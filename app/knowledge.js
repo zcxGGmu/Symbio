@@ -1,6 +1,6 @@
 'use strict'
 const Knowledge=(()=>{
- const kinds=['论文','文章','项目','日报与新闻','实测','个人笔记','研究报告']
+ const kinds=['论文','文章','项目','日报与新闻','实测','个人笔记','研究报告','视频']
  const states=['收件箱','研读中','待验证','稍后','已归档','已忽略','已撤回']
  const ranges=['仅标题','摘要','节选','本人提供全文','实测记录','日报转述','综合分析']
  const subjects=['AI 前沿','模型','产品','本地部署','商业与政策','硬件与算力',
@@ -48,7 +48,7 @@ const Knowledge=(()=>{
    ${button('kbHome','今日收集','rss','','on')}${button('shelf','知识目录','hide')}<b id="kdCurrent">知识书架</b><div class="kn-spacer"></div>
    ${button('theme','全局外观设置','sun','','only')}${button('font','字号','','','kn-font')}
    ${button('focus','专注')}${button('side','依据','board')}${button('feeds','订阅','rss')}
-   ${button('add','收集','plus','','kn-primary')}</div>
+   ${button('kvOpen','视频 / 博客')}${button('add','收集','plus','','kn-primary')}</div>
    <div class="kn-grid"><aside id="knShelf"><div class="kn-search">${Review.ico('search',16)}<input id="knQuery" type="search" placeholder="搜索标题、原文、标签" aria-label="搜索资料"></div>
    <div id="knTabs"></div><div class="kd-folders" id="knGroupHead"><b>知识目录</b>${button('batchStart','批量')}${button('trash','回收站')}${button('folder','新建目录','plus','','only')}</div><div id="knBatch" hidden></div><div id="knItems"></div><div id="knArtwork" hidden></div><div id="knStatus"></div>
    <div class="kn-grip" title="拖动调整书架宽度"></div></aside>
@@ -56,6 +56,7 @@ const Knowledge=(()=>{
    <div id="knShelfMenu" role="menu" aria-label="目录操作" hidden></div>
    <button id="kdNotice" data-kn="resume" hidden>知识会话正在等待确认 · 打开会话</button>
    </div>`
+   x.media=typeof KnowledgeMedia==='undefined'?null:KnowledgeMedia.connect(x,{call,button,live:()=>current===x,list,read,reset:clear})
    x.topics=typeof KnowledgeTopics==='undefined'?null:KnowledgeTopics.connect(x,{call,button,live:()=>current===x,list,read,reset:clear})
    x.brief=typeof KnowledgeBrief==='undefined'?null:KnowledgeBrief.connect(x,{call,button,live:()=>current===x,reset:clear,render,list,read,status})
    $('knPage').onscroll=()=>remember(x)
@@ -162,7 +163,7 @@ const Knowledge=(()=>{
  function startCollection(x){
    const backend=Board.knowledgeCodex()?'Codex':'DSH'
    modal('<div class="stack"><h2>收集资料</h2>'+
-     '<div class="rv-actions">'+button('add','手动收录','write')+button('candidates','订阅候选','rss')+button('feeds','订阅设置','tune')+button('folder','新建目录','folder')+'</div>'+
+     '<div class="rv-actions">'+button('kvOpen','视频 / 博客写长文','write')+button('add','手动收录','write')+button('candidates','订阅候选','rss')+button('feeds','订阅设置','tune')+button('folder','新建目录','folder')+'</div>'+
      select('rvProvider','研究后端',['DSH','Codex'],backend)+
      field('rvResearch','或请助手查找公开资料','',4,'描述想解决的问题、资料范围和希望收录的数量。','text',3000)+
      '<label>知识目录<select id="rvFolder"><option value="">由助手提议目录</option>'+
@@ -403,6 +404,7 @@ const Knowledge=(()=>{
      (r.state==='收件箱'?button('keep','开始研读','','','kn-primary')+button('later','稍后')+button('ignore','忽略'):''):button('use','将此版设为当前','','','kn-primary')}
      ${active&&v.sources&&!v.sources.some(s=>s.current===false)?button('audit','独立复核','search','','on'):''}
      ${active&&!r.trashed&&v.body&&r.state!=='已忽略'?(v.sources?'':button('illustrate','写图文笔记','write','','on'))+button('notebook','整理成笔记','write') :''}
+     ${active&&x.media?x.media.tools(v):''}
      ${active&&x.topics?x.topics.tools(r,v):''}
      ${active?Research.tools(r,button):''}
      ${v.url?'<a href="'+html(v.url)+'" rel="noopener noreferrer">原始链接 ↗</a>':''}</div>
@@ -413,7 +415,7 @@ const Knowledge=(()=>{
      ${v.sources?.some(r=>r.current===false)?'<p class="kn-callout">原始依据已变化或撤回，旧结论需复核，相关记忆已暂停。</p>':''}
      ${KnowledgeDesk.reviews(v,button)}${archive?x.repo.header(v):projectLinks(x,v)}${KnowledgeDesk.observations(v,button)}
      ${writing?'</details>'+KnowledgeEditor.tools():archive?'</details>':v.sources||r.markdown?'':'<h2>'+html(v.coverage)+'</h2>'}
-     <div class="kn-copy ${archive?'kr-reading':''}" id="knBody">${r.markdown?'':archive?'正在打开本地文件…':v.origin?.pages?paper(x,v):v.origin?segments(v):v.body?KnowledgeDesk.markdown(v.body,v.sources?v.title:''):'<p>当前只保存了链接。请打开原始链接，使用「整理」补充想要研读的原文。</p>'}</div>
+     <div class="kn-copy ${archive?'kr-reading':''}" id="knBody">${r.markdown?'':archive?'正在打开本地文件…':v.origin?.pages?paper(x,v):v.origin?.reader==='Video'&&x.media?x.media.segments(v):v.origin?segments(v):v.body?KnowledgeDesk.markdown(v.body,v.sources?v.title:''):'<p>当前只保存了链接。请打开原始链接，使用「整理」补充想要研读的原文。</p>'}</div>
      ${KnowledgeDesk.sources(v.sources,button)}<div id="knResearch">${live?Research.views(r,button):''}</div></div>`
    if(writing){
      x.editor=KnowledgeEditor.mount(x,{call,active:()=>x===current,mode,committed:(saved,pos)=>{
@@ -666,6 +668,7 @@ const Knowledge=(()=>{
    return {id:x.doc.id,version:x.v}
  }
  async function action(x,a,k,folder){
+   if(a.startsWith('kv'))return x.media.action(a,k)
    if(a.startsWith('kt'))return x.topics.action(a,k)
    if(a.startsWith('kb'))return x.brief.action(a,k)
    if(['tab','clear','root','branch','index'].includes(a))x.briefHome=false

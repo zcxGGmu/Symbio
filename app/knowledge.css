@@ -571,3 +571,21 @@ body.kn-mode {--muted:var(--sub);--paper:var(--base);--wash:var(--bg);--tint:var
 .kt-ref b{color:var(--accent);user-select:all;min-width:54px}
 #ktBody{font-size:15px;line-height:1.8;min-height:32vh;resize:vertical}
 .kt-warn{padding:10px 14px;border-left:3px solid #d59240}
+
+/* Video or blog to article */
+#pop:has(.kv){width:min(760px,94vw);max-width:94vw}
+#pop .kv{gap:13px;line-height:1.65;min-width:0}
+#pop .kv h2{font-size:19px;margin:0;overflow-wrap:anywhere}
+#pop .kv small{line-height:1.7;color:var(--muted)}
+#pop .kv .on{background:var(--accent);color:var(--paper)}
+#pop .kv pre{white-space:pre-wrap;overflow-wrap:anywhere;overflow:auto;max-height:46vh;background:var(--bg);padding:16px;border:1px solid var(--line);border-radius:10px}
+#pop .kv .kv-check{display:flex;align-items:center;gap:10px}
+#pop .kv .kv-check input{width:auto}
+#pop .kv progress{width:100%}
+#pop .kv [role=alert]{color:var(--danger,#ae4525)}
+#pop:has(#kvPlayer){width:min(960px,95vw)}
+#kvPlayer{width:100%;height:min(50vh,510px);display:block;background:#121615;border-radius:10px}
+#kvNear{overflow:auto;max-height:21vh;display:grid;gap:4px}
+#kvNear button{white-space:normal;display:grid;grid-template-columns:86px 1fr;text-align:left;gap:6px;align-items:start;padding:8px 12px;line-height:1.6;overflow-wrap:anywhere}
+#kvNear b,#kn [data-kn=kvPlay]{font-variant-numeric:tabular-nums;white-space:nowrap}
+#kn [data-kn=kvPlay]{font-size:.81em;cursor:pointer}

@@ -14,8 +14,8 @@ import review
 from desk import check, clean, ident
 
 STATES = ('收件箱', '研读中', '待验证', '已归档', '稍后', '已忽略', '已撤回')
-KINDS = ('论文', '文章', '项目', '日报与新闻', '实测', '个人笔记', '研究报告')
-IMPORTED = ('网页正文','项目说明','仓库快照','PDF 全文','PDF 逐页提取')
+KINDS = ('论文', '文章', '项目', '日报与新闻', '实测', '个人笔记', '研究报告', '视频')
+IMPORTED = ('网页正文','项目说明','仓库快照','PDF 全文','PDF 逐页提取','视频转写')
 COVERAGE = ('仅标题', '摘要', '节选', '本人提供全文', '实测记录', '日报转述', '综合分析')
 MARKDOWN_LIMIT = 16000000  # Includes immutable snapshots across explicit saves.
 PAPER = re.compile(r'review/knowledge/papers/[0-9a-f]{64}\.pdf')
@@ -334,6 +334,9 @@ def from_daily(d):
 def action(d):
     check(d['scene']=='review','请进入个人复盘。')
     op=d['op']
+    if op.startswith('knowledgeMedia'):
+        import knowledge_media
+        return knowledge_media.action(d)
     if op in ('knowledgeDigestPreview','knowledgeDigestRun','knowledgeDigestOff'):
         import knowledge_digest
         return knowledge_digest.action(d)

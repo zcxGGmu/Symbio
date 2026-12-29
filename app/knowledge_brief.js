@@ -69,7 +69,7 @@ const KnowledgeBrief=(()=>{
        <div class="kb-picks">${topics().map(t=>`<button data-kn="kbTopic" data-value="${html(t)}" class="${tone(t)} ${topic===t?'chosen':''}">
        <b>${html(t)}</b><span>${data.items.filter(e=>e.topics[t]).length} 份${c.topics[t].enabled?'':' · 暂停'}</span></button>`).join('')}</div>
        <div class="kb-row kb-navigation">${button('kbTopic','全部方向','','',!topic?'on':'')}
-       ${button('kbWaiting','稍后精读 · '+waiting.length)}${button('kbShelf','知识书架')}${button('kbReports','专题长文','write')}</div>
+       ${button('kbWaiting','稍后精读 · '+waiting.length)}${button('kbShelf','知识书架')}${button('kbReports','专题长文','write')}${button('kvOpen','视频 / 博客写长文','write')}</div>
        <div class="kb-row kb-filter"><input type="search" id="kbQuery" placeholder="筛选本期标题、摘要或出处" aria-label="筛选本期" value="${html(query)}">
        <select id="kbState" aria-label="材料状态">${options(['待挑选','稍后','已收录','已略过','全部'],state)}</select></div>
        <div id="kbResults">${results()}</div></section>`

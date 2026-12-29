@@ -240,6 +240,7 @@ const KnowledgeDesk=(()=>{
        b.type='button';b.className='kd-ref';b.dataset.kn='source';b.dataset.value=ref.id+':'+ref.version
        const key=m[0].slice(1,-1),mark=anchors[key]
        if(mark)b.dataset.value+=':'+mark.unit
+       if(Number.isFinite(mark?.seconds))b.dataset.kn='kvPlay'
        b.title=ref.title+' · v'+ref.version+(mark?' · '+mark.label+'\n'+(mark.excerpt||mark.figure?.caption||''):'')
        if((mark?.figure||mark?.image)&&x&&!displayed.has(key)){
          displayed.add(key)
@@ -247,7 +248,7 @@ const KnowledgeDesk=(()=>{
          block.after(mark.image?webPicture(x,ref,mark,m[1]):illustration(x,ref,mark,m[1]))
        }
        b.setAttribute('aria-label','来源 '+m[1]+' · '+b.title)
-       b.textContent=mark?'['+m[1]+' · '+mark.label+']':m[0]
+       b.textContent=b.dataset.kn==='kvPlay'?'▶ '+mark.label:mark?'['+m[1]+' · '+mark.label+']':m[0]
        fragment.append(node.data.slice(offset,m.index),b)
        offset=m.index+m[0].length
      }

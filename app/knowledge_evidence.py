@@ -134,6 +134,10 @@ def resolve(body,rows,allowed=None):
             if not text.strip():continue
             if loc in wanted:
                 anchors[f'{i}:{loc}']=dict(unit=n,label=f'第 {n} '+('页' if loc.startswith('p') else '段'),excerpt=text[:130])
+                if origin.get('reader')=='Video':
+                    from knowledge_media import timestamp
+                    seconds=origin['cues'][n-1][0]
+                    anchors[f'{i}:{loc}'].update(seconds=seconds,label=timestamp(seconds))
                 wanted.remove(loc)
             for marker,image in pictures.get(n,[]):
                 if marker not in wanted:continue
