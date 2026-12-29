@@ -23,9 +23,20 @@ def offline_codex(self, route, prompt, *, timeout):
     tool = self.knowledge_tool
     assert tool is not None
     if '创建水文研究目录' in prompt and '请核对第二次记录' not in prompt:
-        result = tool(dict(action='folder', plan='准备按月收集资料', folder='河口实测'))
+        result = tool(dict(action='folder', plan='准备按月收集资料', folder='河口实测/潮位'))
         assert result['status'] == '目录已创建'
-        return '目录已就绪。'
+        page = dict(url='https://example.org/tides', author='观测站', kind='文章', title='河口潮位记录',
+                    body='第一次三厘米。第二次两厘米。', coverage='节选', locator='一号测站')
+        with patch('knowledge_web.original', return_value=page):
+            saved = tool(dict(action='inspect', plan='核对原始记录', url=page['url']))
+        assert saved['folder'] == '河口实测 / 潮位'
+        ids = [saved['id']]
+        evidence = tool(dict(action='read', plan='核对两次读数', ids=ids))
+        assert page['body'] in evidence['items'][0]['text']
+        report = tool(dict(action='report', plan='整理观测与局限', ids=ids, title='两次潮位对照',
+                           body='两次读数相差一厘米 [1]。记录有限，还需复测。'))
+        assert report['folder'] == saved['folder']
+        return '目录已就绪。已收录《河口潮位记录》，保存了报告《两次潮位对照》。'
     assert '第二次水位低了两厘米' in prompt
     result = tool(dict(action='read', plan='核对选中材料', ids=list(tool.grants)))
     assert len(result['items']) == 1 and '第一次记录' in result['items'][0]['text']

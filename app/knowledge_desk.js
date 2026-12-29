@@ -8,8 +8,10 @@ const KnowledgeDesk=(()=>{
    const names=path.split(' / ')
    for(let i=1;i<=names.length;i++)x.tree.add(names.slice(0,i).join(' / '))
  }
- function tree(x,rows,row){
-   const root={children:new Map()}
+ // Both the management drawer and the reading desk use the same ordered paths.
+ // A source linked into multiple branches counts once for each common ancestor.
+ function catalog(folders,rows,order){
+   const root={children:new Map(),files:[],ids:new Set()}
    function file(name,r){
      let node=root
      for(const part of normalize(name).split(' / ')){
@@ -19,23 +21,31 @@ const KnowledgeDesk=(()=>{
      }
      if(r)node.files.push(r)
    }
-   for(const f of x.folders)file(f.path)
+   for(const f of folders)file(f.path)
    for(const r of rows)for(const path of paths(r))file(path,r)
-   function display(node,prefix){
-     const entries=[...[...node.children].map(([name,child])=>({key:'d:'+name,name,child})),
-       ...(node.files||[]).map(file=>({key:'i:'+file.id,file}))]
-     const rank=new Map((x.order?.get(prefix)||[]).map((key,i)=>[key,i]))
+   function sort(node,prefix){
+     const entries=[...[...node.children].map(([name,child])=>{
+       const path=prefix?prefix+' / '+name:name
+       return {key:'d:'+name,name,path,count:child.ids.size,children:sort(child,path)}
+     }),...node.files.map(file=>({key:'i:'+file.id,file}))]
+     const rank=new Map((order?.get(prefix)||[]).map((key,i)=>[key,i]))
      if(rank.size)entries.sort((a,b)=>(rank.get(a.key)??rank.size)-(rank.get(b.key)??rank.size))
-     return entries.map(({key,name,child,file})=>{
+     return entries
+   }
+   return sort(root,'')
+ }
+ function tree(x,rows,row){
+   function display(entries,prefix){
+     return entries.map(({key,name,path,count,children,file})=>{
        const unit=body=>'<div class="ko-unit" data-ko-key="'+html(key)+'" data-ko-parent="'+html(prefix)+'">'+body+'</div>'
        if(file)return unit(row(x,file,prefix))
-       const path=prefix?prefix+' / '+name:name,open=x.tree.has(path)
-       const branch='<button class="kn-branch '+(path===x.folder?'chosen':'')+'" data-kn="branch" data-value="'+html(path)+'" aria-expanded="'+open+'"><i>'+ (open?'⌄':'›')+'</i>'+Review.ico('folder')+'<span>'+html(name)+'</span><small>'+child.ids.size+'</small></button>'
+       const open=x.tree.has(path)
+       const branch='<button class="kn-branch '+(path===x.folder?'chosen':'')+'" data-kn="branch" data-value="'+html(path)+'" aria-expanded="'+open+'"><i>'+ (open?'⌄':'›')+'</i>'+Review.ico('folder')+'<span>'+html(name)+'</span><small>'+count+'</small></button>'
        const item=x.removal?x.removal.wrap(branch,path):branch
-       return unit(open?item+'<div class="kn-group">'+display(child,path)+'</div>':item)
+       return unit(open?item+'<div class="kn-group">'+display(children,path)+'</div>':item)
      }).join('')
    }
-   return display(root,'')
+   return display(catalog(x.folders,rows,x.order),'')
  }
  function sources(refs,button){
    if(!refs?.length)return ''
@@ -345,5 +355,5 @@ const KnowledgeDesk=(()=>{
    }
    poll()
  }
- return {reviews,observations,connect,tree,expand,paths,contains,sources,markdown,citations,positionLabel,projectMarkup}
+ return {reviews,observations,connect,catalog,tree,expand,paths,contains,sources,markdown,citations,positionLabel,projectMarkup}
 })()

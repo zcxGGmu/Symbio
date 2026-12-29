@@ -21,13 +21,14 @@ const ReviewDesk=(()=>{
  function create(x,{topics,btn,tool,ico,label,swatch,toolbar,active}){
    const p=settings(x.zone)
    let files=[],error='',query='',filter='',drawer='',fileDoc=null,seq=0,request=0
-   const open=new Set(),closed=new Set()
+   const open=new Set(),closed=new Set(),branches=new Set()
+   let catalog=[],selected=''
    const here=()=>active()&&!!$('rvDesk')
    const current=()=>x.knowledge?fileDoc:x.doc
    const notes=()=>x.notes.filter(n=>!n.archived)
    const available=r=>!r.trashed&&!['已忽略','已撤回'].includes(r.state)
    const isArticle=f=>f.kind==='研究报告'||f.markdown
-   const title=()=>x.knowledge?fileDoc?.displayTitle||fileDoc?.versions[fileDoc.version-1].title||'知识收集':
+   const title=()=>x.knowledge?fileDoc?.displayTitle||fileDoc?.versions[fileDoc.version-1].title||selected||'知识收集':
      x.doc?label(x.doc):topics[x.topic]?.[0]||'专题总览'
    function save(){
      try{localStorage.setItem(store(x.zone),JSON.stringify(p))}catch{}
@@ -67,7 +68,7 @@ const ReviewDesk=(()=>{
      el.onscroll=()=>{if(el.isConnected&&el.clientHeight){p.positions[id]=el.scrollTop;save()}}
    }
    function detach(){
-     snapshot();seq++;request++;drawer='';fileDoc=null
+     snapshot();seq++;request++;drawer='';fileDoc=null;selected=''
      $('rvBottom')?.remove()
      document.body.classList.remove('rv-workspace')
    }
@@ -108,12 +109,20 @@ const ReviewDesk=(()=>{
        el.oninput()
      }
    }
-   function reveal(){
-     const selected=$('rvRows')?.querySelector('.chosen')
-     if(selected)selected.scrollIntoView({block:'nearest'})
+   function reveal(path){
+     const rail=$('rvRows')
+     const el=path?[...rail.querySelectorAll('[data-rv=knowledgeFolder]')].find(b=>b.dataset.value===path):
+       rail.querySelector('.rv-leaf.chosen')||rail.querySelector('.chosen')
+     el?.scrollIntoView({block:'nearest'})
    }
    function context(){
      if(!here())return
+     const scope=$('rvFolderContext')
+     if(scope){
+       scope.hidden=!!fileDoc||!selected
+       scope.textContent=scope.hidden?'':'目录 · '+selected
+       scope.title=scope.hidden?'':selected+'（含子目录）'
+     }
      for(const el of document.querySelectorAll('#rvContext,#rvClosed span.rv-context')){
        if(el.id==='rvContext'){
          el.hidden=!x.doc
@@ -139,23 +148,69 @@ const ReviewDesk=(()=>{
      '<i>'+ico('next',13)+'</i>'+ico(symbol)+'<span>'+html(name)+'</span><small>'+count+'</small></button>'
    const branch=body=>'<div class="rv-twigs">'+body+'</div>'
    const none=msg=>'<div class="rv-noresult">'+msg+'</div>'
+   const material=(f,chosen=f.id===fileDoc?.id)=>btn('material',f.title,f.repoVersion?'archive':isArticle(f)?'help':'file',
+     f.id,'rv-leaf'+(chosen?' chosen':''))
+   function knowledgeNode(path,name,count,expanded,expandable){
+     const active=x.knowledge&&selected===path
+     const toggle=expandable?'<button data-rv="'+(path?'toggleFolder':'group')+'" data-value="'+html(path||'knowledge')+
+       '" aria-expanded="'+expanded+'" aria-label="'+(expanded?'收起':'展开')+html(name)+'" class="rv-disclosure">'+ico('next',13)+'</button>':''
+     return '<div class="rv-node">'+toggle+'<button data-rv="knowledgeFolder" data-value="'+html(path)+
+       '" class="rv-folder'+(active?' chosen':'')+'" title="'+html(path||'进入知识收集')+'"'+(active?' aria-current="true"':'')+'>'+
+       ico('folder')+'<span>'+html(name)+'</span><small>'+count+'</small></button></div>'
+   }
+   function knowledgeRows(entries,prefix=''){
+     let out=''
+     for(const {name,path,count,children,file} of entries){
+       if(file){
+         if(!query&&isArticle(file))out+=material(file,file.id===fileDoc?.id&&prefix===selected)
+         continue
+       }
+       if(query){
+         if(match(query,path))out+=knowledgeNode(path,path,count,false,false)
+         out+=knowledgeRows(children,path)
+         continue
+       }
+       const expandable=children.some(e=>!e.file||isArticle(e.file))
+       const expanded=branches.has(path)
+       out+=knowledgeNode(path,name,count,expanded,expandable)
+       if(expanded&&expandable)out+='<div class="rv-twigs" data-rv-folder="'+html(path)+'">'+knowledgeRows(children,path)+'</div>'
+     }
+     return out
+   }
    function shelf(){
      if(!here())return
      $('rvFilters').innerHTML=[['all','专题'],['recent','最近'],['star','收藏']].map(([k,t])=>btn('shelfTab',t,'',k,k===p.tab?'selected':'')).join('')
-     const rows=[...notes(),...files.filter(isArticle)].filter(n=>match(query,n.title,n.date,n.body,n.subject,n.tags,topics[n.topic]?.[0]))
-     const leaf=n=>n.topic?row('open',n.id,label(n),n.star?'star':'file',n.star?'gold':''):row('material',n.id,n.title,'help')
+     const leaf=n=>n.topic?row('open',n.id,label(n),n.star?'star':'file',n.star?'gold':''):material(n)
      let out=''
-     if(query.trim())out=rows.map(leaf).join('')||none('没有匹配的笔记')
-     else if(p.tab==='star')out=rows.filter(n=>n.star).map(leaf).join('')||none('还没有收藏')
-     else if(p.tab==='recent')out=p.recent.map(id=>rows.find(n=>n.id===id)).filter(Boolean).map(leaf).join('')||none('还没有阅读记录')
-     else for(const [k,t] of Object.entries({...topics,knowledge:['知识收集']})){
-       const list=rows.filter(n=>(n.topic||'knowledge')===k)
-       const actions=k==='knowledge'?btn('directory','进入知识收集','plus'):k==='news'?btn('daily','分析日报','sun')+btn('feed','最新动态','rss'):''
-       out+='<div '+swatch(k)+'>'+folder('group',k,t[0],list.length,open.has(k))+
-         (open.has(k)?branch(actions+list.map(leaf).join('')+(!list.length&&k!=='knowledge'?btn('begin','在此记录','plus',k):'')):'')+'</div>'
+     if(query||p.tab!=='all'){
+       const rows=[...notes(),...files]
+       if(query)out=knowledgeRows(catalog)+rows.filter(n=>match(query,n.title,n.date,n.body,n.subject,n.also,n.tags,topics[n.topic]?.[0])).map(leaf).join('')||none('没有匹配的目录或笔记')
+       else if(p.tab==='star')out=rows.filter(n=>n.star).map(leaf).join('')||none('还没有收藏')
+       else out=p.recent.map(id=>rows.find(n=>n.id===id)).filter(Boolean).map(leaf).join('')||none('还没有阅读记录')
+     }else{
+       const expanded=open.has('knowledge')
+       out='<div class="rv-knowledge" '+swatch('knowledge')+'>'+knowledgeNode('','知识收集',files.length,expanded,true)+
+         (expanded?branch(knowledgeRows(catalog)||btn('knowledgeFolder','进入知识收集','plus')):'')+'</div>'
+       for(const [k,t] of Object.entries(topics)){
+         const list=notes().filter(n=>n.topic===k)
+         const actions=k==='news'?btn('daily','分析日报','sun')+btn('feed','最新动态','rss'):''
+         out+='<div '+swatch(k)+'>'+folder('group',k,t[0],list.length,open.has(k))+
+           (open.has(k)?branch(actions+list.map(leaf).join('')+(!list.length?btn('begin','在此记录','plus',k):'')):'')+'</div>'
+       }
      }
      $('rvRows').innerHTML=out
      context()
+   }
+   function showFolder(path){
+     p.tab='all';query='';$('rvFind').value=''
+     open.add('knowledge')
+     if(path)KnowledgeDesk.expand({tree:branches},path)
+   }
+   function filed(path){
+     if(!here()||!x.knowledge)return
+     showFolder(path)
+     if(selected===path){filter='';$('rvFileFind').value=''}
+     shelf();library();reveal(path);save()
    }
    const reference=n=>n?.evidence||n?.research
    const due=n=>n.reviewAt&&n.reviewAt<=Review.stamp()
@@ -166,8 +221,20 @@ const ReviewDesk=(()=>{
    }
    function library(){
      if(!here())return
-     const list=files.filter(f=>match(filter,f.title,f.author,f.tags,f.subject,f.question,f.kind))
-     const item=f=>row('material',f.id,f.title,f.repoVersion?'archive':isArticle(f)?'help':'file')
+     const list=files.filter(f=>KnowledgeDesk.contains(f,selected)&&match(filter,f.title,f.author,f.tags,f.subject,f.also,f.question,f.kind))
+     const item=f=>material(f)
+     const scope=$('rvFileScope')
+     scope.hidden=!selected
+     if(selected){
+       scope.innerHTML=btn('allFiles','全部文件','back')+'<span title="'+html(selected)+'">'+html(selected.split(' / ').pop())+'</span><small>'+list.length+'</small>'
+     }
+     if(error){$('rvFileRows').innerHTML=none(html(error)+btn('reloadFiles','重试','refresh'));return}
+     if(selected){
+       const related=fileDoc?notes().filter(n=>reference(n)?.id===fileDoc.id&&match(filter,label(n))):[]
+       $('rvFileRows').innerHTML=(list.map(item).join('')||none(filter?'没有匹配的资料':'这个目录还没有资料。可以在下方会话中说明想收集什么。'))+
+         (related.length?'<div class="rv-related">关联笔记</div>'+related.map(n=>row('open',n.id,label(n),'write')).join(''):'')
+       return
+     }
      const groups=new Map()
      for(const r of list){
        if(!groups.has(r.subject))groups.set(r.subject,[])
@@ -182,7 +249,7 @@ const ReviewDesk=(()=>{
      out+=group('notes','关联笔记',related,noteRow)
      out+=group('due','到期回看',[...notes().filter(n=>due(n)&&match(filter,label(n))),...list.filter(due)],n=>n.topic?noteRow(n):item(n))
      for(const [name,rows] of groups)out+=group('dir:'+name,name,rows)
-     $('rvFileRows').innerHTML=error?none(html(error)+btn('reloadFiles','重试','refresh')):out||none(filter?'没有匹配的资料':'收录的原文和研究报告会保存在这里。')
+     $('rvFileRows').innerHTML=out||none(filter?'没有匹配的资料':'收录的原文和研究报告会保存在这里。')
    }
    function evidenceStatus(live){
      const ref=x.doc?.evidence
@@ -190,8 +257,9 @@ const ReviewDesk=(()=>{
        $('rvEvidence').hidden=!!live&&live.version===ref.version&&(live.epoch||1)===ref.epoch&&x.doc.evidenceCurrent!==false
      }
    }
-   function receive(rows){
-     files=rows.filter(available);error=''
+   function receive(rows,folders=[],order){
+     seq++;files=rows.filter(available);error=''
+     catalog=KnowledgeDesk.catalog(folders,files,order)
      if(x.doc?.evidence)evidenceStatus(files.find(f=>f.id===x.doc.evidence.id))
      shelf();library();compare();reveal()
    }
@@ -200,16 +268,25 @@ const ReviewDesk=(()=>{
      try{
        const result=await api('knowledgeList',{scene:'review',q:''},x.zone)
        if(token!==seq||!here())return
-       receive(result.rows)
+       receive(result.rows,result.folders,new Map(Object.entries(result.order||{})))
        if(result.bad)toast(result.bad+' 份资料暂时无法读取。')
      }catch(e){if(here()&&seq===token){error=e.message;library()}}
    }
-   function follow(doc){
+   function follow(doc,path){
      if(!here()||!x.knowledge)return
-     fileDoc=doc;drawer=''
-     if(doc)closed.delete('dir:'+doc.subject)
+     const changed=path!==selected||doc?.id!==fileDoc?.id
+     if(changed){
+       drawer=''
+       if(path!==selected){filter='';$('rvFileFind').value=''}
+       if(path)showFolder(path)
+     }
+     selected=path;fileDoc=doc
      remember();shelf();library();layout()
-     if(doc)$('rvFileRows').querySelector('.chosen')?.scrollIntoView({block:'nearest'})
+     if(changed){
+       reveal(selected)
+       if(doc)$('rvFileRows').querySelector('.chosen')?.scrollIntoView({block:'nearest'})
+       else $('rvFileRows').scrollTop=0
+     }
    }
    function readPaper(el,n){
      el.innerHTML='<article class="rv-paper" '+swatch(n.topic)+'><header class="rv-hero"><small>'+html(topics[n.topic][0]+'　 / 　'+n.date+'　 · 　'+n.body.length+' 字')+'</small><h1>'+html(label(n))+'</h1>'+ReviewArt.art(n.topic)+'</header><div class="rv-prose"></div></article>'
@@ -292,13 +369,13 @@ const ReviewDesk=(()=>{
      open.add(x.knowledge?'knowledge':x.topic)
      $('notebook').innerHTML='<div id="rvDesk">'+
        '<aside id="rvBooks" aria-label="笔记书架"><div class="rv-railhead">'+ico('help')+'笔记书架'+tool('books','收起书架','hide')+'</div>'+
-       '<div class="rv-search">'+ico('search')+'<input type="search" id="rvFind" aria-label="搜索笔记" placeholder="搜索笔记" value="'+html(query)+'"></div>'+
+       '<div class="rv-search">'+ico('search')+'<input type="search" id="rvFind" aria-label="搜索笔记" placeholder="搜索目录、笔记和资料" value="'+html(query)+'"></div>'+
        '<div id="rvFilters"></div><div class="rv-tree" id="rvRows"></div></aside>'+separator('books','调整书架宽度')+
        '<section id="rvCenter" aria-label="阅读与编辑">'+content+'</section><section class="rv-page" id="rvPeer" aria-label="对照阅读" hidden></section>'+
        separator('files','调整文件库宽度')+'<aside id="rvFiles" aria-label="文件库">'+
        '<div class="rv-railhead">'+ico('folder')+'文件库'+tool('collect','收集资料','plus')+tool('files','收起文件库','hide')+'</div>'+
        '<div class="rv-search">'+ico('search')+'<input type="search" id="rvFileFind" aria-label="搜索文件" placeholder="文件、作者、标签" value="'+html(filter)+'"></div>'+
-       '<div class="rv-tree" id="rvFileRows"></div>'+btn('directory','知识目录与订阅','rss','','rv-plain')+'</aside></div>'
+       '<div id="rvFileScope" hidden></div><div class="rv-tree" id="rvFileRows"></div>'+btn('directory','知识目录与订阅','rss','','rv-plain')+'</aside></div>'
      $('notebook').insertAdjacentHTML('afterend','<div id="rvBottom">'+separator('height','调整阅读区高度')+
        '<button data-rv="chat" id="rvClosed">'+ico('chat')+'自我复盘<span class="rv-context"></span><b>展开会话 ↑</b></button></div>')
      $('rvFind').oninput=e=>{query=e.target.value;shelf()}
@@ -322,8 +399,9 @@ const ReviewDesk=(()=>{
          delete $('rvPeer').dataset.key
          p.peer=x.doc.evidence.id;action('mode','pair');break
        case 'group':if(open.has(k))open.delete(k);else open.add(k);shelf();break
+       case 'toggleFolder':if(branches.has(k))branches.delete(k);else branches.add(k);shelf();break
        case 'fileGroup':if(closed.has(k))closed.delete(k);else closed.add(k);library();break
-       case 'shelfTab':p.tab=k;shelf();break
+       case 'shelfTab':p.tab=k;query='';$('rvFind').value='';shelf();save();break
        case 'reloadFiles':refresh();break
        case 'books':case 'files':
          if(p.mode!=='desk'||$('rvDesk').clientWidth<(a==='files'?920:710))drawer=drawer===a?'':a
@@ -343,7 +421,7 @@ const ReviewDesk=(()=>{
      if(drawer){drawer='';layout()}
      else if(p.mode!=='desk')action('mode','desk')
    }
-   return {p,showNote,mount,resume,snapshot,detach,remember,action,escape,shelf,layout,follow,receive,context}
+   return {p,showNote,filed,refresh,mount,resume,snapshot,detach,remember,action,escape,shelf,layout,follow,receive,context}
  }
  return {create}
 })()

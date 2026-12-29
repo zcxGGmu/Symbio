@@ -131,7 +131,7 @@ const Review=(()=>{
      x.material='';x.anchor=null;x.start=''
      Knowledge.open(x.zone,{host:$('rvCenter'),source,anchor,start,organize,
        returnNote:id=>{if(shown&&space===x)action('open',id).catch(e=>toast(e.message))},
-       follow:x.desk.follow,receive:x.desk.receive,note:n=>{
+       follow:x.desk.follow,receive:x.desk.receive,filed:x.desk.filed,refreshFiles:x.desk.refresh,note:n=>{
        if(!n||space!==x)return
        const old=x.notes.find(t=>t.id===n.id)
        const doc=old?.rev>n.rev?old:n
@@ -518,7 +518,7 @@ const Review=(()=>{
    components=false;home()
    toast('已保存到「'+topics[k][0]+'」。')
  }
- async function action(a,k){
+ async function action(a,k,path){
    const x=space
    if(a==='library'){
      if(!leave())return
@@ -546,18 +546,22 @@ const Review=(()=>{
       go(doc?.topic||'clarity',doc,false,true);break
     }
     case 'begin':openDraft(draft(k));break
+    case 'knowledgeFolder':
+    case 'allFiles':
     case 'directory':
-    case 'collect':
-      if(x.knowledge)await Knowledge.start(a)
-      else{x.start=a;go('',null,'knowledge')}
+    case 'collect':{
+      const start=a==='knowledgeFolder'||a==='allFiles'?{folder:k||''}:a
+      if(x.knowledge)await Knowledge.start(start)
+      else{x.start=start;go('',null,'knowledge')}
       break
+    }
     case 'solo':
       x.desk.action('mode','focus')
       if(row){go(row.topic,row,false,true);break}
       // A material is opened in the full reader, with its citations and version history.
     case 'material':
-      if(x.knowledge)await Knowledge.select(k)
-      else{x.material=k;go('',null,'knowledge')}
+      if(x.knowledge)await Knowledge.select(k,path)
+      else{x.start={id:k,folder:path};go('',null,'knowledge')}
       break
     case 'basis':{
       if(!note?.evidence)break
@@ -652,7 +656,7 @@ const Review=(()=>{
    const b=e.target.closest('[data-rv]')
    if(!b||working||busy||scene!=='review')return
    working=true
-   try{await action(b.dataset.rv,b.dataset.value)}
+   try{await action(b.dataset.rv,b.dataset.value,b.closest('[data-rv-folder]')?.dataset.rvFolder)}
    catch(err){if($('pop').open)alert(err.message);else toast(err.message)}
    finally{working=false}
  })

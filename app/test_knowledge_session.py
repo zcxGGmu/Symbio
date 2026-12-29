@@ -52,6 +52,38 @@ class SessionBase(Store):
 
 
 class Session(SessionBase):
+    def test_shelf_folder_pinned_before_navigation_and_cleared_for_next_question(self):
+        row=self.call('Add',subject='观测 / 潮位',title='原始记录',body='有两组记录')
+        self.call('Add',subject='其他',title='无关资料',body='别的记录')
+        self.call('Poll',session=self.sid,folder='其他')
+        self.assertTrue(self.call('Reading',session=self.sid,stamp=1,reading=None,folder='观测')['linked'])
+        self.c.pin(self.sid,'first')
+        self.call('Reading',session=self.sid,stamp=2,reading=None,folder='其他')
+        self.c.pin(self.sid,'second')
+        self.assertEqual(self.c.context(self.sid,'first'),dict(kind='知识目录',folder='观测'))
+        self.assertEqual([r['id'] for r in self.direct('list')['items']],[row['id']])
+        self.assertEqual(self.direct('read')['folder'],'观测')
+        self.assertEqual(self.c.context(self.sid,'second')['folder'],'其他')
+        self.assertEqual(self.direct('list')['items'][0]['title'],'无关资料')
+        self.call('Reading',session=self.sid,stamp=3,reading=None)
+        self.call('Poll',session=self.sid,folder='')
+        self.c.pin(self.sid,'clear')
+        self.assertIsNone(self.c.context(self.sid,'clear'))
+        with self.assertRaises(ValueError):self.direct('read')
+
+    def test_new_folder_is_target_before_next_poll_only_after_approval(self):
+        self.call('Folder',path='原目录')
+        self.call('Reading',session=self.sid,stamp=1,reading=None,folder='原目录')
+        self.c.pin(self.sid,'start')
+        self.c.context(self.sid,'start')
+        args=dict(action='inspect',plan='核对原文',url='https://example.org/source')
+        token=self.propose('folder',folder='新建/资料')
+        self.assertEqual(self.c.turn_folder[1],'原目录')
+        self.decide(token)
+        self.call('Poll',session=self.sid,folder='原目录')
+        self.assertEqual(self.c.prepare(self.sid,args)['folder'],'新建 / 资料')
+        self.assertEqual(self.c.prepare(self.sid,dict(args,folder='原目录'))['folder'],'原目录')
+
     def test_separate_session_replay_and_cancel(self):
         token=self.propose('folder',folder='世界模型')
         self.assertEqual(shelf.folders(),[])

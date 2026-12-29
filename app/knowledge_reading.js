@@ -64,16 +64,16 @@ const KnowledgeReading=(()=>{
    })
    $('kdThumb').onclick=area.locate
    let snapshot=null,uploaded=''
-   function publish(reading){
+   function publish(reading,folder=''){
      stamp=Math.max(Date.now()*1000,stamp+1)
      sent=Date.now()
      pending=stamp;retry=false
      const key=reading?.region?.key
      const frames=key&&key!==uploaded?section.frames:undefined
-     call(x,'Reading',{stamp,session,reading,frames}).then(res=>{
+     call(x,'Reading',{stamp,session,reading,frames,folder}).then(res=>{
        if(pending!==stamp||!active())return
        uploaded=res.linked&&key||''
-       if(reading&&!res.linked)failed()
+       if((reading||folder)&&!res.linked)failed()
      }).catch(()=>{if(pending===stamp&&active())failed()})
    }
    function failed(){
@@ -118,8 +118,11 @@ const KnowledgeReading=(()=>{
      // Codex receives the exact pointer in both preview and send. No DSH side channel.
      snapshot=reading
      if(codex){pending=0;retry=false;return}
-     const token=reading?JSON.stringify([sid,reading]):''
-     if(retry||token!==last||reading&&Date.now()-sent>5500){last=token;publish(reading)}
+     // A directory is also a question target. Never downgrade a paused, draft
+     // or obsolete document to a broader directory context.
+     const folder=!doc&&online&&$('kdPreview').hidden?x.folder:''
+     const token=reading||folder?JSON.stringify([sid,reading,folder]):''
+     if(retry||token!==last||token&&Date.now()-sent>5500){last=token;publish(reading,folder)}
    }
    function capture(){
      if(!active()||dragging||paused||!body||bar.hidden||toggle.hidden)return

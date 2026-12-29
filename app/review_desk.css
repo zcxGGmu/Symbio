@@ -184,3 +184,19 @@
  #nativeBox .cx-pop>small{display:none}
  #nativeBox .cx-pop button{padding:4px 8px}
 }
+
+/* Keep expanding a branch independent from changing the reading context. */
+#rvRows .rv-knowledge{padding-bottom:5px;margin-bottom:5px;border-bottom:1px solid var(--line)}
+#rvRows .rv-node{display:flex;align-items:center;min-width:0;position:relative}
+#rvRows .rv-node .rv-folder{flex:1;min-width:0;padding-left:27px}
+#rvRows .rv-node .rv-disclosure{position:absolute;inset:3px auto 3px 1px;justify-content:center;width:24px;min-height:0;padding:0}
+#rvRows .rv-disclosure[aria-expanded=true] svg{transform:rotate(90deg)}
+#rvRows .rv-knowledge .rv-twigs{margin:0 0 0 11px;padding-left:3px}
+#rvRows .rv-knowledge .rv-leaf{padding-left:26px}
+#rvRows .rv-node .chosen svg{color:currentColor}
+#rvFileScope:not([hidden]){display:flex;align-items:center;gap:6px;padding:3px 13px 5px 10px;font-size:var(--fs-12)}
+#rvFileScope>button{display:flex;align-items:center;gap:4px;background:none;border:0;box-shadow:none;padding:3px 4px;white-space:nowrap;color:var(--accent)}
+#rvFileScope>span{flex:1;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-weight:600}
+#rvFileScope>small,.rv-related{font-size:var(--fs-12);color:var(--sub)}
+.rv-related{margin:10px 6px 2px;border-top:1px solid var(--line);padding-top:7px}
+.kn-mode #p-native .rv-dsh-head #rvFolderContext{flex:0 1 auto;color:var(--accent)}

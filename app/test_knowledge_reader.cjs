@@ -268,8 +268,16 @@ async function follow(){
  body.dataset.draft='no';link.sync()
  assert.equal(latest().id,'handwritten')
  assert.equal(latest().quote,undefined)
+ x.doc=null
+ link.sync()
+ assert.equal(latest(),null)
+ assert.equal(sent.at(-1).folder,'测试')
+ x.folder='另一目录'
+ link.sync()
+ assert.equal(sent.at(-1).folder,'另一目录')
  link.close()
  assert.equal(latest(),null)
+ assert.equal(sent.at(-1).folder,'')
  assert.equal(events.selectionchange,undefined)
  assert.ok(sent.every((s,i)=>!i||sent[i-1].stamp<s.stamp))
 }
@@ -443,6 +451,13 @@ async function verify(){
  const renderTree=rows=>[...deskTree(model,rows,r=>r.id).matchAll(/data-ko-key="([^"]+)"/g)].map(m=>m[1])
  assert.deepEqual(renderTree(items),['d:B','i:other','i:shared','d:A','i:shared','d:子','i:repo','i:new'])
  assert.deepEqual(renderTree(items.slice(1)),['d:B','i:other','d:A','d:子','i:repo','i:new'])
+ const catalog=vm.runInContext('KnowledgeDesk.catalog',env)
+ const shared={id:'shared',subject:'A / 子',also:['A','B','B']}
+ const [b,a]=catalog([...model.folders,{path:'A / 空'}],[shared],model.order)
+ assert.deepEqual([b.path,b.count,a.path,a.count],['B',1,'A',1])
+ assert.equal(a.children[0].file,shared)
+ assert.equal(a.children[1].path,'A / 子')
+ assert.equal(a.children[2].count,0)
  assert.equal(org.edge(false,8,40,32),'before')
  assert.equal(org.edge(false,29,40,11),'after')
  assert.equal(org.edge(true,5,36,131),'before')

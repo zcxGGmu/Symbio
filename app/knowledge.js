@@ -82,8 +82,16 @@ const Knowledge=(()=>{
    KnowledgeDesk.connect(x,{call,button,active:()=>x===current,remember,
      refresh:(res,background)=>refresh(x,res,background)})
    layout(x)
-   init(x,saved).catch(e=>{if(current===x)$('knPage').innerHTML='<div class="kn-empty">'+html(e.message)+button('reload','重新读取')+'</div>'})
+   load(x,saved)
  }
+ function load(x,saved){
+   x.ready=init(x,saved).catch(e=>{
+     if(current===x)$('knPage').innerHTML='<div class="kn-empty">'+html(e.message)+button('reload','重新读取')+'</div>'
+   })
+   return x.ready
+ }
+ const hasFolder=(x,path)=>x.folders.some(f=>KnowledgeDesk.contains({subject:f.path},path))||
+   x.rows.some(r=>KnowledgeDesk.contains(r,path))
  async function init(x,saved){
    const entered=await call(x,'Enter')
    if(x!==current)return
@@ -93,12 +101,11 @@ const Knowledge=(()=>{
    if(x.actions.start){
      const start=x.actions.start
      x.actions.start=''
-     await startCollection(start)
+     await navigate(x,start)
      if(current===x)await status(x)
      return
    }
-   if(saved.folder&&!x.folder&&(x.folders.some(f=>KnowledgeDesk.contains({subject:f.path},saved.folder))||
-      x.rows.some(r=>KnowledgeDesk.contains(r,saved.folder))))x.folder=saved.folder
+   if(saved.folder&&!x.folder&&hasFolder(x,saved.folder))x.folder=saved.folder
    if(x.actions.source){
      const {source,anchor}=x.actions
      x.actions.source='';x.filter='全部'
@@ -115,18 +122,46 @@ const Knowledge=(()=>{
    }else render(x)
    await status(x)
  }
- async function startCollection(kind){
+ // External navigation can arrive while the previous reading is being restored.
+ async function start(kind){
    const x=current
    if(!x)return
-   if(kind==='directory')return action(x,'shelf')
+   await x.ready
+   if(current===x)return navigate(x,kind)
+ }
+ async function navigate(x,target){
+   if(target==='directory')return action(x,'shelf')
+   if(target==='collect')return startCollection(x)
+   const {id,folder}=target
+   const request=++x.request,filtered=!!x.q
+   resetFilters(x)
+   x.focus=false;x.drawer=false
+   x.actions.chat(true)
+   if(filtered)await list(x)
+   if(current!==x||request!==x.request)return
+   if(id){
+     // Leave the existing document and its narrow scope in place until the
+     // new read succeeds. Never briefly grant the whole parent directory.
+     if(!x.rows.some(r=>r.id===id&&!['已撤回','已忽略'].includes(r.state)))
+       throw Error('材料已删除或不可用，请刷新文件库。')
+     await read(x,id,{folder})
+     return
+   }
+   if(folder&&!hasFolder(x,folder))throw Error('目录已变化，请重新选择。')
+   x.folder=folder;x.doc=null;x.returnTo=null;$('kdPreview').hidden=true
+   if(folder)KnowledgeDesk.expand(x,folder)
+   render(x)
+   x.actions.filed?.(folder)
+ }
+ function startCollection(x){
    const backend=Board.knowledgeCodex()?'Codex':'DSH'
    modal('<div class="stack"><h2>收集资料</h2>'+
      '<div class="rv-actions">'+button('add','手动收录','write')+button('candidates','订阅候选','rss')+button('feeds','订阅设置','tune')+button('folder','新建目录','folder')+'</div>'+
      select('rvProvider','研究后端',['DSH','Codex'],backend)+
      field('rvResearch','或请助手查找公开资料','',4,'描述想解决的问题、资料范围和希望收录的数量。','text',3000)+
      '<label>知识目录<select id="rvFolder"><option value="">由助手提议目录</option>'+
-     [...new Set([...x.folders.map(f=>f.path),...x.rows.flatMap(KnowledgeDesk.paths)])].map(folder=>
-       '<option value="'+html(folder)+'" '+(folder===x.folder?'selected':'')+'>'+html(folder)+'</option>').join('')+
+     [...new Set([x.folder,...x.folders.map(f=>f.path),...x.rows.flatMap(KnowledgeDesk.paths)])].filter(Boolean).map(folder=>
+       '<option value="'+html(folder)+'">'+html(folder)+(folder===x.folder?'　· 当前目录':'')+'</option>').join('')+
      '</select></label><small>回到目录，停止跟随当前文件。问题会追加到所选会话的草稿，发送后才开始研究。新目录、每份资料和报告分别由你确认。</small></div>',
      '填入 '+backend,async()=>{
        if(current!==x)throw Error('资料区已变化，请重新打开。')
@@ -136,7 +171,7 @@ const Knowledge=(()=>{
        const provider=$('rvProvider')
        if(!await Board.chooseKnowledge(provider.value))throw Error('尚未切换会话，研究问题已保留。')
        if(!provider.isConnected||!$('pop').open||current!==x)return
-       await Board.insertReview([text,folder?'收录至「'+folder+'」。':'请先提议一个合适的知识目录。',
+       await Board.insertReview([text,folder?'收录至「'+folder+'」。':'优先按上面的要求确定目录，未指定时请先提议一个合适的知识目录。',
          '请先说明范围和计划，逐篇核对公开原始来源，等待我确认后再收录。'].join('\n'))
        // Detach the previous reading only after a successful handoff to the draft.
        const filtered=!!x.q
@@ -202,7 +237,6 @@ const Knowledge=(()=>{
    if(result.orderError)toast('书架排序文件无法读取，暂按默认顺序展示。')
    if(epoch===x.orderEpoch)x.order=new Map(Object.entries(result.order||{}))
    x.rows=result.rows;x.bad=result.bad;x.folders=result.folders||[]
-   if(!x.q)x.actions.receive?.(x.rows)
    shelf(x)
    if(!x.doc)page(x)
    else{
@@ -238,6 +272,10 @@ const Knowledge=(()=>{
    return x.removal.wrap(`<button data-kn="read" data-folder="${html(folder)}" class="kn-entry ${x.doc?.id===r.id&&(!folder||folder===x.folder)?'chosen':''}" data-value="${r.id}" title="${html(r.title)}"><span>${r.star?'★ ':''}${html(r.title)}</span><small>${html(r.snippet||[r.markdown?'Markdown':r.author||r.kind,r.at.slice(5,10),r.pending?'新版待核':''].filter(Boolean).join(' · '))}</small></button>`,folder||KnowledgeDesk.paths(r)[0],r)
  }
  function shelf(x){
+   if(!x.q&&(x.sentRows!==x.rows||x.sentOrder!==x.orderEpoch)){
+     x.sentRows=x.rows;x.sentOrder=x.orderEpoch
+     x.actions.receive?.(x.rows,x.folders,x.order)
+   }
    x.removal.header()
    const rows=chosen(x)
    $('kdCurrent').textContent=x.folder||'知识书架'
@@ -333,7 +371,7 @@ const Knowledge=(()=>{
  }
  function page(x,mode){
    x.editor=null
-   x.actions.follow?.(x.doc)
+   x.actions.follow?.(x.doc,x.folder)
    const rows=chosen(x).filter(r=>KnowledgeDesk.contains(r,x.folder)),r=x.doc
    if(!r){
      x.reading.sync()
@@ -414,6 +452,7 @@ const Knowledge=(()=>{
      resume.version&&resume.version!==x.v?0:resume.repoNode
    x.repo.select({...resume,repoNode,pos:resume.version===x.v?resume.pos:0})
    const folders=KnowledgeDesk.paths(doc)
+   if(resume.folder!==undefined)x.folder=resume.folder
    if(!x.folder||!KnowledgeDesk.contains(doc,x.folder))x.folder=folders[0]
    if(snap(x).origin?.archive&&!folders.includes(x.folder))x.folder=folders.find(s=>s.startsWith(x.folder+' / '))||folders[0]
    KnowledgeDesk.expand(x,x.folder)
@@ -479,9 +518,14 @@ const Knowledge=(()=>{
    })
    if(!editing)$('knURL').oninput=()=>{if(/arxiv\.org|doi\.org/i.test(val('knURL')))$('knType').value='论文'}
  }
- function clear(x){
+ function resetFilters(x){
+   clearTimeout(x.debounce)
    x.removal.end()
-   x.folder='';x.limit=40;x.q='';$('knQuery').value='';x.kind='全部类型';x.filter='全部';x.tab='主题';x.doc=null
+   x.limit=40;x.q='';$('knQuery').value='';x.kind='全部类型';x.filter='全部';x.tab='主题'
+ }
+ function clear(x){
+   resetFilters(x)
+   x.folder='';x.doc=null
  }
  async function status(x){
    const s=await call(x,'Status')
@@ -534,6 +578,8 @@ const Knowledge=(()=>{
  }
  async function refresh(x,res,background=false){
    if(x!==current)return
+   // A filtered drawer only holds search hits. Keep the two outer rails complete.
+   const rails=x.q&&x.actions.refreshFiles?.()
    if(res.reloadOrder)return list(x)
    if(res.organized){
      const rebase=(folder,id)=>KnowledgeOrganize.location(folder,res,id)
@@ -584,16 +630,21 @@ const Knowledge=(()=>{
      return
    }
    const follow=!background&&!x.q&&(!x.doc||x.doc.id===res.id||res.previewed)
+   const request=x.request
    KnowledgeDesk.expand(x,res.folder)
    if(follow){clear(x);x.tab='主题';x.folder=res.folder}
    if(res.tracking)await status(x)
    await list(x)
    if(x!==current)return
-   if(follow&&res.id){
-     await read(x,res.id,{repoVersion:res.archiveVersion})
+   if(follow&&request===x.request){
+     if(res.id)await read(x,res.id,{repoVersion:res.archiveVersion})
+     else render(x)
    }
-   else if(follow)render(x)
-   if(!background)toast(res.status+' · '+res.folder)
+   if(rails)await rails
+   if(x===current&&!background){
+     if(request===x.request||res.id&&x.doc?.id===res.id)x.actions.filed?.(res.folder)
+     toast(res.status+' · '+res.folder)
+   }
  }
  function repoRef(x){
    return {id:x.doc.id,version:x.v}
@@ -710,7 +761,7 @@ const Knowledge=(()=>{
      const text=a==='example'?'帮我新建「世界模型」目录，收集最近值得关注的论文和行业资讯。':a==='gather'?'请为'+topic+'目录做全网搜索，收集论文原文、官方发布并保存相关开源项目的完整仓库 ZIP。只保存原件，不生成总结。':Board.knowledgeCodex()?'请读取'+topic+'目录的资料，核对依据后在原目录提交一篇中文研究报告。标出读过的范围、段落和页码，区分证据、推断、反例与局限。':'请读取'+topic+'目录里的资料，在原目录总结成一篇图文并茂的中文研究报告。精确标注页码和段落，嵌入原论文关键图表，分析机制、证据、边界、反例和复现实验。'
      await Board.insertReview(text);return
    }
-   if(a==='reload')return init(x,{})
+   if(a==='reload')return load(x,{})
    if(a==='add')return form(x,false)
    if(a==='candidates'||a==='candidate')return candidates(x,k)
    if(a==='feeds')return feeds(x)
@@ -738,8 +789,7 @@ const Knowledge=(()=>{
    }
    if(a==='index'){x.doc=null;render(x);return}
    if(a==='read'){
-     if(folder)x.folder=folder
-     await read(x,k)
+     await read(x,k,{folder:folder||undefined})
      if(x===current&&x.doc?.id===k&&x.editor)$('kwText')?.focus({preventScroll:true})
      return
    }
@@ -824,6 +874,6 @@ const Knowledge=(()=>{
    const reading=current?.reading.snapshot()||null
    return {folder:current?.doc&&!reading?'':current?.folder||'',reading}
  }
- return {open,close,organize,canOrganize,readingContext,confirming:()=>!!(current?.sending||current?.proposal),passage,reading:()=>current?.doc,start:startCollection,
-   select:id=>current&&action(current,'read',id),saveArticle:()=>current?.editor?.save(),syncReading:()=>current?.reading.sync(),layout:()=>current&&layout(current),focus:()=>!!current?.focus}
+ return {open,close,organize,canOrganize,readingContext,confirming:()=>!!(current?.sending||current?.proposal),passage,reading:()=>current?.doc,start,
+   select:(id,folder)=>start({id,folder}),saveArticle:()=>current?.editor?.save(),syncReading:()=>current?.reading.sync(),layout:()=>current&&layout(current),focus:()=>!!current?.focus}
 })()

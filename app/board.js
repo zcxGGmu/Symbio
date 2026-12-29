@@ -149,7 +149,8 @@ const Board=(()=>{
    let extras=''
    if(k==='native'&&research()){
      const tools=isCodex()?'':control('extract','','整理成笔记')+control('reload','','重新连接 DSH','reload','only')
-     el.firstElementChild.innerHTML='<div class="rv-dsh-head">'+glyph('native',17)+'<b>自我复盘</b><span>知识收集 · '+backendName()+'</span>'+(isCodex()?'':'<i id="nativeLamp"></i>')+'<span id="kdLookup" role="status"></span></div><div class="panelTools">'+tools+control('expand',k,wide?'还原会话':'展开会话',wide?'fold':'expand','only')+'<button class="bc only" title="收起会话" aria-label="收起会话" data-rv="chat">'+glyph('cross')+'</button></div>'
+     el.firstElementChild.innerHTML='<div class="rv-dsh-head">'+glyph('native',17)+'<b>自我复盘</b><span>知识收集 · '+backendName()+'</span>'+(isCodex()?'':'<i id="nativeLamp"></i>')+'<span id="rvFolderContext" class="rv-context" hidden></span><span id="kdLookup" role="status"></span></div><div class="panelTools">'+tools+control('expand',k,wide?'还原会话':'展开会话',wide?'fold':'expand','only')+'<button class="bc only" title="收起会话" aria-label="收起会话" data-rv="chat">'+glyph('cross')+'</button></div>'
+     Review.context?.()
      return
    }
    const name=k==='native'?(isCodex()?'Codex':'DSH 原生会话'):keyTitle(k)
