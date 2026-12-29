@@ -70,14 +70,16 @@ const KnowledgeDesk=(()=>{
      '<figcaption><span>'+icon+kind+'</span><strong>'+html(title.replaceAll('**',''))+'</strong></figcaption>'+
      '<ol aria-label="'+header[0]+'">'+cards+'</ol></figure>'
  }
- function markdown(body,title=''){
+ function markdown(body,title='',inlineCell){
    if(title){
      const top=body.match(/^\s*#\s+([^\n]+)\n+/)
      const clean=t=>t.trim().replaceAll('**','').replace(/[（(]约?\s*\d+\s*字[）)]$/,'').trim()
      if(top&&clean(top[1])===clean(title))body=body.slice(top[0].length)
    }
    const lines=body.split(/\r?\n/)
-   const cells=s=>s.trim().replace(/^\||\|$/g,'').split('|').map(x=>html(x.trim().replaceAll('**','')))
+   // Rich cells are for chat tables only. Figure labels also enter attributes.
+   const cell=!title&&inlineCell||((s)=>html(s.replaceAll('**','')))
+   const cells=s=>s.trim().replace(/^\||\|$/g,'').split(/(?<!\\)\|/).map(x=>cell(x.trim().replaceAll('\\|','|')))
    const prose=end=>Review.markdown(lines.slice(start,end).join('\n'))
    let htmlText='',start=0,code=false
    for(let i=0;i<lines.length-1;i++){

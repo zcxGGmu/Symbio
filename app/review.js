@@ -684,5 +684,6 @@ const Review=(()=>{
  addEventListener('beforeunload',e=>{
    if([...spaces.values()].some(x=>x.pending||x.saving)){e.preventDefault();e.returnValue=''}
  })
- return {stamp,markdown,ico,scope,locate,scopeInput,scopeName,active:()=>shown,chatOpen,context:()=>space?.desk.context(),route,toolbar,render,board,topicSelect,capture,prepareExit,saveNow}
+ return {stamp,markdown,knowledgeAnswer:body=>KnowledgeDesk.markdown(body,'',inline),
+   ico,scope,locate,scopeInput,scopeName,active:()=>shown,chatOpen,context:()=>space?.desk.context(),route,toolbar,render,board,topicSelect,capture,prepareExit,saveNow}
 })()

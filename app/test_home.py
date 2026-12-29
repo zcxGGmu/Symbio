@@ -44,7 +44,9 @@ def offline_codex(self, route, prompt, *, timeout):
             '## 证据和局限\n\n'
             '一号测站只有两次读数 [1]。还需记录测量时刻，才能判断潮位变化的规律。')))
         assert report['folder'] == saved['folder']
-        return '目录已就绪。已收录《河口潮位记录》，保存了报告《两次潮位对照》。'
+        return ('目录已就绪。\n\n| 类型 | 文件 |\n|---|---|\n'
+                '| 原文 | [河口潮位记录](https://example.org/tide) |\n'
+                '| 报告 | **两次潮位对照** |')
     assert '第二次水位低了两厘米' in prompt
     result = tool(dict(action='read', plan='核对选中材料', ids=list(tool.grants)))
     assert len(result['items']) == 1 and '第一次记录' in result['items'][0]['text']

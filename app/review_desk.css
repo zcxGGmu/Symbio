@@ -164,6 +164,11 @@
 .rv-workspace .cx-reading{white-space:normal}
 .rv-workspace .cx-reading :is(p,blockquote,pre,h2,h3,h4){margin:0 0 7px;font-size:inherit}
 .rv-workspace .cx-reading pre{overflow:auto;white-space:pre-wrap}
+.rv-workspace .cx-reading .kd-table{overflow-x:auto;max-width:100%;margin:9px 0 14px;border:1px solid var(--line);border-radius:9px}
+.rv-workspace .cx-reading table{width:100%;border-collapse:collapse;font-size:.96em;line-height:1.6;color:inherit}
+.rv-workspace .cx-reading :is(th,td){min-width:6em;padding:8px 11px;text-align:left;vertical-align:top}
+.rv-workspace .cx-reading th{background:var(--pale)}
+.rv-workspace .cx-reading td{border-top:1px solid var(--line)}
 @container rvChat (max-height:315px){
  #nativeBox .cx-bottom{padding:4px 12px}
  #nativeBox .cx-box{display:flex;align-items:flex-end;gap:6px;padding:5px 8px;border-radius:13px}

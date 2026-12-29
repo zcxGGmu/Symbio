@@ -359,6 +359,10 @@ async function verify(){
  }
  // Preserve raw notes, ordinary tables and incomplete diagrams without inferring missing data.
  assert.match(desk.markdown(graph),/kd-table/)
+ const cells='| 选择 | 依据 |\n|---|---|\n| A \\| B | <input> |'
+ const chatTable=desk.markdown(cells,'',s=>'<b>'+env.html(s)+'</b>')
+ assert.match(chatTable,/<td><b>A \| B<\/b><\/td><td><b>&lt;input&gt;<\/b><\/td>/)
+ assert.doesNotMatch(desk.markdown(graph,'笔记',()=>'<input>'),/<input>/)
  assert.match(desk.markdown(graph.replace('流程图｜',''),'观察笔记'),/kd-table/)
  assert.match(desk.markdown(graph.replace('| 复核 |','|'),'观察笔记'),/kd-table.*复测/)
  assert.doesNotMatch(desk.markdown('```md\n'+graph+'\n```','观察笔记'),/kd-map|kd-table/)

@@ -353,6 +353,8 @@
    await click('#kdPreview [data-kn=dismiss]')
    await click('#kdDecision [data-kn=approve]')
    await until(()=>q('.cx-answer')?.textContent.includes('目录已就绪'),'Codex receipt')
+   assert(q('.cx-answer table td a')?.textContent.includes('河口潮位记录')&&
+     q('.cx-answer table td strong')?.textContent==='两次潮位对照','knowledge receipt table, link and emphasis')
    await until(()=>files().length===2,'report and source in file library')
    assert(Knowledge.readingContext().reading?.id===original,'report does not take over the source')
    await showFiles()
