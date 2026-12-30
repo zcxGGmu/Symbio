@@ -205,8 +205,8 @@ async function answer(raw,authorizeScope=null){
  let name=actionOf(text,!!s.item)
  if(name==='why'&&s.line?.includes('起草一条候选')&&/^(好|可以|是的|行|要)/.test(text))name='draft'
  if(name==='end'){end('对话已结束 · 麦克风关闭');return}
- const preview=s.preview
- if(name!=='repeat'){s.card='';s.route='';s.preview=null}
+ const preview=s.preview,proposal=s.proposal
+ if(name!=='repeat'){s.card='';s.route='';s.preview=s.proposal=null}
  if(['stop','later','mute','draft'].includes(name)||/https?:\/\//i.test(text))s.waitWeather=false
  if(name==='stop'){s.work=null;s.continuous=null;s.lookup=s.retry=null;s.line='已暂停，请继续说。';listen();return}
  phase('thinking')
@@ -214,6 +214,7 @@ async function answer(raw,authorizeScope=null){
  try{
    const items=await verify(s,turn)
    if(!items||!current(s,turn))return
+   if(proposal&&/^确认查看[。！!？?]?$/.test(text.replace(/\s/g,'')))return readScene(s,turn,proposal)
    if(preview&&/^(确认发送|仅本题)[。！!？?]?$/.test(text.replace(/\s/g,''))){
      if(text.startsWith('仅')&&preview.data.history.length)return previewModel(s,turn,preview.data.question,[])
      if(!text.startsWith('确认')){speak('这次没有发送。');return}

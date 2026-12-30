@@ -210,7 +210,7 @@ async function run(){
    await page.evaluate(()=>VoiceA.library('off'))
    assert.doesNotMatch(await page.innerText('#vaDesk'),/配乐盖过了人声/)
    const requests=[]
-   let condition='ok',release,scope='stable'
+   let condition='ok',release,scope='stable',proposal
    await page.route('**/api',async r=>{
      const body=r.request().postDataJSON()
      if(!body.op.startsWith('voice'))return r.fallback()
@@ -223,6 +223,7 @@ async function run(){
      if(body.op==='voiceProgress')return r.fulfill({json:{partial:'流式草稿'}})
      if(body.op==='voiceSend'){
        if(condition==='slow')await new Promise(resolve=>{release=resolve})
+       if(proposal)return r.fulfill({json:{proposal}})
        return r.fulfill({json:{text:'第一句。第二句。'}})
      }
      if(body.op==='voiceSearch'){
@@ -348,6 +349,32 @@ async function run(){
    await heard('停止连续发送。')
    await wait('#vaCaption:has-text("已停止连续发送")')
    assert.equal(requests.length,count)
+   const suggest=async (question,tool,selector)=>{
+     proposal=tool
+     await typed(question)
+     await wait('[data-va=approve]')
+     await press('[data-va=approve]')
+     await wait(selector)
+     assert.equal(requests.at(-1).op,'voiceSend')
+     proposal=null
+   }
+   await suggest('明早去南京骑车合适吗',{tool:'weather',city:'南京',day:'明天',period:'上午'},'[data-va=weather]')
+   assert.match(await page.innerText('#vaContext'),/南京明天上午/)
+   await shot('model-weather')
+   await press('[data-va=weather]')
+   await wait('#vaCaption:has-text("模拟天气")')
+   assert.equal(requests.at(-1).op,'voiceWeather')
+   assert.equal(requests.at(-1).period,'上午')
+   await suggest('沿江有哪些骑行活动',{tool:'search',query:'沿江骑行',range:'week'},'[data-va=search]')
+   await press('[data-va=search]')
+   await wait('#vaCaption:has-text("尚未核实原文")')
+   assert.equal(requests.at(-1).query,'沿江骑行')
+   assert.equal(requests.at(-1).op,'voiceSearch')
+   await suggest('接着上次那本书往下看',{tool:'workspace',scene:'read',label:'书籍阅读',query:''},'[data-va=checkScene]')
+   await press('[data-va=checkScene]')
+   await wait('[data-va=summarize]')
+   assert.equal(requests.at(-1).op,'voiceWorkspace')
+   await suggest('报个时',{tool:'clock'},'#vaCaption:has-text("本机时间")')
    await typed('我读到哪儿了')
    await wait('[data-va=summarize]')
    assert.equal(requests.at(-1).op,'voiceWorkspace')

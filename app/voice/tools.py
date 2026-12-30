@@ -51,7 +51,8 @@ class Tools:
                 if op == 'voiceCancel':
                     job['cancel'].set()
                     return {}
-                return dict(partial=job['partial'])
+                partial = job['partial']
+                return dict(partial='' if partial.lstrip().startswith(('{', '[', '`', '~', '<')) else partial)
             if key in self.jobs or len(self.jobs) >= 4:
                 raise ValueError('正在处理其他问题，请稍后再试。')
             cancel = threading.Event()

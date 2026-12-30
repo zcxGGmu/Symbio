@@ -69,7 +69,7 @@ async function chooseVoiceModel(){
    if(session){
      const s=session
      if(s.ready)interrupt()
-     s.work=null;s.continuous=null;s.choice=choice;s.confirmed=[];s.history=[];s.preview=null;s.card='';s.stream=''
+     s.proposal=s.work=s.lookup=s.retry=null;s.continuous=null;s.choice=choice;s.confirmed=[];s.history=[];s.preview=null;s.card='';s.stream=''
      s.route='已切换模型';s.line=note;s.waitWeather=false;s.fallback=false;s.soundError=false
      if(s.report)showForecast(s,s.report)
      paint()
@@ -86,6 +86,7 @@ function revokeContinuous(){
  const s=session
  if(!s?.continuous)return
  interrupt()
+ s.waitWeather=false;s.lookup=s.retry=s.proposal=null
  s.continuous=null;s.preview=null;s.confirmed=[];s.card='';s.route='逐条确认'
  s.line='已停止连续发送。下一次问答会先给你预览。'
  paint()
@@ -132,6 +133,20 @@ async function previewModel(s,turn,question,history=s.confirmed,report=null,work
    speak(report?'未能解读这份预报。'+clip(e.message,90):'没有取得可用的模型预览，请在左下角检查模型设置。')
  }
 }
+function offerTool(s,proposal){
+ const {tool,city,day,period,query,range,scene,label}=proposal
+ s.confirmed=[];s.stream=''
+ if(tool==='clock')return clockAnswer(s,'现在几点')
+ // Never reuse earlier weather consent for a model-chosen target.
+ if(tool==='weather')return offerWeather(s,{city,day,period},true)
+ if(tool==='search')return offerSearch(s,query,range)
+ if(tool!=='workspace')throw Error('这项查询暂不支持。')
+ s.proposal={scene,query}
+ s.route='等待本机查询确认'
+ factCard(s,providerName(s.choice)+' 建议查看'+label,'只查当前资料区。结果不会自动发给模型。',
+   (query?'<div class="va-review">'+html(query)+'</div>':'')+'<button data-va="checkScene">确认查看</button>')
+ speak('需要在本机查看'+label+'吗？请核对右侧的查询内容。')
+}
 async function sendModel(s,turn,preview){
  const {data,ticket}=preview
  s.route='正在生成回答'
@@ -155,6 +170,7 @@ async function sendModel(s,turn,preview){
  try{
    const value=await result
    if(!current(s,turn))return
+   if(value.proposal)return offerTool(s,value.proposal)
    const reply=clip(modelText(value.text),195)
    if(!reply)throw Error('没有可播报的文字。')
    s.confirmed=preview.report||preview.work?[]:[...data.history,{question:data.question,reply}].slice(-2)

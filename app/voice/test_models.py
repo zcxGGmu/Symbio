@@ -1,5 +1,6 @@
 """Exercise real ticket binding and both adapters with synthetic transports only."""
 from concurrent.futures import ThreadPoolExecutor
+import json
 import os
 from pathlib import Path
 import sys
@@ -128,6 +129,43 @@ class VoiceModels(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.call('Preview', history=self.base['history']*3)
         self.run_model.assert_not_called()
+
+    def test_models_propose_one_read_without_invoking_it(self):
+        self.base.update(question='明早去南京骑车合适吗')
+        for backend in ('dsh', 'codex'):
+            if backend == 'codex':
+                self.base.update(backend=backend, model=codex.MODELS[0], effort='medium')
+            with patch.object(dsh if backend == 'dsh' else codex.CodexBackend, 'complete') as send, \
+                    patch('voice.weather.lookup') as weather, patch('voice.research.run') as search, \
+                    patch('voice.scenes.snapshot') as read:
+                for action in [dict(tool='weather', city='南京', day='明天', period='上午'),
+                               dict(tool='clock'), dict(tool='search', query='城市骑行', range='week'),
+                               dict(tool='workspace', scene='knowledge', query='骑行')]:
+                    view = self.call('Preview')
+                    self.assertIn('"tool":"weather"', view['instructions'])
+                    send.return_value = json.dumps(action, ensure_ascii=False)
+                    reply = self.call('Send', ticket=view['ticket'])
+                    self.assertNotIn('text', reply)
+                    if action['tool'] == 'workspace':
+                        action.update(label='知识库')
+                    self.assertEqual(reply['proposal'], action)
+                for call in (weather, search, read):
+                    call.assert_not_called()
+
+    def test_invalid_model_proposals_are_not_spoken_or_executed(self):
+        from voice.models import proposal
+        for text in ['{"tool":"clock","tool":"clock"}', '{"tool":"clock","op":"save"}',
+                     '{"tool":"weather","city":"南京","day":"今天","period":""}',
+                     '{"tool":"workspace","scene":"unknown","query":""}',
+                     '{"tool":"search","query":"https://example.com","range":"all"}',
+                     '{"tool":"workspace","scene":"read","query":"额外内容"}',
+                     '{"tool":"search","query":"密码=123","range":"all"}',
+                     '{"tool":"workspace","scene":[]}', '{"tool":"save"}', '[{"tool":"clock"}]',
+                     '这样查询 {"tool":"clock"}', '{"tool":"clock"']:
+            with self.subTest(text=text), self.assertRaisesRegex(ValueError, '未执行'):
+                proposal(text, self.base, True)
+        with self.assertRaisesRegex(ValueError, '未执行'):
+            proposal('{"tool":"clock"}', self.base, False)
 
     def test_streaming_and_cancellation(self):
         ready = threading.Event()

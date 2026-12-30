@@ -38,6 +38,14 @@ async function publicLookup(s,turn,params){
    speak(reading?'这次没能读取网页正文，不能据此总结。':'没有取得符合条件的公开来源，暂时无法核实。')
  }
 }
+function offerSearch(s,query,range){
+ s.lookup={query,range}
+ const scope={today:'今天',week:'近七天',all:'不限日期'}[range]
+ factCard(s,'公开搜索 · '+scope,'向 Exa 发送以下关键词和日期范围，请确认没有私人信息。',
+   '<div class="va-review">'+html(query)+'</div><button data-va="search">确认搜索</button>')
+ s.route='等待联网确认'
+ speak('请先核对右侧的搜索词。同意后点击按钮，或说出按钮上的文字。')
+}
 function publicIntent(s,turn,text){
  const k=text.replace(/[^\p{L}\p{N}]/gu,'')
  const pending=s.lookup,retry=s.retry
@@ -94,12 +102,10 @@ function publicIntent(s,turn,text){
    const query=text.replace(/^(请|帮我|给我|在网上|网上|上网|联网|查一下|搜索一下|搜一下|搜一搜|搜索|查一查|查查|检索|查|搜)+/,'').replace(/[?？。！!]+$/,'').trim()
    if(!query||query.length>100){speak('请提供一百字以内的公开搜索关键词。');return true}
    const range=/今天|今日/.test(k)?'today':news||/最近|近期|本周/.test(k)?'week':'all'
-   s.lookup={query,range}
-   const scope={today:'今天',week:'近七天',all:'不限日期'}[range]
-   factCard(s,'公开搜索 · '+scope,'向 Exa 发送以下关键词和日期范围，请确认没有私人信息。',
-     '<div class="va-review">'+html(query)+'</div><button data-va="search">确认搜索</button>')
+   offerSearch(s,query,range)
+   return true
  }
  s.route='等待联网确认'
- speak('请先核对右侧的'+(url?'公开网址':'搜索词')+'。同意后点击按钮，或说出按钮上的文字。')
+ speak('请先核对右侧的公开网址。同意后点击按钮，或说出按钮上的文字。')
  return true
 }

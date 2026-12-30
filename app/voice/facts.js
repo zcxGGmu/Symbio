@@ -72,6 +72,14 @@ function showForecast(s,r){
     '<a href="'+html(r.url)+'" rel="noreferrer">Open-Meteo ↗</a> · '+html(r.checked.slice(11))+' 查询'+
     (s.choice&&r.forecastId?'<div class="va-actions"><button data-va="explainWeather">让 '+providerName(s.choice)+' 解读</button></div>':''))
 }
+function offerWeather(s,q,byModel=false){
+ s.weather=q;s.waitWeather=true
+ s.route='等待联网确认'
+ const range=q.city+q.day+q.period
+ factCard(s,'查询'+q.city+'天气',range+' · '+(byModel?providerName(s.choice)+' 建议查询。':'')+
+   '本次对话只向 Open-Meteo 发送城市中心坐标和预报参数。','<button data-va="weather">允许查天气</button>')
+ speak('要联网查'+range+'的天气吗？请直接回答，或点右侧按钮。')
+}
 async function facts(s,turn,text){
  const k=text.replace(/[^\p{L}\p{N}]/gu,'')
  if(s.report&&!/新闻|消息|搜索/.test(k)&&/来源|什么时候(更新|查)|几点(更新|查)|数据时间|哪来的|什么时候的|从哪/.test(k)){
@@ -105,12 +113,7 @@ async function facts(s,turn,text){
  s.weather=q
  if(confirmed)s.weatherAllowed=true
  if(!s.weatherAllowed){
-   s.waitWeather=true
-   s.route='等待联网确认'
-   factCard(s,'查询'+q.city+'天气','说「可以」或点下方按钮。本次对话只向 Open-Meteo 发送城市中心坐标和预报参数。','<button data-va="weather">允许查天气</button>')
-   // Keep the response words out of the spoken prompt so the native echo filter
-   // can distinguish an interruption from the robot's own voice.
-   speak('要联网查'+q.city+'天气吗？请直接回答，或点右侧按钮。')
+   offerWeather(s,q)
    return true
  }
  s.route='正在查询天气'
