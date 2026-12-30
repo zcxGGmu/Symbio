@@ -111,6 +111,9 @@ def apply(state, change, new_id, now):
     goals, projects = data['goals'], data['projects']
     require(isinstance(change, dict))
     action, key = change.get('action'), change.get('id')
+    if action == 'decision':
+        from . import decisions
+        return decisions.apply(state, change, new_id, now)
     if action == 'goal':
         keys(change, 'action id title success horizon')
         values = {k: change[k] for k in ('title', 'success', 'horizon')}

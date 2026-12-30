@@ -35,8 +35,10 @@ def trace(rows, zone):
             ref = h['originRef']
             r['reading'] = dict(label=ref['label'], part=ref['field'], entry=ref['entry'],
                                 rev=ref['rev'], current=editions.get((ref['kind'], ref['id'])), state=h['sourceState'])
-            require(h['rev'] == r['version']['rev'] and h['sourceState'] == '来源在库')
+            require(h['rev'] == r['version']['rev'] and h['sourceState'] in ('来源在库', '来源有新版'))
             dispatch.action(dict(ctx, op='bookLetterTrace', id=h['id'], rev=h['rev']))
+            if h['sourceState'] == '来源有新版':
+                r['reading']['traceable'] = True
         except ERRORS:
             r['availability'] = 'recheck'
             if 'reading' in r and r['reading']['state'] == '来源在库':

@@ -23,7 +23,7 @@ function mount(root,dialog,initial='projects'){
  const ask=(op,body={})=>api(op,{scope,...body},zone)
  const goal=id=>data.goals.find(g=>g.id===id)
  const project=id=>data.projects.find(p=>p.id===id)
- let scope='',data,tab=initial,pending,editing='',dirty=false,waiting=false,timer,choices=[],focus=''
+ let scope='',data,tab=initial,pending,editing='',dirty=false,waiting=false,timer,choices=[],focus='',inbox
  const release=key=>{if(key)api('hubProjectClose',{scope:key},zone).catch(()=>{})}
  const leave=()=>!dirty||confirm('放弃这次未保存的填写内容？')
  const watch=new AbortController()
@@ -86,8 +86,13 @@ function mount(root,dialog,initial='projects'){
  }
  function overview(){
    focus=''
-   const tabs=[['projects','项目'],['goals','目标'],['time','可用时间'],['plan','每日规划']].map(([k,label])=>button('tab',label,k,k===tab))
+   $('hcaption').textContent=tab==='changes'?'待处理中心':tab==='plan'?'每日规划':'目标与项目'
+   const tabs=[['projects','项目'],['goals','目标'],['time','可用时间'],['plan','每日规划'],['changes','待处理中心']].map(([k,label])=>button('tab',label,k,k===tab))
    let body=`<div class="cmTabs">${tabs.join('')}</div>`
+   if(tab==='changes'){
+     show(body+hint('正在核对已授权项目…'))
+     return loadInbox(body)
+   }
    if(tab==='plan'){
      show(body+'<div id="dayPlan"></div>')
      return daily.open(data)
@@ -109,10 +114,11 @@ function mount(root,dialog,initial='projects'){
  }
  function detail(p){
    focus=p.id
+   $('hcaption').textContent='目标与项目'
    const g=goal(p.goalId)
    const states={'草稿':['启动','归档'],'进行中':['暂停','提交验收','归档'],'暂停':['继续','归档'],
      '待验收':['重开','完成','归档'],'已完成':['重开','归档'],'已归档':['恢复草稿']}
-   show(bar(p.title,button('back','项目列表'))+
+   show(bar(p.title,button('back',tab==='changes'?'返回待处理中心':'项目列表'))+
      hint([p.status,g?g.title+'（'+g.status+'）':'未归类',p.ownerScene&&sc(p.ownerScene),
        p.deadlineAt?'截止 '+p.deadlineAt.replace('T',' '):'未设硬截止'].filter(Boolean).join(' · '))+
      '<p class="cmText">'+html(p.brief)+'</p>'+
@@ -122,7 +128,8 @@ function mount(root,dialog,initial='projects'){
        p.status==='待验收'?button('criterion',p.staleCriteria.includes(i)?'重新确认':c.confirmedAt?'撤销':'确认达成',i):'')).join('')||hint('还未登记验收条件。'))+
      (p.acceptances?.length?'<details><summary>验收记录 · '+p.acceptances.length+'</summary>'+
        p.acceptances.map(a=>hint(a.at.replace('T',' ')+' · 当时已检查 '+a.total+' 项关联')).join('')+'</details>':'')+
-     (p.status==='已完成'&&!p.needsReview&&p.acceptances?.length?actions(button('reflection','个人复盘',p.id,true)):'')+
+     (p.status==='已完成'&&!p.needsReview&&p.acceptances?.length?
+       actions(button('growth','成长记录',p.id),button('reflection','个人复盘',p.id,true)):'')+
      (p.items.length?bar('项目接力',html(p.items.filter(i=>i.progress==='已满足').length+' / '+p.items.length+' 项已满足'))+
        hint('按原任务发起移交，再关联下一站。已发出时直接查找下一站。接收、退回、回执与撤回在协作箱办理。'):'')+
      (p.needsReview?hint('已完成的交付有变化，请复核。'):'')+related(p))
@@ -164,6 +171,16 @@ function mount(root,dialog,initial='projects'){
  const describe=row=>row.kind==='handoff'?sc(row.origin)+' → '+sc(row.scene)+' · '+row.transferState:sc(row.scene)+' · '+row.title
  const itemLabel=item=>item.source?describe(item.source):'关联不可用'
  const numbered=item=>itemLabel(item)+' · '+item.id.slice(-6)
+ const center=DecisionInbox({button,bar,actions,hint,select,numbered})
+ async function loadInbox(body){
+   const result=await ask('hubChanges')
+   if(!active())return
+   if(result.revision!==data.revision)data=await ask('hubProjectList')
+   if(!active())return
+   if(result.revision!==data.revision)throw Error('项目状态有变，请刷新后核对。')
+   inbox=result
+   show(body+center.render(result,data))
+ }
  function related(p){
    const editable=!['已完成','已归档'].includes(p.status)
    const cards=p.items.map(item=>{
@@ -186,8 +203,9 @@ function mount(root,dialog,initial='projects'){
          ['media','video'].includes(row.scene)?button('maker','前往制作',key):'',
          relay&&item.progress!=='等待'?button('deliver','发起移交',key):'',
          relay?button('next','关联下一站',key):''):'')+
+       (row?.retained?hint('本人已核对，沿用可追溯的旧转述。'):'')+
        actions(row?button('locate',row.kind==='task'?'回到任务':'去协作箱',key):'',
-         row?.reading?.state==='来源在库'?button('reading','回查研读来源',key):'',
+         row?.reading?.state==='来源在库'||(row?.reading?.traceable&&row.transferState!=='待接收')?button('reading','回查研读来源',key):'',
          button('link',row?'调整与复核':'重新授权',key),row?button('revoke','撤销查看',key):'',button('detach','解除关联',key))+'</article>'
    })
    const byId=new Map(p.items.map(item=>[item.id,item]))
@@ -277,7 +295,7 @@ function mount(root,dialog,initial='projects'){
    return {action:'goal',id,title:value('title'),success:value('success'),horizon:value('horizon')}
  }
  async function preview(change){
-   const result=await ask('hubEditPreview',{revision:data.revision,change})
+   const result=await ask(change.action==='decision'?'hubDecision':'hubEditPreview',{revision:data.revision,change})
    if(!active())return
    pending=result
    find('#cmWork').hidden=true
@@ -343,6 +361,11 @@ function mount(root,dialog,initial='projects'){
    if(practice===zone&&scene===target.scene)return Maker.locate({...target,action:target.scene==='media'?'manuscript':'work'})
  }
  async function handle(cmd,id,label){
+   if(cmd.startsWith('decision-')){
+     const choice=cmd.slice(9)
+     return preview({action:'decision',event:id,choice,minutes:choice==='later'?Number(value('wait'+id)):0,
+       reason:choice==='keep'?value('why'+id):''})
+   }
    if(cmd.startsWith('plan-'))return daily.handle(cmd)
    if(tab==='plan'&&['tab','refresh'].includes(cmd))await daily.cancel()
    switch(cmd){
@@ -352,6 +375,32 @@ function mount(root,dialog,initial='projects'){
    case 'back':return overview()
    case 'cancel':if(leave())focus?detail(project(focus)):overview();return
    case 'detail':return detail(project(id))
+   case 'inspect':{
+     const e=inbox.events.find(e=>e.id===id)
+     const latest=await ask('hubProjectList')
+     if(!active())return
+     if(latest.revision!==inbox.revision){data=latest;await overview();throw Error('项目状态有变，请重新选择。')}
+     data=latest;detail(project(e.project))
+     const article=find('.cmRelated [data-id="'+e.item+'"]')?.closest('article')
+     if(article){article.classList.add('ciFocus');article.scrollIntoView({block:'center'})}
+     return
+   }
+   case 'replan':{
+     const report=await ask('hubChanges')
+     if(!active())return
+     const s=report.suggestion
+     if(!s||report.revision!==inbox.revision||s.asOf!==inbox.suggestion.asOf){
+       await refresh();throw Error('时间或依据已变化，请核对最新建议。')
+     }
+     tab='plan';await overview()
+     if(!active()||!find('#dpCurrent'))return
+     root.querySelectorAll('[name=fallback]').forEach(el=>el.checked=false)
+     input('planMinutes').value=s.minutes??''
+     return daily.handle('plan-preview')
+   }
+   case 'growth':
+     if(!busy&&!backingUp&&leaveWorkspace()){dialog.close();await doAction('global','grow')}
+     return
    case 'note':
      dialog.close()
      await doAction('workspace',id)
@@ -363,13 +412,15 @@ function mount(root,dialog,initial='projects'){
    case 'reflection':{
      show(bar('个人复盘')+hint('仅写入个人复盘的「Agent 项目汇总」。不复制专业材料、协作摘要或回执。每次验收对应一篇，已有笔记会直接打开。')+
        '<div class="cmForm">'+field('actual','实际用时（分钟）','','number')+field('reflection','结果、问题与下一步（可留空）','','area',2000)+
+       project(id).items.map(i=>'<label class="cmCheck"><input name="fact" type="checkbox" value="'+html(i.id)+'">附上达标状态 · '+html(numbered(i))+'</label>').join('')+
        '<label class="cmCheck"><input name="include" type="checkbox">附上我填写的验收条件</label></div>'+
        actions(button('cancel','取消'),button('reflectPreview','预览或打开复盘',id,true)))
      return
    }
    case 'reflectPreview':{
      const r=await ask('hubReviewPreview',{revision:data.revision,id,minutes:value('actual')?Number(value('actual')):null,
-       summary:value('reflection'),includeCriteria:input('include').checked})
+       summary:value('reflection'),includeCriteria:input('include').checked,
+       facts:[...root.querySelectorAll('[name=fact]:checked')].map(el=>el.value)})
      if(!active())return
      if(r.existing)return openReview(r.id)
      pending=r

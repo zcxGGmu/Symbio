@@ -162,8 +162,8 @@ def save(base, state, request, digest, *, check_time=None):
         require((create and state.generation == 0) or current.key() == state.key(), CHANGED)
         before = {k: (kind, body) for k, kind, body in db.execute('SELECT * FROM records')}
         for key, pair in before.items():
-            if pair[0] == 'plans':
-                require(values.get(key) == pair, '已确认的计划历史只能追加。')
+            if pair[0] in ('plans', 'decisions'):
+                require(values.get(key) == pair, '已确认的计划历史只能追加。决定记录同样只可追加。')
         db.executemany('DELETE FROM records WHERE id=?', [(k,) for k in before.keys()-values.keys()])
         for key, pair in values.items():
             if key not in before:
@@ -199,11 +199,15 @@ def restore(base, raw, zone):
         data = doc['data']
         # Only upgrade complete earlier P2 layouts. Preserve strict field checking.
         if isinstance(data, dict):
+            if data.get('decisions') == {}:
+                del data['decisions']
             if set(data) in ({'goals', 'projects', 'availability'},
                              {'goals', 'projects', 'availability', 'plans'}) and not data.get('plans'):
                 data.update(items={}, edges={})
             if set(data) == {'goals', 'projects', 'availability', 'items', 'edges'}:
                 data['plans'] = {}
+            if set(data) == set(schema.KINDS)-{'decisions'}:
+                data['decisions'] = {}
         state = State(zone, data=data)
         _snapshot(state)
     except (RecursionError, TypeError, KeyError) as exc:

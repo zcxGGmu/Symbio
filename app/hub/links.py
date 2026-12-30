@@ -85,6 +85,8 @@ def met(card, expected):
 
 
 def project_view(state, failures=None):
+    from . import decisions
+    history = decisions.latest(state)
     rows, today = current(state, failures), desk.date.today().isoformat()
     projects = {p['id']: dict(p, items=[], edges=[]) for p in state.data['projects'].values()}
     cards, counts, visible, estimates = {}, Counter(), defaultdict(list), {}
@@ -99,6 +101,8 @@ def project_view(state, failures=None):
         if not row or state.grants.get(key, '') < today or not creative.bound(state, item['projectId'], ref):
             card.update(progress='不可用', recheck=True)
             continue
+        if decisions.retained(state, history, item, row):
+            row = dict(row, availability='available', retained=True, reasonCodes=[])
         card.update(source=row, until=state.grants[key],
                     recheck=row['availability'] == 'recheck' or
                     row['version']['epoch'] != item['observedVersion']['epoch'] or
@@ -167,7 +171,8 @@ def resolve(view, key, *, reading=False):
             if item['id'] == key and item.get('source'):
                 row = item['source']
                 if reading:
-                    require(row.get('reading') and row['reading']['state'] == '来源在库', LOST)
+                    require(row.get('reading') and (row['reading']['state'] == '来源在库' or
+                            (row['reading'].get('traceable') and row.get('transferState') != '待接收')), LOST)
                     return dict(scene='read', action='dispatch', id=row['id'], rev=row['version']['rev'])
                 return dict(scene=row['scene'], action=row['openAction'], id=row['id'], rev=row['version']['rev'])
     raise ValueError(LOST)

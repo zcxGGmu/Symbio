@@ -42,3 +42,9 @@
 #shome #dpResult{scroll-margin-top:12px}
 #shome #commitments .cmCheck{display:flex;align-items:center;gap:8px;margin:10px 0}
 #shome #commitments .cmCheck input{width:auto;accent-color:var(--jadeH)}
+#shome #commitments .ciSuggest{border-radius:12px;background:var(--altH);padding:6px 14px 10px;margin:12px 0;border-left:3px solid var(--jadeH)}
+#shome #commitments .ciItem{background:var(--darkH);border:1px solid var(--borderH);border-radius:12px;padding:6px 14px 10px;margin:12px 0}
+#shome #commitments .ciItem .cmBar strong{font-size:inherit}
+#shome #commitments :is(.ciItem,.ciPast) summary{cursor:pointer;color:var(--jadeH);padding:5px 0}
+#shome #commitments .ciItem label{margin:6px 0}
+#shome #commitments article.ciFocus{border-color:var(--jadeH);scroll-margin-top:20px}

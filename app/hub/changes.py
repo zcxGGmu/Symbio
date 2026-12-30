@@ -27,7 +27,7 @@ def signature(row):
     # A journal append without a change of content, state or transfer is silent.
     # Professional stamps include their own checked edition and attachment digests.
     return fingerprint(row['version']['epoch'], row['state'], row.get('transferState'),
-                       row.get('stamp'), row.get('reviewAt'), row['availability'],
+                       row.get('stamp'), row.get('reviewAt'), 'recheck' if row.get('retained') else row['availability'],
                        row.get('reading', {}).get('current'))
 
 
@@ -121,6 +121,12 @@ def impacts(start, cards, aliases, edges):
     return result
 
 
+def event_key(state, item):
+    watch = item['watch']
+    return fingerprint(state.library, state.practice, item['projectId'], item['id'],
+                       item['rev'], watch['signature'], watch['seq'], watch['kind'])
+
+
 def inspect(state, at):
     from . import links, plans
     failures = {}
@@ -153,8 +159,7 @@ def inspect(state, at):
         causes = impacts(key, cards, aliases, edges)
         affected = [dict(item=k, project=items[k]['projectId'], relation=v, progress=cards[k]['progress'],
                          planned=k in scheduled) for k, v in sorted(causes.items())]
-        event_id = fingerprint(state.library, state.practice, item['projectId'], key,
-                               item['rev'], watch['signature'], watch['seq'], watch['kind'])
+        event_id = event_key(state, item)
         events.append(dict(id=event_id, project=item['projectId'], item=key, kind=watch['kind'],
                            at=watch['at'], progress=card['progress'], affected=affected,
                            planned=key in scheduled or any(i['planned'] and i['relation'] != '参考' for i in affected)))

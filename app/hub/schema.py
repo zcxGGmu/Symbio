@@ -5,7 +5,7 @@ import re
 
 from scenes import SCENES
 
-KINDS = ('goals', 'projects', 'availability', 'items', 'edges', 'plans')
+KINDS = ('goals', 'projects', 'availability', 'items', 'edges', 'plans', 'decisions')
 EVIDENCE = {'knowledge':'review', 'research':'invest', 'manuscript':'media',
             'quick':'video', 'voice':'video', 'demo':'video', 'film':'video'}
 TARGETS = ('可用', '待验收', '已验收', '已接收', '已回执')
@@ -120,6 +120,9 @@ def validate(data, grants):
         integer(a['reservedMin'], 0, a['minutes'])
     validate_links(data)
     validate_plans(data['plans'])
+    if data['decisions']:
+        from . import decisions
+        decisions.validate(data['decisions'])
     eligible.update(data['items'])
     require(isinstance(grants, dict) and grants.keys() <= eligible)
     for until in grants.values():

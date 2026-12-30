@@ -10,7 +10,7 @@ from .schema import require
 FIELDS = {
     'hubRelayResolve': {'scope', 'revision', 'id', 'route'},
     'hubRelayChoices': {'scope', 'revision', 'id', 'to'},
-    'hubReviewPreview': {'scope', 'revision', 'id', 'minutes', 'summary', 'includeCriteria'},
+    'hubReviewPreview': {'scope', 'revision', 'id', 'minutes', 'summary', 'includeCriteria', 'facts'},
 }
 STALE = '项目或接力依据已变化，请重新核对。'
 BLOCKED = '请先核对未满足的关联状态和依赖。'
@@ -145,6 +145,20 @@ def review_preview(d, view, session, now, ttl):
     schema.text(d['summary'], 2000, True)
     require(type(d['includeCriteria']) is bool)
     lines = ['## 项目验收', p['title'], '验收时间 '+accepted['at'], '实际用时 %d 分钟' % d['minutes']]
+    work = [i['estimateMin'] for i in p['items'] if i['role'] == '工作']
+    if work and None not in work:
+        total = sum(work)
+        lines.append('预计 %d 分钟，实际与预计相差 %+d 分钟' % (total, d['minutes']-total))
+    else:
+        lines.append('估时不完整，未计算差额')
+    picks = d['facts']
+    require(isinstance(picks, list) and len(set(picks)) == len(picks) <= 40)
+    for key in picks:
+        item = next((i for i in p['items'] if i['id'] == key), None)
+        require(item and item.get('source') and item['progress'] == '已满足', STALE)
+        row = item['source']
+        lines.append('- '+desk.SCENES[row['scene']]['name']+' · '+item['role']+' · 需要'+item['requiredState']+
+                     ' · 已满足 · v'+str(row['version']['rev']))
     if d['includeCriteria']:
         lines.extend('- '+c['label'] for c in p['criteria'])
     lines.extend(['', '## 结果与待改进之处', d['summary'], '', '## 下一次行动', ''])

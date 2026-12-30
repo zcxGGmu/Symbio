@@ -1,19 +1,19 @@
 """Explicit local sessions and two-step mutations, serialized by desk.LOCK."""
 from copy import deepcopy
-from datetime import datetime
 import re
 import secrets
 import time
 
 import desk
 from observation import fingerprint
-from . import changes, commitments, evidence, links, plans, relay, schema, store
+from . import changes, commitments, decisions, evidence, links, plans, relay, schema, store
 from .schema import require
 
 FIELDS = {
     **plans.FIELDS,
     **relay.FIELDS,
     'hubChanges': {'scope'},
+    'hubDecision': {'scope', 'revision', 'change'},
     'hubProjectOpen': set(),
     'hubProjectList': {'scope'},
     'hubProjectClose': {'scope'},
@@ -74,7 +74,7 @@ def _run(d, identity):
     state = store.read(desk.root(), zone)
     require(state.library == session['library'], STALE)
     if op == 'hubChanges':
-        return changes.check(state)
+        return decisions.inbox(state, changes.check(state), snapshot(state))
     if op in relay.FIELDS or op == 'reviewSave':
         return relay.action(d, session, snapshot(state), now, CONFIRM_TTL)
     if op in plans.FIELDS:
@@ -93,13 +93,15 @@ def _run(d, identity):
         view = snapshot(state)
         require(view['revision'] == d['revision'], REFRESH)
         return links.resolve(view, d['id'], reading=op == 'hubReadingResolve')
-    if op == 'hubEditPreview':
+    if op in ('hubEditPreview', 'hubDecision'):
+        if op == 'hubDecision':
+            require(isinstance(d['change'], dict) and d['change'].get('action') == 'decision')
         session.pop('pending', None)
         revision = snapshot(state)['revision']
         require(d['revision'] == revision, REFRESH)
         request = secrets.token_hex(16)
         change = deepcopy(d['change'])
-        timestamp = datetime.now().astimezone().isoformat(timespec='seconds')
+        timestamp = desk.datetime.now().astimezone().isoformat(timespec='seconds')
         summary = simulate(state, change, request, timestamp)
         ticket = fingerprint(secrets.token_hex(32), token, revision, request, store.encode(change))
         session['pending'] = dict(request=request, ticket=ticket, revision=revision, at=timestamp,
@@ -126,6 +128,8 @@ def _run(d, identity):
 
 
 def action(d, identity):
+    if d['op'] == 'hubReviewPreview' and 'facts' not in d:
+        d = dict(d, facts=[])
     if d['op'] == 'hubPlanPreview' and 'scenes' not in d:
         d = dict(d, scenes=[])
     if d['op'] == 'reviewSave':
