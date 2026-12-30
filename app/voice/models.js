@@ -102,6 +102,7 @@ async function previewModel(s,turn,question,history=s.confirmed,report=null,work
    return
  }
  const data={...s.choice,question,history:history.slice(-2)}
+ if(work?.linked)data.source=desk.source
  if(work)data.material={scene:work.scene,query:work.query,revision:work.revision}
  if(report)data.forecastId=report.forecastId
  s.route='核对模型'

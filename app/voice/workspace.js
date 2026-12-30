@@ -12,7 +12,7 @@ async function library(status){
  accepted=null
  home()
  if(!linked){
-   message(status==='off'?'已断开，恢复观察体验版资料。':'未找到任务目录。请选择已有项目的「本地资料」文件夹。')
+   message(status==='off'?'已断开正式工作台，恢复查询语音版本机库。':'未找到正式资料，请选「本地资料」或其上级目录。')
    return
  }
  const ctx=desk
@@ -20,7 +20,7 @@ async function library(status){
    const records=await ctx.list(false)
    if(!ctx.current())return
    ctx.enable(records)
-   message(records.length?'已只读连接。点「共生观察」可与我讨论已有记录。':'已只读连接。暂时没有符合条件的重复问题。')
+   message('已只读连接正式工作台。可以问「我的任务」或「我读到哪儿了」。')
  }catch(error){if(ctx.current())message(error.message)}
 }
 const track=ctx=>'symbio.voice.notice.v1.'+(ctx.zone?'practice':ctx.source||'personal')
@@ -179,10 +179,10 @@ function markup({day,week,greet,icon}){
      <div id="vaContext"></div>
      <div id="vaStandby">
        <div class="va-about"><b id="vaCount">${completed}</b> 项视频任务已验收</div>
-       <p>${practice?'练习记录与个人资料分开保存。':linked?'只读观察已连接的原库。':'使用独立的本机资料库。'}<br>同一问题出现两次时可提醒。</p>
+       <p>${practice?'练习记录与个人资料分开保存。':linked?'查询正式工作台 · 只读，保存到语音版。':'使用语音版本机库。'}<br>同一问题出现两次时可提醒。</p>
        <button type="button" data-va="arm"></button>
        <button type="button" data-va="demo">${icon('play')}体验一次主动对话</button>
-       ${practice?'':'<button type="button" data-va="library">'+(linked?'断开只读连接':'只读连接已有资料')+'</button>'}
+       ${practice?'':'<button type="button" data-va="library">'+(linked?'断开正式工作台':'连接正式工作台 · 只读')+'</button>'}
      </div>
    </div>
    <div id="vaChat">

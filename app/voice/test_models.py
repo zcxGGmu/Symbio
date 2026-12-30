@@ -31,6 +31,29 @@ class VoiceModels(unittest.TestCase):
     def call(self, name, **args):
         return self.tools.handle(dict(self.base, op='voice'+name, **args))
 
+    def test_formal_summary_bound_to_connection_even_with_unchanged_data(self):
+        from voice.test_source import Source, select
+        root = desk.DATA.parent/'本地资料'
+        source = Source()
+        self.tools = Tools(source)
+        self.base.update(practice=False)
+        with patch.object(desk, 'DATA', root):
+            desk.action(dict(op='save', scene='video', title='远景镜头', state='进行中',
+                             step=desk.SCENES['video']['steps'][0], fields=['私有原稿', '', '', '']))
+        key = select(source, root)
+        card = self.call('Workspace', source=key, scene='video')
+        ref = {k:card[k] for k in ('scene','query','revision')}
+        view = self.call('Preview', source=key, material=ref)
+        self.assertIn('正式工作台只读摘要', view['prompt'])
+        self.assertIn('远景镜头', view['prompt'])
+        self.assertNotIn(key, str(view))
+        self.assertNotIn('私有原稿', str(view))
+        with patch.object(dsh, 'complete') as send:
+            select(source, root)
+            with self.assertRaisesRegex(ValueError, '记录已变化'):
+                self.call('Send', source=key, ticket=view['ticket'], material=ref)
+            send.assert_not_called()
+
     def test_workspace_rebuilt_with_no_history_and_rechecked_after_generation(self):
         def save(name):
             config = desk.SCENES['video']

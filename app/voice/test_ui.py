@@ -14,7 +14,7 @@ from voice.tools import Tools
 
 class LocalCards(Tools):
     def handle(self, data):
-        if data['op'] != 'voiceWorkspace' or data.get('practice') is not True:
+        if data['op'] != 'voiceWorkspace' or not (data.get('practice') is True or data.get('source')):
             raise ValueError('仅可查询练习区。')
         return super().handle(data)
 
@@ -40,8 +40,8 @@ if __name__ == '__main__':
     with tempfile.TemporaryDirectory() as tmp:
         root=Path(tmp)/'本地资料'
         pair(root)
-        server.ThreadingHTTPServer.voice_tools=LocalCards()
         VoiceTest.fixture=Source()
+        server.ThreadingHTTPServer.voice_tools=LocalCards(VoiceTest.fixture)
         select(VoiceTest.fixture,root)
         orbit = sys.argv[1:] == ['--orbit']
         client = 'test_orbit.cjs' if orbit else 'test_ui.cjs'

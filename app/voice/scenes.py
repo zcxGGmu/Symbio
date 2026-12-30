@@ -81,7 +81,7 @@ def collect(scene, query, zone):
     tasks = [row(t['title'], ' · '.join((LABELS[t['scene']], t['step'], t['state'])), (t['id'], t['rev']))
              for t in sorted(journal.tasks.values(), key=lambda t: t['at'], reverse=True)
              if (scene == 'overview' or scene == t['scene']) and t['state'] in desk.STATES[:3]
-             and not (t.get('parent') or t.get('handoff') or t.get('scope') or journal.problem(t))]
+             and not (t.get('parent') or t.get('handoff') or t.get('grants') or t.get('basis') or t.get('scope') or journal.problem(t))]
     extra = list(reading(zone)) if scene == 'read' else list(research(zone)) if scene == 'invest' else []
     return extra[:2]+tasks+extra[2:]
 
@@ -106,10 +106,19 @@ def snapshot(data, zone):
                 rows=[dict(title=r['title'], detail=r['detail']) for r in rows])
 
 
-def checked(data):
+def cards(queries, data, source=None):
+    zone = data.get('practice')
+    if 'source' in data:
+        desk.check(source is not None, '正式工作台未连接。')
+        return source.cards(queries, zone, data['source'])
+    desk.check(not (source and source.key and zone is False), '请重新连接正式工作台或断开后再查询。')
+    return [snapshot(query, zone) for query in queries]
+
+
+def checked(data, source=None):
     ref = data.get('material')
     desk.check(isinstance(ref, dict) and set(ref) == {'scene', 'query', 'revision'}
                and not data.get('history') and 'forecastId' not in data, '本次仅可带入一份场景摘要。')
-    card = snapshot(ref, data['practice'])
+    card, = cards([ref], data, source)
     desk.check(card['rows'] and card['revision'] == ref['revision'], '记录已变化，请重新查询进度。')
     return card

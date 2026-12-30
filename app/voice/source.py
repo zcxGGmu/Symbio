@@ -5,7 +5,10 @@ import json
 import os
 from pathlib import Path
 import re
+import secrets
 import stat
+import subprocess
+import sys
 import threading
 
 from learning import Journal
@@ -22,7 +25,7 @@ def directory(name, parent=None):
 
 
 def records(root, kind):
-    if kind == '评价' or (kind == '经验' and kind not in os.listdir(root)):
+    if kind == '评价' or kind not in os.listdir(root):
         return []
     rows = []
     with directory(kind, root) as folder:
@@ -62,12 +65,14 @@ class Source:
         self.lock = threading.Lock()
         self.path = None
         self.key = ''
+        self.epoch = ''
 
     def select(self, encoded):
         # This method is reached only through stdin inherited from the AppKit parent.
         with self.lock:
             self.path = None
             self.key = ''
+            self.epoch = secrets.token_hex(16)
             if encoded == '-':
                 return 'off'
             try:
@@ -75,12 +80,44 @@ class Source:
                 if not selected.is_absolute():
                     raise ValueError()
                 path = selected if selected.name == '本地资料' else selected/'本地资料'
-                with directory(path) as root, directory('任务', root):
+                if '练习区' in path.parts or '练习区' in path.resolve().parts:
+                    raise ValueError()
+                with directory(path) as root:
+                    stores = {'任务', '经验', '书籍', '投资', '布局', 'review', '内容视频', '创作'}
+                    present = stores.intersection(os.listdir(root))
+                    if not present:
+                        raise ValueError()
+                    for name in present:
+                        with directory(name, root):
+                            pass
                     self.key = identity(path, root)
                     self.path = path
                     return self.key
             except (OSError, ValueError):
                 return 'error'
+
+    def cards(self, queries, zone, key):
+        """Only the native chooser can grant a connection. A reconnect invalidates old previews."""
+        with self.lock:
+            path, epoch = self.path, self.epoch
+            if not path or zone is not False or key != self.key:
+                raise ValueError('正式工作台已断开，请重新连接。')
+        try:
+            with directory(path) as fd:
+                if identity(path, fd) != key:
+                    raise ValueError()
+                result = subprocess.run([sys.executable, '-IB', str(Path(__file__).with_name('linked.py')), str(fd)],
+                                        pass_fds=(fd,), timeout=6, check=True, stderr=subprocess.DEVNULL,
+                                        input=json.dumps(queries).encode(), stdout=subprocess.PIPE)
+                cards = json.loads(result.stdout)
+            with self.lock, directory(path) as current:
+                if epoch != self.epoch or key != self.key or identity(path, current) != key:
+                    raise ValueError()
+            for card in cards:
+                card.update(linked=True, revision=fingerprint(key, epoch, card['revision']))
+            return cards
+        except (OSError, ValueError, subprocess.SubprocessError):
+            raise ValueError('无法核对正式工作台，请检查连接、资料版本或目录权限。') from None
 
     def read(self, data):
         with self.lock:

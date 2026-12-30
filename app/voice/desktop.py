@@ -34,8 +34,8 @@ def main():
         except OSError:
             sys.exit(48)
         from voice.tools import Tools
-        http.voice_tools = Tools()
         http.voice_source = Source()
+        http.voice_tools = Tools(http.voice_source)
         http.daemon_threads = False
         http.desktop_key = secrets.token_hex(32)
         # The parent owns this process. The preview must not start another set of schedules.

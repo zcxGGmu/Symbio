@@ -374,8 +374,11 @@ static NSURL *videoDownloadURL(NSString *path) {
             NSString *encoded=@"-";
             if([m.body[@"select"] isEqual:@YES]){
                 NSOpenPanel *panel=[NSOpenPanel openPanel];
-                panel.title=@"只读连接已有 Symbio 资料";
-                panel.message=@"选择原项目的「本地资料」文件夹。仅在本次运行中核对视频任务和经验，不会写入原目录。";
+                panel.title=@"只读连接正式工作台";
+                NSString *formal=[NSHomeDirectory() stringByAppendingPathComponent:@"Library/Application Support/Symbio"];
+                if([NSFileManager.defaultManager fileExistsAtPath:formal])
+                    panel.directoryURL=[NSURL fileURLWithPath:formal isDirectory:YES];
+                panel.message=@"选择正式工作台的「本地资料」或它的上级目录。本次运行可查九个场景的进度、知识库和有效偏好。资料不会自动发给模型，保存仍在语音版。";
                 panel.prompt=@"只读连接";
                 panel.canChooseDirectories=YES;panel.canChooseFiles=NO;
                 panel.canCreateDirectories=NO;panel.allowsMultipleSelection=NO;

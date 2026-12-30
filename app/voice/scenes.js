@@ -27,15 +27,16 @@ async function readScene(s,turn,params){
  s.waitWeather=false;s.weather=s.report=s.lookup=s.retry=s.article=s.results=null
  paint()
  try{
-   const card=await requestFor(s,'voiceWorkspace',params,8000)
+   const card=await requestFor(s,'voiceWorkspace',desk.source?{...params,source:desk.source}:params,8000)
+   if(!!card.linked!==!!desk.source)throw Error('资料区已变化，请重新查询。')
    if(!current(s,turn))return
    s.work=card
-   s.route='本机 · '+card.label
+   s.route=(card.linked?'正式工作台 · ':'本机 · ')+card.label
    const rows=card.rows.map(r=>'<div class="va-hit"><b>'+html(r.title)+'</b><span>'+html(r.detail)+'</span></div>').join('')
    const summary=card.total?'共 '+card.total+' 项'+(card.total>card.rows.length?'，显示前 '+card.rows.length+' 项':''):'没有匹配的记录'
    const actions=(card.rows.length&&s.choice?'<button data-va="summarize">让 '+providerName(s.choice)+' 梳理</button>':'')+
-     (card.scene==='overview'?'':'<button data-va="openScene">'+(card.scene==='knowledge'?'打开个人复盘':card.scene==='preferences'?'打开记忆':'打开场景')+'</button>')
-   factCard(s,card.label+(card.query?' · '+card.query:''),summary+' · '+(s.zone?'练习区':'本机正式库')+'，未发送给模型',rows+'<div class="va-actions">'+actions+'</div>')
+     (card.linked||card.scene==='overview'?'':'<button data-va="openScene">'+(card.scene==='knowledge'?'打开个人复盘':card.scene==='preferences'?'打开记忆':'打开场景')+'</button>')
+   factCard(s,card.label+(card.query?' · '+card.query:''),summary+' · '+(card.linked?'正式工作台只读':s.zone?'练习区':'语音版本机库')+'，未发送给模型',rows+'<div class="va-actions">'+actions+'</div>')
    const first=card.rows[0]
    speak(card.label+'，'+summary+'。'+(first?first.title+'，'+first.detail+'。'+(s.choice?'可以说「梳理进度」预览要发给模型的内容。':''):''))
  }catch(e){

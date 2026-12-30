@@ -8,7 +8,8 @@ from . import models, research, scenes, weather
 
 
 class Tools:
-    def __init__(self):
+    def __init__(self, source=None):
+        self.source = source
         self.lock = threading.Lock()
         self.jobs = {}
         self.forecasts = {}
@@ -65,17 +66,18 @@ class Tools:
 
         try:
             if op == 'voiceWorkspace':
-                return scenes.snapshot(data, job['zone'])
+                query = dict(scene=data.get('scene'), query=data.get('query', ''))
+                return scenes.cards([query], data, self.source)[0]
             if op == 'voiceWeather':
                 return self.remember(weather.lookup(data, cancel), job)
             if op in ('voiceSearch', 'voiceRead'):
                 return research.run(data, cancel)
             if op in ('voicePreview', 'voiceSend'):
                 if 'material' in data:
-                    card = scenes.checked(data)
+                    card = scenes.checked(data, self.source)
                     result = models.answer(data, cancel, None, material=card)
                     if op == 'voiceSend':
-                        scenes.checked(data)
+                        scenes.checked(data, self.source)
                     return result
                 return models.answer(data, cancel, progress, self.forecast(data))
             raise ValueError('无法识别这项查询。')
