@@ -61,13 +61,17 @@ class SymbioInterface(unittest.TestCase):
         assets=set(re.findall(r'(?:src|href)="([^"]+)"',page))
         self.assertLess(page.index('/ai_providers/panel.js'),page.index('/board.js'))
         self.assertLess(page.index('/books/entry.js'),page.index('/app.js'))
-        self.assertEqual(assets,{'/home.js','/home.css','/lanhuan.css','/ai_providers/panel.js','/ai_providers/panel.css','/books/entry.js','/settings.js','/settings.css','/appearance.js','/appearance.css','/style.css','/symbio.svg','/visuals.js','/app.js','/chat.js','/chat.css','/grid.js','/board.js','/board.css','/review.js','/review_desk.js','/review_desk.css','/knowledge.js','/knowledge_desk.js','/knowledge_study.js','/knowledge_topics.js','/knowledge_media.js','/knowledge_increment.js','/knowledge_brief.js','/knowledge_suggestions.js','/knowledge_repository.js','/knowledge_editor.js','/knowledge_organize.js','/knowledge_removal.js','/knowledge_reading.js','/knowledge_region.js','/vendor/marked.min.js','/vendor/highlight.min.js','/knowledge.css','/review-art.js','/review.css','/source_manager.js','/daily.js','/daily.css','/maker.js','/invest_brief.js','/invest_filings.js','/invest_ai.js','/invest_data.js','/invest_portfolio.js','/invest_quant.js','/invest_market.js','/invest_chart.js','/invest.js','/invest_research.js'})
+        self.assertLess(page.index('/observation.js'),page.index('/home.js'))
+        self.assertLess(page.index('/orbit.js'),page.index('/home.js'))
+        self.assertEqual(assets,{'/observation.js','/orbit.js','/orbit.css',
+                                 '/home.js','/home.css','/lanhuan.css','/ai_providers/panel.js','/ai_providers/panel.css','/books/entry.js','/settings.js','/settings.css','/appearance.js','/appearance.css','/style.css','/symbio.svg','/visuals.js','/app.js','/chat.js','/chat.css','/grid.js','/board.js','/board.css','/review.js','/review_desk.js','/review_desk.css','/knowledge.js','/knowledge_desk.js','/knowledge_study.js','/knowledge_topics.js','/knowledge_media.js','/knowledge_increment.js','/knowledge_brief.js','/knowledge_suggestions.js','/knowledge_repository.js','/knowledge_editor.js','/knowledge_organize.js','/knowledge_removal.js','/knowledge_reading.js','/knowledge_region.js','/vendor/marked.min.js','/vendor/highlight.min.js','/knowledge.css','/review-art.js','/review.css','/source_manager.js','/daily.js','/daily.css','/maker.js','/invest_brief.js','/invest_filings.js','/invest_ai.js','/invest_data.js','/invest_portfolio.js','/invest_quant.js','/invest_market.js','/invest_chart.js','/invest.js','/invest_research.js'})
         self.assertLess(page.index('/knowledge_desk.js'),page.index('/knowledge.js'))
         self.assertLess(page.index('/appearance.js'),page.index('/style.css'))
         self.assertLess(page.index('/knowledge_editor.js'),page.index('/knowledge.js'))
         self.assertLess(page.index('/knowledge_removal.js'),page.index('/knowledge.js'))
         self.assertLess(page.index('/knowledge_organize.js'),page.index('/knowledge_removal.js'))
-        for private in ('/books/__init__.py','/investment/__init__.py','/ai_mock.py',
+        for private in ('/voice-a.js','/voice-a.css','/voice/formal.py','/voice/study.py',
+                        '/books/__init__.py','/investment/__init__.py','/ai_mock.py',
                         '/ai_providers/__init__.py','/ai_providers/codex.py','/ai_providers/panel.py',
                         '/knowledge_organize.py','/knowledge_removal.py','/knowledge-tool.cjs','/knowledge_session.py','/symbio-web.cjs'):
             self.assertEqual(self.get(private)[0],404)
