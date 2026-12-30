@@ -39,6 +39,28 @@ class SourceTests(unittest.TestCase):
         self.assertEqual(len(self.key),64)
         self.args = dict(practice=False,source=self.key,details=True)
 
+    def test_remember_only_by_explicit_choice(self):
+        settings = self.root.parent/'selection.json'
+        encoded = base64.b64encode(str(self.root).encode()).decode()
+        source = Source(settings)
+        self.assertEqual(source.select(encoded), self.key)
+        self.assertFalse(settings.exists())
+        source.select(encoded, remember=True)
+        self.assertEqual(settings.stat().st_mode & 0o777, 0o600)
+        restored = Source(settings)
+        self.assertEqual(restored.connection(), dict(key=self.key, remembered=True))
+        self.assertNotEqual(source.epoch, restored.epoch)
+        self.assertEqual(restored.read(self.args)['accepted'], 2)
+        restored.select('-')
+        self.assertFalse(settings.exists())
+        source.select(encoded, remember=True)
+        self.root.rename(self.root.parent/'old')
+        pair(self.root)
+        self.assertFalse(Source(settings).key)
+        restored.select('-')
+        self.assertFalse(settings.exists())
+        self.assertFalse(Source(settings).key)
+
     def test_minimum_read_only_snapshot(self):
         def snapshot():
             return {p:(p.read_bytes(),p.stat().st_mtime_ns) for p in self.root.rglob('*') if p.is_file()}

@@ -372,20 +372,26 @@ static NSURL *videoDownloadURL(NSString *path) {
         if([m.body[@"op"] isEqual:@"library"]){
             if(!self.window.isKeyWindow||![self.activePage isEqual:@"home"])return;
             NSString *encoded=@"-";
+            BOOL remember=NO;
             if([m.body[@"select"] isEqual:@YES]){
                 NSOpenPanel *panel=[NSOpenPanel openPanel];
                 panel.title=@"只读连接正式工作台";
                 NSString *formal=[NSHomeDirectory() stringByAppendingPathComponent:@"Library/Application Support/Symbio"];
                 if([NSFileManager.defaultManager fileExistsAtPath:formal])
                     panel.directoryURL=[NSURL fileURLWithPath:formal isDirectory:YES];
-                panel.message=@"选择正式工作台的「本地资料」或它的上级目录。本次运行可查九个场景的进度、知识库和有效偏好。资料不会自动发给模型，保存仍在语音版。";
+                panel.message=@"选择正式工作台的「本地资料」或它的上级目录。可查九个场景的进度、知识库和有效偏好。资料不会自动发给模型。断开连接时会清除记忆。";
+                NSButton *saveLink=[NSButton checkboxWithTitle:@"记住此资料库，下次启动自动连接" target:nil action:nil];
+                [saveLink sizeToFit];
+                panel.accessoryView=saveLink;
+                panel.accessoryViewDisclosed=YES;
                 panel.prompt=@"只读连接";
                 panel.canChooseDirectories=YES;panel.canChooseFiles=NO;
                 panel.canCreateDirectories=NO;panel.allowsMultipleSelection=NO;
                 if([panel runModal]!=NSModalResponseOK||!panel.URL.isFileURL)return;
+                remember=saveLink.state==NSControlStateValueOn;
                 encoded=[[panel.URL.path dataUsingEncoding:NSUTF8StringEncoding] base64EncodedStringWithOptions:0];
             }
-            NSString *command=[NSString stringWithFormat:@"SOURCE %@\n",encoded];
+            NSString *command=[NSString stringWithFormat:@"%@ %@\n",remember?@"SOURCE_SAVE":@"SOURCE",encoded];
             if(![self.control writeData:[command dataUsingEncoding:NSUTF8StringEncoding] error:nil])
                 [self notify:@"未能连接本机资料服务。"];
         }else [self.voice receive:m.body];

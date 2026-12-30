@@ -1,11 +1,15 @@
 const arms=new Set(),reminders=new Set()
-let exercise=null,sourceId='',accepted=null
+let exercise=null,sourceId='',accepted=null,remembered=false,linkInitialized=false
 function count(n){
  accepted=n
  if($('vaCount'))$('vaCount').textContent=String(n)
 }
 async function library(status){
  if(!desk?.current()||desk.zone||dirty||busy||pending)return
+ if(status==='forget-error'){message('无法清除已记住的连接，请检查语音版目录权限。');return}
+ linkInitialized=true
+ remembered=status.startsWith('saved-')
+ if(remembered)status=status.slice(6)
  const linked=/^[a-f0-9]{64}$/.test(status)
  arms.delete(false)
  sourceId=linked?status:''
@@ -160,6 +164,11 @@ function confirmVoice(trial){
 const micSymbol='<svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3m-3 0h6"/></svg>'
 function markup({day,week,greet,icon}){
  const tasks=S.tasks.filter(progress)
+ if(!practice&&!linkInitialized){
+   linkInitialized=true
+   sourceId=S.voiceConnection?.key||''
+   remembered=!!S.voiceConnection?.remembered
+ }
  const linked=!practice&&sourceId
  const completed=linked?accepted??'…':S.tasks.filter(t=>t.state==='已验收'&&t.scene==='video'&&!t.blocked).length
  return `<section id="vaDesk" data-phase="idle" aria-label="共生语音中枢">
@@ -182,7 +191,7 @@ function markup({day,week,greet,icon}){
        <p>${practice?'练习记录与个人资料分开保存。':linked?'查询正式工作台 · 只读，保存到语音版。':'使用语音版本机库。'}<br>同一问题出现两次时可提醒。</p>
        <button type="button" data-va="arm"></button>
        <button type="button" data-va="demo">${icon('play')}体验一次主动对话</button>
-       ${practice?'':'<button type="button" data-va="library">'+(linked?'断开正式工作台':'连接正式工作台 · 只读')+'</button>'}
+       ${practice?'':'<button type="button" data-va="library">'+(linked?(remembered?'断开正式工作台并忘记':'断开正式工作台'):'连接正式工作台 · 只读')+'</button>'}
      </div>
    </div>
    <div id="vaChat">

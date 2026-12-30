@@ -200,7 +200,10 @@ class Local(BaseHTTPRequestHandler):
                 result=self.server.voice_tools.handle(data)
             elif data['op']=='nativeOpen':result=native_host.open_frame(data,'http://'+self.origin())
             elif data['op']=='nativeStatus':result=native_host.heartbeat(data)
-            else:result=desk.action(data)
+            else:
+                result=desk.action(data)
+                if data['op']=='state' and data.get('practice') is False and getattr(self.server,'voice_source',None):
+                    result['voiceConnection']=self.server.voice_source.connection()
         except ValueError as e:return self.send({'error':str(e)},code=400)
         except (KeyError,TypeError,AttributeError):return self.send({'error':'信息不完整，请刷新后重试。'},code=400)
         except OSError:return self.send({'error':'请检查磁盘、可用空间、DSH 和工作区路径。'},code=500)

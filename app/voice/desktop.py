@@ -34,15 +34,18 @@ def main():
         except OSError:
             sys.exit(48)
         from voice.tools import Tools
-        http.voice_source = Source()
+        http.voice_source = Source(engine.STORAGE/'voice-library.json')
         http.voice_tools = Tools(http.voice_source)
         http.daemon_threads = False
         http.desktop_key = secrets.token_hex(32)
         # The parent owns this process. The preview must not start another set of schedules.
         def commands():
             for line in sys.stdin:
-                if line.startswith('SOURCE '):
-                    status = http.voice_source.select(line[7:].strip())
+                if line.startswith(('SOURCE ', 'SOURCE_SAVE ')):
+                    remember = line.startswith('SOURCE_SAVE ')
+                    status = http.voice_source.select(line.split(' ', 1)[1].strip(), remember)
+                    if remember and status == http.voice_source.key:
+                        status = 'saved-' + status
                     print('SOURCE '+status, flush=True)
                 else:
                     yield line

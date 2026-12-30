@@ -1,4 +1,4 @@
-"""A session-only, read-only feed from a folder chosen via the native file panel."""
+"""An explicitly selected feed from a folder chosen via the native file panel."""
 import base64
 from contextlib import contextmanager
 import json
@@ -10,6 +10,7 @@ import stat
 import subprocess
 import sys
 import threading
+import tempfile
 
 from learning import Journal
 from observation import fingerprint, groups
@@ -61,21 +62,67 @@ def identity(path, root):
 
 
 class Source:
-    def __init__(self):
+    def __init__(self, settings=None):
+        self.settings = settings
+        self.remembered = False
         self.lock = threading.Lock()
         self.path = None
         self.key = ''
         self.epoch = ''
 
-    def select(self, encoded):
-        # This method is reached only through stdin inherited from the AppKit parent.
+        if settings:
+            self.restore()
+            if not self.key:
+                try:
+                    settings.unlink(missing_ok=True)
+                except OSError:
+                    pass
+
+    def restore(self):
+        try:
+            fd = os.open(self.settings, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+            with os.fdopen(fd, 'rb') as record:
+                info = os.fstat(fd)
+                if (not stat.S_ISREG(info.st_mode) or info.st_size > 16384 or
+                        info.st_uid != os.getuid() or info.st_mode & 0o077):
+                    return
+                data = json.load(record)
+            if isinstance(data, dict) and isinstance(data.get('key'), str):
+                self.select(data['folder'], expected=data['key'])
+        except (OSError, ValueError, TypeError, KeyError):
+            pass
+
+    def remember(self, encoded, key):
+        with tempfile.NamedTemporaryFile(dir=self.settings.parent, mode='w', delete=False) as tmp:
+            try:
+                json.dump(dict(folder=encoded, key=key), tmp)
+                tmp.flush()
+                os.fsync(tmp.fileno())
+                os.replace(tmp.name, self.settings)
+            finally:
+                Path(tmp.name).unlink(missing_ok=True)
+
+    def connection(self):
         with self.lock:
+            return dict(key=self.key, remembered=self.remembered)
+
+    def select(self, encoded, remember=False, expected=None):
+        # Only an AppKit choice or the original directory identity can authorize a link.
+        with self.lock:
+            if self.settings and expected is None:
+                try:
+                    self.settings.unlink(missing_ok=True)
+                except OSError:
+                    return 'forget-error'
             self.path = None
             self.key = ''
             self.epoch = secrets.token_hex(16)
-            if encoded == '-':
-                return 'off'
+            self.remembered = False
             try:
+                if encoded == '-':
+                    return 'off'
+                if not isinstance(encoded, str):
+                    raise ValueError()
                 selected = Path(base64.b64decode(encoded, validate=True).decode())
                 if not selected.is_absolute():
                     raise ValueError()
@@ -90,7 +137,15 @@ class Source:
                     for name in present:
                         with directory(name, root):
                             pass
-                    self.key = identity(path, root)
+                    key = identity(path, root)
+                    if expected is not None and expected != key:
+                        raise ValueError()
+                    if remember:
+                        if not self.settings:
+                            raise ValueError()
+                        self.remember(encoded, key)
+                    self.remembered = remember or expected is not None
+                    self.key = key
                     self.path = path
                     return self.key
             except (OSError, ValueError):
