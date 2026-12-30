@@ -6,7 +6,7 @@ import sqlite3
 
 import desk
 from observation import fingerprint
-from . import schema
+from . import creative, schema
 from .schema import require
 
 ERRORS = (ValueError, OSError, TypeError, AttributeError, IndexError, KeyError, sqlite3.Error)
@@ -105,11 +105,13 @@ def research(zone, *, code=None, key=None):
         return results
 
 
-def choices(kind, selector, zone):
+def choices(kind, selector, state):
     require(kind in schema.EVIDENCE and type(selector) is str)
     try:
         if kind == 'research':
-            return research(zone, code=selector)
+            return research(state.practice, code=selector)
+        if kind in creative.BOUND + creative.CONTENT:
+            return creative.choices(kind, selector, state)
         require(not selector)
         import knowledge
         result = []
@@ -131,6 +133,7 @@ def read(ref, zone):
             return material(key)
         if kind == 'research':
             return next(iter(research(zone, key=key)), None)
+        return creative.read(kind, key)
     except ERRORS:
         return None
 
@@ -145,6 +148,7 @@ def apply(state, change, new_id):
     p = state.data['projects'].get(pid)
     require(p and p['status'] not in ('已完成', '已归档'), '请先重开项目。')
     ref = dict(kind=kind, scene=schema.EVIDENCE[kind], id=key, stamp=change['stamp'])
+    require(creative.bound(state, pid, ref), '请先在本项目关联对应的任务或协作。')
     row = read(ref, state.practice)
     require(row and row['stamp'] == ref['stamp'], LOST)
     items = state.data['items']

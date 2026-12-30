@@ -153,7 +153,9 @@ function mount(root,dialog,initial='projects'){
  }
  const options=names=>names.map(n=>[n,n])
  const required=['已验收','待验收','可用','已接收','已回执']
- const evidenceTypes={knowledge:'知识收集',research:'投资研究'}
+ const evidenceTypes={knowledge:'知识收集',research:'投资研究',manuscript:'自媒体母稿',quick:'快速视频成片',
+   voice:'快速视频试听',demo:'内容视频样片',film:'内容视频成片'}
+ const linkedScenes={manuscript:'media',quick:'video',voice:'video'}
  const describe=row=>row.kind==='handoff'?sc(row.origin)+' → '+sc(row.scene)+' · '+row.transferState:sc(row.scene)+' · '+row.title
  const itemLabel=item=>item.source?describe(item.source):'关联不可用'
  const numbered=item=>itemLabel(item)+' · '+item.id.slice(-6)
@@ -162,7 +164,9 @@ function mount(root,dialog,initial='projects'){
    const cards=p.items.map(item=>{
      const row=item.source,key=item.id
      if(item.evidenceKind)return '<article>'+bar(row?row.title+' · '+key.slice(-6):'依据不可用',html(item.progress))+
-       hint(row?[row.state,'v'+row.version.rev,row.cutoff&&'证据截至 '+row.cutoff,'跟踪至 '+item.until].filter(Boolean).join(' · '):
+       hint(row?[row.state,'v'+row.version.rev,row.cutoff&&'证据截至 '+row.cutoff,row.receipt,
+         row.makerRev!=null&&'制作版本 '+row.makerRev,row.mediaRev&&'媒体版本 '+row.mediaRev,
+         ...Object.entries(row.channels||{}).map(([k,v])=>k+' · '+v),'跟踪至 '+item.until].filter(Boolean).join(' · '):
          '请回原处核对版本、归档状态与查看权限。')+
        actions(row?button('locate','回到'+evidenceTypes[item.evidenceKind],key):'',
          editable?button('evidence','重新核对',key):'',row?button('revoke','撤销查看',key):'',button('detach','解除关联',key))+'</article>'
@@ -204,9 +208,16 @@ function mount(root,dialog,initial='projects'){
  function evidenceForm(item={}){
    choices=[]
    form('选择专业依据',select('evidenceKind','来源',Object.entries(evidenceTypes),item.evidenceKind)+
-     field('selector','投资研究请填证券代码，其他来源留空')+button('fetchEvidence','查看依据版本')+
+     '<div id="sourceFilter"></div>'+button('fetchEvidence','查看依据版本')+
      '<div id="evidenceRows"></div>'+field('until','本机跟踪授权截止日',item.until||data.today,'date')+
-     hint('知识材料须核对当前正文。已归档、待验证、仅标题或仍有新版待处理的资料不参与。投研只显示研究状态和证据时间。'),'预览依据')
+     hint('知识材料须核对当前正文。投研只显示研究状态和证据时间。母稿与快速视频须先关联任务。请在原处试听或审片后勾选。样片、成片、回执和发布分别跟踪。'),'预览依据')
+   evidenceFilter()
+ }
+ function evidenceFilter(){
+   const kind=value('evidenceKind'),scene=linkedScenes[kind]
+   const pool=project(focus).items.filter(i=>!i.evidenceKind&&i.source?.scene===scene)
+   find('#sourceFilter').innerHTML=kind==='research'?field('selector','证券代码，例如 600519.SH'):
+     scene?select('anchor','已授权原任务',[['','请选择'],...pool.map(i=>[i.id,numbered(i)])]):''
  }
  function edgeForm(){
    const records=project(focus).items.filter(i=>i.source).sort((a,b)=>Number(!a.evidenceKind)-Number(!b.evidenceKind)).map(i=>[i.id,numbered(i)])
@@ -260,7 +271,8 @@ function mount(root,dialog,initial='projects'){
    root.parentElement.scrollTop=0
  }
  root.onchange=e=>{
-   if(['evidenceKind','selector'].includes(e.target.name)){choices=[];find('#evidenceRows').replaceChildren()}
+   if(e.target.name==='evidenceKind')evidenceFilter()
+   if(['evidenceKind','selector','anchor'].includes(e.target.name)){choices=[];find('#evidenceRows').replaceChildren()}
    if(e.target.name==='proof')input('checked').checked=false
    if(['taskScene','origin'].includes(e.target.name)){choices=[];find('#cmItems').replaceChildren()}
    if(e.target.name==='scene'){choices=[];find('#cmSources').replaceChildren()}
@@ -283,7 +295,7 @@ function mount(root,dialog,initial='projects'){
    case 'evidence':editing=id;return evidenceForm(project(focus).items.find(i=>i.id===id))
    case 'fetchEvidence':{
      const kind=value('evidenceKind')
-     const r=await ask('hubEvidenceChoices',{kind,selector:value('selector').toUpperCase()})
+     const r=await ask('hubEvidenceChoices',{kind,selector:linkedScenes[kind]?value('anchor'):kind==='research'?value('selector').toUpperCase():''})
      if(!active())return
      choices=r.choices
      find('#evidenceRows').innerHTML=choices.length?select('proof','选定版本',[['','请选择'],...choices.map((r,i)=>
@@ -303,6 +315,7 @@ function mount(root,dialog,initial='projects'){
        await doAction('workspace',target.scene)
        if(practice!==zone||scene!==target.scene)return
        if(target.action==='dispatch')return BookDesk.locateDispatch(target.id,target.rev)
+       if(target.action!=='research')return Maker.locate(target)
        toast('请在 AI 投研的研究记录中选择尾号 '+target.id.slice(-6)+'，未自动选择证券。')
        return
      }

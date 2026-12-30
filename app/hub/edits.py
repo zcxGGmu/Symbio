@@ -80,7 +80,7 @@ def _run(d, identity):
     if op == 'hubGoalSources':
         return dict(choices=commitments.sources(d['scene']))
     if op == 'hubEvidenceChoices':
-        return dict(choices=evidence.choices(d['kind'], d['selector'], zone))
+        return dict(choices=evidence.choices(d['kind'], d['selector'], state))
     if op == 'hubItemChoices':
         return dict(choices=links.choices(d['scene'], d['origin'], zone))
     if op in ('hubItemResolve', 'hubReadingResolve'):

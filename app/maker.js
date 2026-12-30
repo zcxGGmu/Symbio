@@ -72,15 +72,23 @@ function route(where){
  $('production').hidden=!shown;$('studio').hidden=false
  if(!shown)q('.base').replaceChildren()
 }
-async function open(){
+async function open(target=null){
  const id=++generation
+ if(['demo','film'].includes(target?.action))return Content.load(id,target.id,target.action==='demo'?2:3,target.rev)
  clearTimeout(timerId)
  if(Content.active())return Content.load(id)
  try{
    const p=await api('makerProfileGet')
    if(id!==generation||!shown)return
    profile=p
-   const task=tasks().find(x=>x.id===selected[scope])||tasks()[0]
+   const task=target?.action?tasks().find(x=>x.id===target.id&&x.rev===target.rev):
+     tasks().find(x=>x.id===selected[scope])||tasks()[0]
+   if(target?.action&&!task){
+     toast('当前频道或任务版本已变化，请从工作台列表重新选择。')
+     return open()
+   }
+   if(target?.action==='voice')tab='assets'
+   if(target?.action==='quick')tab='review'
    if(t?.id!==task?.id||!v){idx=0;pos=0;hint='';q('.base').innerHTML='<p class="pad">正在读取本地工程…</p>'}
    const wasRunning=v?.phase==='running'&&task?.id===t?.id
    const project=task?await api('makerOpen',ptr(task)):null
@@ -774,7 +782,7 @@ const Content=(()=>{
     ${B('cvStart','内容类视频制作','layers',active()?'cv-on':'',active())}</div>`
  }
  const fresh=id=>({zone:practice,id,projects:[],blocked:0,project:null,step:0})
- async function load(id,projectId=session?.project?.projectId,step=3){
+ async function load(id,projectId=session?.project?.projectId,step=3,expectedRev=null){
    const s=session=fresh(id)
    q('.base').innerHTML='<p class="pad">正在读取内容工程…</p>'
    try{
@@ -785,8 +793,12 @@ const Content=(()=>{
      if(!valid(s))return
      Object.assign(s,{research,schedule,feed,filter:0,focus:feed.run?.topics[0]?.id})
      Object.assign(s,listing)
-     const item=s.projects.find(x=>x.projectId===projectId)||s.projects[0]
+     const item=s.projects.find(x=>x.projectId===projectId)||(expectedRev==null?s.projects[0]:null)
      if(item)s.project=await call(s,'Open',{projectId:item.projectId})
+     if(expectedRev!=null&&s.project?.rev!==expectedRev){
+       s.project=null
+       toast('工程已变化，请从内容工程列表重新选择。')
+     }
      if(valid(s)&&s.project)s.job=await call(s,'JobGet',{projectId:item.projectId})
      follow(s)
      if(!valid(s))return
@@ -2685,5 +2697,9 @@ root.addEventListener('input',e=>{
  if(e.target.id==='seek')seek(+e.target.value)
  if(e.target.id==='instruction')hint=e.target.value
 })
-return {route,open,active:()=>shown,create,components,back}
+function locate(target){
+ if(!shown||target.scene!==scene||!['manuscript','quick','voice','demo','film'].includes(target.action))return
+ return open(target)
+}
+return {route,open,locate,active:()=>shown,create,components,back}
 })()

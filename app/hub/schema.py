@@ -6,7 +6,8 @@ import re
 from scenes import SCENES
 
 KINDS = ('goals', 'projects', 'availability', 'items', 'edges', 'plans')
-EVIDENCE = {'knowledge':'review', 'research':'invest'}
+EVIDENCE = {'knowledge':'review', 'research':'invest', 'manuscript':'media',
+            'quick':'video', 'voice':'video', 'demo':'video', 'film':'video'}
 TARGETS = ('可用', '待验收', '已验收', '已接收', '已回执')
 GOAL_STATES = ('进行中', '暂停', '已归档')
 PROJECT_STATES = ('草稿', '进行中', '暂停', '待验收', '已完成', '已归档')

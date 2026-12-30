@@ -61,7 +61,7 @@ investment/research_evidence.py investment/research_reports.py investment/resear
 investment/research_versions.py investment/simulation.py investment/stability.py
 investment/validation.py
 hub/__init__.py hub/api.py hub/tasks.py hub/store.py hub/schema.py hub/commitments.py hub/edits.py hub/links.py
-hub/planner.py hub/plans.py hub/evidence.py
+hub/planner.py hub/plans.py hub/evidence.py hub/creative.py
 books/__init__.py books/entry.js books/archive.py books/backup.py books/comparison.py books/dispatch.py
 books/epub.py books/genres.py books/library.py books/outcomes.py books/pdf.py books/records.py
 books/reports.py books/roundtable.py books/routes.py books/search.py books/shore.epub books/mist.pdf

@@ -2,7 +2,7 @@
 from collections import Counter, defaultdict, deque
 
 import desk
-from . import evidence, schema, tasks
+from . import creative, evidence, schema, tasks
 from .schema import keys, require
 
 LOST = '关联不可用，请重新核对。'
@@ -46,7 +46,8 @@ def choices(scene, origin, zone, journal=None):
 
 def current(state):
     today = desk.date.today().isoformat()
-    refs = [r['ref'] for r in state.data['items'].values() if state.grants.get(r['id'], '') >= today]
+    refs = [r['ref'] for r in state.data['items'].values() if state.grants.get(r['id'], '') >= today
+            and creative.bound(state, r['projectId'], r['ref'])]
     ordinary = [r for r in refs if r['kind'] not in schema.EVIDENCE]
     result = {}
     if ordinary:
@@ -91,7 +92,7 @@ def project_view(state):
         row = rows.get(schema.identity(ref))
         if ref['kind'] in schema.EVIDENCE:
             card['evidenceKind'] = ref['kind']
-        if not row or state.grants.get(key, '') < today:
+        if not row or state.grants.get(key, '') < today or not creative.bound(state, item['projectId'], ref):
             card.update(progress='不可用', recheck=True)
             continue
         card.update(source=row, until=state.grants[key],
