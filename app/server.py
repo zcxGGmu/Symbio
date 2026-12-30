@@ -196,7 +196,7 @@ class Local(BaseHTTPRequestHandler):
                 result=source.read(data)
             elif hasattr(self.server,'voice_tools') and data['op'] in (
                     'voicePlan','voiceWorkspace','voiceWeather','voiceCancel','voiceModels','voicePreview','voiceSend','voiceProgress',
-                    'voiceSearch','voiceRead','voiceTaskPreview','voiceTaskSave'):
+                    'voiceSearch','voiceRead','voiceStudyPreview','voiceStudyRun','voiceTaskPreview','voiceTaskSave'):
                 result=self.server.voice_tools.handle(data)
             elif data['op']=='nativeOpen':result=native_host.open_frame(data,'http://'+self.origin())
             elif data['op']=='nativeStatus':result=native_host.heartbeat(data)

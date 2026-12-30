@@ -174,7 +174,8 @@ function markup({day,week,greet,icon}){
  return `<section id="vaDesk" data-phase="idle" aria-label="共生语音中枢">
    ${window.Orbit?.horizon()||''}
    <div id="vaHost"></div>
-   <div class="va-left">
+   <aside id="vaStudyAside" class="va-left" hidden></aside>
+   <div id="vaWelcome" class="va-left">
     <div class="va-over"><i></i>SYMBIO <b>/</b> 共生中枢</div>
     <h1>${greet}，<br>欢迎回来</h1><div class="va-date">${day} · ${week}</div>
     <div id="vaTasks"><button data-va="agenda">今日优先级 ↗</button>${tasks.length?' · '+html(clip(tasks[0].title,12)):''}</div>
@@ -245,6 +246,10 @@ function paint(){
  $('vaText').placeholder=s?.mic?'直接说话，或输入文字':s?'输入文字，按回车发送':'点击粒子环说话，或输入问题'
  const item=s?.item,records=item?.records||[]
  $('vaStandby').hidden=!!s
+ const aside=studyAside(s)
+ $('vaWelcome').hidden=!!aside
+ $('vaStudyAside').hidden=!aside
+ $('vaStudyAside').innerHTML=aside
  $('vaContext').innerHTML=s?.card||(s?(item?`<h3>${html(item.pattern.topic)}</h3>
    ${records.slice(0,2).map((t,i)=>`<div class="va-proof"><span>0${i+1}　已验收 · v${t.rev}</span><b>${html(clip(t.title,30))}</b></div>`).join('')}
    <div class="va-actions"><button data-va="why">为什么</button>${item.readOnly?'<span>只读</span>':'<button data-va="draft">起草候选</button>'}</div>`:
@@ -291,6 +296,11 @@ function mount(ctx){
    if(op==='continuous'&&session?.preview?.scope)answer('确认发送',session.preview.scope)
    if(op==='revoke')revokeContinuous()
    if(op==='omit'&&session?.preview)answer('仅本题')
+   if(op==='studyWatch'&&session?.work?.scene==='invest')answer('联合研究我的自选股')
+   if(op==='studyPick'&&session?.study)answer('换自选第'+(Number(e.target.closest('[data-index]').dataset.index)+1)+'项')
+   if(op==='startStudy'&&session?.study)answer('确认联合研究')
+   if(op==='stopStudy'&&session)answer('停止研究')
+   if(op==='studyDraft'&&session?.findings)answer('起草研究任务')
    if(op==='search'&&session?.lookup)answer('确认搜索')
    if(op==='retryPublic'&&session?.retry)answer('重试')
    if(op==='readPage'&&session?.lookup)answer('确认读取')

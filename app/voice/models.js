@@ -69,7 +69,7 @@ async function chooseVoiceModel(){
    if(session){
      const s=session
      if(s.ready)interrupt()
-     s.draft=s.proposal=s.work=s.lookup=s.retry=null;s.continuous=null;s.choice=choice;s.confirmed=[];s.history=[];s.preview=null;s.card='';s.stream=''
+     s.study=s.findings=s.draft=s.proposal=s.work=s.lookup=s.retry=null;s.continuous=null;s.choice=choice;s.confirmed=[];s.history=[];s.preview=null;s.card='';s.stream=''
      s.route='已切换模型';s.line=note;s.waitWeather=false;s.fallback=false;s.soundError=false
      if(s.report)showForecast(s,s.report)
      paint()

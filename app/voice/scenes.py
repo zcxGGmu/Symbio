@@ -173,6 +173,9 @@ def snapshots(queries, zone):
         try:
             desk.check(not desk.DATA.is_symlink() and not desk.root().is_symlink(), '资料区路径异常。')
             journal = None if all(q.get('scene') == 'knowledge' for q in queries) else load_journal()
+            if len(queries) == 1 and queries[0].get('study') is True:
+                from . import study
+                return [study.local(queries[0], zone)]
             return [build_card(q, zone, journal) for q in queries]
         except (sqlite3.Error, OSError, KeyError, TypeError) as exc:
             raise ValueError('无法核对本地进度，请打开工作场景检查。') from exc

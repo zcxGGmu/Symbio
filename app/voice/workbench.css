@@ -105,6 +105,11 @@ body:has(#vaModel[aria-expanded=true]) .mp-rail button:empty::before{content:att
 #shome #vaContext summary{cursor:pointer;margin-top:6px}
 #shome #vaDesk #vaTasks button{background:none;border:0;padding:0;color:var(--glow);font:inherit}
 #shome #vaDesk #vaTasks button:hover{text-decoration:underline}
+#shome #vaDesk #vaStudyAside{max-height:62%;top:35%;overflow:auto;overflow-wrap:anywhere;line-height:1.6}
+#shome #vaStudyAside ol{list-style:decimal-leading-zero;margin:12px 0 0;padding-left:24px}
+#shome #vaStudyAside li{border-top:1px solid var(--line);padding:8px 0}
+#shome #vaStudyAside li::marker{font-size:11px;color:var(--glow)}
+#shome #vaDesk #vaStudyAside:not([hidden])~.va-right .va-toolbar,
 #shome #vaDesk .va-right:has(.va-priorities) .va-toolbar{display:none}
 #shome #vaDesk .va-right:has(.va-priorities) h3{margin:0}
 #shome #vaContext .va-priorities{margin-top:6px}

@@ -35,7 +35,8 @@ async function readScene(s,turn,params){
    const rows=card.rows.map((r,i)=>'<div class="va-hit"><b>'+html(r.title)+'</b><span>'+html(r.detail)+'</span>'+
      (card.linked&&['待处理','进行中'].includes(r.state)?'<button data-va="advance" data-index="'+i+'">'+(r.state==='待处理'?'开始任务':'提交待验收')+'</button>':'')+'</div>').join('')
    const summary=card.total?'共 '+card.total+' 项'+(card.total>card.rows.length?'，显示前 '+card.rows.length+' 项':''):'没有匹配的记录'
-   const actions=(card.rows.length&&s.choice?'<button data-va="summarize">让 '+providerName(s.choice)+' 梳理</button>':'')+
+   const actions=(card.scene==='invest'&&s.choice?'<button data-va="studyWatch">联合研究自选股</button>':'')+
+     (card.rows.length&&s.choice?'<button data-va="summarize">让 '+providerName(s.choice)+' 梳理</button>':'')+
      (card.linked||card.scene==='overview'?'':'<button data-va="openScene">'+(card.scene==='knowledge'?'打开个人复盘':card.scene==='preferences'?'打开记忆':'打开场景')+'</button>')
    factCard(s,card.label+(card.query?' · '+card.query:''),summary+' · '+(card.linked?'正式工作台':s.zone?'练习区':'语音版本机库')+'，未发送给模型',rows+'<div class="va-actions">'+actions+'</div>')
    const first=card.rows[0]

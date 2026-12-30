@@ -4,7 +4,7 @@ import secrets
 import threading
 import time
 
-from . import flows, models, research, scenes, weather
+from . import flows, models, research, scenes, study, weather
 
 
 class Tools:
@@ -13,6 +13,7 @@ class Tools:
         self.lock = threading.Lock()
         self.jobs = {}
         self.forecasts = {}
+        self.studies = study.Studies(source)
 
     def remember(self, report, job):
         # Only server-validated public data may become the source in a model preview.
@@ -52,6 +53,8 @@ class Tools:
                 if op == 'voiceCancel':
                     job['cancel'].set()
                     return {}
+                if 'step' in job:
+                    return dict(step=job['step'])
                 partial = job['partial']
                 return dict(partial='' if partial.lstrip().startswith(('{', '[', '`', '~', '<')) else partial)
             if key in self.jobs or len(self.jobs) >= 4:
@@ -64,7 +67,13 @@ class Tools:
                 if not cancel.is_set():
                     job['partial'] = (job['partial']+piece)[:600]
 
+        def status(step):
+            with self.lock:
+                job['step'] = step
+
         try:
+            if op in ('voiceStudyPreview', 'voiceStudyRun'):
+                return self.studies.handle(data, cancel, status)
             if op in ('voiceTaskPreview', 'voiceTaskSave') and self.source:
                 return self.source.task(data)
             if op == 'voicePlan':

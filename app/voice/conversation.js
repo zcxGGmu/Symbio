@@ -208,13 +208,13 @@ async function answer(raw,authorizeScope=null){
  const preview=s.preview,proposal=s.proposal
  if(name!=='repeat'){s.card='';s.route='';s.preview=s.proposal=null}
  if(['stop','later','mute','draft'].includes(name)||/https?:\/\//i.test(text))s.waitWeather=false
- if(name==='stop'){s.draft=s.work=null;s.continuous=null;s.lookup=s.retry=null;s.line='已暂停，请继续说。';listen();return}
+ if(name==='stop'){s.study=s.findings=s.draft=s.work=null;s.continuous=null;s.lookup=s.retry=null;s.line='已暂停，请继续说。';listen();return}
  phase('thinking')
  deadline(s,37000)
  try{
    const items=await verify(s,turn)
    if(!items||!current(s,turn))return
-   if(name!=='repeat'&&draftIntent(s,text))return
+   if(name!=='repeat'&&(await studyIntent(s,turn,text)||!current(s,turn)||draftIntent(s,text)))return
    if(proposal&&/^确认查看[。！!？?]?$/.test(text.replace(/\s/g,'')))return readScene(s,turn,proposal)
    if(preview&&/^(确认发送|仅本题)[。！!？?]?$/.test(text.replace(/\s/g,''))){
      if(text.startsWith('仅')&&preview.data.history.length)return previewModel(s,turn,preview.data.question,[])

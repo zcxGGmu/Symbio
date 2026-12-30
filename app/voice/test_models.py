@@ -314,3 +314,87 @@ class VoiceModels(unittest.TestCase):
                 task.result(timeout=2)
         self.assertFalse(self.tools.jobs)
         self.assertFalse(engine.mutex.locked())
+
+    def test_scoped_research_uses_real_library_and_adaptive_reads(self):
+        from voice.test_source import Source, select
+        import invest_store
+        root = desk.DATA.parent/'本地资料'
+        source = Source()
+        self.tools = Tools(source)
+        with patch.object(desk, 'DATA', root):
+            desk.action(dict(op='knowledgeAdd', scene='review', title='早期研究', body='合成产业的旧数据。'))
+            desk.action(dict(op='knowledgeAdd', scene='review', title='私有资料', body='绝不发送的另一条。'))
+            with invest_store.connect(root=root) as db:
+                db.execute("INSERT INTO instruments VALUES ('X','合成产业','CNY','stock','test','2026-01-08',1)")
+        self.base.update(practice=False, source=select(source, root), watch=True, topic='', range='week')
+        def web(data, cancel):
+            if data['op']=='voiceSearch':
+                self.assertEqual(data, dict(op='voiceSearch', query='合成产业', range='week'))
+                return dict(checked='now', rows=[dict(title='报告'+i, url='https://example.org/'+i,
+                    date='today', host='example.org') for i in ('1','2','3')])
+            return dict(url=data['url'], host='example.org', title='公开原文', summary='新闻正文'+data['url'][-1])
+        for backend in ('dsh','codex'):
+            if backend=='codex':
+                self.base.update(backend=backend, model=codex.MODELS[0], effort='medium')
+            commands = ['{"read":"W2"}']
+            if backend=='codex':
+                commands.append('{"read":"W1"}')
+            commands.append(json.dumps(dict(conclusion='对照仍有待确认。', questions=['日期？','范围？','数量？'],
+                                            sources=['W2','K1'])))
+            with patch('voice.research.run', side_effect=web) as fetch, patch.object(
+                    dsh if backend=='dsh' else codex.CodexBackend, 'complete', side_effect=commands) as send:
+                view = self.call('StudyPreview')
+                self.assertIn('合成产业的旧数据', str(view))
+                self.assertNotIn('绝不发送', str(view))
+                fetch.assert_not_called()
+                send.assert_not_called()
+                result = self.call('StudyRun', ticket=view['ticket'])
+                self.assertEqual(result['rounds'], len(commands))
+                self.assertEqual(fetch.call_count, len(commands))
+                self.assertEqual(result['sources'][0]['url'], 'https://example.org/2')
+                self.assertIn('新闻正文2', send.call_args_list[1].args[1])
+                self.assertNotIn('新闻正文2', send.call_args_list[0].args[1])
+                self.assertNotIn('绝不发送', str(send.call_args_list))
+                with self.assertRaises(ValueError):
+                    self.call('StudyRun', ticket=view['ticket'])
+                change = self.call('StudyPreview')
+                select(source, root)
+                with self.assertRaisesRegex(ValueError,'已变化'):
+                    self.call('StudyRun', ticket=change['ticket'])
+                self.assertEqual(fetch.call_count, len(commands))
+
+    def test_study_rejects_unread_sources_writes_and_stale_approvals(self):
+        from voice.study import decision
+        finish = dict(conclusion='待核对', questions=['a','b','c'], sources=['W2','K1'])
+        for obj in [dict(read='W1'), dict(read='W2', url='file:///tmp'), dict(tool='save'),
+                    finish, dict(finish, sources=['W1']), dict(finish, sources=['K1'])]:
+            with self.assertRaises(ValueError):
+                decision(json.dumps(obj), {'W2':{}}, {'W1':{}}, {'K1':{}})
+        self.base.update(topic='公开产业', range='all')
+        with patch('voice.research.run') as fetch:
+            for change in [dict(practice=False), dict(topic='别的行业'), dict(range='week')]:
+                ticket = self.call('StudyPreview')['ticket']
+                with self.assertRaises(ValueError):
+                    self.call('StudyRun', ticket=ticket, **change)
+            ticket = self.call('StudyPreview')['ticket']
+            desk.action(dict(op='knowledgeAdd', scene='review', practice=True, title='公开产业', body='后加入的摘录'))
+            with self.assertRaisesRegex(ValueError, '已变化'):
+                self.call('StudyRun', ticket=ticket)
+            ticket = self.call('StudyPreview')['ticket']
+            self.write(host='https://other.example.com')
+            with self.assertRaisesRegex(ValueError, '已变化'):
+                self.call('StudyRun', ticket=ticket)
+            fetch.assert_not_called()
+
+    def test_study_cancellation_stops_before_reading(self):
+        self.base.update(topic='海岸', range='all')
+        hit = dict(url='https://example.org/1', title='海岸', date='今天', host='example.org')
+        def respond(*args):
+            self.assertIn('选择公开原文', self.call('Progress')['step'])
+            self.call('Cancel')
+            return '{"read":"W1"}'
+        ticket = self.call('StudyPreview')['ticket']
+        with patch('voice.research.run', return_value=dict(rows=[hit])) as fetch, patch.object(
+                dsh, 'complete', side_effect=respond), self.assertRaisesRegex(ValueError, '取消'):
+            self.call('StudyRun', ticket=ticket)
+        self.assertEqual(fetch.call_count, 1)
