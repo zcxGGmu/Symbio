@@ -71,6 +71,7 @@ async function chooseVoiceModel(){
      if(s.ready)interrupt()
      s.choice=choice;s.confirmed=[];s.history=[];s.preview=null;s.card='';s.stream=''
      s.route='已切换模型';s.line=note;s.waitWeather=false;s.fallback=false;s.soundError=false
+     if(s.report)showForecast(s,s.report)
      paint()
    }else message(note)
    ctx.activity()
@@ -81,7 +82,7 @@ function modelText(raw){
  return /已(经)?(提[交炼]|保存|删除|执行|提醒|设置|写入|发送|完成|安排|修改|创建|记录|记住|添加)/.test(text)?
   '我只能提供建议。实际保存需要你在工作台确认。':text
 }
-async function previewModel(s,turn,question,history=s.confirmed){
+async function previewModel(s,turn,question,history=s.confirmed,report=null){
  const groups=await desk.models
  if(!current(s,turn))return
  if(!s.choice.model||s.choice.error)s.choice=resolveVoice(s.choice,groups)
@@ -92,13 +93,14 @@ async function previewModel(s,turn,question,history=s.confirmed){
    return
  }
  const data={...s.choice,question,history:history.slice(-2)}
+ if(report)data.forecastId=report.forecastId
  s.route='核对模型'
  paint()
  try{
    const view=await requestFor(s,'voicePreview',data,8000)
    if(!current(s,turn))return
    if(!view.ticket)throw Error(view.runtime?.error||'请先配置工作台模型。')
-   s.preview={data,ticket:view.ticket}
+   s.preview={data,ticket:view.ticket,report}
    s.route='等待发送确认'
    const r=view.runtime
    factCard(s,modelName(s.choice),[r.provider,r.host,r.reasoningEffort].filter(Boolean).join(' · '),
@@ -109,7 +111,7 @@ async function previewModel(s,turn,question,history=s.confirmed){
    if(!current(s,turn))return
    s.route='模型不可用'
    factCard(s,'未发送',clip(e.message,120))
-   speak('没有取得可用的模型预览，请在左下角检查模型设置。')
+   speak(report?'未能解读这份预报。'+clip(e.message,90):'没有取得可用的模型预览，请在左下角检查模型设置。')
  }
 }
 async function sendModel(s,turn,preview){
@@ -137,9 +139,13 @@ async function sendModel(s,turn,preview){
    if(!current(s,turn))return
    const reply=clip(modelText(value.text),195)
    if(!reply)throw Error('没有可播报的文字。')
-   s.confirmed=[...data.history,{question:data.question,reply}].slice(-2)
+   s.confirmed=preview.report?[]:[...data.history,{question:data.question,reply}].slice(-2)
    s.route=s.choice.backend==='codex'?'Codex 回答':'DSH 回答'
-   factCard(s,modelName(s.choice),'模型生成 · 未查询外部资料。可继续追问，每次发送前会重新确认。')
+   if(preview.report){
+     const r=preview.report
+     factCard(s,modelName(s.choice),'AI 建议 · 依据'+r.city+'预报，'+r.checked+' 查询',
+       '<a href="'+html(r.url)+'" rel="noreferrer">Open-Meteo ↗</a>')
+   }else factCard(s,modelName(s.choice),'模型生成 · 未查询外部资料。可继续追问，每次发送前会重新确认。')
    s.sentences=reply.match(/[^。！？]+[。！？]*|[。！？]+/gu)||[reply]
    speak(reply,s.sentences.shift())
  }catch(e){

@@ -52,6 +52,34 @@ class VoiceModels(unittest.TestCase):
         self.assertFalse(desk.DATA.exists())
         self.run_model.assert_not_called()
 
+    def test_forecast_preview_is_scoped_expiring_and_bound_to_backend(self):
+        from voice.test_weather import fixture, read
+        with patch('voice.weather.lookup', return_value=read(fixture())):
+            report = self.call('Weather')
+        options = dict(forecastId=report['forecastId'], question='怎么穿？')
+        for backend in ('dsh', 'codex'):
+            if backend == 'codex':
+                self.base.update(backend='codex', model=codex.MODELS[0], effort='medium')
+            with patch.object(dsh if backend == 'dsh' else codex.CodexBackend, 'complete',
+                              return_value='合成建议') as send:
+                view = self.call('Preview', **options, forecast='伪造高温')
+                send.assert_not_called()
+                self.assertIn('南京', view['prompt'])
+                self.assertIn('2026-01-03 小雨，2～10°C', view['prompt'])
+                self.assertNotIn('伪造', view['prompt'])
+                self.assertNotIn(report['forecastId'], view['prompt'])
+                self.call('Send', ticket=view['ticket'], **options)
+                self.assertEqual(send.call_args.args[1], view['prompt'])
+                pending = self.call('Preview', **options)
+                with self.assertRaisesRegex(ValueError, '预览'):
+                    self.call('Send', ticket=pending['ticket'], question=options['question'])
+        with self.assertRaisesRegex(ValueError, '失效'):
+            self.call('Preview', practice=False, **options)
+        with self.assertRaisesRegex(ValueError, '仅发送'):
+            self.call('Preview', history=[dict(question='私密',reply='私密')], **options)
+        with patch('voice.tools.time.monotonic', return_value=10**12), self.assertRaisesRegex(ValueError, '失效'):
+            self.call('Preview', **options)
+
     def test_bind_history_usage_and_route(self):
         self.base['history'] = [dict(question='上个问题', reply='上个回答')]
         for change in [dict(question='替换'), dict(history=[]), dict(practice=False), dict(model='unused')]:

@@ -65,13 +65,24 @@ function weatherIntent(s,k){
     (prev?.day&&(!explicit||!found.length)?prev.day:period?'今天':'近期')
  return {city,day,period:({明早:'上午',今晚:'晚上',明晚:'晚上'})[period]||period||(!when&&!explicit?prev?.period:'')||''}
 }
+function showForecast(s,r){
+   const rows=r.rows.map(d=>'<div class="va-day"><span>'+html(d.label+r.period+' '+d.sky)+'</span><b>'+html(d.low+'～'+d.high+'°')+'</b><span>'+html(d.rain)+'%</span></div>').join('')
+   factCard(s,r.city+' · '+r.current,'当前估算 '+r.stamp+' 北京时间',
+    '<div class="va-day"><span>时段</span><span>气温</span><span>降水</span></div>'+rows+
+    '<a href="'+html(r.url)+'" rel="noreferrer">Open-Meteo ↗</a> · '+html(r.checked.slice(11))+' 查询'+
+    (s.choice&&r.forecastId?'<div class="va-actions"><button data-va="explainWeather">让 '+providerName(s.choice)+' 解读</button></div>':''))
+}
 async function facts(s,turn,text){
  const k=text.replace(/[^\p{L}\p{N}]/gu,'')
  if(s.report&&!/新闻|消息|搜索/.test(k)&&/来源|什么时候(更新|查)|几点(更新|查)|数据时间|哪来的|什么时候的|从哪/.test(k)){
    const r=s.report
    s.route='天气预报'
-   s.card=r.card
+   showForecast(s,r)
    speak(r.city+'的天气来自 Open-Meteo。当前估算对应北京时间'+r.stamp+'，查询时间是'+r.checked+'。')
+   return true
+ }
+ if(s.report?.forecastId&&s.choice&&/^(?:那|请|帮我|给我|建议|你觉得)*(?:解读(?:一下)?(?:这份)?预报|解读一下|分析一下|怎么穿|穿什么|需要带伞吗|要带伞吗|有什么出行建议|给些出行和穿衣建议)(?:呢|吧|比较好)?$/.test(k)){
+   await previewModel(s,turn,text,[],s.report)
    return true
  }
  if(clockAnswer(s,k)){s.weather=s.report=null;return true}
@@ -110,11 +121,7 @@ async function facts(s,turn,text){
    if(!current(s,turn))return true
    s.report=r
    s.route='天气预报'
-   const rows=r.rows.map(d=>'<div class="va-day"><span>'+html(d.label+q.period+' '+d.sky)+'</span><b>'+html(d.low+'～'+d.high+'°')+'</b><span>'+html(d.rain)+'%</span></div>').join('')
-   factCard(s,r.city+' · '+r.current,'当前估算 '+r.stamp+' 北京时间',
-    '<div class="va-day"><span>时段</span><span>气温</span><span>降水</span></div>'+rows+
-    '<a href="'+html(r.url)+'" rel="noreferrer">Open-Meteo ↗</a> · '+html(r.checked.slice(11))+' 查询')
-   r.card=s.card
+   showForecast(s,r)
    speak(r.text)
  }catch(error){
    if(current(s,turn)){

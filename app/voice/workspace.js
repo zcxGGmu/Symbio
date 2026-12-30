@@ -284,6 +284,7 @@ function mount(ctx){
    if(op==='readPage'&&session?.lookup)answer('确认读取')
    if(op==='readHit'&&session?.results)answer('读第'+(Number(e.target.closest('[data-hit]').dataset.hit)+1)+'条')
    if(op==='weather')answer('确认查询')
+   if(op==='explainWeather'&&session?.report)answer('给些出行和穿衣建议')
    if(op==='retryWeather')answer('再查一次')
    if(op==='why')answer('为什么？')
    if(op==='draft')answer('起草候选')
@@ -306,7 +307,7 @@ function mount(ctx){
  input.oninput=()=>{if(session?.ready&&!session.typing)interrupt(true);paint()}
  input.onblur=()=>{if(!input.value&&session?.typing)interrupt()}
  window.addEventListener('keydown',e=>{
-   if(!session||e.isComposing)return
+   if(!session||e.isComposing||ChatPicker.isOpen())return
    if(e.key==='Escape'){e.preventDefault();end('对话已结束 · 麦克风关闭')}
    else if(e.code==='Space'&&!e.repeat&&!e.target.matches('input,textarea,[contenteditable=true]')){
      e.preventDefault();e.stopImmediatePropagation();interrupt()

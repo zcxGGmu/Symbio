@@ -21,7 +21,7 @@ def bounded(value, limit):
     return value.strip()
 
 
-def compose(data):
+def compose(data, forecast=None):
     if type(data['practice']) is not bool or data['backend'] not in ('dsh', 'codex'):
         raise ValueError('请选择可用的模型。')
     history = data.get('history', [])
@@ -34,11 +34,24 @@ def compose(data):
                    backend=data['backend'], model=bounded(data['model'], 180), effort=bounded(data['effort'], 32))
     if context['backend'] == 'dsh' and 'revision' in data:
         context['revision'] = data['revision']
+    if forecast is not None:
+        if history:
+            raise ValueError('解读预报时仅发送这次问题和天气数据。')
+        context['forecastId'] = data['forecastId']
+        context['instructions'] += '只根据提供的公开预报给出出行建议，区分预报和建议，不推测预报以外的情况。'
+        rows = '\n'.join(
+            f"{row['date']} {forecast['period']}{row['sky']}，{row['low']:g}～{row['high']:g}°C，"
+            f"最高降水概率 {row['rain']:g}%" +
+            (f"，最高风速 {row['wind']:g} 公里/小时" if 'wind' in row else '')
+            for row in forecast['rows'])
+        prompt = (f"公开预报 · Open-Meteo · 北京时间 {forecast['checked']} 查询\n"
+                  f"{forecast['city']} · {forecast['day']}{forecast['period']}，当前估算 {forecast['current']}\n"
+                  f"{rows}\n\n本次问题\n{question}")
     return prompt, context
 
 
-def answer(data, cancel, progress):
-    prompt, context = compose(data)
+def answer(data, cancel, progress, forecast=None):
+    prompt, context = compose(data, forecast)
     if data['op'] == 'voicePreview':
         return dict(prompt=prompt, **engine.preview(prompt, context))
     trace = {}

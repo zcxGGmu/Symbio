@@ -235,7 +235,7 @@ async function run(){
      if(condition==='fail')return r.fulfill({status:400,json:{error:'无数据'}})
      if(condition==='slow')await new Promise(resolve=>{release=resolve})
      const {city,day,period}=body
-     await r.fulfill({json:{city,day,period,current:'7°C · 阴',stamp:'01-02 10:15',checked:'2026-01-02 10:25',
+     await r.fulfill({json:{city,day,period,forecastId:'verified',current:'7°C · 阴',stamp:'01-02 10:15',checked:'2026-01-02 10:25',
        text:city+day+period+'，模拟天气',url:'https://api.open-meteo.com/',rows:[{label:day,sky:'小雨',low:2,high:7,rain:75}]}})
    })
    const typed=async text=>{await page.fill('#vaText',text);await page.press('#vaText','Enter')}
@@ -275,10 +275,25 @@ async function run(){
    assert.equal(requests.length,5)
    await heard('未来一周南京天气如何')
    await wait('#vaCaption:has-text("南京一周")')
+   await press('[data-va=explainWeather]')
+   await wait('[data-va=approve]')
+   assert.equal(requests.at(-1).op,'voicePreview')
+   assert.equal(requests.at(-1).backend,'dsh')
+   assert.equal(requests.at(-1).forecastId,'verified')
+   assert.deepEqual(requests.at(-1).history,[])
+   await press('[data-va=approve]')
+   await wait('#vaContext:has-text("AI 建议")')
+   assert.equal(requests.at(-1).op,'voiceSend')
+   assert.equal(requests.at(-1).forecastId,'verified')
+   await heard('怎么穿？')
+   await wait('[data-va=approve]')
+   assert.deepEqual(requests.at(-1).history,[])
+   assert.equal(requests.at(-1).forecastId,'verified')
    condition='fail'
    await heard('南京明天下雨吗')
    await wait('#vaCaption:has-text("无法确认")')
    assert.match(await page.innerText('#vaContext'),/无数据/)
+   assert.equal(await page.locator('[data-va=explainWeather]').count(),0)
    condition='slow'
    await press('[data-va=retryWeather]')
    for(let i=0;!release&&i<100;i++)await new Promise(resolve=>setTimeout(resolve,15))
@@ -319,6 +334,7 @@ async function run(){
    await page.locator('.mp-steps input').press('ArrowRight')
    await shot('model-options')
    await page.keyboard.press('Escape')
+   assert.equal(await page.getAttribute('#vaDesk','data-phase'),'reply')
    assert.match(await page.innerText('#vaModel'),/Codex/)
    await typed('切换后重新提问')
    await wait('[data-va=approve]')

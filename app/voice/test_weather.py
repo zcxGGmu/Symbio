@@ -88,8 +88,10 @@ class Forecast(unittest.TestCase):
                 tools.handle(dict(op='voiceWeather', request=key, city='南京', day='今天', period='', text='隐私'))
             self.assertNotIn('隐私', str(popen.call_args))
         with patch.object(weather, 'lookup', side_effect=lambda d, ev: tools.handle(dict(op='voiceCancel',
-                           request=d['request'])) or ev.is_set()):
-            self.assertTrue(tools.handle(dict(op='voiceWeather', request=key)))
+                           request=d['request']))):
+            with self.assertRaisesRegex(ValueError, '取消'):
+                tools.handle(dict(op='voiceWeather', request=key))
+        self.assertEqual(tools.forecasts, {})
         self.assertEqual(tools.jobs, {})
 
 

@@ -1,6 +1,8 @@
 """Only installed by the voice build, behind the authenticated desktop API."""
 import re
+import secrets
 import threading
+import time
 
 from . import models, research, weather
 
@@ -9,6 +11,30 @@ class Tools:
     def __init__(self):
         self.lock = threading.Lock()
         self.jobs = {}
+        self.forecasts = {}
+
+    def remember(self, report, job):
+        # Only server-validated public data may become the source in a model preview.
+        with self.lock:
+            if job['cancel'].is_set():
+                raise ValueError('查询已取消。')
+            now = time.monotonic()
+            self.forecasts = {k: v for k, v in self.forecasts.items() if v[0] > now}
+            if len(self.forecasts) >= 16:
+                self.forecasts.pop(next(iter(self.forecasts)))
+            key = secrets.token_hex(16)
+            self.forecasts[key] = (now+600, job['zone'], report)
+            return dict(report, forecastId=key)
+
+    def forecast(self, data):
+        if 'forecastId' not in data:
+            return None
+        key = data['forecastId']
+        with self.lock:
+            entry = self.forecasts.get(key) if isinstance(key, str) else None
+            if not entry or entry[0] <= time.monotonic() or entry[1] is not data['practice']:
+                raise ValueError('天气预报已失效，请重新查天气。')
+            return entry[2]
 
     def handle(self, data):
         op = data['op']
@@ -38,11 +64,11 @@ class Tools:
 
         try:
             if op == 'voiceWeather':
-                return weather.lookup(data, cancel)
+                return self.remember(weather.lookup(data, cancel), job)
             if op in ('voiceSearch', 'voiceRead'):
                 return research.run(data, cancel)
             if op in ('voicePreview', 'voiceSend'):
-                return models.answer(data, cancel, progress)
+                return models.answer(data, cancel, progress, self.forecast(data))
             raise ValueError('无法识别这项查询。')
         finally:
             with self.lock:
