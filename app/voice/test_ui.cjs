@@ -190,9 +190,21 @@ async function run(){
    assert.equal(await page.locator('.va-on').count(),0)
    assert.doesNotMatch(await page.innerText('#vaDesk'),/风声过响|关键句/)
    await page.evaluate(async()=>{await fetch('/exercise-link')})
+   let foreignChecks=0
+   const countHub=r=>{
+     if(r.url()===origin+'/api'&&r.method()==='POST'&&r.postDataJSON()?.op==='hubAttention')foreignChecks++
+   }
+   page.on('request',countHub)
    await page.reload()
    await wait('[data-va=library]:has-text("断开正式工作台并忘记")')
    await wait('#vaCount:has-text("2")')
+   await wait('#hAttention:has-text("本机项目需单独打开")')
+   await advance(500)
+   await press('#hAttention')
+   await wait('#commitments:has-text("打开语音版本机库")')
+   await page.keyboard.press('Escape')
+   assert.equal(foreignChecks,0)
+   page.off('request',countHub)
    await press('[data-home=hub]')
    await wait('#hub:has-text("已连接的正式工作台不在本次范围内")')
    assert.doesNotMatch(await page.innerText('#hub'),/核对行业研究依据|完成海岸旁白|整理读书笔记/)

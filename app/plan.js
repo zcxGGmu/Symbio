@@ -65,6 +65,16 @@ function DailyPlan({root,ask,active,find,input,value,field,button,bar,actions,hi
  }
  function invalidate(message){
    serial++;preview=previous=null;labels={}
+   if(find('#dayPlan .cmForm')){
+     clearHistory()
+     find('#dpCurrent').innerHTML=hint(message+' 已保留填写内容，旧方案不可确认。')+actions(button('refresh','刷新后核对','',true))
+     find('#dpResult').replaceChildren()
+     // A foreground recheck must not replace focused time or estimate controls.
+     for(const label of root.querySelectorAll('.dpEstimates label')){
+       if(label.firstChild?.nodeType===Node.TEXT_NODE)label.firstChild.textContent='原估时（需重新核对）'
+     }
+     return
+   }
    find('#dayPlan').innerHTML=hint(message)+actions(button('refresh','刷新后核对','',true))
  }
  async function recheck(){

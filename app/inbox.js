@@ -50,3 +50,65 @@ function DecisionInbox({button,bar,actions,hint,select,numbered}){
  }
  return {render}
 }
+
+// Bind only to this dashboard instance. Never open a dialog or arm audio in a refresh.
+const HomeAttention=(()=>{
+ let dispose
+ const linked=()=>!practice&&!!window.VoiceA?.sourceId()
+ const describe=r=>r.count?r.count+' 项待处理'+(r.impacts?'，涉及 '+r.impacts+' 个后续关联':''):
+   r.partial?'部分关联不可用，暂无其他待办':'目前没有待处理事项'
+ function mount(button,zone){
+   dispose?.()
+   if(!button)return
+   const summary=button.querySelector('.haSummary'),next=button.querySelector('.haNext'),count=button.querySelector('.haCount')
+   if(linked()){
+     summary.textContent='已连接其他工作台 · 本机项目需单独打开'
+     dispose=null
+     return
+   }
+   const controller=new AbortController(),{signal}=controller
+   let timer,seq=0
+   const current=()=>!signal.aborted&&button.isConnected&&practice===zone&&!linked()&&view==='home'&&!scene
+   const quiet=()=>!document.hidden&&!document.querySelector('dialog[open]')&&!busy&&!backingUp&&!dirty&&
+      !document.activeElement?.matches('input,textarea,select,[contenteditable=true]')&&
+      (!$('vaDesk')||$('vaDesk').dataset.phase==='idle'&&!$('vaText')?.value)
+   const queue=(wait=100)=>{
+     clearTimeout(timer)
+     if(current())timer=setTimeout(refresh,wait)
+   }
+   function reset(text){
+     count.hidden=true;count.textContent='';summary.textContent=text;next.textContent=''
+   }
+   async function refresh(){
+     if(!current())return
+     if(!quiet())return queue(15000)
+     const id=++seq
+     try{
+       const report=await api('hubAttention',{},zone)
+       if(!current()||id!==seq||!quiet())return
+       count.hidden=!report.count
+       count.textContent=report.count?String(report.count):''
+       summary.textContent=(report.count?report.reasons.join(' · '):describe(report))+
+         (report.count&&report.partial?' · 部分关联不可用':'')
+       next.textContent=report.replan?'建议重新规划':report.count?'查看影响':report.checkedAt.slice(11,16)+' 已检查'
+     }catch{
+       if(current()&&id===seq&&quiet())reset('本次检查未完成，请打开后重试')
+     }finally{
+       if(current()&&id===seq)queue(60000)
+     }
+   }
+   function wake(){
+     seq++
+     if(!current())return
+     if(document.hidden){clearTimeout(timer);reset('返回后重新核对');return}
+     queue()
+   }
+   for(const event of ['focus','pageshow'])window.addEventListener(event,wake,{signal})
+   document.addEventListener('visibilitychange',wake,{signal})
+   document.addEventListener('close',wake,{signal,capture:true})
+   document.addEventListener('focusout',wake,{signal})
+   dispose=()=>{controller.abort();clearTimeout(timer)}
+   queue()
+ }
+ return {mount,describe}
+})()

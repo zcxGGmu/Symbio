@@ -37,7 +37,54 @@ function mount(root,dialog,initial='projects'){
  const daily=DailyPlan({root,ask,active,find,input,value,field,button,bar,actions,hint,select,sceneOptions,refresh})
  window.addEventListener('focus',daily.recheck,{signal:watch.signal})
  document.addEventListener('visibilitychange',daily.recheck,{signal:watch.signal})
- root.oninput=e=>{if(tab==='plan')daily.changed(e.target);else dirty=true}
+ let wave=0
+ root.oninput=e=>{wave++;if(tab==='plan')daily.changed(e.target);else dirty=true}
+ function editingNow(){
+   return dirty||pending||tab==='plan'&&find('#dpResult')?.childElementCount||
+     root.contains(document.activeElement)&&document.activeElement.matches('input,textarea,select,[contenteditable=true]')
+ }
+ function expire(){
+   if(!active())return
+   if(editingNow()){
+     error(Error('项目查看范围已到期。已保留当前输入，请复制后关闭并重新打开。'))
+     return
+   }
+   dialog.close();toast('项目查看范围已到期，请重新打开。')
+ }
+ async function resume(){
+   if(!active()||document.hidden||waiting||!scope||tab==='plan'||document.querySelector('dialog[open]:not(#hmodal)'))return
+   const id=++wave
+   const valid=()=>active()&&id===wave&&!waiting&&!document.hidden
+   try{
+     const scan=tab==='changes'&&!focus&&!editingNow()?await ask('hubChanges'):null
+     if(!valid())return
+     const same=scan&&inbox&&scan.revision===inbox.revision&&
+       JSON.stringify([scan.events,scan.suggestion])===JSON.stringify([inbox.events,inbox.suggestion])
+     if(same)return
+     const latest=await ask('hubProjectList')
+     if(!valid()||(!scan&&latest.revision===data.revision))return
+     if(editingNow()||find('.cmForm')||root.contains(document.activeElement)){
+       error(Error('项目或提醒已有变化。当前输入已保留，请核对后刷新。'))
+       return
+     }
+     data=latest
+     if(focus&&project(focus))detail(project(focus))
+     else if(scan&&scan.revision===data.revision&&find('#cmInbox')){
+       inbox=scan;find('#cmInbox').innerHTML=center.render(inbox,data)
+     }else await overview()
+   }catch(e){
+     if(!valid())return
+     if(editingNow())return error(e)
+     if(/失效|重新打开/.test(e.message)){
+       clearTimeout(timer);release(scope);scope='';focus='';inbox=null
+       try{await open()}catch(err){error(err)}
+     }else error(e)
+   }
+ }
+ for(const type of ['focus','pageshow'])window.addEventListener(type,resume,{signal:watch.signal})
+ document.addEventListener('visibilitychange',resume,{signal:watch.signal})
+ const pulse=setInterval(()=>{if(tab==='changes'&&!focus&&!editingNow())resume()},60000)
+ watch.signal.addEventListener('abort',()=>clearInterval(pulse))
  function shell(){
    root.innerHTML=`<div class="cmBar"><strong>${zone?'练习区':linked?'语音版本机库':'本机正式库'}</strong>
     <span class="hmuted">仅本机保存</span>${button('refresh','刷新')}</div>
@@ -62,7 +109,7 @@ function mount(root,dialog,initial='projects'){
    const result=await api('hubProjectOpen',{},zone)
    if(!active()){release(result.scope);return}
    scope=result.scope;data=result
-   timer=setTimeout(()=>{if(active()){dirty=false;dialog.close();toast('项目查看范围已到期。')}},result.ttl*1000)
+   timer=setTimeout(expire,result.ttl*1000)
    shell();return overview()
  }
  function listGoal(g,i){
@@ -179,7 +226,7 @@ function mount(root,dialog,initial='projects'){
    if(!active())return
    if(result.revision!==data.revision)throw Error('项目状态有变，请刷新后核对。')
    inbox=result
-   show(body+center.render(result,data))
+   show(body+'<div id="cmInbox">'+center.render(result,data)+'</div>')
  }
  function related(p){
    const editable=!['已完成','已归档'].includes(p.status)
@@ -374,7 +421,12 @@ function mount(root,dialog,initial='projects'){
    case 'tab':tab=id;return overview()
    case 'back':return overview()
    case 'cancel':if(leave())focus?detail(project(focus)):overview();return
-   case 'detail':return detail(project(id))
+   case 'detail':{
+     const latest=await ask('hubProjectList')
+     if(!active())return
+     data=latest
+     return project(id)?detail(project(id)):overview()
+   }
    case 'inspect':{
      const e=inbox.events.find(e=>e.id===id)
      const latest=await ask('hubProjectList')
@@ -519,7 +571,7 @@ function mount(root,dialog,initial='projects'){
    const b=e.target.closest('[data-cmd]')
    if(!b||waiting||!active())return
    find('.cmAlert').textContent=''
-   waiting=true;root.inert=true
+   wave++;waiting=true;root.inert=true
    try{await handle(b.dataset.cmd,b.dataset.id,b.textContent)}
    catch(err){error(err)}
    finally{root.inert=false;waiting=false}

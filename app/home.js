@@ -486,6 +486,7 @@ function follow(where){
  if($('hmodal').open)$('hmodal').close()
  observer.disconnect()
  Observation.mount(dashboard?$('hobserve'):null,practice,show)
+ HomeAttention.mount(dashboard?$('hAttention'):null,practice)
  watchLanding()
  if(dashboard&&$('hlake')){
    observer.observe($('hlake'))
@@ -554,6 +555,10 @@ function dashboard(){
    <button type="button" class="hbtn" id="hobserve" aria-haspopup="dialog"><span aria-hidden="true" class="horbit"></span>共生观察<span aria-live="polite"></span></button></div>
   </div>
  </section>`}
+ <button type="button" id="hAttention" data-home="changes" aria-haspopup="dialog">
+   ${I('inbox')}<strong>待处理中心</strong><span class="haCount" hidden></span>
+   <span class="haSummary">核对本机项目变化</span><span class="haNext"></span>${I('right')}
+ </button>
  <section class="hsection">${heading(I('clock')+(ids.length?'继续工作':'快速开始'),more)}
   <div id="hresume" class="hresume${Settings.get('layout')==='list'?' hlist':''}">${cards.map(historyItem).join('')}</div>
  </section>
@@ -612,7 +617,8 @@ function show(title,ic,body){
 }
 function openProjects(tab='projects'){
  if(!S||view!=='home'||scene||document.querySelector('dialog[open]'))return
- show(tab==='plan'?'每日规划':'目标与项目',tab==='plan'?'calendar':'tasks','<div id="commitments"></div>')
+ show(tab==='changes'?'待处理中心':tab==='plan'?'每日规划':'目标与项目',
+   tab==='changes'?'inbox':tab==='plan'?'calendar':'tasks','<div id="commitments"></div>')
  Commitments.mount($('commitments'),$('hmodal'),tab)
 }
 function openHub(){
@@ -727,6 +733,7 @@ function handle(button){
  case 'theme':Appearance.toggle();break
  case 'personal':personal();break
  case 'hub':openHub();break
+ case 'changes':openProjects('changes');break
  case 'plan':openProjects('plan');break
  case 'projects':openProjects();break
  case 'history':show('最近访问','history',recent().map(id=>visit(id,true)).join('')||blank('打开场景后，可以在这里继续工作','history'));break

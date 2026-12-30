@@ -48,3 +48,14 @@
 #shome #commitments :is(.ciItem,.ciPast) summary{cursor:pointer;color:var(--jadeH);padding:5px 0}
 #shome #commitments .ciItem label{margin:6px 0}
 #shome #commitments article.ciFocus{border-color:var(--jadeH);scroll-margin-top:20px}
+#shome #hcontent #hAttention{display:flex;width:100%;margin-top:var(--spaceH);padding:11px 16px;gap:10px;white-space:normal;flex-wrap:wrap;background:var(--panelH);border:1px solid var(--borderH);border-radius:var(--radH);font-size:calc(13px + var(--font-delta));text-align:left;justify-content:flex-start}
+#shome #hcontent #hAttention:hover{border-color:var(--jadeH)}
+#shome #hAttention strong{font-weight:600}
+#shome #hAttention .ic:first-child,#shome #hAttention .haNext{color:var(--jadeH)}
+#shome #hAttention .haSummary{color:var(--mutedH);margin-right:auto;font-size:calc(12px + var(--font-delta))}
+#shome #hAttention .haCount{border-radius:12px;background:var(--jadeH);color:var(--jfgH);min-width:22px;line-height:21px;padding:0 6px;text-align:center;font-size:12px}
+#shome #hAttention .haCount[hidden]{display:none}
+@media(max-width:620px){
+ #shome #hAttention .haSummary{order:1;width:100%}
+ #shome #hAttention .haNext{margin-left:auto}
+}

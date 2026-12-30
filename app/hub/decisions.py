@@ -149,15 +149,26 @@ def inbox(state, report, page):
     return dict(report, pending=len(pending), suggestion=suggestion, revision=page['revision'])
 
 
+def summary(report):
+    """Public counts only. No source labels, item IDs, excerpts, plan slots or scopes."""
+    pending = [e for e in report['events'] if e['choice'] == 'pending']
+    return dict(checkedAt=report['checkedAt'], count=len(pending), partial=report['partial'],
+                impacts=len({a['item'] for e in pending for a in e['affected']}),
+                replan=bool(report['suggestion']),
+                reasons=list(dict.fromkeys(e['label'] for e in pending))[:3])
+
+
 def apply(state, change, new_id, at):
-    from .edits import snapshot
+    from . import commitments
     schema.keys(change, 'action event choice minutes reason')
     require(change['choice'] in ACTIONS)
     schema.integer(change['minutes'], 0, 10080)
     now = desk.datetime.now().astimezone()
-    report, changed = changes.inspect(state, now.isoformat(timespec='seconds'))
+    failures = {}
+    page = commitments.view(state, failures)
+    report, changed = changes.inspect(state, now.isoformat(timespec='seconds'), page, failures)
     require(not changed, STALE)
-    result = inbox(state, report, snapshot(state))
+    result = inbox(state, report, dict(page, revision=''))
     event = next((e for e in result['events'] if e['id'] == change['event']), None)
     require(event, STALE)
     choice, reason = change['choice'], change['reason']

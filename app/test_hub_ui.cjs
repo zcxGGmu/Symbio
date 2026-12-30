@@ -22,13 +22,22 @@ async function run(){
  const capture=async name=>{
    if(process.env.SYMBIO_TEST_SHOTS)await page.screenshot({path:path.join(process.env.SYMBIO_TEST_SHOTS,mode+'-'+name+'.png')})
  }
- let partial=false,delay,dropReply=false,minuteChanged=false
+ let partial=false,delay,dropReply=false,minuteChanged=false,lateAttention,staleReturn=false
  try{
    if(mode==='home')await page.clock.install()
    await page.route('**/*',r=>new URL(r.request().url()).origin===origin?r.continue():r.abort())
    await page.route('**/api',async route=>{
      const body=route.request().postDataJSON()
      requests.push(body)
+     if(body.op==='hubPlanCurrent'&&staleReturn){
+       staleReturn=false
+       return route.fulfill({status:400,json:{error:'规划依据已变化，请刷新后重新试算。'}})
+     }
+     if(body.op==='hubAttention'&&lateAttention&&body.practice){
+       const response=await route.fetch()
+       await lateAttention
+       return route.fulfill({response})
+     }
      if(body.op==='hubPlanCommit'&&dropReply){
        dropReply=false
        assert.ok((await route.fetch()).ok())
@@ -77,7 +86,7 @@ async function run(){
      assert.ok(await page.evaluate(()=>out.some(p=>p.op==='end')&&!out.some(p=>p.op==='ask')))
      assert.ok(!requests.some(d=>['voicePreview','voiceSend','voicePlan','voiceWorkspace'].includes(d.op)))
    }
-   assert.equal(requests.filter(d=>d.op.startsWith('hub')).length,0)
+   assert.equal(requests.filter(d=>d.op.startsWith('hub')&&d.op!=='hubAttention').length,0)
    assert.equal(await hub.locator('[name=hubScene]').count(),9)
    assert.ok(await hub.locator('[data-hub=open]').isDisabled())
    await click('all')
@@ -284,14 +293,48 @@ async function run(){
    assert.equal(await history.locator('details button').count(),0)
    await capture('versions')
    await press('收起历史')
+   if(mode==='home'){
+     const minutes=editor.locator('[name=planMinutes]')
+     await minutes.fill('33')
+     staleReturn=true
+     await page.evaluate(()=>window.dispatchEvent(new Event('focus')))
+     await checkText('旧方案不可确认')
+     assert.equal(await minutes.inputValue(),'33')
+     assert.ok(await minutes.evaluate(el=>document.activeElement===el))
+     assert.equal(await editor.locator('[data-cmd=plan-confirm]').count(),0)
+     await press('刷新后核对')
+     await checkText('已确认 · 第 2 版')
+   }
    await press('项目')
    await press('查看项目')
    await press('撤销查看')
    await press('确认保存')
    await checkText('关联不可用')
+   await page.keyboard.press('Escape')
+   const attention=page.locator('#hAttention')
+   await attention.getByText('建议重新规划').waitFor()
+   assert.equal(await attention.locator('.haCount').innerText(),'1')
+   assert.doesNotMatch(await attention.innerText(),/视频开场样稿|隐去的书名|原文|利润/)
+   await capture('attention')
    if(mode==='home'){
-     await press('项目列表')
-     await press('待处理中心')
+     await page.reload()
+     await page.locator('[data-home=projects]').waitFor()
+     await page.evaluate(()=>doAction('zone'))
+     await attention.getByText('建议重新规划').waitFor()
+     let wake
+     lateAttention=new Promise(resolve=>{wake=resolve})
+     const overdue=page.waitForRequest(r=>r.url()===origin+'/api'&&r.postDataJSON().op==='hubAttention'&&r.postDataJSON().practice)
+     await page.evaluate(()=>window.dispatchEvent(new Event('pageshow')))
+     await overdue
+     await page.evaluate(()=>doAction('zone'))
+     await attention.getByText('目前没有待处理事项').waitFor()
+     wake()
+     lateAttention=null
+     await page.clock.fastForward(500)
+     assert.equal(await attention.locator('.haCount').isVisible(),false)
+     await page.evaluate(()=>doAction('zone'))
+     await attention.getByText('建议重新规划').waitFor()
+     await attention.click()
      await checkText('已撤销查看')
      await checkText('建议重新规划')
      await capture('inbox')
@@ -310,6 +353,20 @@ async function run(){
      await press('去复核')
      await editor.locator('.ciFocus').waitFor()
      assert.equal(requests.filter(d=>d.op==='hubPlanCommit').length,3)
+   }else{
+     const start=requests.length
+     await page.fill('#vaText','今天有什么变化？')
+     await page.press('#vaText','Enter')
+     await page.waitForFunction(()=>out.some(p=>p.op==='speak'&&p.text.includes('1 项待处理')))
+     const brief=await page.evaluate(()=>out.filter(p=>p.op==='speak').at(-1).text)
+     assert.match(brief,/建议重新规划/)
+     assert.doesNotMatch(brief,/视频开场样稿|隐去的书名|原文|利润/)
+     await page.fill('#vaText','打开待处理中心')
+     await page.press('#vaText','Enter')
+     await checkText('已撤销查看')
+     assert.ok(!requests.slice(start).some(d=>/^voice(Preview|Send|Plan|Workspace)|^hub(Edit|Decision)/.test(d.op)))
+     await press('去复核')
+     await editor.locator('.ciFocus').waitFor()
    }
    const withdrawn=editor.locator('article').filter({hasText:'关联不可用'})
    await withdrawn.getByRole('button',{name:'解除关联'}).click()
@@ -382,6 +439,11 @@ async function run(){
      await page.setViewportSize({width:1050,height:820})
      await press('新建项目')
      await fill('title','交付复盘演练')
+     const draft=editor.locator('[name=title]')
+     await draft.evaluate(el=>{el.setSelectionRange(1,4);window.dispatchEvent(new Event('focus'))})
+     await page.clock.fastForward(1000)
+     assert.deepEqual(await draft.evaluate(el=>[document.activeElement===el,el.selectionStart,el.selectionEnd,el.value]),
+       [true,1,4,'交付复盘演练'])
      await editor.locator('[name=goalId]').selectOption({index:1})
      await editor.locator('[name=ownerScene]').selectOption('media')
      await fill('criteria','核对交付')

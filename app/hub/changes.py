@@ -26,9 +26,13 @@ def validate(watch):
 def signature(row):
     # A journal append without a change of content, state or transfer is silent.
     # Professional stamps include their own checked edition and attachment digests.
+    reading = row.get('reading', {})
+    edition = reading.get('current')
+    if reading.get('state') == '原选段待核对':
+        edition = [edition, 'UNVERIFIED']
     return fingerprint(row['version']['epoch'], row['state'], row.get('transferState'),
                        row.get('stamp'), row.get('reviewAt'), 'recheck' if row.get('retained') else row['availability'],
-                       row.get('reading', {}).get('current'))
+                       edition)
 
 
 def bind(item, row):
@@ -127,10 +131,9 @@ def event_key(state, item):
                        item['rev'], watch['signature'], watch['seq'], watch['kind'])
 
 
-def inspect(state, at):
-    from . import links, plans
-    failures = {}
-    projects = [p for p in links.project_view(state, failures)[0] if p['status'] != '已归档']
+def inspect(state, at, page, failures):
+    from . import plans
+    projects = [p for p in page['projects'] if p['status'] != '已归档']
     cards = {c['id']:c for p in projects for c in p['items']}
     items = state.data['items']
     aliases, edges = graph(projects, cards, items)
@@ -172,11 +175,11 @@ def inspect(state, at):
     return dict(coverage=coverage, events=events, partial=bool(unavailable)), changed
 
 
-def check(state):
+def check(state, page, failures):
     at = desk.datetime.now().astimezone().isoformat(timespec='seconds')
     key = (state.library, state.practice)
     previous = LAST.get(key)
-    report, changed = inspect(state, at)
+    report, changed = inspect(state, at, page, failures)
     if changed:
         request = secrets.token_hex(16)
         result = store.save(desk.root(), state, request, fingerprint('check', request))

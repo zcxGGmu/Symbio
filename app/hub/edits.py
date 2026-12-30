@@ -13,6 +13,7 @@ FIELDS = {
     **plans.FIELDS,
     **relay.FIELDS,
     'hubChanges': {'scope'},
+    'hubAttention': set(),
     'hubDecision': {'scope', 'revision', 'change'},
     'hubProjectOpen': set(),
     'hubProjectList': {'scope'},
@@ -39,6 +40,16 @@ def snapshot(state):
     return result
 
 
+def scan(state):
+    # Both interfaces consume exactly one reading of each source.
+    failures = {}
+    page = commitments.view(state, failures)
+    report = changes.check(state, page, failures)
+    page['generation'] = state.generation
+    page['revision'] = fingerprint(state.library, store.encode(page))
+    return decisions.inbox(state, report, page)
+
+
 def simulate(state, change, request, timestamp):
     title, details = commitments.apply(state, change, request[:16], timestamp)
     schema.validate(state.data, state.grants)
@@ -55,6 +66,12 @@ def _run(d, identity):
             for key in ('pending', 'plan', 'reflection'):
                 if session.get(key, {}).get('expires', 0) <= now:
                     session.pop(key, None)
+    if op == 'hubAttention':
+        root = identity()
+        state = store.read(desk.root(), zone)
+        report = scan(state)
+        require(root == identity(), STALE)
+        return decisions.summary(report)
     if op == 'hubProjectOpen':
         root = identity()
         state = store.read(desk.root(), zone)
@@ -74,7 +91,7 @@ def _run(d, identity):
     state = store.read(desk.root(), zone)
     require(state.library == session['library'], STALE)
     if op == 'hubChanges':
-        return decisions.inbox(state, changes.check(state), snapshot(state))
+        return scan(state)
     if op in relay.FIELDS or op == 'reviewSave':
         return relay.action(d, session, snapshot(state), now, CONFIRM_TTL)
     if op in plans.FIELDS:

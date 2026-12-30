@@ -144,11 +144,11 @@ async function openTurn(s){
    else speak('我在。你想聊点什么？')
  }catch{if(current(s,turn))end('暂时无法核对工作记录，已停止。')}
 }
-function speak(text,firstSentence){
+function speak(text,firstSentence,remember=true){
  const s=session
  if(!s)return
  s.partial='';s.line=clip(text,205);s.typing=false;s.fallback=false;s.soundError=false
- s.history.push({role:'assistant',text:s.line})
+ if(remember)s.history.push({role:'assistant',text:s.line})
  phase('buffering')
  deadline(s,65000)
  bridge(s.id,'speak',firstSentence||s.line)
@@ -200,6 +200,33 @@ async function answer(raw,authorizeScope=null){
    return
  }
  interrupt()
+ // Explicit local questions only. Recheck on repeat, never add this count to a model prompt.
+ const words=text.replace(/[^\p{L}]/gu,'').replace(/^(?:请)?(?:帮我|给我)?/,'')
+ const repeatBrief=s.hubBrief&&actionOf(text,false)==='repeat'
+ s.hubBrief=false
+ if(/^(?:打开|查看|看看|进入|显示)?(?:我的)?(?:待处理中心|项目待办|项目变化|重排建议|待确认事项|项目提醒)$/.test(words)||
+    /^(?:为什么这个项目还不能完成|这个项目卡在哪儿?|哪些项目需要复核|查看今天的变化)$/.test(words)){
+   end('请在待处理中心选择项目核对 · 麦克风关闭',true)
+   Home.openProjects('changes')
+   return
+ }
+ if(repeatBrief||/^(?:告诉我|说说|播报|看看)?(?:今天|现在)?(?:有什么变化|有哪些变化|有哪些待办|有什么待办|有什么要处理的|哪些事情需要我确认|有哪些事情需要我确认|有多少待办|需要重新规划吗|哪些事等我决定|有几项待处理)$/.test(words)){
+   const turn=s.turn
+   s.hubBrief=true;s.heard=text;s.preview=s.proposal=s.continuous=s.work=s.study=s.draft=s.lookup=s.retry=null
+   s.card=s.stream='';s.sentences=null;s.route='本机待处理中心'
+   phase('thinking')
+   deadline(s,20000)
+   if(desk.source)return speak('当前连接的是其他工作台。请打开待处理中心，单独选择本机库。',null,false)
+   try{
+     const r=await api('hubAttention',{},s.zone)
+     if(!current(s,turn)||desk.source||practice!==s.zone)return
+     if(document.hidden||document.querySelector('dialog[open]'))return end('请返回首页重新核对。',true)
+     const note=[HomeAttention.describe(r),...r.reasons,r.partial&&r.count&&'部分关联不可用',
+       r.replan&&'建议重新规划',r.count&&'可以说打开待处理中心'].filter(Boolean)
+     return speak(note.join('。')+'。',null,false)
+   }catch{if(current(s,turn))end('待办检查未完成，请稍后重试。',true)}
+   return
+ }
  if(/^(?:请)?(?:帮我)?(?:打开|查看|看看)(?:我的)?每日规划$/.test(text.replace(/[^\p{L}]/gu,''))){
    end('请在每日规划里试算和确认 · 麦克风关闭',true)
    Home.openProjects('plan')

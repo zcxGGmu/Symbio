@@ -41,7 +41,7 @@ def trace(rows, zone):
                 r['reading']['traceable'] = True
         except ERRORS:
             r['availability'] = 'recheck'
-            if 'reading' in r and r['reading']['state'] == '来源在库':
+            if 'reading' in r and r['reading']['state'] in ('来源在库', '来源有新版'):
                 r['reading']['state'] = '原选段待核对'
 
 

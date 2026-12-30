@@ -17,7 +17,7 @@ def run(preview=False, smoke=False, *, handler=server.Local, client=None, scene_
     extra = {'makerProfileGet', 'reviewList', 'bookOpen', 'aiPanelOpen', 'investStore'} if scene_reads else set()
 
     def limited_action(data):
-        if data.get('op') == 'state' or (data.get('practice') is True and data.get('op') in {
+        if data.get('op') in ('state', 'hubAttention') or (data.get('practice') is True and data.get('op') in {
                 'save', 'observationList', 'propose', 'decide', 'boardOpen', 'boardSave'} | extra):
             return original(data)
         raise ValueError('当前为临时练习，只开放观察、任务和候选流程。')
