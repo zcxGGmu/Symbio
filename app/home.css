@@ -399,3 +399,19 @@
 @media(max-width:727px){
  [data-ui=lanhuan] #shome #hcontent .hsplash .hbtn{padding:6px 10px}
 }
+
+/* Workbench-only visual cue. No automatic dialog or audio. */
+#shome .hsplash .hbuttons{flex-wrap:wrap}
+#shome #hobserve .horbit{width:15px;height:15px;border:2px dotted #8df7df;border-radius:50%;box-shadow:inset 0 0 4px #6de8cf80,0 0 7px #6de8cf59}
+#shome #hobserve span:empty:last-child{display:none}
+#shome #hcontent .hsplash #hobserve.has-observation{border-color:#86f1d3;background:#08333bda;color:#aeffec}
+#shome #hobserve.has-observation span:last-child{font-weight:650;border-left:1px solid #75ceba7a;padding-left:7px}
+#shome #hobs [role=status]:not(:empty){color:var(--jadeH);margin:10px 0;font-size:calc(13px + var(--font-delta))}
+#shome #hobs>.hmuted{margin-bottom:12px}
+#shome #hobs .hobs-card{margin:10px 0 16px;padding:12px 14px;border:1px solid var(--borderH);border-radius:12px;background:var(--darkH);font-size:calc(13px + var(--font-delta));overflow-wrap:anywhere}
+#shome #hobs summary{cursor:pointer;color:var(--inkH);font-weight:600;line-height:1.65}
+#shome #hobs summary span{font-weight:400;margin-left:5px}
+#shome #hobs details[open] summary{margin-bottom:8px}
+#shome #hobs ol{padding:0;margin:0;list-style:none}
+#shome #hobs li{padding:8px 12px;border-left:2px solid var(--tealH);background:var(--panelH);color:var(--copyH);line-height:1.75;margin-top:6px;border-radius:0 7px 7px 0}
+#shome #hobs li strong{color:var(--inkH);margin-right:6px}

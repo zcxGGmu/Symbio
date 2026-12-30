@@ -13,6 +13,7 @@ TITLE='<title>'+BRAND+'</title>'
 # Pinned to the local, offline search script in the GitHub comparison report.
 PROJECT_FILTER='sha256-pden4FSyAd0piudGPPnC5bNrjGnJSz2GB2dmQMX0e8s='
 ASSETS={
+    '/observation.js':('observation.js','application/javascript'),
     '/home.js':('home.js','application/javascript'),
     '/lanhuan.css':('lanhuan.css','text/css'),
     '/home.css':('home.css','text/css'),

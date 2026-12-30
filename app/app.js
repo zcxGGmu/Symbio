@@ -258,7 +258,7 @@ function memoryForm(m={},mode='new'){
  const src=m.sources||[]
  modal(`<div class="stack"><h2>${revision?'修订并重新送审':'记录一条长期记忆'}</h2>
  ${m.raw?`<details><summary>${mode==='chat'?'对话原文':mode==='note'?'笔记原文':'DSH 复盘初稿'} · 核对后再提交</summary><pre>${html(m.raw)}</pre></details>`:''}
- ${src.length?`<div class="tip">依据　${src.map(p=>html(getTask(p.id)?.title||p.id)+' v'+p.rev).join('、')}</div>`:''}
+ ${src.length?`<div class="tip">依据　${src.map((p,i)=>html(m.sourceTitles?.[i]||getTask(p.id)?.title||p.id)+' v'+p.rev).join('、')}</div>`:''}
  <div class="duo">${revision||src.length||mode==='chat'||mode==='note'||m.basis?`<label>场景<p>${sc(preset)}</p></label>`:sceneInput('mscene',preset)}${select('kind','类别',S.kinds,m.kind||'经验')}</div>
  <div id="scopeSlot" ${preset==='review'?'':'hidden'}>${Review.scopeInput('memScope',m.scope||getTask(src[0]?.id)?.scope,!!(revision||m.basis||src.length))}</div>
  ${field('mtopic','主题',m.topic,0,'同场景、同类别下唯一','text',65)}
@@ -273,7 +273,7 @@ function memoryForm(m={},mode='new'){
    if(!val('mtopic'))throw Error('请填写主题。')
    const data={basis:m.basis,scope:$('memScope')?.value||m.scope,scene:$('mscene')?val('mscene'):preset,topic:val('mtopic'),rule:val('mrule'),except:val('mex'),tags:val('mtags'),evidence:val('mev'),pin:$('mpin').checked,until:val('mdate'),kind:val('kind')}
    if(revision)await api('decide',{...data,...ptr(m),status:'候选',note:val('mnote'),rebase:$('rebase')?.checked})
-   else await api('propose',{...data,...(mode==='task'?{task:src[0].id,rev:src[0].rev}:{sources:src,pattern:m.pattern})})
+   else await api('propose',{...data,...(mode==='task'?{task:src[0].id,rev:src[0].rev}:{sources:src,pattern:m.pattern,observationRevision:m.observationRevision})})
    await sync()
    if(!BookDesk.active()){dirty=false;scene=data.scene;rules()}
    toast('已保存候选，批准后才会用于起草')

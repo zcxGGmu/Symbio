@@ -485,6 +485,7 @@ function follow(where){
  document.body.classList.toggle('on-home',dashboard)
  if($('hmodal').open)$('hmodal').close()
  observer.disconnect()
+ Observation.mount(dashboard?$('hobserve'):null,practice,show)
  watchLanding()
  if(dashboard){
    observer.observe($('hlake'))
@@ -549,7 +550,8 @@ function dashboard(){
  <section class="hsplash"><canvas aria-hidden="true" id="hlake"></canvas><button id="hMotion" hidden></button>
   <div><div class="hflex hdate">${I('calendar')}<time datetime="${S.today}">${day}</time><span>·</span>${week}</div>
    <h1>${greet}，欢迎回来</h1>
-   <div class="hbuttons">${act('new',I('plus')+'新建任务','hbtn hmain')}${act('addmem',I('pen')+'记录记忆','hbtn')}</div>
+   <div class="hbuttons">${act('new',I('plus')+'新建任务','hbtn hmain')}${act('addmem',I('pen')+'记录记忆','hbtn')}
+   <button type="button" class="hbtn" id="hobserve" aria-haspopup="dialog"><span aria-hidden="true" class="horbit"></span>共生观察<span aria-live="polite"></span></button></div>
   </div>
  </section>
  <section class="hsection">${heading(I('clock')+(ids.length?'继续工作':'快速开始'),more)}

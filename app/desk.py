@@ -325,6 +325,11 @@ def propose(d):
     origin='本人记录'
     sources=[]
     pattern=''
+    if 'observationRevision' in d:
+        import observation
+        check(type(d.get('practice')) is bool and not d.get('task') and scene=='video'
+              and observation.matches(j,d['practice'],d['observationRevision'],d.get('sources'),d.get('pattern')),
+              '观察依据已变化，请返回工作台重新查看。')
     if d.get('task'):
         t=accepted(j,dict(id=d['task'],rev=d['rev']))
         sources=[pointer(t)]
@@ -645,6 +650,11 @@ def action(d):
                 import review
                 return review.action(d)
             if op=='state':return snapshot()
+            if op=='observationList':
+                import observation
+                check(type(d.get('practice')) is bool,'请核对观察资料区。')
+                items=observation.groups(journal(),ZONE.practice,details=d.get('details') is True)
+                return dict(practice=ZONE.practice,items=list(items))
             if op in ('boardOpen','boardSave','nativeQuote'):
                 import boards
                 return boards.action(d)

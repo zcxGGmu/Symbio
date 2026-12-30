@@ -164,9 +164,11 @@ class Journal:
         return sorted(out)
 
     def suggestions(self):
+        return [pattern for pattern,_ in self.suggestion_groups()]
+
+    def suggestion_groups(self):
         # Recompute from distinct live tasks only, so reopened approvals and
         # practice data cannot count. Never write or approve a rule here.
-        out=[]
         groups=defaultdict(list)
         for t in self.tasks.values():
             if t.get('signal') and t['state']=='已验收' and not self.problem(t):
@@ -184,10 +186,10 @@ class Journal:
                 fixes=Counter(t['fix'] for t in tasks[:5] if t.get('fix'))
                 rule=fixes.most_common(1)[0][0] if fixes else ''
                 exc=''
-            out.append(dict(scene=key,topic=signal,rule=rule,custom=custom,**{'except':exc},
-                            fixes=[t.get('fix','') for t in tasks[:5]],
-                            sources=[pointer(t) for t in tasks[:5]],count=len(tasks)))
-        return out
+            pattern=dict(scene=key,topic=signal,rule=rule,custom=custom,**{'except':exc},
+                         fixes=[t.get('fix','') for t in tasks[:5]],
+                         sources=[pointer(t) for t in tasks[:5]],count=len(tasks))
+            yield pattern,tasks
 
     def snapshot(self):
         tasks=[]; mem=[]; letters=[]

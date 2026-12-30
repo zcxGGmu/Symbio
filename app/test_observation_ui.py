@@ -1,0 +1,47 @@
+"""Explicit UI regression. Run with Node + Playwright and optional CHROMIUM_PATH."""
+import argparse
+import os
+from pathlib import Path
+import subprocess
+import tempfile
+import threading
+from unittest.mock import patch
+
+import desk
+import native_host
+import server
+
+
+def run(preview=False, smoke=False):
+    original = desk.action
+
+    def limited_action(data):
+        if data.get('op') == 'state' or (data.get('practice') is True and data.get('op') in {
+                'save', 'observationList', 'propose', 'decide', 'boardOpen', 'boardSave'}):
+            return original(data)
+        raise ValueError('当前为临时练习，只开放观察、任务和候选流程。')
+
+    with tempfile.TemporaryDirectory() as tmp, patch.object(desk, 'DATA', Path(tmp)/'records'), \
+            patch.object(desk.engine, 'STORAGE', Path(tmp)), patch.dict(os.environ, CODEX_HOME=tmp), \
+            patch.object(desk.engine, 'status', return_value=dict(configured=False, error='离线测试')), \
+            patch.object(native_host, 'heartbeat', return_value=dict(online=True)), \
+            patch.object(native_host, 'open_frame', side_effect=ValueError('练习区不连接外部服务。')), \
+            patch.object(desk, 'action', limited_action), \
+            server.ThreadingHTTPServer(('127.0.0.1', 0), server.Local) as http:
+        worker = threading.Thread(target=http.serve_forever, daemon=True)
+        worker.start()
+        try:
+            mode = 'preview' if preview else 'smoke' if smoke else 'test'
+            subprocess.run(['node', Path(__file__).with_suffix('.cjs'), str(http.server_port), mode],
+                           check=True, timeout=None if preview else 90)
+        finally:
+            http.shutdown()
+            worker.join()
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--preview', action='store_true', help='Open an isolated interactive practice window')
+    mode.add_argument('--smoke', action='store_true', help='Check preview with real timers, then close')
+    run(**vars(parser.parse_args()))
