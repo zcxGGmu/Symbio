@@ -69,6 +69,22 @@ extension SymbioVoice{
       await pause(1.4)
       trace("display",await js("JSON.stringify([document.hidden,document.querySelector('.soul')?.dataset.pose])"))
       await snap("home")
+      trace("catalog",narrator.voices.joined(separator:","))
+      _=await js("document.getElementById('vaSpeaker').click();true")
+      await wait("!!document.getElementById('vaVoices')")
+      await pause(0.35)
+      await snap("voices")
+      for voice in narrator.voices {
+        _=await js("document.querySelector('[data-sample=\(voice)]').click();true")
+        await wait("document.getElementById('vaSampleState').innerText.includes('正在试听')",16)
+        trace("audition",voice,live.mic)
+        if voice == narrator.voices.first {
+            await wait("document.querySelector('[data-sample=\(voice)]').dataset.active==='false'",15)
+        }
+      }
+      let selected = narrator.voices.contains("Uncle_Fu") ? "Uncle_Fu" : "Tingting"
+      _=await js("document.querySelector('#vaVoices input[value=\(selected)]').click();document.getElementById('vaSaveSpeaker').click();true")
+      await wait("!document.querySelector('#hmodal').open")
       _=await js("document.querySelector('[data-va=demo]').click();document.querySelector('[data-allow=mic]').click();true")
       await wait("document.querySelector('#vaDesk')?.dataset.phase==='speaking'",32)
       await pause(0.26)

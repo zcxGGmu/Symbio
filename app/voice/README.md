@@ -18,6 +18,14 @@
 4. 说「十分钟后再提醒我」「本组不再提示」或「起草候选」。前两项只更新本区的提醒偏好。起草会关麦并进入原来的候选确认表，提交后仍要单独批准。说「结束对话」、按 Esc 或点「结束」可收环。
 5. 播放时直接插话需要设备支持回声处理。遇到外放串音请戴耳机。没有回声处理时，按空格或点「打断」再说。切走应用、离开首页、弹窗、设备中断或等待回复超时会结束对话。单轮最多五分钟。正在键入时暂停转写，麦克风仍保持打开。
 
+## 选择共生的声音
+
+在首页待机时，点输入框右侧的喇叭与音色名称。点「试听」会临时选中该音色，再点可以停止。点「使用这个声音」后，对话和主动提醒都会使用它，重新打开同一台 Mac 的语音工作台也会保留选择。直接关闭选择框会取消这次更改。试听不申请麦克风权限。
+
+已安装本机 Qwen3-TTS 语音环境时，首次默认使用温柔女声 Serena。另有温润男声 Uncle Fu、明亮女声 Vivian、清朗男声 Ryan，以及本机可用的系统音色。四种模型音色共用 `~/.local/share/symbio-studio/` 下已有的 `voice-env` 和 `qwen3-tts`，不会随工作台打包或自动下载。首次合成需要加载模型，闲置两分钟后释放。试听和正式对话都实时生成，音频不写入资料库。
+
+缺少本地语音环境时只显示系统选项。所选模型在开口前合成失败时，试听会提示重试，对话会临时改用系统语音并在左下角提示。中途失败保留字幕。切换试听、打断或离开首页会停止旧音频。
+
 ## 工作台模型与隐私
 
 待机时点击左下角「本机 · Qwen3」，可选 DSH、Codex、推理强度或沿用当前资料区某个场景的模型选择。只在本次运行的当前区生效。不会更改原场景配置。模型是否可用取决于本机安装、登录和服务权限。
@@ -61,7 +69,7 @@
 ```sh
 python3 prototypes/voice-a/deps.py --fetch
 bash app/voice/build.sh release
-(cd app && python3 -B -m unittest voice.test_source voice.test_weather voice.test_models voice.test_research)
+(cd app && python3 -B -m unittest voice.test_source voice.test_neural voice.test_weather voice.test_models voice.test_research)
 python3 -B app/voice/test_ui.py
 python3 -B app/voice/test_ui.py --orbit
 bash app/voice/build.sh qa
@@ -72,4 +80,4 @@ SYMBIO_TEST_WEATHER=1 python3 -B app/voice/test_native.py
 SYMBIO_TEST_WEATHER=1 SYMBIO_TEST_SEARCH=1 python3 -B app/voice/test_native.py
 ```
 
-仅首次缺少依赖时执行 fetch。构建产物位于 prototypes/voice-a/build/workbench-release/Symbio-Voice-Desk.app。网页回归需要 Playwright，可设 CHROMIUM_PATH。加 --orbit 检查两种明暗模式、三套界面、宽窄布局、九个工作场景和样式加载失败的回退。原生验证独立使用 18765 端口，会打开临时窗口，在测试构建内模拟前台与动画时钟，避免被遮挡时 WebKit 暂停渲染。页面可见性门槛在单独的网页回归中验证。原生验证将五段合成语句直接送入识别器，输出混音静音，使用临时资料，不测试物理扬声器的回声消除效果。QA 入口不会编译进体验构建。
+仅首次缺少依赖时执行 fetch。构建产物位于 prototypes/voice-a/build/workbench-release/Symbio-Voice-Desk.app。网页回归需要 Playwright，可设 CHROMIUM_PATH。加 --orbit 检查两种明暗模式、三套界面、宽窄布局、九个工作场景和样式加载失败的回退。原生验证独立使用 18765 端口，会打开临时窗口，在测试构建内模拟前台与动画时钟，避免被遮挡时 WebKit 暂停渲染。页面可见性门槛在单独的网页回归中验证。原生验证依次试听可用声音，检查切换后再将五段合成语句直接送入识别器，输出混音静音，使用临时资料，不测试物理扬声器的回声消除效果。QA 入口不会编译进体验构建。

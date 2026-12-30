@@ -25,12 +25,16 @@ async function run(){
  const click=sel=>page.locator(sel).first().click()
  try{
    await page.emulateMedia({colorScheme:'light'})
+   await page.addInitScript(()=>localStorage.setItem('symbio.voice.speaker.v1','Uncle_Fu'))
    await page.goto(origin)
    await page.waitForSelector('#vaDesk')
    await check('orbit','dark')
    await page.waitForSelector('#hscenes .hbrand .sylogo')
    assert.equal(await page.locator('.orb-mark').count(),0)
    await shot('home')
+   await click('#vaSpeaker')
+   assert.equal(await page.locator('#vaVoices input:checked').inputValue(),'Tingting')
+   await page.keyboard.press('Escape')
    await click('#hobserve')
    await page.waitForSelector('#hmodal[open]')
    await shot('observe')
@@ -62,7 +66,7 @@ async function run(){
      await shot(width)
      const clear=await page.evaluate(()=>{
        const box=s=>document.querySelector(s).getBoundingClientRect()
-       return box('#vaText').width>110&&box('.va-right').bottom<box('#vaForm').top&&
+       return box('#vaForm').right<=box('#vaSpeaker').left&&box('#vaText').width>110&&box('.va-right').bottom<box('#vaForm').top&&
          box('.va-left').right<=box('.va-right').left
      })
      assert.ok(clear,'overlapping home controls at '+width)

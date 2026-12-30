@@ -7,6 +7,9 @@ import WebKit
 @objc(SymbioVoice) final class SymbioVoice: NSObject {
     weak var board: WKWebView?
     let live = Live()
+    let narrator = Narrator()
+    private let preview = Live()
+    private var sample = ""
     private var home = false
     private var warming = false
     private var ticket = ""
@@ -21,6 +24,16 @@ import WebKit
         live.emit = { [weak self] name, value in
             guard let self = self else {return}
             self.emit(name, value, self.ticket)
+        }
+        if let catalog = try? JSONEncoder().encode(narrator.voices) {
+            let source = "window.symbioVoices=" + String(decoding:catalog,as:UTF8.self)
+            board.configuration.userContentController.addUserScript(
+                WKUserScript(source:source,injectionTime:.atDocumentStart,forMainFrameOnly:true))
+        }
+        preview.emit = { [weak self] event, _ in
+            guard let self = self,!self.sample.isEmpty else {return}
+            if event == "playing" {self.emit("sample","playing",self.sample)}
+            else {self.stopPreview(event == "played" ? "done" : "error")}
         }
         let workspace = NSWorkspace.shared.notificationCenter
         for name in [NSWorkspace.willSleepNotification, NSWorkspace.sessionDidResignActiveNotification,
@@ -48,6 +61,7 @@ import WebKit
         if !enabled {request = "";suspend()}
     }
     @objc func suspend() {
+        stopPreview()
         guard !ticket.isEmpty else {return}
         live.finish()
         ticket = ""
@@ -97,15 +111,42 @@ import WebKit
         }
         #endif
     }
+    private func stopPreview(_ result:String = "done") {
+        if sample.isEmpty {return}
+        let id = sample
+        sample = ""
+        preview.stop()
+        emit("sample",result,id)
+    }
+    private func audition(_ name:String,_ id:String) {
+        guard home,focused,ticket.isEmpty,request.isEmpty,narrator.voices.contains(name) else {
+            emit("sample","error",id)
+            return
+        }
+        stopPreview()
+        sample = id
+        do {
+            try preview.configure(false,false,preview.generation)
+            #if QA
+            preview.engine?.mainMixerNode.outputVolume = 0
+            #endif
+            narrator.select(name,for:preview.speaker)
+            preview.say("我在。今天想先聊点什么？我们可以慢慢来。",clip:-1)
+        } catch {stopPreview("error")}
+    }
     @objc func receive(_ data: NSDictionary) {
         guard let op = data["op"] as? String, let id = data["id"] as? String,
               !id.isEmpty, id.utf8.count <= 72 else {return}
+        let voice = data["voice"] as? String ?? "Tingting"
+        if op == "preview" {audition(voice,id);return}
+        if op == "stopPreview" {if id == sample {stopPreview()};return}
         if op == "end" {
             if request == id {request = ""}
             if ticket == id {ticket = "";live.stop()}
             return
         }
         guard home, focused else {emit("failed","请先回到工作台首页。",id);return}
+        if op == "authorize" || op == "begin" {stopPreview()}
         if op == "authorize" {warm();authorize(id);return}
         if op == "begin" {
             guard !live.running,!live.isStarting else {emit("failed","已有一轮对话。",id);return}
@@ -125,7 +166,13 @@ import WebKit
         guard id == ticket,live.running else {return}
         let text = data["text"] as? String ?? ""
         switch op {
-        case "speak": if !text.isEmpty && text.count <= 220 {live.say(text,clip:-1)}
+        case "speak":
+            guard !text.isEmpty,text.count <= 220 else {return}
+            narrator.select(voice,for:live.speaker) { [weak self] in self?.emit("fallback",true,id) }
+            #if QA
+            trace("narrator",voice)
+            #endif
+            live.say(text,clip:-1)
         case "ask": if !text.isEmpty && text.count <= 6000 {live.think(text)}
         case "interrupt": live.interrupt(text)
         case "submit": live.submit()

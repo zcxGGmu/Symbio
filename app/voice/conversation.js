@@ -3,7 +3,8 @@ const chat={phase:'idle',tone:'ice',pure:false,amplitude:0}
 let still=false,dialog=false,stage,desk=null,session=null,permission=null,modelReady=false
 let lastMessage='',fallTimer
 const isOpen=()=>!!session?.ready
-const bridge=(id,op,text='',mic=false)=>window.webkit.messageHandlers.voice.postMessage({id,op,text,mic})
+const bridge=(id,op,text='',mic=false,voice=chosenSpeaker[0])=>
+ window.webkit.messageHandlers.voice.postMessage({id,op,text,mic,voice})
 let sequence=0
 const nextID=()=>Date.now().toString(36)+'-'+(++sequence)
 const clean=s=>String(s||'').replace(/[<>|]/g,' ').replace(/\s+/g,' ').trim()
@@ -17,6 +18,7 @@ function authorize(owner){
  })
 }
 function signal(id,event,value){
+ if(event==='sample'){sampleStatus(id,value);return}
  if(event==='warm'){modelReady=value;paint();return}
  if(id===permission?.id){
    const p=permission
@@ -50,6 +52,7 @@ function signal(id,event,value){
    }
    phase('speaking')
    break
+ case 'fallback':s.fallback=true;paint();break
  case 'playFailed':
    if((s.automatic||s.trial)&&!s.announced)announced(s)
    s.soundError=true;s.sentences=null
@@ -144,7 +147,7 @@ async function openTurn(s){
 function speak(text,firstSentence){
  const s=session
  if(!s)return
- s.partial='';s.line=clip(text,205);s.typing=false
+ s.partial='';s.line=clip(text,205);s.typing=false;s.fallback=false;s.soundError=false
  s.history.push({role:'assistant',text:s.line})
  phase('buffering')
  deadline(s,65000)

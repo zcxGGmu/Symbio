@@ -78,6 +78,12 @@ final class ChineseSpeech {
 final class Speaker {
     let player=AVAudioPlayerNode()
     var ticket=0
+    var voiceIdentifier="com.apple.voice.compact.zh-CN.Tingting"
+    var stream:((String,Int)->Void)?
+    var cancelStream:(()->Void)?
+    private var pending=0
+    private var complete=false
+    private var queuedUntil=0.0
     var synth:AVSpeechSynthesizer?
     var onStart:(()->Void)?
     var onEnd:(()->Void)?
@@ -90,6 +96,8 @@ final class Speaker {
     func stop(){
         ticket+=1
         playing=false;preparing=false
+        cancelStream?();cancelStream=nil
+        pending=0;complete=false;queuedUntil=0
         synth?.stopSpeaking(at:.immediate);synth=nil
         if player.engine != nil && player.isPlaying{player.stop()}
         envelope.removeAll()
@@ -98,7 +106,7 @@ final class Speaker {
         let ix=Int((clockNow()-startTime)*30)
         return playing && envelope.indices.contains(ix) ? Double(envelope[ix]):0
     }
-    func doPlay(_ b:AVAudioPCMBuffer,_ seq:Int){
+    func doPlay(_ b:AVAudioPCMBuffer,_ seq:Int,more:Bool=false){
         guard seq==ticket else{return}
         guard let e=player.engine,e.isRunning,b.frameLength>0,let ch=b.floatChannelData?[0] else{fail(seq);return}
         var meter=[Float]()
@@ -108,17 +116,33 @@ final class Speaker {
             for j in i..<min(size,i+800){x+=ch[j]*ch[j]}
             meter.append(min(1,sqrt(x/800)*6.4))
         }
-        envelope=meter
+        envelope.append(contentsOf:meter)
+        pending+=1
+        queuedUntil=max(clockNow(),queuedUntil)+Double(size)/24000
         player.scheduleBuffer(b,at:nil,options:[],completionCallbackType:.dataPlayedBack){[weak self] _ in
             DispatchQueue.main.async{
                guard let self=self,self.ticket==seq else{return}
-               self.playing=false;self.onEnd?()
+               self.pending-=1
+               self.finishIfDrained()
             }
         }
         player.volume=volume
         if !player.isPlaying {player.play()}
-        preparing=false;playing=true;startTime=clockNow();onStart?()
-        DispatchQueue.main.asyncAfter(deadline:.now()+Double(size)/24000+2.0){[weak self] in
+        if preparing{
+            preparing=false;playing=true;startTime=clockNow();onStart?()
+        }
+        if !more{finishStream(seq)}
+    }
+    private func finishIfDrained(){
+        guard complete,pending==0,playing else{return}
+        playing=false;onEnd?()
+    }
+    func finishStream(_ seq:Int){
+        guard seq==ticket else{return}
+        guard playing else{fail(seq);return}
+        complete=true;cancelStream=nil
+        finishIfDrained()
+        DispatchQueue.main.asyncAfter(deadline:.now()+max(0,queuedUntil-clockNow())+2.0){[weak self] in
             guard let self=self,self.ticket==seq,self.playing else{return}
             self.stop();self.onEnd?()
         }
@@ -129,8 +153,12 @@ final class Speaker {
         if (0...16).contains(clip),let path=Bundle.main.url(forResource:String(format:"%02d",clip),withExtension:"wav",subdirectory:"clips"),let buf=readAudio(path){
             doPlay(buf,seq);return
         }
+        if let stream=stream{stream(txt,seq);return}
+        systemSpeech(txt,seq)
+    }
+    func systemSpeech(_ txt:String,_ seq:Int){
         let u=AVSpeechUtterance(string:String(txt.prefix(220)))
-        u.voice=AVSpeechSynthesisVoice(identifier:"com.apple.voice.compact.zh-CN.Tingting") ?? AVSpeechSynthesisVoice(language:"zh-CN")
+        u.voice=AVSpeechSynthesisVoice(identifier:voiceIdentifier) ?? AVSpeechSynthesisVoice(language:"zh-CN")
         u.rate=0.49;u.pitchMultiplier=0.99
         let s=AVSpeechSynthesizer();synth=s
         let slices=SynthBuffer()

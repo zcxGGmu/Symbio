@@ -12,10 +12,12 @@ async function run(){
  await page.route('**/*',r=>new URL(r.request().url()).origin===origin?r.continue():r.abort())
  await page.addInitScript(()=>{
    window.out=[]
+   window.symbioVoices=['Serena','Uncle_Fu','Vivian','Ryan','Tingting','Reed']
    window.webkit={messageHandlers:{voice:{postMessage(packet){
      out.push(packet)
      const {id,op,mic}=packet
      queueMicrotask(()=>{
+       if(op==='preview')VoiceA.signal(id,'sample','playing')
        if(op==='authorize')VoiceA.signal(id,'authorized',true)
        if(op==='begin')VoiceA.signal(id,'ready',{mic,aec:mic})
        if(op==='speak')VoiceA.signal(id,'playing',true)
@@ -43,6 +45,27 @@ async function run(){
    await page.clock.install()
    await page.goto(origin)
    await wait('#vaDesk')
+   assert.match(await page.innerText('#vaSpeaker'),/温柔女声/)
+   await press('#vaSpeaker')
+   await press('[data-sample=Vivian]')
+   await press('[data-sample=Ryan]')
+   await page.evaluate(()=>VoiceA.signal(out[0].id,'sample','done'))
+   assert.match(await page.innerText('#vaSampleState'),/清朗男声/)
+   await shot('sample')
+   await page.keyboard.press('Escape')
+   await page.waitForSelector('#hmodal:not([open])', {state:'attached'})
+   assert.deepEqual(await page.evaluate(()=>out.map(p=>p.op)),['preview','stopPreview','preview','stopPreview'])
+   assert.match(await page.innerText('#vaSpeaker'),/温柔女声/)
+   await press('#vaSpeaker')
+   await press('[data-sample=Uncle_Fu]')
+   await page.evaluate(()=>VoiceA.signal(out.at(-1).id,'sample','error'))
+   assert.match(await page.innerText('#vaSampleState'),/失败/)
+   await press('[data-sample=Uncle_Fu]')
+   await press('#vaSaveSpeaker')
+   assert.equal(await page.evaluate(()=>out.at(-1).op),'stopPreview')
+   await page.reload()
+   await wait('#vaDesk')
+   assert.match(await page.innerText('#vaSpeaker'),/温润男声/)
    await page.evaluate(()=>switchZone(true))
    await create('旧的甲','历史分组')
    await create('旧的乙','历史分组')
@@ -77,6 +100,7 @@ async function run(){
    await wait('[data-phase=speaking]')
    assert.match(await page.innerText('#vaCaption'),/风声过响/)
    assert.equal(await page.locator('.soul').count(),1)
+   assert.equal(await page.evaluate(()=>out.findLast(p=>p.op==='speak').voice),'Uncle_Fu')
    await shot('narrow')
    const level=()=>page.evaluate(()=>{
      VoiceA.signal(out.findLast(p=>p.op==='begin').id,'level',.75)
@@ -279,6 +303,9 @@ async function run(){
    assert.equal(await page.evaluate(()=>out.at(-1).text),'第一句。')
    await page.evaluate(()=>VoiceA.signal(out.at(-1).id,'played',true))
    assert.equal(await page.evaluate(()=>out.at(-1).text),'第二句。')
+   assert.equal(await page.evaluate(()=>out.at(-1).voice),'Uncle_Fu')
+   await page.evaluate(()=>VoiceA.signal(out.at(-1).id,'fallback',true))
+   assert.match(await page.innerText('#vaLocal'),/系统语音/)
    await typed('再换一个写法')
    await wait('[data-va=omit]')
    assert.equal(requests.at(-1).history.length,1)

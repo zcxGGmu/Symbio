@@ -32,6 +32,11 @@ def run():
             out.mkdir(exist_ok=True,parents=True)
             for image in Path(tmp).glob('*.png'):
                 shutil.copyfile(image,out/image.name)
+        if ('["audition", "Tingting", false]' not in log or '["sample", "done"]' not in log
+                or '["sample", "error"]' in log or '["fallback",' in log
+                or ('["catalog", "Serena' in log and ('["narrator", "Uncle_Fu"]' not in log
+                    or any('["audition", "'+name+'", false]' not in log for name in ('Serena','Vivian','Uncle_Fu','Ryan'))))):
+            raise SystemExit(log or 'Audition check failed')
         if (result.returncode or log.count('["heard",') != len(cases) or (live and log.count('["forecast",') != 3)
                 or (search and ('["search",' not in log or '["article", "open-meteo.com"]' not in log))
                 or log.count('["cut", true]') < 3

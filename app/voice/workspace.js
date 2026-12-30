@@ -197,7 +197,9 @@ function markup({day,week,greet,icon}){
        <button type="button" data-va="end">结束</button>
      </form>
    </div>
-   <div class="va-foot"><button id="vaModel" data-va="model" aria-label="对话模型与隐私"></button><span id="vaLocal"></span><button type="button" data-va="motion" title="切换粒子动效"></button></div>
+   <div class="va-foot"><button id="vaModel" data-va="model" aria-label="对话模型与隐私"></button><span id="vaLocal"></span><div class="va-sound">
+    <button type="button" id="vaSpeaker" data-va="voices" aria-haspopup="dialog">${speakerIcon}<b></b> ▾</button>
+    <button type="button" data-va="motion" title="切换粒子动效"></button></div></div>
  </section>`
 }
 function paint(){
@@ -209,11 +211,14 @@ function paint(){
  $('vaStatus').textContent=labels[phase]+' · '+(s?.mic?s.typing?'麦克风开启，暂停转写':s.duplex?'麦克风开启，可直接插话':'麦克风开启，按空格打断':s?.requestMic&&!s.ready?'正在开启麦克风':'麦克风关闭')
  $('vaHeard').textContent=s?.partial||s?.heard?'你　'+(s.partial||s.heard):''
  $('vaCaption').textContent=s?.partial?'':s?s.soundError?'播报不可用 · '+s.line:phase==='thinking'?s.stream||(s.route||'正在核对你的问题')+'…':s.line||'':lastMessage||'有什么想一起看看的？'
+ $('vaSpeaker').hidden=!!s
+ $('vaSpeaker').querySelector('b').textContent=chosenSpeaker[1]
+ $('vaSpeaker').title='试听和选择声音 · '+chosenSpeaker[2]
  $('vaModel').hidden=!!s
  $('vaModel').textContent=modelName(voiceChoices.get(desk.zone))+' ▾'
  $('vaModel').title='对话模型与隐私 · '+modelName(voiceChoices.get(desk.zone))
  $('vaLocal').hidden=!s
- $('vaLocal').textContent=s?.route||(s?.item?'本机工作记录':modelReady?'本机处理 · Qwen3':'本机处理')
+ $('vaLocal').textContent=s?.fallback?'已切换到系统语音':s?.route||(s?.item?'本机工作记录':modelReady?'本机处理 · Qwen3':'本机处理')
  el('mic').disabled=!!s&&!s.ready
  el('motion').textContent=still?'恢复动效':'暂停动效'
  el('arm').textContent=armed()?'主动语音已开启 · 暂停':'开启主动语音'
@@ -231,6 +236,7 @@ function paint(){
 }
 function mount(ctx){
  if(desk){
+   stopSample()
    if(permission){
      bridge(permission.id,'end');permission.reject(Error('已离开工作台。'));permission=null
    }
@@ -260,6 +266,7 @@ function mount(ctx){
      window.webkit.messageHandlers.voice.postMessage({op:'library',select:!sourceId})
    }
    if(op==='model')chooseVoiceModel()
+   if(op==='voices')chooseSpeaker()
    if(op==='approve'&&session?.preview)answer('确认发送')
    if(op==='omit'&&session?.preview)answer('仅本题')
    if(op==='search'&&session?.lookup)answer('确认搜索')
@@ -295,12 +302,14 @@ function mount(ctx){
      e.preventDefault();e.stopImmediatePropagation();interrupt()
    }
  },{...opts,capture:true})
- function quietIfHidden(){if(session&&(document.hidden||document.querySelector('dialog[open]')))end('已结束对话 · 麦克风关闭')}
+ function quietIfHidden(){
+   if(document.hidden||!$('hmodal')?.open)stopSample()
+   if(session&&(document.hidden||document.querySelector('dialog[open]')))end('已结束对话 · 麦克风关闭')}
  const observer=new MutationObserver(quietIfHidden)
  document.querySelectorAll('dialog').forEach(node=>observer.observe(node,{attributes:true,attributeFilter:['open']}))
  ctx.signal.addEventListener('abort',()=>observer.disconnect(),{once:true})
  document.addEventListener('visibilitychange',quietIfHidden,opts)
- if(!synthetic)window.addEventListener('blur',()=>{if(session)end('已结束对话 · 麦克风关闭')},opts)
+ if(!synthetic)window.addEventListener('blur',()=>{stopSample();if(session)end('已结束对话 · 麦克风关闭')},opts)
  paint()
  return {offer,talk,feedback,armed,disable,count}
 }

@@ -103,3 +103,24 @@
 #shome #vaContext .va-hit b{display:block;font-size:12px;font-weight:520;color:#e1f6ff}
 #shome #vaContext .va-hit span{display:block;margin:3px 0}
 #shome #vaDesk #vaContext .va-hit button{padding:4px 7px;border-radius:6px;font-size:11px}
+
+/* Speech selection stays accessible even with motion reduced or the mic disabled. */
+#shome #vaDesk .va-sound{display:flex;align-items:center;gap:10px}
+#shome #vaDesk .va-foot #vaSpeaker{padding:5px 9px;border:1px solid var(--line);border-radius:8px;color:var(--glow)}
+#shome #vaDesk #vaSpeaker b{font-weight:520}
+#shome #vaDesk .va-foot #vaSpeaker:hover{border-color:var(--glow);background:#54f2e21c}
+@container (max-width:1020px){
+ #shome #vaDesk .va-sound{position:relative}
+ #shome #vaDesk #vaSpeaker:not([hidden])+[data-va=motion]{position:absolute;bottom:100%;right:0}
+}
+#shome #vaVoices .va-voices{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin-top:16px}
+#shome #vaVoices .va-option{display:flex;align-items:center;gap:4px;border:1px solid var(--borderH);border-radius:11px;padding-right:10px;background:var(--altH)}
+#shome #vaVoices .va-option:has(:checked){border-color:var(--jadeH);background:color-mix(in srgb,var(--jadeH) 9%,var(--panelH))}
+#shome #vaVoices label{display:flex;align-items:center;gap:10px;flex:1;cursor:pointer;padding:15px 0 15px 13px;font-weight:600;line-height:1.4;color:var(--inkH);font-size:calc(14px + var(--font-delta))}
+#shome #vaVoices small{display:block;font-weight:400;font-size:12px;color:var(--mutedH);margin-top:3px}
+#shome #vaVoices input[type=radio]{width:15px;height:15px;flex:none;border-radius:50%;border:1px solid var(--mutedH)}
+#shome #vaVoices input:checked{background:var(--jadeH);border:4px solid var(--panelH);box-shadow:0 0 0 1px var(--jadeH)}
+#shome #vaVoices [data-sample]{font-size:13px;padding:7px 10px;color:var(--jadeH);border:1px solid var(--borderH);background:var(--panelH)}
+#shome #vaVoices [data-sample]:hover{border-color:var(--jadeH)}
+#shome #vaVoices [data-active=true]{background:var(--jadeH);color:var(--jfgH)}
+#shome #vaSampleState{font-size:12px;line-height:1.5;color:var(--mutedH);margin-right:auto}
