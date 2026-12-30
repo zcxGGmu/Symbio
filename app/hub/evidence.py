@@ -6,7 +6,7 @@ import sqlite3
 
 import desk
 from observation import fingerprint
-from . import creative, schema
+from . import changes, creative, schema
 from .schema import require
 
 ERRORS = (ValueError, OSError, TypeError, AttributeError, IndexError, KeyError, sqlite3.Error)
@@ -21,7 +21,9 @@ def trace(rows, zone):
         return
     ctx = dict(scene='read', practice=zone)
     try:
-        letters = {h['id']:h for h in dispatch.action(dict(ctx, op='bookDispatches'))['letters']}
+        page = dispatch.action(dict(ctx, op='bookDispatches'))
+        letters = {h['id']:h for h in page['letters']}
+        editions = {(i['kind'], i['id']): i['rev'] for i in page['items']}
     except ERRORS:
         letters = None
     for r in selected:
@@ -32,7 +34,7 @@ def trace(rows, zone):
                 continue
             ref = h['originRef']
             r['reading'] = dict(label=ref['label'], part=ref['field'], entry=ref['entry'],
-                                rev=ref['rev'], state=h['sourceState'])
+                                rev=ref['rev'], current=editions.get((ref['kind'], ref['id'])), state=h['sourceState'])
             require(h['rev'] == r['version']['rev'] and h['sourceState'] == '来源在库')
             dispatch.action(dict(ctx, op='bookLetterTrace', id=h['id'], rev=h['rev']))
         except ERRORS:
@@ -161,6 +163,7 @@ def apply(state, change, new_id):
         item = items[new_id] = dict(id=new_id, projectId=pid, rev=1, role='依据', requiredState='可用',
                                     estimateMin=None, reviewAt='', deadlineAt='')
     item.update(ref=ref, observedVersion=row['version'])
+    changes.bind(item, row)
     state.grants[item['id']] = change['until']
     p['rev'] += 1
     return '核对专业依据', [p['title'], row['title'], row['state']+' · v'+str(row['version']['rev']),

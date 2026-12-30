@@ -7,12 +7,13 @@ import time
 
 import desk
 from observation import fingerprint
-from . import commitments, evidence, links, plans, relay, schema, store
+from . import changes, commitments, evidence, links, plans, relay, schema, store
 from .schema import require
 
 FIELDS = {
     **plans.FIELDS,
     **relay.FIELDS,
+    'hubChanges': {'scope'},
     'hubProjectOpen': set(),
     'hubProjectList': {'scope'},
     'hubProjectClose': {'scope'},
@@ -72,6 +73,8 @@ def _run(d, identity):
     require(session['root'] == identity(), STALE)
     state = store.read(desk.root(), zone)
     require(state.library == session['library'], STALE)
+    if op == 'hubChanges':
+        return changes.check(state)
     if op in relay.FIELDS or op == 'reviewSave':
         return relay.action(d, session, snapshot(state), now, CONFIRM_TTL)
     if op in plans.FIELDS:

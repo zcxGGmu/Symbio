@@ -142,7 +142,11 @@ def validate_links(data):
     items = data['items']
     linked, relations = set(), set()
     for item in items.values():
-        keys(item, 'id rev projectId ref role requiredState estimateMin reviewAt deadlineAt observedVersion')
+        keys(item, 'id rev projectId ref role requiredState estimateMin reviewAt deadlineAt observedVersion' +
+             (' watch' if 'watch' in item else ''))
+        if 'watch' in item:
+            from . import changes
+            changes.validate(item['watch'])
         require(item['projectId'] in data['projects'] and item['role'] in ('工作', '依据', '约束'))
         ref = item['ref']
         if ref['kind'] in EVIDENCE:

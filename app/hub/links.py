@@ -2,7 +2,7 @@
 from collections import Counter, defaultdict, deque
 
 import desk
-from . import creative, evidence, relay, schema, tasks
+from . import changes, creative, evidence, relay, schema, tasks
 from .schema import keys, require
 
 LOST = '关联不可用，请重新核对。'
@@ -14,12 +14,16 @@ def source(t):
                 origin=h['origin'] if h else '', parent=t['parent'] if h else '')
 
 
-def lookup(journal, refs, zone):
+def lookup(journal, refs, zone, failures=None):
     # Only selected transfer pairs are eligible. Reuse P1's book pairing and authority checks.
     pairs = {r['id']: (r['scene'], r['origin'], r['parent']) for r in refs if r['kind'] == 'handoff'}
     names = {r['scene'] for r in refs} | {r['origin'] for r in refs if r['origin']}
     rows, _ = tasks.collect(journal, dict(scenes=names, transfers=pairs, zone=zone))
     wanted = {r['id']: r for r in refs}
+    if failures is not None:
+        for row in rows:
+            if row['availability'] == 'blocked' and row['id'] in pairs:
+                failures[row['id']] = row['reasonCodes'][0]
     result = {r['id']: r for r in rows if r['id'] in wanted and r['availability'] != 'blocked'
               and source(journal.tasks[r['id']]) == wanted[r['id']]}
     evidence.trace(result, zone)
@@ -44,7 +48,7 @@ def choices(scene, origin, zone, journal=None):
     return sorted(rows.values(), key=lambda row: tasks.order(row, journal.today))
 
 
-def current(state):
+def current(state, failures=None):
     today = desk.date.today().isoformat()
     refs = [r['ref'] for r in state.data['items'].values() if state.grants.get(r['id'], '') >= today
             and creative.bound(state, r['projectId'], r['ref'])]
@@ -52,7 +56,7 @@ def current(state):
     result = {}
     if ordinary:
         try:
-            rows = lookup(tasks.load(), ordinary, state.practice)
+            rows = lookup(tasks.load(), ordinary, state.practice, failures)
             result.update((schema.identity(row), row) for row in rows.values())
         except evidence.ERRORS:
             pass
@@ -80,8 +84,8 @@ def met(card, expected):
     return row['state'] == expected
 
 
-def project_view(state):
-    rows, today = current(state), desk.date.today().isoformat()
+def project_view(state, failures=None):
+    rows, today = current(state, failures), desk.date.today().isoformat()
     projects = {p['id']: dict(p, items=[], edges=[]) for p in state.data['projects'].values()}
     cards, counts, visible, estimates = {}, Counter(), defaultdict(list), {}
     for item in state.data['items'].values():
@@ -215,6 +219,7 @@ def apply(state, change, new_id):
         for k in ('role', 'requiredState', 'estimateMin', 'reviewAt', 'deadlineAt'):
             item[k] = change[k]
         item['observedVersion'] = row['version']
+        changes.bind(item, row)
         schema.day(change['until'])
         require(change['until'] >= desk.date.today().isoformat(), '授权截止日已过。')
         state.grants[item['id']] = change['until']
