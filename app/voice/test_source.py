@@ -103,6 +103,32 @@ class SourceTests(unittest.TestCase):
                 tools.handle(params)
             self.assertFalse(tools.handle(dict(params, practice=True))['rows'])
 
+    def test_linked_shelves_notebook_boards_and_research_are_read_only(self):
+        import invest_store
+        from test_board import read, write
+        from test_studio_content import write as save, TOPIC
+        with patch.object(desk, 'DATA', self.root):
+            board = read('radar')
+            board['checks'] = [['核对需求', False]]
+            write(board)
+            save('Create', practice=False, value=TOPIC)
+            desk.action(dict(op='reviewSave', scene='review', note=dict(topic='clarity', title='复盘记录',
+                             rev=0, body='不导入正文', star=False, archived=False, date='2026-01-02')))
+            src = dict(title='纸上河流', author='甲', edition='初版', format='md', synthetic=True,
+                       text='不导入正文。', scene='read', practice=False)
+            preview = desk.action(dict(src, op='bookImportPreview'))
+            desk.action(dict(src, op='bookImport', confirmation=preview['confirmation']))
+            with invest_store.connect(root=self.root) as db:
+                db.execute("INSERT INTO instruments VALUES ('X','合成观察','CNY','stock','test','2026-01-08',1)")
+        files = lambda: {p:p.stat().st_mtime_ns for p in self.root.rglob('*')}
+        before = files()
+        expected = dict(read='纸上河流', invest='合成观察', video=TOPIC['title'], review='复盘记录', radar='核对需求')
+        cards = self.source.cards([dict(scene=s) for s in expected], False, self.key)
+        for card in cards:
+            self.assertIn(expected[card['scene']], str(card))
+            self.assertNotIn('不导入正文', str(card))
+        self.assertEqual(before, files())
+
     def test_reconnect_invalidation_and_no_cross_library_fallback(self):
         with patch.object(desk, 'DATA', self.root):
             desk.action(dict(self.tasks[0], op='save', state='进行中'))

@@ -1,5 +1,5 @@
 """Small, read-only voice cards from the current workspace. Never trust client summaries."""
-from contextlib import closing
+from contextlib import closing, contextmanager
 import hashlib
 import json
 import sqlite3
@@ -32,17 +32,27 @@ def reading(zone):
         yield row(item['title'], detail, (item['version'], item['rev'], pos and pos['rev']))
 
 
-def research(zone):
-    import invest_store
-    path = desk.root()/invest_store.PATH
+@contextmanager
+def database(relative):
+    path = desk.root()/relative
     for file in [path.parent, path, *(path.with_name(path.name+s) for s in ('-journal', '-shm', '-wal'))]:
-        desk.check(not file.is_symlink(), '投资资料路径异常。')
+        desk.check(not file.is_symlink(), '工作台资料路径异常。')
     if not path.exists():
+        yield None
         return
     # The writer also creates and migrates stores. Keep even the first lookup read-only.
     with closing(sqlite3.connect(path.absolute().as_uri()+'?mode=ro', uri=True, timeout=2)) as db:
         db.execute('PRAGMA trusted_schema=OFF')
+        db.row_factory = sqlite3.Row
         db.execute('BEGIN')
+        yield db
+
+
+def research(zone):
+    import invest_store
+    with database(invest_store.PATH) as db:
+        if db is None:
+            return
         invest_store.study_zone(db, zone)
         count, latest = db.execute(
             "SELECT count(*),max(asof) FROM notes WHERE kind='research-report-v1'").fetchone()
@@ -51,6 +61,62 @@ def research(zone):
         for code, name, fetched in db.execute(
                 "SELECT code,name,fetched FROM instruments WHERE active=1 AND kind='stock' ORDER BY fetched DESC,code"):
             yield row(name, '自选 · '+code, fetched)
+
+
+def videos(journal):
+    import studio_content
+    stages = dict(research='调研', writing='撰稿', demo='样片', production='制作')
+    with database('内容视频/工程.sqlite3') as db:
+        if db is None:
+            return
+        desk.check(db.execute('PRAGMA user_version').fetchone()[0] == studio_content.SCHEMA, '工程库版本不匹配。')
+        for project in studio_content.projects(db, journal)['projects']:
+            if project['stage'] not in stages:
+                continue
+            state = studio_content.get(db, project['projectId'], journal)
+            if state['source'] and not independent(journal.tasks[state['source']['id']]):
+                continue
+            yield row(project['title'], '内容视频 · '+stages[project['stage']], (project['projectId'], project['rev']))
+
+
+def notebook():
+    import review
+    for note in review.action(dict(op='reviewList', scene='review'))['notes']:
+        if not note['archived'] and note.get('evidenceCurrent', True) and not note.get('research'):
+            yield row(note['title'] or '未命名笔记', '复盘笔记 · '+note['date'], (note['id'], note['rev']))
+
+
+def checklist(scene):
+    import boards
+    folder = desk.root()/'布局'
+    path = folder/(scene+'.json')
+    desk.check(not folder.is_symlink() and not path.is_symlink(), '场景清单路径异常。')
+    board = boards.action(dict(op='boardOpen', scene=scene))
+    for i, (title, done) in enumerate(board['checks']):
+        if not done:
+            yield row(title, LABELS[scene]+' · 清单待办', (board['rev'], i))
+
+
+def independent(task):
+    return not any(task.get(k) for k in ('parent', 'handoff', 'grants', 'basis', 'scope'))
+
+
+def task_row(task):
+    scene = task['scene']
+    detail = [LABELS[scene], task['step'], task['state']]
+    revision = [task['id'], task['rev']]
+    if task.get('due'):
+        detail.append('复查 '+task['due'])
+    if scene in ('video', 'media'):
+        import production
+        progress = production.load(task['id'])
+        if progress['rev'] and progress.get('epoch', 1) == task.get('epoch', 1):
+            revision.append(progress['rev'])
+            if scene == 'video':
+                detail.append(str(len(progress.get('shots', [])))+' 个分镜')
+            else:
+                detail.append(str(len(progress.get('channels', {})))+' 份平台稿')
+    return dict(row(task['title'], ' · '.join(detail), revision), due=task.get('due', ''), state=task['state'])
 
 
 def preference(m):
@@ -78,12 +144,18 @@ def collect(scene, query, zone):
         return [preference(m)
                 for m in sorted(journal.mem.values(), key=lambda m: m['at'], reverse=True)
                 if m.get('kind') == '偏好' and not m.get('scope') and journal.assess(m)[0] == '有效']
-    tasks = [row(t['title'], ' · '.join((LABELS[t['scene']], t['step'], t['state'])), (t['id'], t['rev']))
-             for t in sorted(journal.tasks.values(), key=lambda t: t['at'], reverse=True)
-             if (scene == 'overview' or scene == t['scene']) and t['state'] in desk.STATES[:3]
-             and not (t.get('parent') or t.get('handoff') or t.get('grants') or t.get('basis') or t.get('scope') or journal.problem(t))]
-    extra = list(reading(zone)) if scene == 'read' else list(research(zone)) if scene == 'invest' else []
-    return extra[:2]+tasks+extra[2:]
+    active = [t for t in journal.tasks.values() if (scene == 'overview' or scene == t['scene'])
+              and t['state'] in desk.STATES[:3] and independent(t) and not journal.problem(t)]
+    active.sort(key=lambda t: t['at'], reverse=True)
+    active.sort(key=lambda t: t.get('due') or '9999-12-31')
+    tasks = [task_row(t) for t in active]
+    if scene == 'overview':
+        return tasks
+    readers = dict(read=lambda: reading(zone), invest=lambda: research(zone), review=notebook,
+                   video=lambda: videos(journal))
+    extra = list(readers[scene]()) if scene in readers else []
+    pending = list(checklist(scene))
+    return tasks[:1]+extra[:2]+pending[:1]+tasks[1:]+extra[2:]+pending[1:]
 
 
 def snapshot(data, zone):
@@ -103,7 +175,7 @@ def snapshot(data, zone):
     rows = items[:5]
     revision = hashlib.sha256(json.dumps([zone, scene, query, len(items), rows], sort_keys=True).encode()).hexdigest()
     return dict(scene=scene, label=LABELS[scene], query=query, revision=revision, total=len(items),
-                rows=[dict(title=r['title'], detail=r['detail']) for r in rows])
+                rows=[{k:v for k,v in r.items() if k != 'version'} for r in rows])
 
 
 def cards(queries, data, source=None):
