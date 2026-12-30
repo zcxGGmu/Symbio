@@ -546,7 +546,10 @@ function dashboard(){
  const greet=hour<5?'夜深了':hour<11?'早上好':hour<14?'中午好':hour<18?'下午好':'晚上好'
  const ids=recent()
  const cards=[...new Set([...ids,'review','read','video',...sceneKeys()])].filter(id=>Object.hasOwn(S.scenes,id)).slice(0,3)
- const more=local('plan',I('calendar')+'每日规划','hlink')+local('projects',I('tasks')+'目标与项目','hlink')+local('hub',I('layers')+'项目进度','hlink')+local('history',I('history')+'最近访问'+I('right'),'hlink')
+ const full=S.hubAccess==='full',readable=full||S.hubAccess==='readonly'
+ const more=(full?local('plan',I('calendar')+'每日规划','hlink'):'')+
+   (readable?local('projects',I('tasks')+(full?'目标与项目':'项目只读查看'),'hlink')+local('hub',I('layers')+'项目进度','hlink'):'')+
+   local('history',I('history')+'最近访问'+I('right'),'hlink')
  return `<div id="hcontent" class="happ">
  ${window.VoiceA?.markup({day,week,greet,icon:I})??`<section class="hsplash"><canvas aria-hidden="true" id="hlake"></canvas><button id="hMotion" hidden></button>
   <div><div class="hflex hdate">${I('calendar')}<time datetime="${S.today}">${day}</time><span>·</span>${week}</div>
@@ -555,10 +558,10 @@ function dashboard(){
    <button type="button" class="hbtn" id="hobserve" aria-haspopup="dialog"><span aria-hidden="true" class="horbit"></span>共生观察<span aria-live="polite"></span></button></div>
   </div>
  </section>`}
- <button type="button" id="hAttention" data-home="changes" aria-haspopup="dialog">
+ ${full?`<button type="button" id="hAttention" data-home="changes" aria-haspopup="dialog">
    ${I('inbox')}<strong>待处理中心</strong><span class="haCount" hidden></span>
    <span class="haSummary">核对本机项目变化</span><span class="haNext"></span>${I('right')}
- </button>
+ </button>`:''}
  <section class="hsection">${heading(I('clock')+(ids.length?'继续工作':'快速开始'),more)}
   <div id="hresume" class="hresume${Settings.get('layout')==='list'?' hlist':''}">${cards.map(historyItem).join('')}</div>
  </section>
@@ -617,12 +620,19 @@ function show(title,ic,body){
 }
 function openProjects(tab='projects'){
  if(!S||view!=='home'||scene||document.querySelector('dialog[open]'))return
+ if(S.hubAccess==='readonly'&&tab==='projects'){
+   show('项目只读查看','tasks','<div id="commitments"></div>')
+   Commitments.inspect($('commitments'),$('hmodal'))
+   return
+ }
+ if(S.hubAccess!=='full')return
  show(tab==='changes'?'待处理中心':tab==='plan'?'每日规划':'目标与项目',
    tab==='changes'?'inbox':tab==='plan'?'calendar':'tasks','<div id="commitments"></div>')
  Commitments.mount($('commitments'),$('hmodal'),tab)
 }
 function openHub(){
  if(!S||view!=='home'||scene||document.querySelector('dialog[open]'))return
+ if(!['full','readonly'].includes(S.hubAccess))return
  show('项目进度','layers','<div id="hub"></div>')
  Hub.mount($('hub'),$('hmodal'))
 }

@@ -67,6 +67,30 @@ async function run(){
      }}}}
    })
    await page.goto(origin)
+   if(mode==='off'||mode==='readonly'){
+     await page.locator('#vaText').waitFor()
+     assert.equal(await page.locator('#hAttention,[data-home=plan]').count(),0)
+     assert.equal(await page.locator('[data-home=projects]').count(),mode==='off'?0:1)
+     assert.equal(await page.locator('[data-home=hub]').count(),mode==='off'?0:1)
+     assert.ok(await page.evaluate(()=>!out.some(p=>p.op==='begin'||p.op==='authorize')))
+     await page.fill('#vaText','今天有什么变化？')
+     await page.press('#vaText','Enter')
+     await page.waitForFunction(()=>out.some(p=>p.op==='end'))
+     assert.ok(!requests.some(d=>/^(hub|voicePreview|voiceSend|voicePlan|voiceWorkspace)/.test(d.op)))
+     if(mode==='readonly'){
+       await page.locator('[data-home=projects]').click()
+       const view=page.locator('#commitments')
+       await view.getByText('选择本机项目',{exact:true}).click()
+       await view.getByText('1 · 样稿',{exact:true}).click()
+       await view.getByText('暂无关联。',{exact:true}).waitFor()
+       assert.equal(await view.locator('input,textarea,select').count(),0)
+       assert.deepEqual(requests.filter(d=>d.op.startsWith('hub')).map(d=>d.op),['hubProjectIndex','hubProjectInspect'])
+       await page.keyboard.press('Escape')
+     }
+     assert.deepEqual(errors,[])
+     console.log(mode,'access and local voice UI passed')
+     return
+   }
    await page.locator('[data-home=hub]').waitFor()
    await capture('home')
    if(mode==='voice'){

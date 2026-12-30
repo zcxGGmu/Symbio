@@ -656,12 +656,14 @@ def action(d):
             native_host.flush_all(ZONE.practice)
         with LOCK:
             if op == 'reviewSave' and 'confirmation' in d:
-                from hub import api as hub_api, edits
-                return edits.action(d, hub_api.identity)
+                from hub import api as hub_api
+                return hub_api.action(d)
             if op in ('reviewList','reviewSave'):
                 import review
                 return review.action(d)
-            if op=='state':return snapshot()
+            if op=='state':
+                from hub import access
+                return dict(snapshot(), hubAccess=access(ZONE.practice))
             if op=='observationList':
                 import observation
                 check(type(d.get('practice')) is bool,'请核对观察资料区。')

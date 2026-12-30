@@ -8,7 +8,8 @@ from unittest.mock import patch
 import desk
 import native_host
 import server
-from hub import api, edits
+from hub import api, edits, store
+from test_hub_backup import fixture, REQUEST, INTENT
 import test_books_dispatch
 from test_hub_baseline import Sandbox
 from voice import pack
@@ -31,7 +32,7 @@ def exercise(mode, handler):
     case = Sandbox()
     book = Practice()
     original = desk.action
-    allowed = {'state', 'observationList', 'boardOpen', *api.FIELDS, *edits.FIELDS}
+    allowed = {'state', 'observationList', 'boardOpen', 'hubProjectIndex', 'hubProjectInspect', *api.FIELDS, *edits.FIELDS}
 
     def limited(data):
         if data['op'] in allowed or (data['op'] in ('transition', 'bookLetterWithdraw', 'deliver',
@@ -49,7 +50,11 @@ def exercise(mode, handler):
             case.task(scene, practice=True)
         for i in range(12):
             case.task('video', title=f'剪辑 <练习> {i}', practice=True)
-        with patch.object(desk.engine, 'STORAGE', book.root), patch.dict(os.environ, CODEX_HOME=str(book.root)), \
+        level = mode if mode in ('off', 'readonly') else 'full'
+        if level == 'readonly':
+            store.save(desk.DATA, fixture(), REQUEST, INTENT)
+        with patch.object(desk.engine, 'STORAGE', book.root), \
+                patch.dict(os.environ, CODEX_HOME=str(book.root), SYMBIO_HUB_MODE=level), \
                 patch.object(desk.engine, 'status', return_value=dict(configured=False, error='离线测试')), \
                 patch.object(native_host, 'heartbeat', return_value=dict(online=True)), \
                 patch.object(native_host, 'open_frame', side_effect=ValueError('练习区不连接外部服务。')), \
@@ -70,5 +75,6 @@ def exercise(mode, handler):
 
 
 if __name__ == '__main__':
-    for mode, handler in [('home', server.Local), ('voice', VoiceTest), ('installed', Installed)]:
+    for mode, handler in [('off', Installed), ('readonly', Installed), ('home', server.Local),
+                          ('voice', VoiceTest), ('installed', Installed)]:
         exercise(mode, handler)

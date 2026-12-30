@@ -68,7 +68,7 @@ class Relay(EvidenceEditor):
 
     def test_real_chain_through_verified_video_delivery_and_personal_review(self):
         self.setup_chain()
-        raw = desk.DATA
+        raw, target = desk.DATA, desk.root()
         # Produce a checked run in the investment module's independent disposable fixture.
         run = test_invest_steps.StepFixture()
         self.addCleanup(run.doCleanups)
@@ -76,7 +76,7 @@ class Relay(EvidenceEditor):
         run.annual()
         with mock_text(answer('E2')):
             run.confirm(run.preview())
-        copytree(run.base/'投资', raw/'投资')
+        copytree(desk.root()/'投资', target/'投资')
         guard = patch.object(desk, 'DATA', raw)
         guard.start()
         self.addCleanup(guard.stop)
@@ -106,7 +106,7 @@ class Relay(EvidenceEditor):
         self.assertTrue(self.page()['projects'][0]['satisfied'])
         self.complete()
         preview = self.reflect()
-        self.assertFalse(list((desk.DATA/'review').glob('*.json')))
+        self.assertFalse(list((desk.root()/'review').glob('*.json')))
         for private in ('可公开的摘要', '本次使用', run.code, '客流', '项目依据', '有依据'):
             self.assertNotIn(private, str(preview))
         saved = self.write(preview)

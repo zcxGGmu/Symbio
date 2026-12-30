@@ -23,7 +23,7 @@ def run(preview=False, smoke=False, *, handler=server.Local, client=None, scene_
         raise ValueError('当前为临时练习，只开放观察、任务和候选流程。')
 
     with tempfile.TemporaryDirectory() as tmp, patch.object(desk, 'DATA', Path(tmp)/'records'), \
-            patch.object(desk.engine, 'STORAGE', Path(tmp)), patch.dict(os.environ, CODEX_HOME=tmp), \
+            patch.object(desk.engine, 'STORAGE', Path(tmp)), patch.dict(os.environ, CODEX_HOME=tmp, SYMBIO_HUB_MODE='full'), \
             patch.object(desk.engine, 'status', return_value=dict(configured=False, error='离线测试')), \
             patch.object(native_host, 'heartbeat', return_value=dict(online=True)), \
             patch.object(native_host, 'open_frame', side_effect=ValueError('练习区不连接外部服务。')), \

@@ -5,7 +5,7 @@ import time
 
 import desk
 from observation import fingerprint
-from . import edits, tasks
+from . import access, edits, links, schema, store, tasks
 
 PAGE = 20
 TTL = 600
@@ -90,9 +90,45 @@ def progress(d, scope):
                 rows=rows[offset:offset+PAGE], total=len(rows), partial=partial, cursor=next_page)
 
 
+def inspect_project(d):
+    """Project selection grants one minimal summary. Never scan or mutate watches here."""
+    index = d['op'] == 'hubProjectIndex'
+    schema.keys(d, 'op practice' if index else 'op practice id revision')
+    zone = d['practice']
+    with desk.LOCK:
+        root = identity()
+        state = store.read(desk.root(), zone)
+        revision = fingerprint(state.library, state.generation, root, zone)
+        data = state.data
+        if index:
+            return dict(revision=revision, choices=[dict(id=p['id'], title=p['title'])
+                        for p in data['projects'].values()])
+        pid = d['id']
+        schema.identifier(pid)
+        desk.check(revision == d['revision'] and pid in data['projects'], CHANGED)
+        data['projects'] = {pid:data['projects'][pid]}
+        for kind in ('items', 'edges'):
+            data[kind] = {k:r for k,r in data[kind].items() if r['projectId'] == pid}
+        project, = links.project_view(state)[0]
+        desk.check(identity() == root, STALE)
+        items = []
+        for item in project['items']:
+            row = item.get('source')
+            items.append(dict(progress=item['progress'], role=item['role'], required=item['requiredState'],
+                              scene=row['scene'] if row else '', title=row.get('title', '') if row else ''))
+        return dict(title=project['title'], status=project['status'], needsReview=project['needsReview'],
+                    items=items)
+
+
 def action(d):
     op = d['op']
-    if op in edits.FIELDS:
+    level = access(d.get('practice'))
+    desk.check(level != 'off', '当前资料区未开启个人中枢。')
+    desk.check(type(d.get('practice')) is bool, '请核对资料区。')
+    if op in ('hubProjectIndex', 'hubProjectInspect'):
+        return inspect_project(d)
+    desk.check(level == 'full' or op in FIELDS, '当前资料区只允许查看进度。')
+    if op in edits.FIELDS or op == 'reviewSave':
         return edits.action(d, identity)
     extra = {'transfers'} if op == 'hubOpen' and 'transfers' in d else set()
     desk.check(op in FIELDS and set(d) == FIELDS[op] | {'op', 'practice'} | extra

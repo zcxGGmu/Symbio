@@ -202,15 +202,19 @@ async function answer(raw,authorizeScope=null){
  interrupt()
  // Explicit local questions only. Recheck on repeat, never add this count to a model prompt.
  const words=text.replace(/[^\p{L}]/gu,'').replace(/^(?:请)?(?:帮我|给我)?/,'')
+ const unavailable=(read=false)=>S?.hubAccess!=='full'&&!(read&&S?.hubAccess==='readonly')
+ const disabled=()=>end(S?.hubAccess==='readonly'?'本区仅供查看项目进度 · 麦克风关闭':'本区未开启个人中枢 · 麦克风关闭',true)
  const repeatBrief=s.hubBrief&&actionOf(text,false)==='repeat'
  s.hubBrief=false
  if(/^(?:打开|查看|看看|进入|显示)?(?:我的)?(?:待处理中心|项目待办|项目变化|重排建议|待确认事项|项目提醒)$/.test(words)||
     /^(?:为什么这个项目还不能完成|这个项目卡在哪儿?|哪些项目需要复核|查看今天的变化)$/.test(words)){
+   if(unavailable())return disabled()
    end('请在待处理中心选择项目核对 · 麦克风关闭',true)
    Home.openProjects('changes')
    return
  }
  if(repeatBrief||/^(?:告诉我|说说|播报|看看)?(?:今天|现在)?(?:有什么变化|有哪些变化|有哪些待办|有什么待办|有什么要处理的|哪些事情需要我确认|有哪些事情需要我确认|有多少待办|需要重新规划吗|哪些事等我决定|有几项待处理)$/.test(words)){
+   if(unavailable())return disabled()
    const turn=s.turn
    s.hubBrief=true;s.heard=text;s.preview=s.proposal=s.continuous=s.work=s.study=s.draft=s.lookup=s.retry=null
    s.card=s.stream='';s.sentences=null;s.route='本机待处理中心'
@@ -228,16 +232,19 @@ async function answer(raw,authorizeScope=null){
    return
  }
  if(/^(?:请)?(?:帮我)?(?:打开|查看|看看)(?:我的)?每日规划$/.test(text.replace(/[^\p{L}]/gu,''))){
+   if(unavailable())return disabled()
    end('请在每日规划里试算和确认 · 麦克风关闭',true)
    Home.openProjects('plan')
    return
  }
  if(/^(?:请)?(?:帮我)?(?:打开|查看|看看)?(?:我的)?(?:目标与项目|目标和项目|长期目标|个人项目)$/.test(text.replace(/[^\p{L}]/gu,''))){
-   end('请在目标与项目里核对 · 麦克风关闭',true)
+   if(unavailable(true))return disabled()
+   end(S.hubAccess==='readonly'?'请选择本机项目 · 麦克风关闭':'请在目标与项目里核对 · 麦克风关闭',true)
    Home.openProjects()
    return
  }
  if(/^(?:请)?(?:帮我|给我)?(?:打开|看看|看一下|查看|查一下|显示)?(?:我的)?(?:项目|统一|[九9]个场景的?(?:项目)?)进度(?:怎么样了?|如何|到哪了)?$/.test(text.replace(/[^\p{L}\p{N}]/gu,''))){
+   if(unavailable(true))return disabled()
    end('请在项目进度里选择本次范围 · 麦克风关闭',true)
    Home.openHub()
    return

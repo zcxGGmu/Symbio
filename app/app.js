@@ -95,7 +95,7 @@ function home(){
     <label class="search">${icon('search',17)}<input id="query" type="search" aria-label="搜索任务" placeholder="搜索任务…" value="${html(keyword)}"></label>
     <label class="filter"><select id="filter" aria-label="筛选任务状态">${options(['全部状态',...S.states],filter)}</select>${icon('down',16)}</label>
    </div></div>
-   ${scene==='career'?button('careerTime','登记今天可用于项目的时间','','link'):''}
+   ${scene==='career'&&S.hubAccess==='full'?button('careerTime','登记今天可用于项目的时间','','link'):''}
    ${rows.length?`<div class="taskCount">${todo} 项在办　·　${review} 项待验收</div>`:''}
   <div id="rows" aria-live="polite"></div>
  </section>
@@ -561,7 +561,7 @@ async function doAction(a,k){
    break
  case 'clear':$('query').value='';$('filter').value='全部状态';$('query').oninput();break
  case 'careerTime':
-   if(scene==='career'&&view==='home'&&leave()&&leaveWorkspace()){
+   if(scene==='career'&&view==='home'&&S.hubAccess==='full'&&leave()&&leaveWorkspace()){
      scene='';filter='';keyword='';home();Home.openProjects('time')
    }
    break

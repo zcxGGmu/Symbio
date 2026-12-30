@@ -585,5 +585,33 @@ function mount(root,dialog,initial='projects'){
    button('open',linked?'打开语音版本机库':'重新打开')+'<div role="alert" class="cmAlert"></div>'
  if(!linked)find('button').click()
 }
-return {mount}
+function inspect(root,dialog){
+ const zone=practice
+ const active=()=>root.isConnected&&dialog.open&&practice===zone&&S.hubAccess==='readonly'
+ const prompt=()=>hint('本机库 · 只读。选择一个项目查看当前状态。不会连接其他工作台或更新提醒。')
+ root.innerHTML=prompt()+button('list','选择本机项目')
+ let revision=''
+ root.onclick=async e=>{
+   const b=e.target.closest('button')
+   if(!active()||!b||root.inert)return
+   root.inert=true
+   try{
+     if(b.dataset.cmd==='list'){
+       const page=await api('hubProjectIndex',{},zone)
+       if(!active())return
+       revision=page.revision
+       root.innerHTML=prompt()+(page.choices.map((p,i)=>actions(button('inspect',(i+1)+' · '+p.title,p.id))).join('')||hint('本区还没有项目。'))
+     }else{
+       const p=await api('hubProjectInspect',{revision,id:b.dataset.id},zone)
+       if(!active())return
+       root.innerHTML=prompt()+bar(p.title,button('list','返回选择'))+
+         hint(p.status+(p.needsReview?' · 交付需复核':''))+
+         (p.items.map((i,n)=>'<article>'+bar((n+1)+' · '+(i.scene?sc(i.scene)+' '+i.title:'关联不可用'))+
+           hint(i.role+' · 需要'+i.required+' · '+i.progress)+'</article>').join('')||hint('暂无关联。'))
+     }
+   }catch(err){if(active())root.innerHTML=hint(err.message)+button('list','重新选择')}
+   finally{root.inert=false}
+ }
+}
+return {mount,inspect}
 })()

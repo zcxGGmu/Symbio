@@ -2,6 +2,7 @@
 from datetime import date, datetime
 from pathlib import Path
 from threading import Event
+import os
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -32,7 +33,8 @@ class Sandbox(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        for guard in (patch.object(desk, 'DATA', Path(tmp.name)/'data'),
+        for guard in (patch.dict(os.environ, SYMBIO_HUB_MODE='full'),
+                      patch.object(desk, 'DATA', Path(tmp.name)/'data'),
                       patch.object(desk.ZONE, 'practice', False, create=True),
                       patch('desk.datetime', FixedTime), patch('desk.date', FixedDate),
                       patch('books.dispatch.date', FixedDate), patch('learning.date', FixedDate),
