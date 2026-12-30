@@ -43,7 +43,6 @@ def pack(dest, mode):
         target.parent.mkdir(parents=True,exist_ok=True)
         shutil.copyfile(src,target)
     assets = payload/'app/voice'
-    shutil.copyfile(HERE/'orbit.svg', payload/'app/symbio.svg')
     index = payload/'app/index.html'
     index.write_text(page(index.read_text()))
     (assets/'workbench.js').write_text(script(mode=='qa'))

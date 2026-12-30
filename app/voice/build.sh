@@ -12,7 +12,7 @@ trap 'rm -rf "$stage"' EXIT
 app="$stage/Symbio-Voice-Desk.app"
 base="$app/Contents"
 res="$base/Resources"
-SYMBIO_ICON=app/voice/orbit.svg zsh app/build-mac.sh "$app"
+zsh app/build-mac.sh "$app"
 python3 -B "$p/deps.py" --unpack "$stage"
 python3 -B app/voice/pack.py "$base" "$mode"
 node --check "$res/payload/app/voice/workbench.js"

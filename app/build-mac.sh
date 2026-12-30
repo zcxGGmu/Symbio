@@ -58,7 +58,7 @@ int main(int argc,char **argv){
 }
 ICON
 /usr/bin/clang -fobjc-arc -framework Cocoa "$tmp/icon.m" -o "$tmp/icon"
-"$tmp/icon" "$dest/Resources/Symbio.icns" "${SYMBIO_ICON:-app/symbio.svg}"
+"$tmp/icon" "$dest/Resources/Symbio.icns" "app/symbio.svg"
 /usr/bin/codesign --force -s - "$tmp/$name"
 /usr/bin/ditto --norsrc --noextattr "$tmp/$name" "$output"
 /usr/bin/codesign --verify --strict "$output"

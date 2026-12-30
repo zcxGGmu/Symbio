@@ -757,7 +757,7 @@ function repaint(){
 }
 function mount(){
  const top=$('hmainbar')
- top.querySelector('.hbrand').innerHTML=logo+'<span class="hname">Symbio</span><span class="hmid">·</span><span class="hzh">共生</span>'+(window.Orbit?.mark||'')
+ top.querySelector('.hbrand').innerHTML=logo+'<span class="hname">Symbio</span><span class="hmid">·</span><span class="hzh">共生</span>'
  top.querySelector('.hfind').innerHTML=I('search')+cut('搜索场景、任务和笔记','')+space+'<span class="hk">⌘ K</span>'
  top.querySelector('.havatar').innerHTML=portrait
  $('hinbox').innerHTML=I('inbox')

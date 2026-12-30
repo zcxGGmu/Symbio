@@ -1,16 +1,6 @@
 'use strict'
 // Static artwork. The voice renderer alone owns the animation clock and pointer input.
 window.Orbit=(()=>{
- const mark=`<svg class="orb-mark" aria-hidden="true" viewBox="0 0 40 40" fill="none">
-   <defs><linearGradient id="orb-spectrum" x1="0" y1="0" x2="1" y2="1">
-    <stop stop-color="#a7fff4"/><stop offset=".5" stop-color="#45e6ff"/><stop offset="1" stop-color="#548aff"/>
-   </linearGradient></defs>
-   <g stroke="url(#orb-spectrum)" stroke-linecap="round" transform="rotate(-38 20 20)">
-    <circle cx="20" cy="20" r="14.5" stroke-width="3" stroke-dasharray="36 9.55" stroke-dashoffset="-4"/>
-    <ellipse cx="20" cy="20" rx="21" ry="6.5" stroke-width="1.7"/>
-    <circle cx="20" cy="20" r="8.5" stroke-width="1" stroke-dasharray="1 2.35"/>
-   </g><circle cx="20" cy="20" r="3.6" fill="currentColor"/>
- </svg>`
  const series=(n,f)=>Array.from({length:n},(_,i)=>f(i)).join('')
  function art(id,icon){
    let shape
@@ -74,5 +64,5 @@ window.Orbit=(()=>{
    </div>`
    return sky
  }
- return {mark,art,horizon}
+ return {art,horizon}
 })()

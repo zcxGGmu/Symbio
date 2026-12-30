@@ -417,4 +417,4 @@
 #shome #hobs li strong{color:var(--inkH);margin-right:6px}
 
 /* Decorative layers stay hidden when their optional stylesheet fails to load. */
-.orb-mark,.orb-art,.orb-sky{display:none}
+.orb-art,.orb-sky{display:none}

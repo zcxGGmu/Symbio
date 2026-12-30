@@ -28,6 +28,8 @@ async function run(){
    await page.goto(origin)
    await page.waitForSelector('#vaDesk')
    await check('orbit','dark')
+   await page.waitForSelector('#hscenes .hbrand .sylogo')
+   assert.equal(await page.locator('.orb-mark').count(),0)
    await shot('home')
    await click('#hobserve')
    await page.waitForSelector('#hmodal[open]')
@@ -66,7 +68,7 @@ async function run(){
      assert.ok(clear,'overlapping home controls at '+width)
      if(expectRail==='drawer'){
        await click('#railSwitch')
-       await page.waitForSelector('#railDrawer[open] .orb-mark')
+       await page.waitForSelector('#railDrawer[open] .hbrand .sylogo')
        await page.keyboard.press('Escape')
      }
      assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true)

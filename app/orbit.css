@@ -37,8 +37,7 @@
  border-color:var(--lh-line)
 }
 [data-skin=orbit] #shome[data-rail] #hscenes .hbrand{gap:9px;text-transform:uppercase;font-size:var(--fs-15);font-weight:680;letter-spacing:.145em}
-[data-skin=orbit] #hscenes .hbrand:has(.orb-mark) :is(.sylogo,.hmid,.hzh),[data-skin=orbit] #shome .havatar>svg{display:none}
-[data-skin=orbit] #hscenes .orb-mark{display:block;flex:none;order:-3;width:32px;color:var(--lh-active);filter:drop-shadow(0 0 6px #31bfff55)}
+[data-skin=orbit] #hscenes .hbrand :is(.hmid,.hzh),[data-skin=orbit] #shome .havatar>svg{display:none}
 [data-skin=orbit] #shome[data-rail] #hscenes button svg.ic{color:var(--lh-dim);width:17px;height:17px}
 [data-skin=orbit] #shome[data-rail] #hscenes button:is(:hover,[aria-current=page]) svg.ic{color:var(--lh-active)}
 [data-skin=orbit] #shome[data-rail] #hscenes button[aria-current=page]{
