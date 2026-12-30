@@ -11,6 +11,7 @@ import subprocess
 import sys
 import threading
 import tempfile
+import time
 
 from learning import Journal
 from observation import fingerprint, groups
@@ -66,6 +67,7 @@ class Source:
         self.settings = settings
         self.remembered = False
         self.lock = threading.Lock()
+        self.pending = {}
         self.path = None
         self.key = ''
         self.epoch = ''
@@ -117,6 +119,7 @@ class Source:
             self.path = None
             self.key = ''
             self.epoch = secrets.token_hex(16)
+            self.pending.clear()
             self.remembered = False
             try:
                 if encoded == '-':
@@ -150,6 +153,44 @@ class Source:
                     return self.key
             except (OSError, ValueError):
                 return 'error'
+
+    def task(self, data):
+        # Serialize revocation, preview consumption and publication. Only the
+        # server's copy of a reviewed task can ever reach the writer.
+        with self.lock:
+            if not self.path or data.get('practice') is not False or data.get('source') != self.key:
+                raise ValueError('请先连接正式工作台。')
+            now = time.monotonic()
+            self.pending = {k:v for k,v in self.pending.items() if v[0] > now}
+            preview = data['op'] == 'voiceTaskPreview'
+            if preview:
+                request = dict(change=data['change'], key=self.key, epoch=self.epoch)
+            else:
+                item = self.pending.pop(data.get('ticket'), None)
+                if not item:
+                    raise ValueError('确认已过期或已经使用，请重新查询。')
+                request = dict(approved=item[1])
+            try:
+                with directory(self.path) as fd:
+                    if identity(self.path, fd) != self.key:
+                        raise ValueError()
+                    result = subprocess.run([sys.executable, '-IB', str(Path(__file__).with_name('formal.py')), str(fd)],
+                                            pass_fds=(fd,), timeout=8, check=True, stderr=subprocess.DEVNULL,
+                                            input=json.dumps(request).encode(), stdout=subprocess.PIPE)
+                    response = json.loads(result.stdout)
+            except (OSError, ValueError, subprocess.SubprocessError):
+                raise ValueError('无法核实任务版本或写入结果，请先在正式工作台检查。') from None
+            if 'error' in response:
+                raise ValueError(response['error'])
+            if not preview:
+                return response
+            ticket = secrets.token_hex(24)
+            task = response['task']
+            if len(self.pending) >= 8:
+                self.pending.pop(next(iter(self.pending)))
+            self.pending[ticket] = (now+120, task)
+            return dict(ticket=ticket, before=response['before'], scene=task['scene'], title=task['title'],
+                        state=task['state'], text='' if response['before'] else task['text'])
 
     def cards(self, queries, zone, key):
         """Only the native chooser can grant a connection. A reconnect invalidates old previews."""

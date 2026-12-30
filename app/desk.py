@@ -162,7 +162,7 @@ def review_binding(obj,d,old=None):
         if scope:obj['scope']=scope
 
 
-def save(d,restored=None):
+def save(d,restored=None,*,store=None):
     k=d.get('id')
     old=read('任务',k) if k else {}
     if old:ensure_task(old,journal())
@@ -213,7 +213,7 @@ def save(d,restored=None):
     t['epoch']=old.get('epoch',1)+int(invalidate)
     if invalidate and t.get('handoff',{}).get('status')=='已回执':
         t['handoff'].update(status='已接收',receipt='',receiptRev=0)
-    return append('任务',t)
+    return (store or append)('任务',t)
 
 def run_context(op,tasks,packet=None):
     # Local versions and grants are bound to the user's preview, never sent as metadata.

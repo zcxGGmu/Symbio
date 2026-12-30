@@ -24,7 +24,7 @@ async function library(status){
    const records=await ctx.list(false)
    if(!ctx.current())return
    ctx.enable(records)
-   message('已只读连接正式工作台。可以问「我的任务」或「我读到哪儿了」。')
+   message('已连接正式工作台。可以问「我的任务」或「我读到哪儿了」。')
  }catch(error){if(ctx.current())message(error.message)}
 }
 const track=ctx=>'symbio.voice.notice.v1.'+(ctx.zone?'practice':ctx.source||'personal')
@@ -188,10 +188,10 @@ function markup({day,week,greet,icon}){
      <div id="vaContext"></div>
      <div id="vaStandby">
        <div class="va-about"><b id="vaCount">${completed}</b> 项视频任务已验收</div>
-       <p>${practice?'练习记录与个人资料分开保存。':linked?'查询正式工作台 · 只读，保存到语音版。':'使用语音版本机库。'}<br>同一问题出现两次时可提醒。</p>
+       <p>${practice?'练习记录与个人资料分开保存。':linked?'正式工作台 · 写入任务需逐次确认。':'使用语音版本机库。'}<br>同一问题出现两次时可提醒。</p>
        <button type="button" data-va="arm"></button>
        <button type="button" data-va="demo">${icon('play')}体验一次主动对话</button>
-       ${practice?'':'<button type="button" data-va="library">'+(linked?(remembered?'断开正式工作台并忘记':'断开正式工作台'):'连接正式工作台 · 只读')+'</button>'}
+       ${practice?'':'<button type="button" data-va="library">'+(linked?(remembered?'断开正式工作台并忘记':'断开正式工作台'):'连接正式工作台')+'</button>'}
      </div>
    </div>
    <div id="vaChat">
@@ -295,6 +295,14 @@ function mount(ctx){
    if(op==='retryPublic'&&session?.retry)answer('重试')
    if(op==='readPage'&&session?.lookup)answer('确认读取')
    if(op==='readHit'&&session?.results)answer('读第'+(Number(e.target.closest('[data-hit]').dataset.hit)+1)+'条')
+   if(op==='formalDraft'&&session?.draft?.kind==='任务'){
+     const {scene,value,text}=session.draft
+     reviewFormal(session,{kind:'create',scene,title:value,text})
+   }
+   if(op==='advance'&&session?.work?.linked){
+     const {scene,revision}=session.work
+     reviewFormal(session,{kind:'advance',scene,revision,index:Number(e.target.closest('[data-index]').dataset.index)})
+   }
    if(op==='editDraft'&&session?.draft)answer('打开草稿')
    if(op==='targetScene'&&session?.draft)answer(sc(e.target.closest('[data-target]').dataset.target))
    if(op==='agenda'){

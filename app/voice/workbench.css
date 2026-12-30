@@ -115,6 +115,7 @@ body:has(#vaModel[aria-expanded=true]) .mp-rail button:empty::before{content:att
 #shome #vaContext .va-plan{padding:0 0 0 18px;margin:9px 0 0}
 #shome #vaContext .va-plan li{margin:4px 0}
 #shome #vaContext .va-plan span{display:block;color:var(--glow)}
+.va-body{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;line-height:1.7;max-height:42vh;overflow:auto}
 #shome #vaContext .va-hit{border-top:1px solid var(--line);padding:7px 0;line-height:1.5}
 #shome #vaContext .va-hit b{display:block;font-size:12px;font-weight:520;color:#e1f6ff}
 #shome #vaContext .va-hit span{display:block;margin:3px 0}

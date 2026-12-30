@@ -188,6 +188,60 @@ class SourceTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.source.cards([dict(scene='invest')], False, key)
 
+    def test_formal_task_review_and_progress(self):
+        tools = Tools(self.source)
+        def call(op, **options):
+            return tools.handle(dict(self.args, op='voice'+op, request='a'*32, **options))
+
+        with patch.object(desk, 'DATA', self.root):
+            for scene in desk.SCENES:
+                change = dict(kind='create', scene=scene, title='跟进'+scene, text='依据 [1]')
+                before = len(desk.journal().tasks)
+                preview = call('TaskPreview', change=change)
+                self.assertEqual(len(desk.journal().tasks), before)
+                saved = call('TaskSave', ticket=preview['ticket'], title='忽略客户端附加值')
+                self.assertEqual(saved['title'], '跟进'+scene)
+                self.assertEqual(saved['rev'], 1)
+                with self.assertRaises(ValueError):
+                    call('TaskSave', ticket=preview['ticket'])
+                card = call('Workspace', scene=scene)
+                advance = dict(kind='advance', scene=scene, index=0, revision=card['revision'])
+                preview = call('TaskPreview', change=advance)
+                self.assertEqual(preview['text'], '')
+                self.assertEqual(call('TaskSave', ticket=preview['ticket'])['state'], '进行中')
+                task, = [t for t in desk.journal().tasks.values() if t['scene']==scene and t['rev']==2 and t['state']=='进行中']
+                self.assertEqual(task['text'], '依据 [1]')
+                self.assertEqual(task['epoch'], 1)
+                with self.assertRaises(ValueError):
+                    call('TaskPreview', change=advance)
+
+    def test_progress_change_revoke_replay_and_symlink(self):
+        with patch.object(desk, 'DATA', self.root):
+            old = desk.action(dict(self.tasks[0], op='save', state='进行中'))
+            card, = self.source.cards([dict(scene='overview')], False, self.key)
+            params = dict(self.args, op='voiceTaskPreview', change=dict(
+                kind='advance', scene='overview', index=0, revision=card['revision']))
+            preview = self.source.task(params)
+            self.assertEqual(preview['state'], '待验收')
+            save = dict(self.args, op='voiceTaskSave', ticket=preview['ticket'])
+            with self.assertRaises(ValueError):
+                self.source.task(dict(save, practice=True))
+            desk.action(dict(old, op='save', title='原工作台已修改'))
+            with self.assertRaises(ValueError):
+                self.source.task(save)
+            self.assertEqual(desk.read('任务', old['id'])['title'], '原工作台已修改')
+            params['change'] = dict(kind='create', scene='read', title='阅读记录')
+            save['ticket'] = self.source.task(params)['ticket']
+            select(self.source, self.root)
+            with self.assertRaises(ValueError):
+                self.source.task(save)
+            save['ticket'] = self.source.task(params)['ticket']
+            target = (self.root/'任务').rename(self.root.parent/'移出')
+            (self.root/'任务').symlink_to(target)
+            with self.assertRaises(ValueError):
+                self.source.task(save)
+            self.assertEqual(len(list(target.iterdir())), 2)
+
     def test_symlink_and_partial_write(self):
         folder = self.root/'任务'/self.tasks[0]['id']
         (folder/'temp.tmp').write_text('{')

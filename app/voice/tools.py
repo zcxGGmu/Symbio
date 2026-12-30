@@ -65,6 +65,8 @@ class Tools:
                     job['partial'] = (job['partial']+piece)[:600]
 
         try:
+            if op in ('voiceTaskPreview', 'voiceTaskSave') and self.source:
+                return self.source.task(data)
             if op == 'voicePlan':
                 return flows.execute(data.get('plan'), data, self.source, cancel, self.forecast(data))
             if op == 'voiceWorkspace':

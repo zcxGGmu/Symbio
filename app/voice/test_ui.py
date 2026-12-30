@@ -16,7 +16,7 @@ from voice.tools import Tools
 
 class LocalCards(Tools):
     def handle(self, data):
-        if data['op'] not in ('voiceWorkspace', 'voicePlan') or not (data.get('practice') is True or data.get('source')):
+        if data['op'] not in ('voiceWorkspace', 'voicePlan', 'voiceTaskPreview', 'voiceTaskSave') or not (data.get('practice') is True or data.get('source')):
             raise ValueError('仅可查询练习区。')
         return super().handle(data)
 

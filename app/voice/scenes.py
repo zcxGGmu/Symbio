@@ -193,11 +193,12 @@ def priority(item, today):
     return (4, ''), '可继续查看'
 
 
-def build_card(data, zone, journal):
+def build_card(data, zone, journal, *, items=None):
     scene, query = data.get('scene'), data.get('query', '')
     desk.check(isinstance(scene, str) and scene in LABELS, '请选择当前资料区和场景。')
     desk.check(isinstance(query, str) and len(query) <= 80 and (scene == 'knowledge' or not query), '请核对检索词。')
-    items = collect(scene, query, zone, journal)
+    if items is None:
+        items = collect(scene, query, zone, journal)
     if 'asOf' in data:
         items.sort(key=lambda item: priority(item, data['asOf'])[0])
     rows = items[:5]

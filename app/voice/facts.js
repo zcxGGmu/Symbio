@@ -5,8 +5,9 @@ function cancelRequest(s){
  api('voiceCancel',{request:s.request},s.zone).catch(()=>{})
  s.request=''
 }
+const requestID=()=>Array.from(crypto.getRandomValues(new Uint8Array(16)),v=>v.toString(16).padStart(2,'0')).join('')
 async function requestFor(s,op,data,ms){
- const request=Array.from(crypto.getRandomValues(new Uint8Array(16)),v=>v.toString(16).padStart(2,'0')).join('')
+ const request=requestID()
  s.request=request
  let timer
  try{

@@ -375,16 +375,16 @@ static NSURL *videoDownloadURL(NSString *path) {
             BOOL remember=NO;
             if([m.body[@"select"] isEqual:@YES]){
                 NSOpenPanel *panel=[NSOpenPanel openPanel];
-                panel.title=@"只读连接正式工作台";
+                panel.title=@"连接正式工作台";
                 NSString *formal=[NSHomeDirectory() stringByAppendingPathComponent:@"Library/Application Support/Symbio"];
                 if([NSFileManager.defaultManager fileExistsAtPath:formal])
                     panel.directoryURL=[NSURL fileURLWithPath:formal isDirectory:YES];
-                panel.message=@"选择正式工作台的「本地资料」或它的上级目录。可查九个场景的进度、知识库和有效偏好。资料不会自动发给模型。断开连接时会清除记忆。";
+                panel.message=@"选择正式工作台的「本地资料」或它的上级目录。可查九个场景的进度、知识库和有效偏好。写入任务需要逐次确认。资料不会自动发给模型。断开连接时会清除记忆。";
                 NSButton *saveLink=[NSButton checkboxWithTitle:@"记住此资料库，下次启动自动连接" target:nil action:nil];
                 [saveLink sizeToFit];
                 panel.accessoryView=saveLink;
                 panel.accessoryViewDisclosed=YES;
-                panel.prompt=@"只读连接";
+                panel.prompt=@"连接";
                 panel.canChooseDirectories=YES;panel.canChooseFiles=NO;
                 panel.canCreateDirectories=NO;panel.allowsMultipleSelection=NO;
                 if([panel runModal]!=NSModalResponseOK||!panel.URL.isFileURL)return;
