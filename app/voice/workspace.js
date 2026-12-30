@@ -197,7 +197,7 @@ function markup({day,week,greet,icon}){
        <button type="button" data-va="end">结束</button>
      </form>
    </div>
-   <div class="va-foot"><span id="vaLocal"></span><button type="button" data-va="motion" title="切换粒子动效"></button></div>
+   <div class="va-foot"><button id="vaModel" data-va="model" aria-label="对话模型与隐私"></button><span id="vaLocal"></span><button type="button" data-va="motion" title="切换粒子动效"></button></div>
  </section>`
 }
 function paint(){
@@ -208,8 +208,12 @@ function paint(){
  root.dataset.phase=phase
  $('vaStatus').textContent=labels[phase]+' · '+(s?.mic?s.typing?'麦克风开启，暂停转写':s.duplex?'麦克风开启，可直接插话':'麦克风开启，按空格打断':s?.requestMic&&!s.ready?'正在开启麦克风':'麦克风关闭')
  $('vaHeard').textContent=s?.partial||s?.heard?'你　'+(s.partial||s.heard):''
- $('vaCaption').textContent=s?.partial?'':s?s.soundError?'播报不可用 · '+s.line:phase==='thinking'?(s.route||'正在核对你的问题')+'…':s.line||'':lastMessage||'有什么想一起看看的？'
- $('vaLocal').textContent=s?.route||(modelReady?'本机处理 · Qwen3':'本机处理')
+ $('vaCaption').textContent=s?.partial?'':s?s.soundError?'播报不可用 · '+s.line:phase==='thinking'?s.stream||(s.route||'正在核对你的问题')+'…':s.line||'':lastMessage||'有什么想一起看看的？'
+ $('vaModel').hidden=!!s
+ $('vaModel').textContent=modelName(voiceChoices.get(desk.zone))+' ▾'
+ $('vaModel').title='对话模型与隐私 · '+modelName(voiceChoices.get(desk.zone))
+ $('vaLocal').hidden=!s
+ $('vaLocal').textContent=s?.route||(s?.item?'本机工作记录':modelReady?'本机处理 · Qwen3':'本机处理')
  el('mic').disabled=!!s&&!s.ready
  el('motion').textContent=still?'恢复动效':'暂停动效'
  el('arm').textContent=armed()?'主动语音已开启 · 暂停':'开启主动语音'
@@ -223,7 +227,7 @@ function paint(){
  $('vaContext').innerHTML=s?.card||(s?(item?`<h3>${html(item.pattern.topic)}</h3>
    ${records.slice(0,2).map((t,i)=>`<div class="va-proof"><span>0${i+1}　已验收 · v${t.rev}</span><b>${html(clip(t.title,30))}</b></div>`).join('')}
    <div class="va-actions"><button data-va="why">为什么</button>${item.readOnly?'<span>只读</span>':'<button data-va="draft">起草候选</button>'}</div>`:
-   '<h3>本机对话</h3><p>直接说话，或在下方输入问题。说「结束对话」回到粒子环。</p>'):'')
+   '<h3>'+html(modelName(s.choice))+'</h3><p>直接说话，或在下方输入问题。说「结束对话」回到粒子环。</p>'):'')
 }
 function mount(ctx){
  if(desk){
@@ -255,6 +259,9 @@ function mount(ctx){
    if(op==='library'&&!ctx.zone&&!session&&!permission){
      window.webkit.messageHandlers.voice.postMessage({op:'library',select:!sourceId})
    }
+   if(op==='model')chooseVoiceModel()
+   if(op==='approve'&&session?.preview)answer('确认发送')
+   if(op==='omit'&&session?.preview)answer('仅本题')
    if(op==='weather')answer('确认查询')
    if(op==='retryWeather')answer('再查一次')
    if(op==='why')answer('为什么？')

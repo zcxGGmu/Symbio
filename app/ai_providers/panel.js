@@ -485,6 +485,10 @@ const AiPanel=(()=>{
    }
  }
  return {mount,select,active,hide,insert,hasDraft,running,knowledgeOptions,
+   preference(scene,practice){
+     const s=state(scene,practice)
+     return {backend:s.backend,...pick(s)}
+   },
    modelsChanged:revision=>!!visible&&group(visible,'dsh')?.revision!==revision,
    async refresh(){
      if(!visible||visible.job||visible.confirmation||visible.saving)return false

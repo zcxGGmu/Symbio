@@ -1,5 +1,6 @@
 // One request belongs to one turn. A stop, a new question or leaving home revokes it.
 function cancelRequest(s){
+ s.sentences=null;s.stream=''
  if(!s.request)return
  api('voiceCancel',{request:s.request},s.zone).catch(()=>{})
  s.request=''

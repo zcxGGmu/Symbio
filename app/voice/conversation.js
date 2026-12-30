@@ -52,10 +52,15 @@ function signal(id,event,value){
    break
  case 'playFailed':
    if((s.automatic||s.trial)&&!s.announced)announced(s)
-   s.soundError=true
+   s.soundError=true;s.sentences=null
    listen()
    break
- case 'played':if(chat.phase==='speaking')listen();break
+ case 'played':
+   if(chat.phase==='speaking'){
+     if(s.sentences?.length){phase('buffering');bridge(s.id,'speak',s.sentences.shift())}
+     else listen()
+   }
+   break
  case 'cut':
    if(!s.typing){cancelRequest(s);s.turn++;s.asking=false;listen()}
    break
@@ -70,9 +75,7 @@ function signal(id,event,value){
  case 'model':
    if(chat.phase==='thinking'&&s.asking){
      s.asking=false
-     const text=String(value||'').replace(/<think>[\s\S]*?<\/think>/gi,'').replace(/<[^>]*>/g,'').replace(/[*#_`~]/g,'')
-     const reply=/已(经)?(提[交炼]|保存|删除|执行|提醒|设置|写入|发送|完成|安排|修改|创建|记录|记住|添加)/.test(text)?
-       '我只能提供建议。实际保存需要你在工作台确认。':text
+     const reply=modelText(value)
      speak(clip(reply,140)||'这次本机模型没有给出答案。你可以换个问法。')
    }
    break
@@ -119,7 +122,7 @@ async function verify(s,turn){
 function begin(item,mic,{automatic=false,gate=()=>true,text='',trial=false}={}){
  if(!desk?.current()||session||permission||!gate()||document.querySelector('dialog[open]'))return
  clearTimeout(fallTimer)
- const s=session={id:nextID(),zone:desk.zone,item,automatic,gate,trial,text,requestMic:mic,turn:0,history:[],partial:'',mic:false,ready:false,
+ const s=session={id:nextID(),zone:desk.zone,choice:voiceChoices.get(desk.zone),confirmed:[],item,automatic,gate,trial,text,requestMic:mic,turn:0,history:[],partial:'',mic:false,ready:false,
    line:'',heard:'',duplex:false,typing:false,announced:false}
  lastMessage=''
  deadline(s,24000)
@@ -138,14 +141,14 @@ async function openTurn(s){
    else speak('我在。你想聊点什么？')
  }catch{if(current(s,turn))end('暂时无法核对工作记录，已停止。')}
 }
-function speak(text){
+function speak(text,firstSentence){
  const s=session
  if(!s)return
  s.partial='';s.line=clip(text,205);s.typing=false
  s.history.push({role:'assistant',text:s.line})
  phase('buffering')
  deadline(s,65000)
- bridge(s.id,'speak',s.line)
+ bridge(s.id,'speak',firstSentence||s.line)
 }
 function listen(){
  const s=session
@@ -194,13 +197,18 @@ async function answer(raw){
  let name=actionOf(text,!!s.item)
  if(name==='why'&&s.line?.includes('起草一条候选')&&/^(好|可以|是的|行|要)/.test(text))name='draft'
  if(name==='end'){end('对话已结束 · 麦克风关闭');return}
- if(name!=='repeat'){s.card='';s.route=''}
+ const preview=s.preview
+ if(name!=='repeat'){s.card='';s.route='';s.preview=null}
  if(name==='stop'){s.line='已暂停，请继续说。';listen();return}
  phase('thinking')
  deadline(s,37000)
  try{
    const items=await verify(s,turn)
    if(!items||!current(s,turn))return
+   if(preview&&/^(确认发送|仅本题)[。！!？?]?$/.test(text.replace(/\s/g,''))){
+     if(text.startsWith('仅'))return previewModel(s,turn,preview.data.question,[])
+     return sendModel(s,turn,preview)
+   }
    if(!['repeat','later','mute','draft'].includes(name)&&await facts(s,turn,text))return
    if(!current(s,turn))return
    const {pattern:p,records:rows}=s.item||{}
@@ -225,8 +233,10 @@ async function answer(raw){
      desk.feedback(s.item,name,items)
      end(name==='later'?'已推迟 10 分钟 · 回到首页后再提醒':'已静默本组 · 麦克风关闭')
      break
-   default:ask(s)
+   default:
+     if(s.choice)return previewModel(s,turn,text)
+     ask(s)
    }
  }catch(error){if(current(s,turn))end('未能完成核对，请重试。')}
 }
-function ask(s){s.asking=true;bridge(s.id,'ask',promptFor(s))}
+function ask(s){s.route='本机 · Qwen3';paint();s.asking=true;bridge(s.id,'ask',promptFor(s))}

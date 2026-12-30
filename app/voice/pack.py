@@ -14,7 +14,7 @@ UI = ROOT/'prototypes/voice-a/ui'
 
 def script(qa=False):
     parts = [UI/(name+'.js') for name in ('mesh', 'renderer', 'particles')]
-    parts += [HERE/(name+'.js') for name in ('facts','conversation','workspace')]
+    parts += [HERE/(name+'.js') for name in ('facts','models','conversation','workspace')]
     code = '\n'.join(p.read_text() for p in parts)
     code = 'const cities='+json.dumps(list(runpy.run_path(str(HERE/'weather.py'))['CITIES']))+'\n'+code
     return "'use strict'\nwindow.VoiceA=(()=>{\nconst synthetic="+('true' if qa else 'false')+"\n"+code+"\nreturn {markup,mount,signal,synthetic,library,sourceId:()=>sourceId}\n})()\n"
@@ -31,7 +31,7 @@ def page(source):
 def pack(dest, mode):
     manifest = runpy.run_path(str(APP/'packaging/build.py'))
     files = ['app/'+name for name in manifest['APP_FILES']]
-    files += ['app/voice/desktop.py','app/voice/source.py','app/voice/tools.py','app/voice/weather.py','dsh-core/dsh_route.py','dsh-core/remote.yml','workspace/AGENTS.md',
+    files += ['app/voice/desktop.py','app/voice/source.py','app/voice/tools.py','app/voice/models.py','app/voice/weather.py','dsh-core/dsh_route.py','dsh-core/remote.yml','workspace/AGENTS.md',
               'docs/system-blueprint.html','docs/github-project-comparison.html']
     files += [f'workspace/.dsh/skills/desk-{name}/SKILL.md' for name in manifest['SCENES']]
     payload = dest/'Resources/payload'
