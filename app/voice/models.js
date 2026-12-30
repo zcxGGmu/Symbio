@@ -69,7 +69,7 @@ async function chooseVoiceModel(){
    if(session){
      const s=session
      if(s.ready)interrupt()
-     s.continuous=null;s.choice=choice;s.confirmed=[];s.history=[];s.preview=null;s.card='';s.stream=''
+     s.work=null;s.continuous=null;s.choice=choice;s.confirmed=[];s.history=[];s.preview=null;s.card='';s.stream=''
      s.route='已切换模型';s.line=note;s.waitWeather=false;s.fallback=false;s.soundError=false
      if(s.report)showForecast(s,s.report)
      paint()
@@ -90,7 +90,7 @@ function revokeContinuous(){
  s.line='已停止连续发送。下一次问答会先给你预览。'
  paint()
 }
-async function previewModel(s,turn,question,history=s.confirmed,report=null){
+async function previewModel(s,turn,question,history=s.confirmed,report=null,work=null){
  const groups=await desk.models
  if(!current(s,turn))return
  if(!s.choice.model||s.choice.error)s.choice=resolveVoice(s.choice,groups)
@@ -101,6 +101,7 @@ async function previewModel(s,turn,question,history=s.confirmed,report=null){
    return
  }
  const data={...s.choice,question,history:history.slice(-2)}
+ if(work)data.material={scene:work.scene,query:work.query,revision:work.revision}
  if(report)data.forecastId=report.forecastId
  s.route='核对模型'
  paint()
@@ -108,9 +109,9 @@ async function previewModel(s,turn,question,history=s.confirmed,report=null){
    const view=await requestFor(s,'voicePreview',data,8000)
    if(!current(s,turn))return
    if(!view.ticket)throw Error(view.runtime?.error||'请先配置工作台模型。')
-   const scope=report?null:view.voiceScope
-   const preview={data,ticket:view.ticket,report,scope}
-   if(!report&&s.continuous){
+   const scope=report||work?null:view.voiceScope
+   const preview={data,ticket:view.ticket,report,work,scope}
+   if(!report&&!work&&s.continuous){
      if(scope&&s.continuous===scope)return sendModel(s,turn,preview)
      s.continuous=null
      if(data.history.length)return previewModel(s,turn,question,[])
@@ -156,9 +157,11 @@ async function sendModel(s,turn,preview){
    if(!current(s,turn))return
    const reply=clip(modelText(value.text),195)
    if(!reply)throw Error('没有可播报的文字。')
-   s.confirmed=preview.report?[]:[...data.history,{question:data.question,reply}].slice(-2)
+   s.confirmed=preview.report||preview.work?[]:[...data.history,{question:data.question,reply}].slice(-2)
    s.route=s.choice.backend==='codex'?'Codex 回答':'DSH 回答'
-   if(preview.report){
+   if(preview.work){
+     factCard(s,modelName(s.choice),'AI 建议 · 仅依据本次确认的「'+preview.work.label+'」摘要。')
+   }else if(preview.report){
      const r=preview.report
      factCard(s,modelName(s.choice),'AI 建议 · 依据'+r.city+'预报，'+r.checked+' 查询',
        '<a href="'+html(r.url)+'" rel="noreferrer">Open-Meteo ↗</a>')

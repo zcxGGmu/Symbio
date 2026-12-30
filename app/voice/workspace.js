@@ -286,6 +286,8 @@ function mount(ctx){
    if(op==='retryPublic'&&session?.retry)answer('重试')
    if(op==='readPage'&&session?.lookup)answer('确认读取')
    if(op==='readHit'&&session?.results)answer('读第'+(Number(e.target.closest('[data-hit]').dataset.hit)+1)+'条')
+   if(op==='summarize'&&session?.work)answer('梳理进度')
+   if(op==='openScene'&&session?.work)openScene(session.work.scene)
    if(op==='weather')answer('确认查询')
    if(op==='explainWeather'&&session?.report)answer('给些出行和穿衣建议')
    if(op==='retryWeather')answer('再查一次')

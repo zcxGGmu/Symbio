@@ -208,18 +208,20 @@ async function answer(raw,authorizeScope=null){
  const preview=s.preview
  if(name!=='repeat'){s.card='';s.route='';s.preview=null}
  if(['stop','later','mute','draft'].includes(name)||/https?:\/\//i.test(text))s.waitWeather=false
- if(name==='stop'){s.continuous=null;s.lookup=s.retry=null;s.line='已暂停，请继续说。';listen();return}
+ if(name==='stop'){s.work=null;s.continuous=null;s.lookup=s.retry=null;s.line='已暂停，请继续说。';listen();return}
  phase('thinking')
  deadline(s,37000)
  try{
    const items=await verify(s,turn)
    if(!items||!current(s,turn))return
    if(preview&&/^(确认发送|仅本题)[。！!？?]?$/.test(text.replace(/\s/g,''))){
-     if(text.startsWith('仅'))return previewModel(s,turn,preview.data.question,[])
+     if(text.startsWith('仅')&&preview.data.history.length)return previewModel(s,turn,preview.data.question,[])
+     if(!text.startsWith('确认')){speak('这次没有发送。');return}
      if(authorizeScope&&authorizeScope===preview.scope)s.continuous=authorizeScope
      return sendModel(s,turn,preview)
    }
    if(!['repeat','later','mute','draft'].includes(name)){
+     if(await sceneIntent(s,turn,text)||!current(s,turn))return
      if(!/https?:\/\//i.test(text)&&await facts(s,turn,text)){
        if(current(s,turn))s.lookup=s.retry=s.article=s.results=null
        return

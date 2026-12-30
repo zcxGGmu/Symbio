@@ -216,6 +216,8 @@ async function run(){
      if(!body.op.startsWith('voice'))return r.fallback()
      if(body.op==='voiceModels')return r.fulfill({json:{groups}})
      requests.push(body)
+     if(body.op==='voiceWorkspace')return r.fulfill({json:{scene:body.scene,label:'书籍阅读',query:body.query||'',revision:'v3',total:1,
+       rows:[{title:'潮汐观测簿',detail:'读到第 8 段，共 26 段'}]}})
      if(body.op==='voicePreview')return r.fulfill({json:{ticket:'single',voiceScope:scope,prompt:body.question,instructions:'测试指令',
        runtime:{provider:'测试服务',model:body.model}}})
      if(body.op==='voiceProgress')return r.fulfill({json:{partial:'流式草稿'}})
@@ -346,6 +348,24 @@ async function run(){
    await heard('停止连续发送。')
    await wait('#vaCaption:has-text("已停止连续发送")')
    assert.equal(requests.length,count)
+   await typed('我读到哪儿了')
+   await wait('[data-va=summarize]')
+   assert.equal(requests.at(-1).op,'voiceWorkspace')
+   assert.equal(requests.at(-1).scene,'read')
+   await shot('workspace-reading')
+   await press('[data-va=summarize]')
+   await wait('[data-va=approve]')
+   assert.equal(await page.locator('[data-va=continuous]').count(),0)
+   assert.deepEqual(requests.at(-1).material,{scene:'read',query:'',revision:'v3'})
+   assert.deepEqual(requests.at(-1).history,[])
+   await press('[data-va=approve]')
+   await wait('#vaContext:has-text("仅依据本次确认")')
+   for(const [phrase,scene] of [['我的任务','overview'],['投资研究进展','invest'],['视频制作进度','video'],['知识库查潮汐','knowledge'],['我的偏好','preferences']]){
+     await typed(phrase)
+     await wait('[data-va=summarize]')
+     assert.equal(requests.at(-1).scene,scene)
+     if(scene==='knowledge')assert.equal(requests.at(-1).query,'潮汐')
+   }
    await typed('重新开始')
    await wait('[data-va=continuous]')
    await press('[data-va=continuous]')

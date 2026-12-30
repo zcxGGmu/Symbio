@@ -30,6 +30,34 @@ class VoiceModels(unittest.TestCase):
     def call(self, name, **args):
         return self.tools.handle(dict(self.base, op='voice'+name, **args))
 
+    def test_workspace_rebuilt_with_no_history_and_rechecked_after_generation(self):
+        def save(name):
+            config = desk.SCENES['video']
+            desk.action(dict(op='save', practice=True, scene='video', title=name, state='进行中',
+                             step=config['steps'][0], fields=['内部素材', '', '', '']))
+        save('海边旁白')
+        card = self.call('Workspace', scene='video')
+        ref = {k: card[k] for k in ('scene', 'query', 'revision')}
+        view = self.call('Preview', material=ref, rows=['伪造标题'])
+        self.assertIn('海边旁白', view['prompt'])
+        self.assertNotIn('voiceScope', view)
+        for private in ['内部素材', '伪造标题', card['revision']]:
+            self.assertNotIn(private, str(view))
+        for patch_data in [dict(practice=False), dict(history=[dict(question='问题', reply='回复')]),
+                           dict(material=dict(ref, rows=[])), dict(forecastId='stale')]:
+            with self.assertRaises(ValueError):
+                self.call('Preview', **dict(dict(material=ref), **patch_data))
+        with patch.object(dsh, 'complete', return_value='简短建议') as send:
+            self.assertEqual(self.call('Send', material=ref, ticket=view['ticket'])['text'], '简短建议')
+            self.assertEqual(send.call_args.args[1], view['prompt'])
+            view = self.call('Preview', material=ref)
+            send.side_effect = lambda *args, **kw: save('更新') or '过时建议'
+            with self.assertRaisesRegex(ValueError, '记录已变化'):
+                self.call('Send', material=ref, ticket=view['ticket'])
+            with self.assertRaisesRegex(ValueError, '记录已变化'):
+                self.call('Preview', material=ref)
+            self.assertEqual(send.call_count, 2)
+
     def test_private_preview_and_two_backends(self):
         groups = self.call('Models')['groups']
         self.assertEqual({g['id'] for g in groups}, {'codex', 'dsh'})
