@@ -83,6 +83,18 @@ extension SymbioVoice{
       await snap("answer")
       await feed("帮我想一句关于海边的开场白。")
       await wait("document.querySelector('#vaDesk')?.dataset.phase==='speaking'&&!document.querySelector('#vaCaption').textContent.includes('次验收')",32)
+      if FileManager.default.fileExists(atPath:artifacts.appendingPathComponent("live-weather").path){
+        await feed("最近南京天气如何？")
+        await wait("!!document.querySelector('[data-va=weather]')",8)
+        _=await js("document.querySelector('[data-va=weather]').click();true")
+        for (question,city) in [("","南京"),("明天呢？","南京"),("那上海呢？","上海")] {
+          if !question.isEmpty {await feed(question)}
+          let expected = question.isEmpty ? "南京目前" : city+"明天"
+          await wait("document.querySelector('#vaDesk')?.dataset.phase==='speaking'&&document.querySelector('#vaCaption').textContent.includes('\(expected)')&&!!document.querySelector('#vaContext a')",18)
+          trace("forecast",await js("document.querySelector('#vaCaption').innerText"))
+          await snap("weather-"+expected)
+        }
+      }
       await feed("结束对话。")
       await wait("document.querySelector('#vaDesk')?.dataset.phase==='idle'&&document.querySelector('.soul')?.dataset.pose==='ring'",8)
       await pause(0.6)

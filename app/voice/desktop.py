@@ -32,6 +32,8 @@ def main():
             http = server.ThreadingHTTPServer(('127.0.0.1', 18765 if qa else 18764), server.Local)
         except OSError:
             sys.exit(48)
+        from voice.tools import Tools
+        http.voice_tools = Tools()
         http.voice_source = Source()
         http.daemon_threads = False
         http.desktop_key = secrets.token_hex(32)

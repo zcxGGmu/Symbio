@@ -14,7 +14,11 @@ def run():
     if not (APP/'Resources/payload/app/voice/synthetic').is_file():
         raise SystemExit('Build the QA flavor first.')
     with tempfile.TemporaryDirectory(prefix='symbio-voice-') as tmp:
-        for text in CASES:
+        live = os.environ.get('SYMBIO_TEST_WEATHER') == '1'
+        if live:
+            (Path(tmp)/'live-weather').touch()
+        cases = CASES + (['最近南京天气如何？', '明天呢？', '那上海呢？'] if live else [])
+        for text in cases:
             subprocess.run(['say','-v','Tingting','-o',text+'.aiff',text],cwd=tmp,check=True)
         result = subprocess.run([APP/'MacOS/Symbio'],cwd=tmp,timeout=145,text=True,
                                 stdout=subprocess.PIPE,stderr=subprocess.STDOUT)
@@ -24,7 +28,8 @@ def run():
             out.mkdir(exist_ok=True,parents=True)
             for image in Path(tmp).glob('*.png'):
                 shutil.copyfile(image,out/image.name)
-        if (result.returncode or log.count('["heard",') != 5 or log.count('["cut", true]') < 3
+        if (result.returncode or log.count('["heard",') != len(cases) or (live and log.count('["forecast",') != 3)
+                or log.count('["cut", true]') < 3
                 or '["evidence", "第2项' not in log or '["model", "' not in log
                 or '["model", ""]' in log or '["end", false, false, "ring"]' not in log
                 or any('["'+key+'",' in log for key in ('failed','timeout','playFailed','setup error'))):

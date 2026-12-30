@@ -57,10 +57,11 @@ function signal(id,event,value){
    break
  case 'played':if(chat.phase==='speaking')listen();break
  case 'cut':
-   if(!s.typing){s.turn++;s.asking=false;listen()}
+   if(!s.typing){cancelRequest(s);s.turn++;s.asking=false;listen()}
    break
  case 'partial':
    if(s.typing)return
+   if(s.request){cancelRequest(s);s.turn++}
    s.partial=value;listen()
    break
  case 'heard':
@@ -92,6 +93,7 @@ function end(note='',instant=false){
  const s=session
  session=null
  if(s){
+   cancelRequest(s)
    clearTimeout(s.raise);clearTimeout(s.timeout)
    bridge(s.id,'end')
  }
@@ -117,7 +119,7 @@ async function verify(s,turn){
 function begin(item,mic,{automatic=false,gate=()=>true,text='',trial=false}={}){
  if(!desk?.current()||session||permission||!gate()||document.querySelector('dialog[open]'))return
  clearTimeout(fallTimer)
- const s=session={id:nextID(),item,automatic,gate,trial,text,requestMic:mic,turn:0,history:[],partial:'',mic:false,ready:false,
+ const s=session={id:nextID(),zone:desk.zone,item,automatic,gate,trial,text,requestMic:mic,turn:0,history:[],partial:'',mic:false,ready:false,
    line:'',heard:'',duplex:false,typing:false,announced:false}
  lastMessage=''
  deadline(s,24000)
@@ -154,6 +156,7 @@ function listen(){
 function interrupt(typing=false){
  const s=session
  if(!s?.ready)return
+ cancelRequest(s)
  s.turn++;s.typing=typing;s.asking=false;s.partial=''
  clearTimeout(s.raise)
  bridge(s.id,'interrupt',typing?'type':'')
@@ -169,7 +172,7 @@ function promptFor(s){
 function actionOf(message,hasItem){
  const k=message.replace(/[^\p{L}\p{N}]/gu,'').replace(/^(等一下|等下|等等|停一下|停一停)(?=.)/,'')
  if(/^(好[的了吧]?|嗯|行|可以|那|谢谢你?|就这样|先这样|没事了|请|我们|你|帮我|现在)*(结束(这次|本次|本轮)?(对话|会话|交流|聊天|通话|语音)?(吧|了)?|再见|到此为止|退下吧|回到粒子环|不用了|先这样吧|别说了|关闭麦克风|没事了)$/.test(k))return 'end'
- if(/^(等一下|等下|等等|暂停|停一下|停下|打断|停|等一等|别急)$/.test(k))return 'stop'
+ if(/^(等一下|等下|等等|暂停|停一下|停下|打断|停|取消|算了不用查了|不用查了|停止查询|等一等|别急)$/.test(k))return 'stop'
  if(/再说一遍|重复一遍|没听清|接着说|^继续$/.test(k))return 'repeat'
  if(!hasItem)return 'ask'
  if(/^(那|好[的了]?|嗯|请|你|这[个条组次]|帮我|先|就)*(稍后|晚点|待会儿?|一会儿?|过一会儿?|[十1１][0０]?分钟后)(再)?(叫我|提醒我?|跟我说|说|聊|问我?|提醒一下)?(吧|好吗)?$/.test(k))return 'later'
@@ -191,12 +194,15 @@ async function answer(raw){
  let name=actionOf(text,!!s.item)
  if(name==='why'&&s.line?.includes('起草一条候选')&&/^(好|可以|是的|行|要)/.test(text))name='draft'
  if(name==='end'){end('对话已结束 · 麦克风关闭');return}
+ if(name!=='repeat'){s.card='';s.route=''}
  if(name==='stop'){s.line='已暂停，请继续说。';listen();return}
  phase('thinking')
  deadline(s,37000)
  try{
    const items=await verify(s,turn)
    if(!items||!current(s,turn))return
+   if(!['repeat','later','mute','draft'].includes(name)&&await facts(s,turn,text))return
+   if(!current(s,turn))return
    const {pattern:p,records:rows}=s.item||{}
    const describe=(r,i)=>`第${i+1}项，${clip(r.title,35)}。${r.fix?'你记录的调整是，'+clip(r.fix,62):'当时没有记录调整。'}`
    switch(name){

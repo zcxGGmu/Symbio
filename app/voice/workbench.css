@@ -85,3 +85,11 @@
 }
 #shome #vaDesk #vaStandby [data-va=library]{font-size:12px;background:none;border:none;color:#abd4e7;margin-top:1px;padding:4px 8px}
 #shome #vaContext .va-actions span{align-self:center;color:var(--copy);font-size:12px}
+#shome #vaContext{color:var(--copy);font-size:11px;line-height:1.6;overflow-wrap:anywhere}
+#shome #vaContext p{margin:5px 0 8px}
+#shome #vaContext a{color:var(--glow);text-decoration:none}
+#shome #vaContext a:hover{text-decoration:underline}
+#shome #vaContext .va-day{display:flex;gap:4px;justify-content:space-between;align-items:center;flex-wrap:wrap;border-bottom:1px solid var(--line);padding:3px 0}
+#shome #vaContext .va-day b{font-weight:550;color:#e1f6ff}
+#shome #vaContext .va-day:last-of-type{margin-bottom:7px}
+#shome #vaDesk:not([data-phase=idle]) .va-right{max-height:62%;overflow:auto;top:35%}

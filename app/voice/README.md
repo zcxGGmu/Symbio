@@ -18,6 +18,12 @@
 4. 说「十分钟后再提醒我」「本组不再提示」或「起草候选」。前两项只更新本区的提醒偏好。起草会关麦并进入原来的候选确认表，提交后仍要单独批准。说「结束对话」、按 Esc 或点「结束」可收环。
 5. 播放时直接插话需要设备支持回声处理。遇到外放串音请戴耳机。没有回声处理时，按空格或点「打断」再说。切走应用、离开首页、弹窗、设备中断或等待回复超时会结束对话。单轮最多五分钟。正在键入时暂停转写，麦克风仍保持打开。
 
+## 实时天气与时钟
+
+在首页点击粒子环或输入「最近南京天气如何」。首次查询按「允许查天气」或说「确认查询」，有效期到本轮对话结束。之后可问「明天呢」「那上海呢」「周末下午呢」「数据是什么时候更新的」。右侧显示城市、估算时刻、最高降水概率、查询时间及可打开的数据来源。可说「停一下」或点击打断，旧结果失效。「现在几点了」「今天星期几」读取本机时钟。
+
+天气工具只对 [列表中的城市](weather.py) 发送预设中心坐标和预报字段，不发送设备位置、语音、转写或工作记录。使用 [Open-Meteo 预报](https://open-meteo.com/en/docs) 的天气模型估算和预报，北京时间显示。数据时刻并非气象站实测时刻或服务发布时间。当前估算超过一小时、日期或坐标不符、数据缺失及超时均不播报数值。时段查询覆盖上午 8 至 11 点、下午 13 至 17 点和晚上 18 至 22 点的整点。
+
 ## 让它观察自己的工作
 
 回到需要的资料区，选「开启主动语音」。每区单独同意，本次应用运行有效。已存在的重复问题只留在「共生观察」中，可以点「语音聊聊」。待机时不收音，不保存麦克风音频或对话转写。
@@ -40,11 +46,13 @@
 ```sh
 python3 prototypes/voice-a/deps.py --fetch
 bash app/voice/build.sh release
-(cd app && python3 -B -m unittest voice.test_source)
+(cd app && python3 -B -m unittest voice.test_source voice.test_weather)
 python3 -B app/voice/test_ui.py
 python3 -B app/voice/test_ui.py --orbit
 bash app/voice/build.sh qa
 python3 -B app/voice/test_native.py
+# 额外进行三轮真实天气查询，仅发送预设的南京、上海坐标和预报参数
+SYMBIO_TEST_WEATHER=1 python3 -B app/voice/test_native.py
 ```
 
 仅首次缺少依赖时执行 fetch。构建产物位于 prototypes/voice-a/build/workbench-release/Symbio-Voice-Desk.app。网页回归需要 Playwright，可设 CHROMIUM_PATH。加 --orbit 检查两种明暗模式、三套界面、宽窄布局、九个工作场景和样式加载失败的回退。原生验证独立使用 18765 端口，会打开临时窗口，在测试构建内模拟前台与动画时钟，避免被遮挡时 WebKit 暂停渲染。页面可见性门槛在单独的网页回归中验证。原生验证将五段合成语句直接送入识别器，输出混音静音，使用临时资料，不测试物理扬声器的回声消除效果。QA 入口不会编译进体验构建。

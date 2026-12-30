@@ -147,7 +147,7 @@ function confirmVoice(trial){
   '仅对当前资料区生效，退出应用后重新授权。已有观察保留在列表中。发现新的重复问题时，共生会在首页停顿 8 秒后主动开口。'
  ctx.show(trial?'体验一次主动对话':'开启主动语音','sprout',
   `<div id="vaConsent"><p class="hpara">${desc}</p>
-   <p class="hpara">允许使用麦克风后，语音会话期间可直接回答和打断。待机时不收音。切走窗口、说「结束对话」或长时间没有回应会关麦。语音在本机处理，不保存录音。</p>
+   <p class="hpara">允许使用麦克风后，语音会话期间可直接回答和打断。待机时不收音。切走窗口、说「结束对话」或长时间没有回应会关麦。语音在本机识别，不保存录音。联网查询需单独确认。</p>
    <div class="hactions">${trial?'<button class="hbtn" data-allow="text">只听和打字</button>':''}
    <button class="hbtn hmain" data-allow="mic">${trial?'开始语音练习':'允许主动语音'}</button></div></div>`)
  $('vaConsent').onclick=e=>{
@@ -208,8 +208,8 @@ function paint(){
  root.dataset.phase=phase
  $('vaStatus').textContent=labels[phase]+' · '+(s?.mic?s.typing?'麦克风开启，暂停转写':s.duplex?'麦克风开启，可直接插话':'麦克风开启，按空格打断':s?.requestMic&&!s.ready?'正在开启麦克风':'麦克风关闭')
  $('vaHeard').textContent=s?.partial||s?.heard?'你　'+(s.partial||s.heard):''
- $('vaCaption').textContent=s?.partial?'':s?s.soundError?'播报不可用 · '+s.line:phase==='thinking'?'正在核对你的问题…':s.line||'':lastMessage||'有什么想一起看看的？'
- $('vaLocal').textContent=modelReady?'本机处理 · Qwen3':'本机处理'
+ $('vaCaption').textContent=s?.partial?'':s?s.soundError?'播报不可用 · '+s.line:phase==='thinking'?(s.route||'正在核对你的问题')+'…':s.line||'':lastMessage||'有什么想一起看看的？'
+ $('vaLocal').textContent=s?.route||(modelReady?'本机处理 · Qwen3':'本机处理')
  el('mic').disabled=!!s&&!s.ready
  el('motion').textContent=still?'恢复动效':'暂停动效'
  el('arm').textContent=armed()?'主动语音已开启 · 暂停':'开启主动语音'
@@ -220,10 +220,10 @@ function paint(){
  $('vaText').placeholder=s?.mic?'直接说话，或输入文字':s?'输入文字，按回车发送':'点击粒子环说话，或输入问题'
  const item=s?.item,records=item?.records||[]
  $('vaStandby').hidden=!!s
- $('vaContext').innerHTML=s?(item?`<h3>${html(item.pattern.topic)}</h3>
+ $('vaContext').innerHTML=s?.card||(s?(item?`<h3>${html(item.pattern.topic)}</h3>
    ${records.slice(0,2).map((t,i)=>`<div class="va-proof"><span>0${i+1}　已验收 · v${t.rev}</span><b>${html(clip(t.title,30))}</b></div>`).join('')}
    <div class="va-actions"><button data-va="why">为什么</button>${item.readOnly?'<span>只读</span>':'<button data-va="draft">起草候选</button>'}</div>`:
-   '<h3>本机对话</h3><p>直接说话，或在下方输入问题。说「结束对话」回到粒子环。</p>'):''
+   '<h3>本机对话</h3><p>直接说话，或在下方输入问题。说「结束对话」回到粒子环。</p>'):'')
 }
 function mount(ctx){
  if(desk){
@@ -255,6 +255,8 @@ function mount(ctx){
    if(op==='library'&&!ctx.zone&&!session&&!permission){
      window.webkit.messageHandlers.voice.postMessage({op:'library',select:!sourceId})
    }
+   if(op==='weather')answer('确认查询')
+   if(op==='retryWeather')answer('再查一次')
    if(op==='why')answer('为什么？')
    if(op==='draft')answer('起草候选')
    if(op==='end')end('对话已结束 · 麦克风关闭')
