@@ -1,0 +1,34 @@
+/* Use the same palette, type scale and modal controls as the rest of Home. */
+#shome #hcontent [data-home=hub]{color:var(--jadeH);font-weight:550}
+#shome #hmodal:has(#hub){width:min(660px,95vw)}
+#shome #hub{font-size:calc(13.5px + var(--font-delta));line-height:1.6;color:var(--inkH);overflow-wrap:anywhere}
+#shome #hub .hubBar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:9px}
+#shome #hub .hubBar>:first-child{margin-right:auto}
+#shome #hub .hubBar strong{color:var(--jadeH)}
+#shome #hub .hubGrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:14px}
+#shome #hub label{display:flex;align-items:center;gap:8px;cursor:pointer;color:var(--copyH);padding:10px;border-radius:9px;font:inherit;border:1px solid var(--borderH);margin:0}
+#shome #hub label:hover{background:var(--altH)}
+#shome #hub label:has(input:checked){background:color-mix(in srgb,var(--jadeH) 8%,var(--panelH));border-color:var(--jadeH);color:var(--inkH)}
+#shome #hub input[type=checkbox]{appearance:auto;accent-color:var(--jadeH);width:16px;height:16px;flex:none;cursor:pointer}
+#shome #hub .hubPicks{display:grid;gap:6px;max-height:26dvh;overflow:auto;margin-top:8px}
+#shome #hub .hubPicks label{flex-wrap:wrap;padding:7px 10px}
+#shome #hub .hubPicks .hmuted{margin-left:auto}
+#shome #hub .hubRow{display:grid;grid-template-columns:minmax(0,1fr) auto 84px;gap:12px;align-items:center;padding:12px 0;border-top:1px solid var(--subtleH)}
+#shome #hub .hubRow strong{font-weight:550}
+#shome #hub .hubState{font-size:calc(12px + var(--font-delta));color:var(--jadeH)}
+#shome #hub .hubState[data-status=blocked]{color:var(--mutedH)}
+#shome #hub .hubState[data-status=recheck],#shome #hub .hubWarn{color:var(--copyH);font-weight:600}
+#shome #hub .hubWarn:not(:empty){padding:10px 12px;border-left:3px solid #d99834;background:var(--altH);margin:12px 0}
+#shome #hub button[hidden],#shome #hub .hactions:empty{display:none}
+#shome #hub .hbtn{padding:6px 10px}
+#shome #main [data-letter]:focus{outline:2px solid var(--jadeH);outline-offset:2px}
+@media(max-width:560px){
+ #shome #hub .hubGrid{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #shome #hub .hubRow{grid-template-columns:1fr auto;gap:6px 10px}
+ #shome #hub .hubRow>div{grid-column:1/-1}
+ #shome #hub .hubBar>span:first-child{width:100%}
+ #shome #hub .hubPicks label{display:grid;grid-template-columns:auto 1fr;gap:2px 8px}
+ #shome #hub .hubPicks .hmuted{grid-column:2;margin-left:0}
+ #shome #hub .hactions{gap:6px}
+ #shome #hcontent .hsection .hhead{flex-wrap:wrap;gap:4px}
+}
