@@ -7,7 +7,7 @@ import time
 
 import desk
 from observation import fingerprint
-from . import commitments, schema, store
+from . import commitments, links, schema, store
 from .schema import require
 
 FIELDS = {
@@ -16,6 +16,8 @@ FIELDS = {
     'hubProjectClose': {'scope'},
     'hubDraft': {'scope', 'brief'},
     'hubGoalSources': {'scope', 'scene'},
+    'hubItemChoices': {'scope', 'scene', 'origin'},
+    'hubItemResolve': {'scope', 'revision', 'id'},
     'hubEditPreview': {'scope', 'revision', 'change'},
     'hubEditCommit': {'scope', 'requestId', 'ticket'},
 }
@@ -70,6 +72,12 @@ def _run(d, identity):
         return commitments.draft(d['brief'])
     if op == 'hubGoalSources':
         return dict(choices=commitments.sources(d['scene']))
+    if op == 'hubItemChoices':
+        return dict(choices=links.choices(d['scene'], d['origin'], zone))
+    if op == 'hubItemResolve':
+        view = snapshot(state)
+        require(view['revision'] == d['revision'], REFRESH)
+        return links.resolve(view, d['id'])
     if op == 'hubEditPreview':
         session.pop('pending', None)
         revision = snapshot(state)['revision']

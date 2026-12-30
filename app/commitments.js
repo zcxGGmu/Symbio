@@ -75,7 +75,8 @@ function mount(root,dialog){
  }
  function listProject(p){
    const g=goal(p.goalId)
-   const counts=p.criteria.filter(c=>c.confirmedAt).length+' / '+p.criteria.length+' 条已确认'
+   const counts=p.criteria.filter(c=>c.confirmedAt).length+' / '+p.criteria.length+' 条已确认'+
+     (p.items.length?' · '+p.items.length+' 项关联':'')+(p.needsReview?' · 交付需复核':p.blocked?' · 有待处理的依赖':'')
    return `<article>${bar(p.title,html(p.status))}
      ${hint([g?.title||'未归类',p.ownerScene&&sc(p.ownerScene),p.deadlineAt&&'截止 '+p.deadlineAt.replace('T',' ')].filter(Boolean).join(' · '))}
      <div class="cmBar"><span>${counts}</span>${button('detail','查看项目',p.id)}</div></article>`
@@ -92,7 +93,9 @@ function mount(root,dialog){
        (data.availability.map(a=>'<article>'+bar(a.localDate+' · UTC'+a.tz,button('time','调整',a.id))+
        hint('总计 '+a.minutes+' 分钟，预留 '+a.reservedMin+' 分钟，还可安排 '+(a.minutes-a.reservedMin)+' 分钟。')+'</article>').join('')||hint('只记录你确认的时间。未登记的日期保持未知。'))
    }else{
+     const w=data.workload
      body+=bar('个人项目',button('project','新建项目','',true))+
+       (w.uniqueWork?hint('已授权工作去重后共 '+w.uniqueWork+' 项，已知估时合计 '+w.knownMinutes+' 分钟，另有 '+w.unknown+' 项估时未知。'):'')+
        (data.projects.map(listProject).join('')||hint('从一句委托开始，先存为草稿。明确主目标、主责场景和验收条件后再启动。'))
    }
    show(body)
@@ -109,7 +112,8 @@ function mount(root,dialog){
      actions(['草稿','暂停','进行中'].includes(p.status)?button('project','编辑项目',p.id):'',
        ...states[p.status].map(label=>button('status',label,p.id,label==='启动'||label==='完成')))+
      bar('验收条件')+(p.criteria.map((c,i)=>bar((c.confirmedAt?'✓ ':'○ ')+c.label,
-       p.status==='待验收'?button('criterion',c.confirmedAt?'撤销':'确认达成',i):'')).join('')||hint('还未登记验收条件。')))
+       p.status==='待验收'?button('criterion',c.confirmedAt?'撤销':'确认达成',i):'')).join('')||hint('还未登记验收条件。'))+
+     (p.needsReview?hint('已完成的交付有变化，请复核。'):'')+related(p))
  }
  function form(title,contents,save='预览保存'){
    show(bar(title)+'<div class="cmForm">'+contents+'</div>'+actions(button('cancel','取消'),button('preview',save,'',true)))
@@ -140,8 +144,68 @@ function mount(root,dialog){
      '<div id="cmSources"></div>'+field('until','本机跟踪授权截止日',data.today,'date')+
      (g.source?button('unlink','解除来源',g.id):''),'预览关联')
  }
+ const options=names=>names.map(n=>[n,n])
+ const required=['已验收','待验收','可用','已接收','已回执']
+ const describe=row=>row.kind==='handoff'?sc(row.origin)+' → '+sc(row.scene)+' · '+row.transferState:sc(row.scene)+' · '+row.title
+ const itemLabel=item=>item.source?describe(item.source):'关联不可用'
+ const numbered=item=>itemLabel(item)+' · '+item.id.slice(-6)
+ function related(p){
+   const editable=!['已完成','已归档'].includes(p.status)
+   const cards=p.items.map(item=>{
+     const row=item.source,key=item.id
+     const state=row?[row.state,'v'+row.version.rev,item.shared>1?'共享于 '+item.shared+' 个项目':'',
+       '跟踪至 '+item.until,row.reasonCodes.includes('NEW_EDITION')?'研读有新版':''].filter(Boolean).join(' · '):'关联不可用，请重新核对。'
+     const timing=[item.role,'需要'+item.requiredState,item.estimateMin?item.estimateMin+' 分钟':'估时未知',
+       item.reviewAt&&'复查 '+item.reviewAt,item.deadlineAt&&'截止 '+item.deadlineAt.replace('T',' ')].filter(Boolean)
+     return '<article>'+bar(numbered(item),html(item.progress))+hint(state)+hint(timing.join(' · '))+
+       actions(row?button('locate',row.kind==='task'?'回到任务':'去协作箱',key):'',
+         button('link',row?'调整与复核':'重新授权',key),row?button('revoke','撤销查看',key):'',button('detach','解除关联',key))+'</article>'
+   })
+   const byId=new Map(p.items.map(item=>[item.id,item]))
+   const edges=p.edges.map(e=>'<article>'+bar(e.kind+' · '+(e.satisfied?'已满足':'未满足'),
+     editable?button('removeEdge','移除关系',e.id):'')+hint(numbered(byId.get(e.fromItem))+'（'+e.requiredState+'） → '+
+     numbered(byId.get(e.toItem))+' · '+e.id.slice(-6))+'</article>')
+   return '<section class="cmRelated">'+bar('关联任务',editable?button('link','关联任务','',true):'')+
+     (cards.join('')||hint('选择一个场景里的任务或一条协作。原记录继续由场景管理。'))+
+     (cards.length?bar('依赖与参考',editable&&p.items.filter(i=>i.source).length>=2?button('edge','添加关系'):'')+edges.join(''):'')+
+     (['film','career','inspiration','radar'].includes(p.ownerScene)?
+       actions(button('note','前往主责场景便笺',p.ownerScene))+hint('便笺只提供跳转，不作为项目证据。'):'')+'</section>'
+ }
+ function linkForm(item={}){
+   choices=[]
+   const scenes=sceneOptions()
+   form(item.id?'重新核对原任务与查看范围':'关联原任务',
+     '<div class="cmPair">'+select('taskScene','任务所在场景',scenes,item.source?.scene||project(focus).ownerScene)+
+       select('origin','记录类型',[['','独立任务'],...scenes.map(([k,n])=>[k,'协作 · 来自'+n])],item.source?.origin)+'</div>'+
+     button('fetchItems','查看可选记录')+'<div id="cmItems"></div>'+
+     '<div class="cmPair">'+select('role','项目角色',options(['工作','依据','约束']),item.role)+
+     select('requiredState','所需状态',options(required),item.requiredState)+
+     field('minutes','估时（分钟，可留空）',item.estimateMin??'','number')+
+     field('reviewAt','单独约定的复查日',item.reviewAt,'date')+
+     field('deadlineAt','硬截止（可选）',item.deadlineAt?.slice(0,16),'datetime-local')+
+     field('tz','UTC 偏移',item.deadlineAt?.slice(-6)||offset())+
+     field('until','本机跟踪授权截止日',item.until||data.today,'date')+'</div>'+
+     hint('独立任务显示标题、版本和进度，协作仅跟踪状态。超过授权日期需重新选择。'),'预览关联')
+ }
+ function edgeForm(){
+   const records=project(focus).items.filter(i=>i.source).map(i=>[i.id,numbered(i)])
+   form('添加关系',select('fromItem','前置任务',records)+select('toItem','后续任务',records,records[1][0])+
+     '<div class="cmPair">'+select('kind','关系类型',options(['硬依赖','参考','约束']))+
+     select('requiredState','前置所需状态',options(required))+'</div>'+
+     hint('硬依赖会向后传递阻塞。约束限制当前步骤。参考只显示提示。'))
+ }
+ function linkChange(){
+   const row=choices[input('choice')?.value]
+   if(!row)throw Error('请手选一条记录。')
+   return {action:editing?'renew':'link',projectId:focus,id:editing,scene:row.scene,origin:row.origin||'',taskId:row.id,rev:row.version.rev,
+     role:value('role'),requiredState:value('requiredState'),estimateMin:value('minutes')?Number(value('minutes')):null,
+     reviewAt:value('reviewAt'),deadlineAt:value('deadlineAt')?value('deadlineAt')+value('tz'):'',until:value('until')}
+ }
  function change(){
    const id=editing
+   if(input('taskScene'))return linkChange()
+   if(input('fromItem'))return {action:'edge',projectId:focus,fromItem:value('fromItem'),toItem:value('toItem'),
+     kind:value('kind'),requiredState:value('requiredState')}
    if(tab==='time'){
      if(!value('minutes')||!value('reservedMin'))throw Error('请填写可用和预留分钟数。')
      return {action:'time',localDate:value('localDate'),tz:value('tz'),minutes:Number(value('minutes')),reservedMin:Number(value('reservedMin'))}
@@ -170,6 +234,7 @@ function mount(root,dialog){
    root.parentElement.scrollTop=0
  }
  root.onchange=e=>{
+   if(['taskScene','origin'].includes(e.target.name)){choices=[];find('#cmItems').replaceChildren()}
    if(e.target.name==='scene'){choices=[];find('#cmSources').replaceChildren()}
  }
  async function handle(cmd,id,label){
@@ -180,6 +245,31 @@ function mount(root,dialog){
    case 'back':return overview()
    case 'cancel':if(leave())focus?detail(project(focus)):overview();return
    case 'detail':return detail(project(id))
+   case 'note':
+     dialog.close()
+     await doAction('workspace',id)
+     if(practice===zone&&scene===id&&view==='home')await Board.locateNote()
+     return
+   case 'locate':{
+     await sync()
+     if(!active())return
+     const target=await ask('hubItemResolve',{revision:data.revision,id})
+     if(active())Hub.openRecord(dialog,target)
+     return
+   }
+   case 'link':editing=id;return linkForm(project(focus).items.find(i=>i.id===id))
+   case 'edge':return edgeForm()
+   case 'removeEdge':case 'revoke':case 'detach':
+     return preview({action:cmd==='detach'?'unlink':cmd,projectId:focus,id})
+   case 'fetchItems':{
+     if(value('taskScene')===value('origin'))throw Error('请选择不同的发送与接收场景。')
+     const result=await ask('hubItemChoices',{scene:value('taskScene'),origin:value('origin')})
+     if(!active())return
+     choices=result.choices
+     find('#cmItems').innerHTML=choices.length?select('choice','选择原记录',[['','请选择'],
+       ...choices.map((row,i)=>[i,describe(row)+' · '+row.state+' · v'+row.version.rev+' · '+row.id.slice(-6)])]):hint('没有可关联的记录。')
+     return
+   }
    case 'goal':editing=id;return editGoal(goal(id))
    case 'time':editing=id;return timeForm(data.availability.find(a=>a.id===id))
    case 'project':editing=id;return editProject(project(id))

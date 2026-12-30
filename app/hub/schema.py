@@ -1,10 +1,12 @@
 """Logical records shared by local edits and the strict backup reader."""
+from collections import defaultdict
 from datetime import date, datetime
 import re
 
 from scenes import SCENES
 
-KINDS = ('goals', 'projects', 'availability')
+KINDS = ('goals', 'projects', 'availability', 'items', 'edges')
+TARGETS = ('可用', '待验收', '已验收', '已接收', '已回执')
 GOAL_STATES = ('进行中', '暂停', '已归档')
 PROJECT_STATES = ('草稿', '进行中', '暂停', '待验收', '已完成', '已归档')
 
@@ -102,6 +104,75 @@ def validate(data, grants):
         require(type(a['tz']) is str and re.fullmatch(r'[+-](?:0\d|1[0-4]):[0-5]\d', a['tz']))
         integer(a['minutes'], 0, 1440)
         integer(a['reservedMin'], 0, a['minutes'])
+    validate_links(data)
+    eligible.update(data['items'])
     require(isinstance(grants, dict) and grants.keys() <= eligible)
     for until in grants.values():
         day(until)
+
+
+def identity(ref):
+    return ref['scene'], ref['kind'], ref['id']
+
+
+def target(ref, state):
+    require(state in TARGETS and (ref['kind'] == 'handoff' or state not in ('已接收', '已回执')),
+            '接收和回执状态仅适用于协作。')
+
+
+def validate_links(data):
+    items = data['items']
+    linked, relations = set(), set()
+    for item in items.values():
+        keys(item, 'id rev projectId ref role requiredState estimateMin reviewAt deadlineAt observedVersion')
+        require(item['projectId'] in data['projects'] and item['role'] in ('工作', '依据', '约束'))
+        ref = item['ref']
+        keys(ref, 'scene kind id origin parent')
+        identifier(ref['id'])
+        require(ref['scene'] in SCENES)
+        if ref['kind'] == 'handoff':
+            require(ref['origin'] in SCENES and ref['origin'] != ref['scene'])
+            identifier(ref['parent'])
+        else:
+            require(ref['kind'] == 'task' and ref['origin'] == ref['parent'] == '')
+        target(ref, item['requiredState'])
+        key = (item['projectId'], identity(ref))
+        require(key not in linked, '此项目已关联该任务。')
+        linked.add(key)
+        version = item['observedVersion']
+        keys(version, 'rev epoch')
+        integer(version['rev'])
+        integer(version['epoch'])
+        if item['estimateMin'] is not None:
+            integer(item['estimateMin'], 1, 525600)
+        if item['reviewAt'] != '':
+            day(item['reviewAt'])
+        if item['deadlineAt'] != '':
+            instant(item['deadlineAt'])
+
+    # Collapse shared work before Kahn's algorithm, including during restore.
+    outgoing, degree = defaultdict(set), defaultdict(int)
+    for edge in data['edges'].values():
+        keys(edge, 'id rev projectId fromItem toItem kind requiredState')
+        left, right = items.get(edge['fromItem']), items.get(edge['toItem'])
+        require(left and right and left['projectId'] == right['projectId'] == edge['projectId'],
+                '关系两端必须是本项目已关联的任务。')
+        a, b = identity(left['ref']), identity(right['ref'])
+        require(a != b, '不能依赖自身。')
+        kind = edge['kind']
+        require(kind in ('硬依赖', '参考', '约束'))
+        target(left['ref'], edge['requiredState'])
+        key = (edge['projectId'], a, b, kind)
+        require(key not in relations, '已有相同关系。')
+        relations.add(key)
+        if kind == '硬依赖' and b not in outgoing[a]:
+            outgoing[a].add(b)
+            degree.setdefault(a, 0)
+            degree[b] += 1
+    ready = [k for k, n in degree.items() if n == 0]
+    while ready:
+        for child in outgoing[ready.pop()]:
+            degree[child] -= 1
+            if not degree[child]:
+                ready.append(child)
+    require(not any(degree.values()), '硬依赖形成循环，请检查本项目和共享任务。')

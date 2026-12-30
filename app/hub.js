@@ -18,6 +18,18 @@ function entry(row,index){
    (details.length?'<div class="hmuted">'+details.join(' · ')+'</div>':'')+'</div>'+
    '<span class="hubState" data-status="'+html(row.availability)+'">'+html(state)+'</span>'+link+'</div>'
 }
+function openRecord(dialog,target){
+ const {id}=target
+ // Pending letters have no receiving task in the ordinary workspace yet.
+ const letter=target.action==='mail'
+ const record=letter?S.letters.find(h=>h.id===id):getTask(id)
+ if(!record||record.rev!==target.rev||(letter?record.to:record.scene)!==target.scene)
+   throw Error('进度已变化，请刷新后重试。')
+ dialog.close()
+ filter=keyword=''
+ if(letter)mail(id)
+ else edit(record)
+}
 function mount(root,dialog){
  const zone=practice,keys=Object.keys(S.scenes)
  const linked=!zone&&window.VoiceA?.sourceId()
@@ -121,15 +133,7 @@ function mount(root,dialog){
    if(!active()||scope!==token)return
    const target=await api('hubResolve',{scope:token,id,revision},zone)
    if(!active()||scope!==token)return
-   // Pending letters have no receiving task in the ordinary workspace yet.
-   const letter=target.action==='mail'
-   const record=letter?S.letters.find(h=>h.id===id):getTask(id)
-   if(!record||record.rev!==target.rev||(letter?record.to:record.scene)!==target.scene)
-     throw Error('进度已变化，请刷新后重试。')
-   dialog.close()
-   filter=keyword=''
-   if(letter)mail(id)
-   else edit(record)
+   openRecord(dialog,target)
  }
  root.onclick=async e=>{
    const control=e.target.closest('[data-hub]')
@@ -161,5 +165,5 @@ function mount(root,dialog){
  }
  choose()
 }
-return {mount}
+return {mount,openRecord}
 })()

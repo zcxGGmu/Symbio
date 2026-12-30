@@ -11,6 +11,9 @@
 #shome #commitments article:last-child{border-bottom:0}
 #shome #commitments p{margin:6px 0}
 #shome #commitments .cmText{white-space:pre-wrap;color:var(--copyH)}
+#shome #commitments .cmRelated{border-top:1px solid var(--borderH);margin-top:18px;padding-top:8px}
+#shome #commitments .cmRelated article{background:var(--darkH);border-radius:10px;border:1px solid var(--borderH);padding:6px 14px;margin:10px 0 14px}
+#shome #commitments .cmRelated article strong{font-size:inherit;color:var(--copyH)}
 #shome #commitments .cmAlert:not(:empty){margin-top:10px;padding:10px;background:var(--altH);border-left:3px solid #d99834}
 #shome #commitments .cmForm{display:grid;gap:12px}
 #shome #commitments .cmForm>button{justify-self:start}

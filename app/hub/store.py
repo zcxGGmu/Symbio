@@ -126,7 +126,7 @@ def read(base, zone):
         return State(zone)
     with _transaction(base, zone) as (db, state):
         size = 0
-        for key, kind, body in db.execute('SELECT id,kind,body FROM records'):
+        for key, kind, body in db.execute('SELECT id,kind,body FROM records ORDER BY rowid'):
             require(kind in state.data and type(body) is str, INVALID)
             size += len(body)
             require(size <= LIMIT, INVALID)
@@ -163,8 +163,11 @@ def save(base, state, request, digest):
         before = {k: (kind, body) for k, kind, body in db.execute('SELECT * FROM records')}
         db.executemany('DELETE FROM records WHERE id=?', [(k,) for k in before.keys()-values.keys()])
         for key, pair in values.items():
-            if before.get(key) != pair:
-                db.execute('INSERT OR REPLACE INTO records VALUES(?,?,?)', (key, *pair))
+            if key not in before:
+                db.execute('INSERT INTO records VALUES(?,?,?)', (key, *pair))
+            elif before[key] != pair:
+                # Keep the row and its place in the project when revoking one source.
+                db.execute('UPDATE records SET kind=?, body=? WHERE id=?', (*pair, key))
         db.execute('DELETE FROM grants')
         db.executemany('INSERT INTO grants VALUES(?,?)', state.grants.items())
         generation = current.generation+1
@@ -186,7 +189,11 @@ def restore(base, raw, zone):
         schema.keys(doc, 'schemaVersion practice data')
         require(doc['practice'] is zone and type(doc['schemaVersion']) is int
                 and doc['schemaVersion'] == VERSION, INVALID)
-        state = State(zone, data=doc['data'])
+        data = doc['data']
+        # H06/H07 snapshots predate the two optional relationship collections.
+        if isinstance(data, dict) and set(data) == {'goals', 'projects', 'availability'}:
+            data.update(items={}, edges={})
+        state = State(zone, data=data)
         _snapshot(state)
     except (RecursionError, TypeError, KeyError) as exc:
         raise ValueError(INVALID) from exc

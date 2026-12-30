@@ -540,6 +540,14 @@ const Board=(()=>{
    }
    if(k){const el=build(k);el.classList.add('enlarged');el.hidden=false;header(k)}
  }
+ async function locateNote(){
+   const id=serial
+   if(opening)await opening
+   if(id!==serial||!rec||rec.key!==scope())return
+   const key=['note','note2','note3','note4'].find(k=>enabled(k))
+   if(key)jump(key)
+   else toast('当前场景尚未启用便笺。')
+ }
  function jump(k){
    if(!rec)return
    if(full&&full!==k)expand('')
@@ -774,7 +782,7 @@ const Board=(()=>{
    }
    insertText(text)
  }
- return {follow,shortcut,jump,investChat,insertInvest,modelsChanged,reconnect,prepareExit,showReviewChat,reviewPrompt,insertReview,
+ return {follow,shortcut,jump,locateNote,investChat,insertInvest,modelsChanged,reconnect,prepareExit,showReviewChat,reviewPrompt,insertReview,
    chooseKnowledge,knowledgeCodex,
    knowledgeLive:()=>!!(research()&&Review.chatOpen()&&(legacy()?frames.get(nativeKey())?.online:live(mounted))),
    knowledgeSession:()=>research()?(legacy()?frames.get(nativeKey())?.id||'':knowledgeCodex()?'codex-knowledge':'dsh-knowledge'):''}

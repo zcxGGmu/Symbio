@@ -3,7 +3,7 @@ from datetime import timedelta
 import re
 
 import desk
-from . import schema, tasks
+from . import links, schema, tasks
 from .schema import keys, require
 
 TRANSITIONS = {
@@ -78,9 +78,10 @@ def view(state):
         except (ValueError, OSError, KeyError, TypeError):
             pass
     goals = sorted(data['goals'].values(), key=lambda row: row['rank'])
+    projects, workload = links.project_view(state)
     return dict(practice=state.practice, generation=state.generation, today=desk.date.today().isoformat(),
                 goals=[goal_card(state, g, journal) for g in goals],
-                projects=sorted(data['projects'].values(), key=lambda p: (p['deadlineAt'] or '~', p['id'])),
+                projects=projects, workload=workload,
                 availability=sorted(data['availability'].values(), key=lambda a: a['localDate']))
 
 
@@ -179,6 +180,10 @@ def apply(state, change, new_id, now):
         require(status in TRANSITIONS[p['status']], '项目状态已变化，请重新核对。')
         if status in ('进行中', '待验收', '已完成'):
             active_goal(goals, p['goalId'])
+        if status == '已完成':
+            current = next(v for v in links.project_view(state)[0] if v['id'] == key)
+            require(all(item['progress'] == '已满足' for item in current['items']),
+                    '请先核对未满足的关联状态和依赖。')
         if status in ('进行中', '草稿'):
             for c in p['criteria']:
                 c['confirmedAt'] = ''
@@ -206,4 +211,6 @@ def apply(state, change, new_id, now):
         schema.integer(values['reservedMin'], 0, values['minutes'])
         return '保存可用时间', [values['localDate']+' UTC'+values['tz'],
                              f"总计 {values['minutes']} 分钟，预留 {values['reservedMin']} 分钟。"]
+    if action in ('link', 'renew', 'revoke', 'unlink', 'edge', 'removeEdge'):
+        return links.apply(state, change, new_id)
     raise ValueError('不支持的项目操作。')
