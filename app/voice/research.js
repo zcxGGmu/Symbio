@@ -31,14 +31,21 @@ async function publicLookup(s,turn,params){
  }catch(e){
    if(!current(s,turn))return
    s.route='暂时无法核实'
-   factCard(s,reading?'未读到正文':'未取得有效来源',clip(e.message,110))
+   s.retry=params
+   factCard(s,reading?'未读到正文':'未取得有效来源',clip(e.message,110),
+     '<div class="va-review">'+html(params.url||params.query)+'</div><button data-va="retryPublic">'+
+     (reading?'重新读取':'重新搜索')+'</button>')
    speak(reading?'这次没能读取网页正文，不能据此总结。':'没有取得符合条件的公开来源，暂时无法核实。')
  }
 }
 function publicIntent(s,turn,text){
  const k=text.replace(/[^\p{L}\p{N}]/gu,'')
- const pending=s.lookup
- s.lookup=null
+ const pending=s.lookup,retry=s.retry
+ s.lookup=s.retry=null
+ if(retry&&(k==='重试'||k==='再试一次'||k===(retry.url?'重新读取':'重新搜索'))){
+   publicLookup(s,turn,retry)
+   return true
+ }
  if(pending&&k===(pending.url?'确认读取':'确认搜索')){
    publicLookup(s,turn,pending)
    return true

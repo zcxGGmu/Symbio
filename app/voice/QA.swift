@@ -99,6 +99,11 @@ extension SymbioVoice{
         await feed("今天有什么人工智能新闻？")
         await wait("!!document.querySelector('[data-va=search]')",10)
         _=await js("document.querySelector('[data-va=search]').click();true")
+        await wait("!!document.querySelector('[data-va=readHit],[data-va=retryPublic]')",28)
+        if await js("Boolean(document.querySelector('[data-va=retryPublic]'))")=="1" {
+          trace("retry",await js("document.querySelector('#vaContext p').innerText"))
+          _=await js("document.querySelector('[data-va=retryPublic]').click();true")
+        }
         await wait("!!document.querySelector('[data-va=readHit]')",28)
         trace("search",await js("document.querySelectorAll('.va-hit').length"))
         await snap("search")

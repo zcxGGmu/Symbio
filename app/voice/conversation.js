@@ -199,7 +199,7 @@ async function answer(raw){
  if(name==='end'){end('对话已结束 · 麦克风关闭');return}
  const preview=s.preview
  if(name!=='repeat'){s.card='';s.route='';s.preview=null}
- if(name==='stop'){s.lookup=null;s.line='已暂停，请继续说。';listen();return}
+ if(name==='stop'){s.lookup=s.retry=null;s.line='已暂停，请继续说。';listen();return}
  phase('thinking')
  deadline(s,37000)
  try{
@@ -211,7 +211,7 @@ async function answer(raw){
    }
    if(!['repeat','later','mute','draft'].includes(name)){
      if(!/https?:\/\//i.test(text)&&await facts(s,turn,text)){
-       if(current(s,turn))s.lookup=s.article=s.results=null
+       if(current(s,turn))s.lookup=s.retry=s.article=s.results=null
        return
      }
      if(!current(s,turn)||publicIntent(s,turn,text))return

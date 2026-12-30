@@ -16,6 +16,8 @@ if __name__ == '__main__':
 import knowledge_web as web
 
 UNAVAILABLE = '未能核实公开来源，请检查网络、地址或稍后再试。'
+NO_DATES = '没有找到符合时间范围的公开来源，无法核实。'
+NO_TEXT = '网页没有可读取的静态正文，无法生成摘要。'
 PRIVATE = re.compile(r'(?:\d[ -]?){11,}|[\w.-]+@[\w.-]+|(?:密码|密钥|令牌|手机号|身份证|验证码|住址)|'
                      r'/(?:Users|Volumes|home)/|(?:token|key|auth|password|secret)\s*[=:]', re.I)
 
@@ -64,7 +66,7 @@ def search(data, today):
     if window != 'all':
         rows.sort(key=lambda r: r['date'], reverse=True)
     if not rows:
-        raise ValueError('没有找到符合时间范围的公开来源，无法核实。')
+        raise ValueError(NO_DATES)
     return dict(rows=rows[:3], source='Exa', query=query)
 
 
@@ -103,7 +105,10 @@ def read_page(url):
         raise ValueError('网页编码暂不支持。')
     page = web.Article()
     page.parse(raw.decode(encoding))
-    body = page.extract()
+    try:
+        body = page.extract()
+    except ValueError:
+        raise ValueError(NO_TEXT) from None
     title = web.space(page.meta.get('og:title') or page.title or body.splitlines()[0])[:100]
     return dict(title=title, url=final, host=urlsplit(final).hostname, summary=extract(body, title))
 
@@ -149,6 +154,14 @@ if __name__ == '__main__':
         else:
             result = read_page(request['url'])
         result['checked'] = datetime.now().astimezone().strftime('%Y-%m-%d %H:%M %z')
-    except (OSError, ValueError, TypeError, IndexError, KeyError, RecursionError, AttributeError):
+    except ValueError as exc:
+        # Never echo diagnostics, untrusted redirects or the provider's response body.
+        reason = str(exc)
+        if '限流' in reason:
+            reason = '来源拒绝访问或已限流，请稍后再试。'
+        elif reason not in (NO_DATES, NO_TEXT):
+            reason = UNAVAILABLE
+        result = dict(error=reason)
+    except (OSError, TypeError, IndexError, KeyError, RecursionError, AttributeError):
         result = dict(error=UNAVAILABLE)
     print(json.dumps(result))

@@ -263,6 +263,7 @@ function mount(ctx){
    if(op==='approve'&&session?.preview)answer('确认发送')
    if(op==='omit'&&session?.preview)answer('仅本题')
    if(op==='search'&&session?.lookup)answer('确认搜索')
+   if(op==='retryPublic'&&session?.retry)answer('重试')
    if(op==='readPage'&&session?.lookup)answer('确认读取')
    if(op==='readHit'&&session?.results)answer('读第'+(Number(e.target.closest('[data-hit]').dataset.hit)+1)+'条')
    if(op==='weather')answer('确认查询')
