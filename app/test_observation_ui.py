@@ -12,7 +12,7 @@ import native_host
 import server
 
 
-def run(preview=False, smoke=False):
+def run(preview=False, smoke=False, *, handler=server.Local, client=None):
     original = desk.action
 
     def limited_action(data):
@@ -27,12 +27,12 @@ def run(preview=False, smoke=False):
             patch.object(native_host, 'heartbeat', return_value=dict(online=True)), \
             patch.object(native_host, 'open_frame', side_effect=ValueError('练习区不连接外部服务。')), \
             patch.object(desk, 'action', limited_action), \
-            server.ThreadingHTTPServer(('127.0.0.1', 0), server.Local) as http:
+            server.ThreadingHTTPServer(('127.0.0.1', 0), handler) as http:
         worker = threading.Thread(target=http.serve_forever, daemon=True)
         worker.start()
         try:
             mode = 'preview' if preview else 'smoke' if smoke else 'test'
-            subprocess.run(['node', Path(__file__).with_suffix('.cjs'), str(http.server_port), mode],
+            subprocess.run(['node', client or Path(__file__).with_suffix('.cjs'), str(http.server_port), mode],
                            check=True, timeout=None if preview else 90)
         finally:
             http.shutdown()

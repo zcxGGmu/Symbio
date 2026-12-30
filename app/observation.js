@@ -1,7 +1,7 @@
 'use strict'
 
-// The home button is the only automatic output. Never open a dialog, request
-// audio, call a model or write a task in response to an idle check.
+// Silent by default. A native client may accept a currently eligible group
+// after explicit opt-in. It never receives a license to approve or write tasks.
 const Observation=(()=>{
  const quiet=8000, away=120000, later=600000
  const storageKey=zone=>'symbio.observation.v1.'+(zone?'practice':'personal')
@@ -23,14 +23,16 @@ const Observation=(()=>{
    return saved.until>now?'later':'new'
  }
  function idle(){
-   return !document.hidden&&document.hasFocus()&&!busy&&!pending&&!dirty&&!backingUp&&!Chat.running()&&
+   return !document.hidden&&(document.hasFocus()||window.VoiceA?.synthetic)&&!busy&&!pending&&!dirty&&!backingUp&&!Chat.running()&&
      !document.querySelector('dialog[open]')&&!document.activeElement?.matches('input,textarea,select,[contenteditable=true]')&&
      ![...document.querySelectorAll('audio,video')].some(m=>!m.paused&&!m.ended)
  }
  let dispose
  function mount(button,zone,show){
    dispose?.()
+   window.VoiceA?.mount(null)
    if(!button)return
+   let voice
    const name=zone?'隔离练习区':'正式库'
    const controller=new AbortController(),{signal}=controller
    let timer,serial=0,activeAt=Date.now(),enabled=!!read(zone)
@@ -66,7 +68,9 @@ const Observation=(()=>{
        const data=read(zone)
        if(!data||!idle()){badge();schedule(quiet);return}
        const now=Date.now()
-       badge(items.filter(i=>status(i,data,now)==='new').length)
+       const fresh=items.filter(i=>status(i,data,now)==='new')
+       badge(fresh.length)
+       if(voice&&fresh.length)voice.offer(fresh,()=>current()&&request===serial&&!!read(zone)&&idle())
        // Sleeping for a requested follow-up doesn't imply the user is present.
        const delay=data.rules.reduce((ms,r)=>r.until>now?Math.min(ms,r.until-now):ms,60000)
        schedule(delay)
@@ -78,6 +82,7 @@ const Observation=(()=>{
      if(data)localStorage.setItem(storageKey(zone),JSON.stringify(data))
      else localStorage.removeItem(storageKey(zone))
      enabled=!!data
+     if(!enabled)voice?.disable()
      badge()
      activity()
    }
@@ -93,11 +98,11 @@ const Observation=(()=>{
        <ol>${records}</ol>
        <div class="hactions">${state==='quiet'?'':action('mute','本组不再提示')}
        ${state==='new'?action('later','10 分钟后提醒'):action('resume','恢复提示')}
-       ${action('draft','起草候选',true)}</div></details>`
+       ${voice?action('talk','语音聊聊'):''}${action('draft','起草候选',true)}</div></details>`
    }
    function render(items,message=''){
      const data=read(zone)
-     const header=`<p class="hmuted">${name} · 视频制作 · ${data?'静默观察中':'未开启'}</p>`
+     const header=`<p class="hmuted">${name} · 视频制作 · ${data?(voice?.armed()?'主动语音已开启':'静默观察中'):'未开启'}</p>`
      const intro='两项或更多已验收的视频任务记录了同一个问题时，共生会在你回到首页、停顿 8 秒后显示提醒。'
      const off=`<p class="hpara">${intro}</p><p class="hpara">开启前已有的发现可以手动查看，不会主动提醒。只在本机核对，不开麦、不播报，也不会自动保存经验。</p>`
      let body=off
@@ -144,21 +149,34 @@ const Observation=(()=>{
        if(!revision){render(items);return}
        const item=items.find(i=>i.revision===revision)
        if(!item){render(items,'依据已变化，已更新列表。请重新核对。');return}
-       if(op==='draft'){
-         if(busy||pending||dirty)throw Error('当前仍有未完成的操作，请稍后再试。')
-         modal.close()
-         memoryForm({...item.pattern,sourceTitles:item.records.map(t=>t.title),observationRevision:revision,
-           pattern:item.pattern.topic,kind:'流程',pin:true},'pattern')
-         return
-       }
-       data.rules=data.rules.filter(r=>r.key!==item.key&&items.some(i=>i.key===r.key))
-       if(op!=='resume')data.rules.push(rule(item,op==='later'?Date.now()+later:0))
-       save(data)
+       if(op==='talk'&&voice){modal.close();voice.talk(item);return}
+       if(op==='draft'){draft(item);return}
+       feedback(item,op,items)
        render(items,op==='later'?'10 分钟后，回到首页时再提醒。':op==='mute'?'本组已静默。有新依据时再提醒。':'已恢复提示。')
      }catch(error){
        if(valid())note.textContent=error instanceof DOMException?'无法保存本机偏好，请检查存储权限。':'核对失败，请重试。'+error.message
      }finally{panel.inert=false}
    }
+   function draft(item){
+     if(!current()||busy||pending||dirty)throw Error('当前仍有未完成的操作，请稍后再试。')
+     if(modal.open)modal.close()
+     memoryForm({...item.pattern,sourceTitles:item.records.map(t=>t.title),observationRevision:item.revision,
+       pattern:item.pattern.topic,kind:'流程',pin:true},'pattern')
+   }
+   function feedback(item,op,items){
+     const data=read(zone)
+     if(!current()||!data)throw Error('观察已关闭。')
+     data.rules=data.rules.filter(r=>r.key!==item.key&&items.some(i=>i.key===r.key))
+     if(op!=='resume')data.rules.push(rule(item,op==='later'?Date.now()+later:0))
+     save(data)
+     voice?.feedback(item,op)
+   }
+   voice=window.VoiceA?.mount({zone,signal,show,list,draft,feedback,current,idle,activity,
+     enabled:()=>!!read(zone),
+     enable(items){
+       if(current()&&!read(zone))save({enabled:true,rules:items.map(item=>rule(item))})
+     }
+   })
    button.onclick=()=>{
      if(!current()||busy||pending||modal.open)return
      render([])
@@ -169,6 +187,7 @@ const Observation=(()=>{
        if(type==='storage'){
          if(event.key!==null&&event.key!==storageKey(zone))return
          enabled=!!read(zone)
+         if(!enabled)voice?.disable()
          badge()
          if(modal.open&&$('hobs'))modal.close()
        }

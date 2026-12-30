@@ -1,0 +1,27 @@
+"""Exercise the real observation service, with a deterministic stand-in for device events."""
+from pathlib import Path
+import sys
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parent))
+import server
+import test_observation_ui
+from voice import pack
+
+
+class VoiceTest(server.Local):
+    def do_GET(self):
+        if self.path == '/voice-a.js':
+            return self.send(pack.script(), 'application/javascript')
+        if self.path == '/voice-a.css':
+            return self.send((HERE/'workbench.css').read_text(), 'text/css')
+        return super().do_GET()
+
+    def send(self, data, kind='application/json', code=200, nonce=None):
+        if self.path == '/' and kind == 'text/html':
+            data = pack.page(data)
+        return super().send(data,kind,code,nonce)
+
+
+if __name__ == '__main__':
+    test_observation_ui.run(handler=VoiceTest,client=HERE/'test_ui.cjs')

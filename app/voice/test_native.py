@@ -1,0 +1,36 @@
+"""Native smoke run. Test build cannot open an input tap, uses local speech fixtures and a muted mixer."""
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import tempfile
+
+ROOT = Path(__file__).resolve().parents[2]
+APP = ROOT / 'prototypes/voice-a/build/workbench-qa/Symbio-Voice-Desk.app/Contents'
+CASES = ['为什么？', '第二条呢？', '等一下，直接说重点。', '帮我想一句关于海边的开场白。', '结束对话。']
+
+
+def run():
+    if not (APP/'Resources/payload/app/voice/synthetic').is_file():
+        raise SystemExit('Build the QA flavor first.')
+    with tempfile.TemporaryDirectory(prefix='symbio-voice-') as tmp:
+        for text in CASES:
+            subprocess.run(['say','-v','Tingting','-o',text+'.aiff',text],cwd=tmp,check=True)
+        result = subprocess.run([APP/'MacOS/Symbio'],cwd=tmp,timeout=145,text=True,
+                                stdout=subprocess.PIPE,stderr=subprocess.STDOUT)
+        log = result.stdout
+        if os.environ.get('SYMBIO_TEST_SHOTS'):
+            out = Path(os.environ['SYMBIO_TEST_SHOTS'])
+            out.mkdir(exist_ok=True,parents=True)
+            for image in Path(tmp).glob('*.png'):
+                shutil.copyfile(image,out/image.name)
+        if (result.returncode or log.count('["heard",') != 5 or log.count('["cut", true]') < 3
+                or '["evidence", "第2项' not in log or '["model", "' not in log
+                or '["model", ""]' in log or '["end", false, false, "ring"]' not in log
+                or any('["'+key+'",' in log for key in ('failed','timeout','playFailed','setup error'))):
+            raise SystemExit(log or 'Native check failed')
+        print(log)
+
+
+if __name__ == '__main__':
+    run()

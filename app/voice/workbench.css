@@ -1,0 +1,85 @@
+/* The voice desktop replaces only the home hero. Scene editing and global chrome stay native. */
+#shome #vaDesk{
+ --glow:#74ffe1;--copy:#a7c6da;--line:#88c5dd38;--blue:#8eceff;
+ position:relative;isolation:isolate;color:#effaff;border-radius:18px;overflow:hidden;
+ container-type:inline-size;min-height:clamp(432px,54vh,565px);
+ background:radial-gradient(ellipse at 50% 41%,#0b4361 0%,#0a233d 35%,transparent 67%),linear-gradient(125deg,#071d30,#040e1d 65%,#082535);
+ box-shadow:inset 0 0 0 1px #91fbff19,0 7px 24px #011d3712;
+}
+#shome #vaDesk:before,#shome #vaDesk:after{content:"";position:absolute;inset:0;pointer-events:none;z-index:-1}
+#shome #vaDesk:before{background:radial-gradient(#9ee8ff40 .7px,transparent 1px) 50% 0/26px 26px;mask-image:linear-gradient(90deg,transparent,#000 33% 67%,transparent)}
+#shome #vaDesk:after{top:42%;height:1px;background:linear-gradient(90deg,transparent 17%,#4ff3ff36,transparent 41% 59%,#4ff3ff36,transparent 83%)}
+#shome #vaDesk [hidden]{display:none!important}
+#shome #vaHost{position:absolute;top:1%;height:71%;width:50%;left:25%}
+#shome #vaHost .soul,#shome #vaHost canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;user-select:none}
+#shome #vaHost #avatar{cursor:grab;outline-offset:-6px}
+#shome #vaHost #avatar:active{cursor:grabbing}
+#shome #vaHost.va-fallback:before{content:"";position:absolute;inset:20% 0;margin:auto;height:58%;aspect-ratio:1;border:3px dotted var(--glow);border-radius:50%;box-shadow:0 0 40px #4af4f969,inset 0 0 28px #4af4f969}
+#shome #vaDesk .va-left,#shome #vaDesk .va-right{position:absolute;top:38%;transform:translateY(-50%);width:23%;font-size:13px}
+#shome #vaDesk .va-left{left:3.8%}
+#shome #vaDesk .va-right{right:3.5%;width:21.5%;max-width:289px}
+#shome #vaDesk .va-over{display:flex;align-items:center;gap:9px;font-size:11px;font-weight:600;color:var(--glow);letter-spacing:.12em}
+#shome #vaDesk .va-over b{opacity:.52}
+#shome #vaDesk .va-over i{width:7px;height:7px;border-radius:50%;background:var(--glow);box-shadow:0 0 12px #66feddad}
+#shome #vaDesk h1{font-size:clamp(26px,2.8cqw,40px);line-height:1.26;color:#f2faff;letter-spacing:.015em;font-weight:615;margin:18px 0 10px}
+#shome #vaDesk .va-date,#shome #vaDesk #vaTasks,#shome #vaDesk p,#shome #vaDesk #vaHeard{font-size:12px;color:var(--copy);line-height:1.75}
+#shome #vaDesk #vaTasks{margin:17px 0 12px;color:#d6edf7;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#shome #vaDesk button{font-size:13px;border-radius:12px;gap:6px;padding:9px 13px;border:1px solid var(--line);background-color:#8edef607;color:#def4ff;font-weight:520;line-height:1.35}
+#shome #vaDesk button:hover{color:white;border-color:#b2fff49c;background-color:#54f2e224}
+#shome #vaDesk button:focus-visible{outline:2px solid var(--glow)}
+#shome #vaDesk button.va-fill,#shome #vaForm [data-va=mic]{color:#062933;background:var(--glow);border:0}
+#shome #vaDesk button.va-fill:hover,#shome #vaForm [data-va=mic]:hover{background:#b4fff0}
+#shome #vaDesk .va-actions{display:flex;gap:8px;flex-wrap:wrap}
+#shome #vaDesk .va-actions button{font-size:12px;padding:9px 11px}
+#shome #vaDesk #hobserve{font-size:15px;font-weight:630;background:none;padding:0;gap:7px;border:none;color:#edfbff}
+#shome #vaDesk #hobserve .ic{color:var(--glow);width:18px;height:18px}
+#shome #vaDesk #hobserve span{font-size:11px;color:var(--glow)}
+#shome #vaDesk #hobserve:hover{color:var(--glow)}
+#shome #vaDesk .va-toolbar{padding-bottom:13px;border-bottom:1px solid var(--line)}
+#shome #vaDesk .va-about{font-size:13px;color:#d2e5ef;margin:12px 0 5px}
+#shome #vaDesk .va-about b{font-size:21px;color:white;font-weight:530;font-variant-numeric:tabular-nums;margin-right:3px}
+#shome #vaDesk #vaStandby button{width:100%;margin-top:9px;padding:8px;font-size:12.5px}
+#shome #vaDesk #vaStandby [data-va=arm]{color:var(--glow);background:#14bba21c;border-color:#69fada59;margin-top:15px}
+#shome #vaDesk #vaStandby [data-va=demo]{border-color:transparent;color:#cee9ff;background-color:transparent}
+#shome #vaDesk #vaStandby button:hover{box-shadow:inset 0 0 0 1px #b5f8ff85}
+#shome #vaDesk h3{color:#f1fbff;font-weight:600;font-size:15px;margin:14px 0 8px;overflow-wrap:anywhere;max-height:3em;overflow:auto}
+#shome #vaDesk .va-proof{margin:11px 0;padding:0 0 0 11px;border-left:2px solid #60ead2b3}
+#shome #vaDesk .va-proof b{display:block;color:#e7f4fc;margin:4px 0;font-weight:510;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+#shome #vaDesk .va-proof span{font-size:11px;color:var(--copy)}
+#shome #vaDesk #vaChat{position:absolute;left:23%;width:54%;bottom:5.3%;display:flex;flex-direction:column;align-items:center;gap:5px}
+#shome #vaDesk #vaState{font-size:12px;color:var(--glow);display:flex;align-items:center;gap:8px;line-height:1.55}
+#shome #vaDesk #vaMeter{height:18px;display:flex;align-items:center;gap:2px}
+#shome #vaDesk #vaMeter i{width:2px;height:calc(4px + var(--level,0)*9px);border-radius:2px;background:#65f3da}
+#shome #vaDesk #vaMeter i:nth-child(2n){height:calc(7px + var(--level,0)*12px)}
+#shome #vaDesk #vaMeter i:nth-child(3n){height:calc(5px + var(--level,0)*4px)}
+#shome #vaDesk #vaMeter i:nth-child(5){height:calc(12px + var(--level,0)*8px)}
+#shome #vaDesk #vaCaption{text-align:center;font-size:clamp(14px,1.36cqw,18px);font-weight:500;line-height:1.55;color:#f3fcff;max-height:4.7em;overflow:auto;overflow-wrap:anywhere;max-width:100%;text-shadow:0 2px 6px #00141d}
+#shome #vaDesk #vaHeard{max-width:100%;max-height:3.5em;overflow:auto;text-align:center;color:#b2dfff}
+#shome #vaDesk #vaHeard:empty,#shome #vaDesk #vaCaption:empty{display:none}
+#shome #vaDesk #vaForm{display:flex;align-items:center;padding:5px 7px;border-radius:25px;border:1px solid #a0daff4a;background:#061728ce;box-shadow:0 0 30px #3287b120;gap:7px;margin-top:8px;width:min(440px,98%)}
+#shome #vaDesk #vaForm:focus-within{border-color:#8affd6a1}
+#shome #vaDesk #vaForm input{flex:1;width:10px;font-size:13px;color:#ebffff;outline:0;text-align:left;padding:5px;background:transparent;border:none;box-shadow:none}
+#shome #vaDesk #vaForm input::placeholder{color:#a6bed1}
+#shome #vaDesk #vaForm button{font-size:12px;border-radius:22px;padding:7px 11px}
+#shome #vaDesk #vaForm [data-va=mic],#shome #vaDesk #vaForm [data-va=send]{width:33px;height:33px;padding:0;flex:none}
+#shome #vaDesk #vaForm [data-va=end]{color:#ffbfb8;background:#e7857c14;border-color:#fd968e4d}
+#shome #vaDesk .va-foot{position:absolute;bottom:5.6%;left:3.8%;right:3.5%;font-size:11px;color:#86a7bf;display:flex;align-items:center;justify-content:space-between;pointer-events:none}
+#shome #vaDesk .va-foot button{pointer-events:auto;color:#a8cce2;background:none;border:none;font-size:11px;padding:5px}
+#shome #vaDesk:not([data-phase=idle]) #vaHost{height:62%}
+#shome #vaDesk:not([data-phase=idle]) #vaChat{left:20%;width:60%;bottom:4%}
+@container (max-width:1000px){
+ #shome #vaDesk .va-left{left:2.8%;width:24%}
+ #shome #vaDesk .va-right{right:2.8%;width:23%}
+ #shome #vaDesk .va-actions button{font-size:12px;padding:8px}
+ #shome #vaDesk .va-actions button .ic{display:none}
+ #shome #vaDesk .va-left .va-actions{gap:5px}
+ #shome #vaDesk .va-foot{left:2.8%;right:2.8%}
+}
+@container (max-width:770px){
+ #shome #vaDesk .va-actions button{font-size:11px;padding:7px}
+ #shome #vaDesk .va-about{font-size:12px}
+ #shome #vaDesk .va-left{width:25%}
+ #shome #vaDesk #vaStandby button{font-size:11px}
+ #shome #vaDesk #vaChat{width:58%;left:21%}
+ #shome #vaDesk .va-foot span{max-width:88px}
+}

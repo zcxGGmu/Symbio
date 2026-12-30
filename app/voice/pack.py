@@ -1,0 +1,58 @@
+"""Assemble one local desktop flavor. Share both the runtime manifest and original 3D renderer."""
+from pathlib import Path
+import plistlib
+import runpy
+import shutil
+import sys
+
+HERE = Path(__file__).resolve().parent
+APP = HERE.parent
+ROOT = APP.parent
+UI = ROOT/'prototypes/voice-a/ui'
+
+
+def script(qa=False):
+    parts = [UI/(name+'.js') for name in ('mesh', 'renderer', 'particles')]
+    parts += [HERE/(name+'.js') for name in ('conversation','workspace')]
+    code = '\n'.join(p.read_text() for p in parts)
+    return "'use strict'\nwindow.VoiceA=(()=>{\nconst synthetic="+('true' if qa else 'false')+"\n"+code+"\nreturn {markup,mount,signal,synthetic}\n})()\n"
+
+
+def page(source):
+    anchor = '<script src="/home.js" defer></script>'
+    assert source.count(anchor) == 1
+    return source.replace(anchor, '<script src="/voice-a.js" defer></script>\n'+anchor).replace(
+        '</head>', '<link rel="stylesheet" href="/voice-a.css">\n</head>')
+
+
+def pack(dest, mode):
+    manifest = runpy.run_path(str(APP/'packaging/build.py'))
+    files = ['app/'+name for name in manifest['APP_FILES']]
+    files += ['app/voice/desktop.py','dsh-core/dsh_route.py','dsh-core/remote.yml','workspace/AGENTS.md',
+              'docs/system-blueprint.html','docs/github-project-comparison.html']
+    files += [f'workspace/.dsh/skills/desk-{name}/SKILL.md' for name in manifest['SCENES']]
+    payload = dest/'Resources/payload'
+    for name in files:
+        src, target = ROOT/name, payload/name
+        if src.resolve() != src or not src.is_file():
+            raise ValueError(name)
+        target.parent.mkdir(parents=True,exist_ok=True)
+        shutil.copyfile(src,target)
+    assets = payload/'app/voice'
+    index = payload/'app/index.html'
+    index.write_text(page(index.read_text()))
+    (assets/'workbench.js').write_text(script(mode=='qa'))
+    shutil.copyfile(HERE/'workbench.css',assets/'workbench.css')
+    if mode=='qa':
+        (assets/'synthetic').touch()
+    plist = dest/'Info.plist'
+    info = plistlib.loads(plist.read_bytes())
+    info.update(CFBundleName='共生语音工作台', CFBundleDisplayName='Symbio · 共生语音工作台',
+                CFBundleIdentifier='local.symbio.voiceworkbench.'+mode, LSMinimumSystemVersion='26.0',
+                NSMicrophoneUsageDescription='仅在本次语音对话中使用麦克风，用于本机普通话识别和打断。结束后关闭，不保存录音。',
+                NSSpeechRecognitionUsageDescription='在本机把语音转换为文字，用于当前对话。')
+    plist.write_bytes(plistlib.dumps(info))
+
+
+if __name__=='__main__':
+    pack(Path(sys.argv[1]),sys.argv[2])

@@ -487,7 +487,7 @@ function follow(where){
  observer.disconnect()
  Observation.mount(dashboard?$('hobserve'):null,practice,show)
  watchLanding()
- if(dashboard){
+ if(dashboard&&$('hlake')){
    observer.observe($('hlake'))
  }
  if(scene&&(where==='home'||where==='edit'))remember(scene,where==='edit'?current?.id:'')
@@ -547,13 +547,13 @@ function dashboard(){
  const cards=[...new Set([...ids,'review','read','video',...sceneKeys()])].filter(id=>Object.hasOwn(S.scenes,id)).slice(0,3)
  const more=local('history',I('history')+'最近访问'+I('right'),'hlink')
  return `<div id="hcontent" class="happ">
- <section class="hsplash"><canvas aria-hidden="true" id="hlake"></canvas><button id="hMotion" hidden></button>
+ ${window.VoiceA?.markup({day,week,greet,icon:I})??`<section class="hsplash"><canvas aria-hidden="true" id="hlake"></canvas><button id="hMotion" hidden></button>
   <div><div class="hflex hdate">${I('calendar')}<time datetime="${S.today}">${day}</time><span>·</span>${week}</div>
    <h1>${greet}，欢迎回来</h1>
    <div class="hbuttons">${act('new',I('plus')+'新建任务','hbtn hmain')}${act('addmem',I('pen')+'记录记忆','hbtn')}
    <button type="button" class="hbtn" id="hobserve" aria-haspopup="dialog"><span aria-hidden="true" class="horbit"></span>共生观察<span aria-live="polite"></span></button></div>
   </div>
- </section>
+ </section>`}
  <section class="hsection">${heading(I('clock')+(ids.length?'继续工作':'快速开始'),more)}
   <div id="hresume" class="hresume${Settings.get('layout')==='list'?' hlist':''}">${cards.map(historyItem).join('')}</div>
  </section>

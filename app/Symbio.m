@@ -3,7 +3,14 @@
 #import <stdio.h>
 
 // WebKit owns the shared top bar. AppKit keeps the window, menus and saved scene order.
+#ifdef SYMBIO_VOICE
+#import "Voice-Swift.h"
+static NSString *const rootURL=@"http://127.0.0.1:18764";
+static const NSInteger deskPort=18764;
+#else
 static NSString *const rootURL=@"http://127.0.0.1:18761";
+static const NSInteger deskPort=18761;
+#endif
 static NSColor *rgb(int n) {
     return [NSColor colorWithSRGBRed:((n>>16)&255)/255. green:((n>>8)&255)/255. blue:(n&255)/255. alpha:1];
 }
@@ -148,6 +155,9 @@ static NSURL *videoDownloadURL(NSString *path) {
 @property BOOL readingFocus,settingsOpen;
 @property(copy) NSDictionary *appearance;
 @property(strong) WKWebView *board;
+#ifdef SYMBIO_VOICE
+@property(strong) SymbioVoice *voice;
+#endif
 @property(strong) VideoTransfer *videoTransfer;
 @property(strong) NSView *cover;
 @property(strong) NSTextField *message;
@@ -350,7 +360,14 @@ static NSURL *videoDownloadURL(NSString *path) {
 - (void)userContentController:(WKUserContentController *)c didReceiveScriptMessage:(WKScriptMessage *)m {
     if(m.webView!=self.board||!m.frameInfo.isMainFrame||![m.body isKindOfClass:NSDictionary.class])return;
     WKSecurityOrigin *origin=m.frameInfo.securityOrigin;
-    if(![origin.host isEqual:@"127.0.0.1"]||origin.port!=18761||![origin.protocol isEqual:@"http"])return;
+    if(![origin.host isEqual:@"127.0.0.1"]||origin.port!=deskPort||![origin.protocol isEqual:@"http"])return;
+#ifdef SYMBIO_VOICE
+    if([m.name isEqual:@"voice"]){
+        if(self.loaded && self.server.isRunning && !self.quitting && [self.board.URL.path isEqual:@"/"])
+            [self.voice receive:m.body];
+        return;
+    }
+#endif
     if([m.name isEqual:@"videoSave"]){
         if([m.world isEqual:WKContentWorld.defaultClientWorld])[self saveVideo:m.body];
         return;
@@ -367,6 +384,9 @@ static NSURL *videoDownloadURL(NSString *path) {
     NSString *active=[view isEqual:@"help"]?view:(scene.length?scene:([@[@"rules",@"mail",@"grow"] containsObject:view]?view:@"home"));
     [self applyAppearance:m.body[@"appearance"]];
     self.activePage=active;
+#ifdef SYMBIO_VOICE
+    [self.voice setHome:[active isEqual:@"home"] && ![m.body[@"settings"] boolValue]];
+#endif
     self.readingFocus=[m.body[@"readingFocus"] boolValue];
     BOOL settings=self.settingsOpen=[m.body[@"settings"] boolValue];
     self.window.title=settings?@"共生 · Symbio  /  设置":[NSString stringWithFormat:@"共生 · Symbio%@%@",practice?@"  /  练习区":@"",
@@ -396,9 +416,18 @@ static NSURL *videoDownloadURL(NSString *path) {
     [w center];[w setFrameAutosaveName:@"SymbioMain"];
     WKWebViewConfiguration *cfg=[WKWebViewConfiguration new];
     [cfg.userContentController addScriptMessageHandler:self name:@"symbio"];
+#ifdef SYMBIO_VOICE
+    [cfg.userContentController addScriptMessageHandler:self name:@"voice"];
+#ifdef VOICE_QA
+    cfg.websiteDataStore=WKWebsiteDataStore.nonPersistentDataStore;
+#endif
+#endif
     installVideoDownloads(cfg.userContentController,self);
     self.board=[[WKWebView alloc] initWithFrame:NSZeroRect configuration:cfg];
     self.board.navigationDelegate=self;self.board.UIDelegate=self;
+#ifdef SYMBIO_VOICE
+    self.voice=[[SymbioVoice alloc] initWithBoard:self.board];
+#endif
     [w.contentView addSubview:self.board];
     self.cover=[[NSView alloc] initWithFrame:NSMakeRect(0,0,730,580)];
     self.cover.wantsLayer=YES;self.cover.layer.backgroundColor=rgb(0xf5f8f7).CGColor;
@@ -415,11 +444,20 @@ static NSURL *videoDownloadURL(NSString *path) {
         [self.cover addSubview:v];
     }
     [self applyAppearance:[self.preferences dictionaryForKey:@"launchAppearance"]];
-    [self fit];[w makeKeyAndOrderFront:nil];[NSApp activateIgnoringOtherApps:YES];
+    [self fit];
+#ifdef VOICE_QA
+    w.level=NSFloatingWindowLevel;
+    [w setContentSize:NSMakeSize(900,660)];
+    [w setFrameTopLeftPoint:NSMakePoint(NSMaxX(screen)-912,NSMaxY(screen)-8)];
+    w.collectionBehavior=NSWindowCollectionBehaviorCanJoinAllSpaces|NSWindowCollectionBehaviorFullScreenAuxiliary;
+    [w orderFrontRegardless];
+#else
+    [w makeKeyAndOrderFront:nil];[NSApp activateIgnoringOtherApps:YES];
+#endif
 }
 
 - (BOOL)internalURL:(NSURL *)url {
-    return [url.scheme isEqual:@"http"]&&[url.host isEqual:@"127.0.0.1"]&&url.port.integerValue==18761;
+    return [url.scheme isEqual:@"http"]&&[url.host isEqual:@"127.0.0.1"]&&url.port.integerValue==deskPort;
 }
 - (void)load:(NSString *)path into:(WKWebView *)web {
     NSMutableURLRequest *request=[NSMutableURLRequest requestWithURL:[NSURL URLWithString:[rootURL stringByAppendingString:path]]];
@@ -479,6 +517,9 @@ static NSURL *videoDownloadURL(NSString *path) {
     [self.spinner stopAnimation:nil];self.message.stringValue=message;
 }
 - (void)webViewWebContentProcessDidTerminate:(WKWebView *)web {
+#ifdef SYMBIO_VOICE
+    if(web==self.board)[self.voice setHome:NO];
+#endif
     if(web==self.board&&!self.quitting)[self failed:@"工作区意外中断。请重新载入已保存的内容。"];
 }
 - (void)webView:(WKWebView *)web didFailProvisionalNavigation:(WKNavigation *)nav withError:(NSError *)error {
@@ -502,6 +543,11 @@ static NSURL *videoDownloadURL(NSString *path) {
     }
     self.key=nil;
     NSTask *task=[NSTask new];self.server=task;
+#ifdef SYMBIO_VOICE
+    task.executableURL=[NSURL fileURLWithPath:@"/usr/bin/python3"];
+    task.currentDirectoryURL=[NSBundle.mainBundle.resourceURL URLByAppendingPathComponent:@"payload" isDirectory:YES];
+    task.arguments=@[@"-I",@"-B",@"-u",@"app/voice/desktop.py",@"--desktop"];
+#else
     if(self.standalone){
         // Never fall back to an interpreter or script beside the installed bundle.
         NSURL *resources=NSBundle.mainBundle.resourceURL;
@@ -519,6 +565,7 @@ static NSURL *videoDownloadURL(NSString *path) {
         task.currentDirectoryURL=[NSURL fileURLWithPath:self.folder];
         task.arguments=@[@"-B",@"-u",@"app/server.py",@"--desktop"];
     }
+#endif
     NSPipe *control=[NSPipe pipe],*events=[NSPipe pipe];
     self.control=control.fileHandleForWriting;
     task.standardInput=control;task.standardOutput=events;task.standardError=NSFileHandle.fileHandleWithNullDevice;
@@ -528,6 +575,9 @@ static NSURL *videoDownloadURL(NSString *path) {
             Symbio *self=owner;
             if(self.server!=t)return;
             self.key=nil;self.control=nil;
+#ifdef SYMBIO_VOICE
+            [self.voice setHome:NO];
+#endif
             if(self.quitting){[NSApp replyToApplicationShouldTerminate:YES];return;}
             NSString *reason=self.standalone
                 ? @"共生未能启动。请退出应用，检查磁盘空间或重新从安装包复制完整的应用。"
@@ -570,6 +620,12 @@ static NSURL *videoDownloadURL(NSString *path) {
         [self cancelQuit:@"本机服务暂时没有响应，请重试。"];
 }
 - (NSApplicationTerminateReply)applicationShouldTerminate:(NSApplication *)sender {
+#ifdef SYMBIO_VOICE
+    [self.voice suspend];
+#endif
+#ifdef VOICE_QA
+    return NSTerminateNow;
+#endif
     if(self.videoTransfer)return NSTerminateCancel;
     if(!self.server.isRunning)return NSTerminateNow;
     if(self.quitting)return NSTerminateLater;
@@ -604,6 +660,9 @@ static NSURL *videoDownloadURL(NSString *path) {
     self.standalone=[[NSBundle.mainBundle objectForInfoDictionaryKey:@"SymbioStandalone"] boolValue];
     self.folder=self.standalone ? [NSHomeDirectory() stringByAppendingPathComponent:@"Library/Application Support/Symbio"]
                                 : NSBundle.mainBundle.bundlePath.stringByDeletingLastPathComponent;
+#ifdef SYMBIO_VOICE
+    self.folder=[NSHomeDirectory() stringByAppendingPathComponent:@"Library/Application Support/Symbio Voice A"];
+#endif
     self.preferences=NSUserDefaults.standardUserDefaults;
     self.sceneOrder=sceneKeys([self.preferences stringArrayForKey:sceneOrderKey]);
     [self menus];[self buildWindow];[self start:nil];
@@ -634,7 +693,9 @@ static int scheduledEdition(void) {
 
 int main(int argc,const char *argv[]) {
     @autoreleasepool {
+#ifndef SYMBIO_VOICE
         if(argc==2&&!strcmp(argv[1],"--scheduled"))return scheduledEdition();
+#endif
         if(argc==2&&!strcmp(argv[1],"--quit")){
             for(NSRunningApplication *other in [NSRunningApplication runningApplicationsWithBundleIdentifier:NSBundle.mainBundle.bundleIdentifier]){
                 if(other.processIdentifier!=NSProcessInfo.processInfo.processIdentifier&&[other.bundleURL isEqual:NSBundle.mainBundle.bundleURL])

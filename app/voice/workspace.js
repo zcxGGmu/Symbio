@@ -1,0 +1,263 @@
+const arms=new Set(),reminders=new Set()
+let exercise=null
+const track=ctx=>'symbio.voice.notice.v1.'+(ctx.zone?'practice':'personal')
+function ledger(ctx){
+ try{return JSON.parse(localStorage.getItem(track(ctx)))||{}}catch{return {}}
+}
+function locked(ctx,key){
+ if(reminders.has(key)||exercise?.key===key)return false
+ const d=ledger(ctx),now=Date.now()
+ return now-(d.last||0)<1800000||now-(d.keys?.[key]||0)<86400000||
+   (d.day===new Date().toDateString()&&d.count>=3)
+}
+function announced(s){
+ s.announced=true
+ const key=s.item.key
+ reminders.delete(key)
+ // Consume only after audio really starts or a subtitle fallback is shown.
+ // A new evidence epoch can re-arm this topic, a cosmetic edit cannot.
+ try{desk.feedback(s.item,'mute',s.items)}catch{disable()}
+ if(s.trial){exercise=null;return}
+ const now=Date.now(),day=new Date().toDateString(),d=ledger(desk)
+ const keys=Object.fromEntries(Object.entries(d.keys||{}).filter(([,at])=>now-at<86400000))
+ keys[key]=now
+ try{localStorage.setItem(track(desk),JSON.stringify({keys,day,last:now,count:d.day===day?d.count+1:1}))}
+ catch{arms.delete(desk.zone)}
+}
+function armed(){return !!desk&&arms.has(desk.zone)&&desk.enabled()}
+function disable(){
+ if(!desk)return
+ arms.delete(desk.zone);exercise=null;paint()
+}
+function feedback(item,op){
+ if(op==='resume'||op==='later')reminders.add(item.key)
+ else reminders.delete(item.key)
+}
+async function offer(items,gate){
+ const ctx=desk
+ if(!ctx||(!armed()&&!exercise)||session||permission||!gate()||chat.phase!=='idle'||$('vaText').value.trim())return
+ const box=$('vaHost').getBoundingClientRect()
+ if(box.top+box.height*.6<0||box.top+box.height*.4>innerHeight)return
+ const candidate=items.find(i=>i.key===exercise?.key)||
+   items.find(i=>!locked(ctx,i.key))
+ if(!candidate)return
+ try{
+   const fresh=(await ctx.list(true)).find(i=>i.revision===candidate.revision)
+   if(!fresh||ctx!==desk||!gate()||session||permission)return
+   const trial=exercise?.key===fresh.key
+   if(!trial&&!armed())return
+   begin(fresh,trial?exercise.mic:true,{automatic:true,gate,trial})
+ }catch{if(ctx.current())message('暂时不能核对验收记录，请稍后重试。')}
+}
+function message(note){lastMessage=note;paint()}
+async function talk(item=null,text=''){
+ const ctx=desk
+ if(!ctx||session||permission)return
+ try{
+   if(!text)await authorize(ctx)
+   if(!ctx.current())return
+   if(!item&&ctx.enabled()){
+     const all=await ctx.list(true)
+     if(!ctx.current())return
+     item=all.find(i=>i.key===exercise?.key)||all[0]
+   }
+   if(ctx.current())begin(item,!text,{text,trial:!!item&&exercise?.key===item.key})
+ }catch(err){if(ctx.current())message(err.message)}
+}
+function vAction(){if(!isOpen())talk()}
+
+// Create ordinary, editable practice records only on an explicit rehearsal request.
+// No timer, canned dialogue or pre-recorded summary can stand in for a missing group.
+async function practicePair(ctx){
+ const existing=(await ctx.list(true)).find(g=>g.records.slice(0,2).every(t=>t.title.startsWith('练习 · ')))
+ if(existing)return existing
+ if(!ctx.zone||!ctx.current())return
+ const label='关键句听不清'
+ let topic=label,n=1
+ while(S.memories.some(m=>m.scene==='video'&&(m.pattern===topic||m.topic===topic))||
+       S.tasks.some(t=>t.scene==='video'&&t.signal===topic))topic=label+' · 练习 '+(++n)
+ const source=S.scenes.video
+ for(const [title,fix] of [['海岸线的开场旁白','先试听关键句和前后各一句'],['潮汐笔记的第二幕','局部重录，再和字幕逐字对照']]){
+   if(!ctx.current())return
+   const t=await api('save',{scene:'video',title:'练习 · '+title,fields:[source.example,'','',''],
+     text:'虚构语音练习，已对照样片和字幕。',signal:topic,fix,step:source.steps[0],state:'待验收'},true)
+   if(!ctx.current())return
+   await api('save',{...t,state:'已验收',checks:source.checks.map((_,i)=>i),
+     proof:'仅供练习的合成验收记录。',audited:true},true)
+ }
+ const items=await ctx.list(true)
+ return items.find(i=>i.pattern.topic===topic)
+}
+async function enable(trial,mic){
+ let ctx=desk
+ try{
+   if(mic)await authorize(ctx)
+   if(!ctx.current())return
+   if(trial&&!ctx.zone){
+     if(!await switchZone(true))return
+     if(scene){scene='';home()}
+     ctx=desk
+   }
+   if(!ctx?.current()||trial&&!ctx.zone)return
+   const items=await ctx.list(false)
+   if(!ctx.current())return
+   ctx.enable(items)
+   if(trial){
+     const item=await practicePair(ctx)
+     if(!ctx.current())return
+     if(!item)throw Error('本次练习没有形成可用的复盘依据。')
+     ctx.feedback(item,'resume',[...items,item])
+     if(!await sync()||!ctx.current())return
+     home()
+     ctx=desk
+     exercise={key:item.key,mic}
+   }
+   if(!trial&&mic)arms.add(ctx.zone)
+   ctx.activity()
+   message(trial?'两项练习已就绪。请在首页停留 8 秒。':'已开启。新增的重复问题会在你回到首页时提醒。')
+ }catch(error){if(ctx?.current())message(error.message)}
+}
+function confirmVoice(trial){
+ if(!trial&&armed()){disable();message('已暂停主动语音，保留静默观察。');return}
+ const ctx=desk
+ const desc=trial?'切换到本体验版的练习区，创建或复用两项视频验收记录。回到首页停留 8 秒，共生会根据实际记录开口。练习任务保存在本机。':
+  '仅对当前资料区生效，退出应用后重新授权。已有观察保留在列表中。发现新的重复问题时，共生会在首页停顿 8 秒后主动开口。'
+ ctx.show(trial?'体验一次主动对话':'开启主动语音','sprout',
+  `<div id="vaConsent"><p class="hpara">${desc}</p>
+   <p class="hpara">允许使用麦克风后，语音会话期间可直接回答和打断。待机时不收音。切走窗口、说「结束对话」或长时间没有回应会关麦。语音在本机处理，不保存录音。</p>
+   <div class="hactions">${trial?'<button class="hbtn" data-allow="text">只听和打字</button>':''}
+   <button class="hbtn hmain" data-allow="mic">${trial?'开始语音练习':'允许主动语音'}</button></div></div>`)
+ $('vaConsent').onclick=e=>{
+   const option=e.target.closest('[data-allow]')
+   if(!option||!ctx.current())return
+   $('hmodal').close()
+   enable(trial,option.dataset.allow==='mic')
+ }
+}
+const micSymbol='<svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3m-3 0h6"/></svg>'
+function markup({day,week,greet,icon}){
+ const tasks=S.tasks.filter(progress)
+ const completed=S.tasks.filter(t=>t.state==='已验收'&&t.scene==='video'&&!t.blocked).length
+ return `<section id="vaDesk" data-phase="idle" aria-label="共生语音中枢">
+   <div id="vaHost"></div>
+   <div class="va-left">
+    <div class="va-over"><i></i>SYMBIO <b>/</b> 共生中枢</div>
+    <h1>${greet}，<br>欢迎回来</h1><div class="va-date">${day} · ${week}</div>
+    <div id="vaTasks">${tasks.length?html(clip(tasks[0].title,21)):'当前没有进行中的任务'}</div>
+    <div class="va-actions">
+      <button type="button" class="va-fill" data-act="new">${icon('plus')}新建任务</button>
+      <button type="button" data-act="addmem">${icon('pen')}记录记忆</button>
+    </div>
+   </div>
+   <div class="va-right">
+     <div class="va-toolbar"><button type="button" id="hobserve" aria-haspopup="dialog">${icon('sprout')}共生观察<span></span></button></div>
+     <div id="vaContext"></div>
+     <div id="vaStandby">
+       <div class="va-about"><b>${completed}</b> 项视频任务已验收</div>
+       <p>${practice?'练习记录与个人资料分开保存。':'使用独立的本机资料库。'}<br>同一问题出现两次时可提醒。</p>
+       <button type="button" data-va="arm"></button>
+       <button type="button" data-va="demo">${icon('play')}体验一次主动对话</button>
+     </div>
+   </div>
+   <div id="vaChat">
+     <div id="vaState"><span id="vaMeter">${'<i></i>'.repeat(9)}</span><span id="vaStatus"></span></div>
+     <div id="vaHeard"></div>
+     <div id="vaCaption" aria-live="polite"></div>
+     <form id="vaForm">
+       <button type="button" data-va="mic" title="语音对话" aria-label="语音对话">${micSymbol}</button>
+       <input id="vaText" type="text" autocomplete="off" maxlength="280" aria-label="给共生发消息" placeholder="点击粒子环说话，或输入问题">
+       <button type="button" data-va="cut">打断</button>
+       <button type="submit" data-va="send" aria-label="发送">${icon('right')}</button>
+       <button type="button" data-va="end">结束</button>
+     </form>
+   </div>
+   <div class="va-foot"><span id="vaLocal"></span><button type="button" data-va="motion" title="切换粒子动效"></button></div>
+ </section>`
+}
+function paint(){
+ const root=$('vaDesk')
+ if(!root||!desk)return
+ const s=session,phase=chat.phase,el=key=>root.querySelector(`[data-va="${key}"]`)
+ const labels={idle:'粒子环待机',prepare:'准备中',rising:'正在汇聚',speaking:'共生在说',buffering:'准备播报',reply:s?.typing?'文字回复':s?.mic?'我在听':'等待文字回复',thinking:'正在思考',falling:'正在收环'}
+ root.dataset.phase=phase
+ $('vaStatus').textContent=labels[phase]+' · '+(s?.mic?s.typing?'麦克风开启，暂停转写':s.duplex?'麦克风开启，可直接插话':'麦克风开启，按空格打断':s?.requestMic&&!s.ready?'正在开启麦克风':'麦克风关闭')
+ $('vaHeard').textContent=s?.partial||s?.heard?'你　'+(s.partial||s.heard):''
+ $('vaCaption').textContent=s?.partial?'':s?s.soundError?'播报不可用 · '+s.line:phase==='thinking'?'正在核对你的问题…':s.line||'':lastMessage||'有什么想一起看看的？'
+ $('vaLocal').textContent=modelReady?'本机处理 · Qwen3':'本机处理'
+ el('mic').disabled=!!s&&!s.ready
+ el('motion').textContent=still?'恢复动效':'暂停动效'
+ el('arm').textContent=armed()?'主动语音已开启 · 暂停':'开启主动语音'
+ el('arm').classList.toggle('va-on',armed())
+ el('end').hidden=!s
+ el('cut').hidden=!s?.ready||s.typing||phase==='reply'
+ el('send').hidden=!$('vaText').value.trim()
+ $('vaText').placeholder=s?.mic?'直接说话，或输入文字':s?'输入文字，按回车发送':'点击粒子环说话，或输入问题'
+ const item=s?.item,records=item?.records||[]
+ $('vaStandby').hidden=!!s
+ $('vaContext').innerHTML=s?(item?`<h3>${html(item.pattern.topic)}</h3>
+   ${records.slice(0,2).map((t,i)=>`<div class="va-proof"><span>0${i+1}　已验收 · v${t.rev}</span><b>${html(clip(t.title,30))}</b></div>`).join('')}
+   <div class="va-actions"><button data-va="why">为什么</button><button data-va="draft">起草候选</button></div>`:
+   '<h3>本机对话</h3><p>直接说话，或在下方输入问题。说「结束对话」回到粒子环。</p>'):''
+}
+function mount(ctx){
+ if(desk){
+   if(permission){
+     bridge(permission.id,'end');permission.reject(Error('已离开工作台。'));permission=null
+   }
+   end('',true)
+   exercise=null
+ }
+ desk=ctx
+ if(!ctx)return
+ const root=$('vaDesk'),input=$('vaText'),opts={signal:ctx.signal}
+ if(!ctx.enabled())arms.delete(ctx.zone)
+ still=matchMedia('(prefers-reduced-motion: reduce)').matches||document.documentElement.classList.contains('reduce-motion')
+ try{still=still||localStorage.getItem('symbio.voice.still')==='1'}catch{}
+ try{
+   if(!stage)stage=particleStage()
+   stage.mount($('vaHost'))
+ }catch{$('vaHost').classList.add('va-fallback')}
+ root.addEventListener('click',e=>{
+   const op=e.target.closest('[data-va]')?.dataset.va
+   if(op==='cut')interrupt()
+   if(op==='mic'){
+     if(!session)talk()
+     else if(session.mic)interrupt()
+     else{const item=session.item;end('',true);talk(item)}
+   }
+   if(op==='arm'||op==='demo')confirmVoice(op==='demo')
+   if(op==='why')answer('为什么？')
+   if(op==='draft')answer('起草候选')
+   if(op==='end')end('对话已结束 · 麦克风关闭')
+   if(op==='motion'){
+     still=!still
+     try{localStorage.setItem('symbio.voice.still',still?'1':'0')}catch{}
+     stage?.draw();paint()
+   }
+ },opts)
+ $('vaForm').onsubmit=e=>{
+   e.preventDefault()
+   const text=input.value.trim()
+   if(!text||session&&!session.ready)return
+   input.value='';input.blur()
+   if(session)answer(text)
+   else talk(null,text)
+ }
+ input.oninput=()=>{if(session?.ready&&!session.typing)interrupt(true);paint()}
+ input.onblur=()=>{if(!input.value&&session?.typing)interrupt()}
+ window.addEventListener('keydown',e=>{
+   if(!session||e.isComposing)return
+   if(e.key==='Escape'){e.preventDefault();end('对话已结束 · 麦克风关闭')}
+   else if(e.code==='Space'&&!e.repeat&&!e.target.matches('input,textarea,[contenteditable=true]')){
+     e.preventDefault();e.stopImmediatePropagation();interrupt()
+   }
+ },{...opts,capture:true})
+ function quietIfHidden(){if(session&&(document.hidden||document.querySelector('dialog[open]')))end('已结束对话 · 麦克风关闭')}
+ const observer=new MutationObserver(quietIfHidden)
+ document.querySelectorAll('dialog').forEach(node=>observer.observe(node,{attributes:true,attributeFilter:['open']}))
+ ctx.signal.addEventListener('abort',()=>observer.disconnect(),{once:true})
+ document.addEventListener('visibilitychange',quietIfHidden,opts)
+ if(!synthetic)window.addEventListener('blur',()=>{if(session)end('已结束对话 · 麦克风关闭')},opts)
+ paint()
+ return {offer,talk,feedback,armed,disable}
+}

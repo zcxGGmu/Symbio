@@ -1,0 +1,95 @@
+#if QA
+import Foundation
+import AppKit
+import AVFoundation
+import WebKit
+let artifacts=URL(fileURLWithPath:FileManager.default.currentDirectoryPath)
+func trace(_ args:Any...){print(clockNow(),args);fflush(stdout)}
+extension SymbioVoice{
+ func qaBegin(_ useMic: Bool){
+    trace("synthetic start")
+    live.stop();live.overrideTest=true;live.isStarting=true
+    do{
+       try live.configure(false,false,live.generation)
+       live.engine?.mainMixerNode.outputVolume=0
+       live.mic=useMic;live.aec=useMic
+       live.tickTimer=Timer.scheduledTimer(withTimeInterval:0.045,repeats:true){[weak self] _ in self?.live.tick()}
+       if useMic{live.newEar()}else{live.ready()}
+    }catch{trace("setup error",error)}
+ }
+ func qaStart(){
+    // A covered WKWebView suspends its display link. This synthetic fixture supplies
+    // a foreground page and clock in the QA binary only. Release visibility is
+    // independently exercised by the browser tests and the actual AppKit shell.
+    let screen = WKUserScript(source: """
+      const realHidden=Object.getOwnPropertyDescriptor(Document.prototype,"hidden")?.get
+      if(realHidden) {
+        Object.defineProperty(document,"hidden",{get(){return false}})
+        const nativeFrame=window.requestAnimationFrame.bind(window)
+        window.requestAnimationFrame=callback=>realHidden.call(document)
+          ?setTimeout(()=>callback(performance.now()),40):nativeFrame(callback)
+      }
+      """,injectionTime:.atDocumentStart,forMainFrameOnly:true)
+    board?.configuration.userContentController.addUserScript(screen)
+    Task { @MainActor in
+      @MainActor func pause(_ seconds:Double) async { try? await Task.sleep(for:.seconds(seconds)) }
+      @MainActor func snap(_ name:String) async {
+         if let image=try? await board!.takeSnapshot(configuration:nil),let bytes=image.tiffRepresentation,let png=NSBitmapImageRep(data:bytes)?.representation(using:.png,properties:[:]){try? png.write(to:artifacts.appendingPathComponent(name+".png"))}
+      }
+      @MainActor func js(_ s:String)async->String{
+         do{return String(describing:try await board!.evaluateJavaScript(s) ?? "nil")}catch{trace(error);return "error"}
+      }
+      @MainActor func wait(_ expr:String,_ timeout:Double=12)async{
+        let start=clockNow()
+        while clockNow()-start<timeout{
+          if await js("Boolean(\(expr))")=="1"{return}
+
+          await pause(0.12)
+        }
+        trace("timeout",expr,await js("JSON.stringify([document.hidden,document.body?.innerText.slice(0,900)])"))
+        NSApp.terminate(nil)
+      }
+      @MainActor func feed(_ name:String)async{
+         trace("fixture",name)
+         guard let f=try? AVAudioFile(forReading:artifacts.appendingPathComponent(name+".aiff")), let c=AVAudioConverter(from:f.processingFormat,to:speechFormat) else{return}
+         for _ in 1...4{
+           let b=AVAudioPCMBuffer(pcmFormat:speechFormat,frameCapacity:800)!;b.frameLength=800;memset(b.int16ChannelData![0],0,1600);live.feed(b)
+         }
+         while f.framePosition<f.length{
+           let line=AVAudioPCMBuffer(pcmFormat:f.processingFormat,frameCapacity:1103)!
+           try? f.read(into:line)
+           if let b=converted(line,c){live.feed(b)}
+           await pause(0.045)
+         }
+         for _ in 1...32{
+           let b=AVAudioPCMBuffer(pcmFormat:speechFormat,frameCapacity:800)!;b.frameLength=800;memset(b.int16ChannelData![0],0,1600);live.feed(b);await pause(0.048)
+         }
+      }
+      await wait("!!document.querySelector('[data-va=demo]')",18)
+      await pause(1.4)
+      trace("display",await js("JSON.stringify([document.hidden,document.querySelector('.soul')?.dataset.pose])"))
+      await snap("home")
+      _=await js("document.querySelector('[data-va=demo]').click();document.querySelector('[data-allow=mic]').click();true")
+      await wait("document.querySelector('#vaDesk')?.dataset.phase==='speaking'",32)
+      await pause(0.26)
+      await snap("speaking")
+      await feed("为什么？")
+      await wait("document.querySelector('#vaDesk')?.dataset.phase==='speaking'&&document.querySelector('#vaCaption').textContent.includes('验收')",6)
+      await feed("第二条呢？")
+      await wait("document.querySelector('#vaDesk')?.dataset.phase==='speaking'&&document.querySelector('#vaCaption').textContent.includes('第2项')",6)
+      trace("evidence",await js("document.getElementById('vaCaption').innerText"))
+      await feed("等一下，直接说重点。")
+      await wait("document.querySelector('#vaDesk')?.dataset.phase==='speaking'&&document.querySelector('#vaCaption').textContent.includes('次验收')",6)
+      await snap("answer")
+      await feed("帮我想一句关于海边的开场白。")
+      await wait("document.querySelector('#vaDesk')?.dataset.phase==='speaking'&&!document.querySelector('#vaCaption').textContent.includes('次验收')",32)
+      await feed("结束对话。")
+      await wait("document.querySelector('#vaDesk')?.dataset.phase==='idle'&&document.querySelector('.soul')?.dataset.pose==='ring'",8)
+      await pause(0.6)
+      await snap("done")
+      trace("end",live.running,live.mic,await js("document.querySelector('.soul').dataset.pose"))
+      NSApp.terminate(nil)
+    }
+ }
+}
+#endif
