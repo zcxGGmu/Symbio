@@ -499,6 +499,7 @@ def backup():
 
 def _write_backup(base,tmp):
     from books import archive as book_archive
+    from hub import store as hub_store
     entries={}
     with zipfile.ZipFile(tmp,'x',zipfile.ZIP_DEFLATED) as z:
         for group in ('任务','经验','评价','导出','会话','布局','原生会话','review','创作'):
@@ -536,6 +537,11 @@ def _write_backup(base,tmp):
         for rel,content in book_archive.snapshot(base,practice=getattr(ZONE,'practice',False)).items():
             entries[rel]=hashlib.sha256(content).hexdigest()
             z.writestr(rel,content)
+        check(not DATA.is_symlink(),'请核对资料区。')
+        hub_data=hub_store.archive(base,getattr(ZONE,'practice',False))
+        if hub_data is not None:
+            entries[hub_store.ARCHIVE]=hashlib.sha256(hub_data).hexdigest()
+            z.writestr(hub_store.ARCHIVE,hub_data)
         import studio_archive
         studio_archive.add_to_zip(base,z,entries,practice=getattr(ZONE,'practice',False))
         z.writestr('清单.json',json.dumps(entries,ensure_ascii=False,indent=2))

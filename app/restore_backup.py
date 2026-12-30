@@ -8,6 +8,7 @@ import invest_filings,invest_store,boards,native_host,engine,daily,production,kn
 import studio_archive
 from scenes import SCENES
 from books import archive as book_archive
+from hub import store as hub_store
 
 CHAT_SCENES='|'.join(map(re.escape,SCENES))
 CODEX_CHAT=re.compile(r'会话/('+CHAT_SCENES+r'|knowledge)/codex-([a-f0-9]{16})\.json')
@@ -35,6 +36,12 @@ def restore(file,output,*,practice=None):
         if not isinstance(entries,dict) or set(entries)!=set(names)-{'清单.json'}:
             raise ValueError('备份文件列表与清单不匹配。')
         for name in entries:
+            if name==hub_store.ARCHIVE:
+                if practice is None:
+                    raise ValueError('备份含个人目标与项目，请指定正式库 --formal 或练习区 --practice。')
+                if not 0<archive.getinfo(name).file_size<=hub_store.LIMIT:
+                    raise ValueError('中枢备份大小不正确。')
+                continue
             if name==studio_archive.ARCHIVE:
                 if practice is None:
                     raise ValueError('备份含内容视频工程。请选择对应资料区，正式库用 --formal，练习区用 --practice。')
@@ -66,6 +73,9 @@ def restore(file,output,*,practice=None):
                 data=archive.read(name)
                 if hashlib.sha256(data).hexdigest()!=digest:
                     raise ValueError('文件内容与清单不匹配。')
+                if name==hub_store.ARCHIVE:
+                    hub_store.restore(folder,data,practice)
+                    continue
                 if name==invest_store.ARCHIVE:
                     invest_store.restore(folder,data,practice=practice)
                     continue
