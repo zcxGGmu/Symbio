@@ -15,7 +15,8 @@ function DailyPlan({root,ask,active,find,input,value,field,button,bar,actions,hi
  const pick=(name,key,label,on=false)=>`<label class="dpPick"><input type="checkbox" name="${name}" value="${html(key)}" ${on?'checked':''}>${html(label)}</label>`
  const selected=name=>Array.from(root.querySelectorAll('[name="'+name+'"]:checked'),x=>x.value)
  const expand=(label,body,open=false)=>'<details'+(open?' open':'')+'><summary>'+html(label)+'</summary>'+body+'</details>'
- let page,names,preview,previous,current,labels={},scenes=[]
+ let page,names,preview,previous,current,labels={},scenes=[],basis,cursor=0,serial=0
+ let discarding=Promise.resolve()
  const title=id=>names.get(id)||labels[id]||'关联工作'
  const why=r=>r.reasonCodes.map(k=>k==='GOAL_RANK'?(r.rank?'目标顺位 '+r.rank:'按目标顺序'):reasons[k]||k).join(' · ')
  const prerequisites=r=>r.requires?.length?'前置完成后再做 · '+r.requires.map(title).join('、'):''
@@ -24,25 +25,27 @@ function DailyPlan({root,ask,active,find,input,value,field,button,bar,actions,hi
      hint([sc(r.scene),r.minutes==null?'估时未知':r.minutes+' 分钟',why(r),r.shortfall&&'还差 '+r.shortfall+' 分钟'].filter(Boolean).join(' · '))+
      ([prerequisites(r),r.deadlineAt&&'截止 '+r.deadlineAt.replace('T',' '),r.reviewAt&&'复查 '+r.reviewAt].filter(Boolean).map(hint).join(''))+'</article>'
  }
- function saved(p){
+ function saved(p,history=false){
    if(!p)return hint('今天还没有确认过计划。')
-   return '<section class="dpSaved">'+bar('已确认 · 第 '+p.version+' 版',html(p.asOf.slice(11,16)+' · 可用 '+p.minutes+' 分钟'))+
+   return '<section class="dpSaved">'+bar((history?'历史':'已确认')+' · 第 '+p.version+' 版',html(p.asOf.slice(11,16)+' · 可用 '+p.minutes+' 分钟'))+
+     (!history&&p.timeReview?hint('时间已变化，原安排可能已开始。请核对剩余时间后再试算。'):'')+
      (p.changed?hint('依据已变化，请重新试算。这份安排仅供对照。'):'')+
      (p.hidden?hint('部分步骤已隐藏。请核对项目授权、来源版本或重新选择独立任务场景。'):'')+
      p.slots.map(row).join('')+(p.alternatives.length?expand('当时暂缓的工作',p.alternatives.map(row).join('')):'')+'</section>'
  }
  async function open(data){
-   page=data;preview=previous=null;names=new Map()
+   serial++;page=data;preview=previous=null;names=new Map()
    for(const p of data.projects){
      names.set(p.id,p.title)
      for(const i of p.items)names.set(i.id,i.source?.title||(i.source?sc(i.source.scene)+'协作 · '+i.id.slice(-6):p.title+' · 关联不可用'))
    }
    const response=await ask('hubPlanCurrent',{snapshot:page.revision,scenes})
    if(!active())return
-   current=response.current;labels=response.labels
+   current=response.current;labels=response.labels;basis=response.basis
    const budget=page.availability.find(a=>a.localDate===page.today)
    const pool=page.projects.filter(p=>p.status==='待验收'||p.status==='进行中'&&page.goals.some(g=>g.id===p.goalId&&g.status==='进行中'))
-   find('#dayPlan').innerHTML='<div id="dpCurrent">'+saved(current)+'</div>'+bar('安排今天',html(page.today))+
+   find('#dayPlan').innerHTML=bar('今日计划',button('plan-history','计划历史'))+
+     '<div id="dpHistory" hidden></div><div id="dpCurrent">'+saved(current)+'</div>'+bar('安排今天',html(page.today))+
      hint(budget?'登记 '+budget.minutes+' 分钟，预留 '+budget.reservedMin+' 分钟（UTC'+budget.tz+'）。留空沿用同一时区的净预算。':'还没有今天的预算，请填写剩余分钟。')+
      '<div class="cmForm"><div class="cmPair">'+field('planMinutes','本次剩余分钟','', 'number')+
      select('prefer','同等时限下优先',[['','按目标顺序'],...sceneOptions()])+'</div>'+
@@ -55,14 +58,56 @@ function DailyPlan({root,ask,active,find,input,value,field,button,bar,actions,hi
      '</div>'+actions(button('plan-short','只剩 30 分钟'),button('plan-read','今天优先阅读'),button('plan-preview','试算安排','',true))+
      '<div id="dpResult" aria-live="polite"></div>'
  }
+ function clearHistory(){
+   cursor=0
+   const panel=find('#dpHistory')
+   if(panel){panel.hidden=true;panel.replaceChildren()}
+ }
+ function invalidate(message){
+   serial++;preview=previous=null;labels={}
+   find('#dayPlan').innerHTML=hint(message)+actions(button('refresh','刷新后核对','',true))
+ }
+ async function recheck(){
+   if(!active()||document.hidden||root.inert||!find('#dpCurrent'))return
+   const check=++serial
+   const valid=()=>active()&&serial===check&&!root.inert&&find('#dpCurrent')
+   try{
+     const r=await ask('hubPlanCurrent',{snapshot:page.revision,scenes})
+     if(!valid())return
+     if(basis&&r.basis!==basis)return invalidate('任务或授权已变化。')
+     current=r.current;labels=r.labels;basis=r.basis
+     find('#dpCurrent').innerHTML=saved(current)
+     if(preview&&r.asOf!==preview.asOf){
+       preview=null
+       find('#dpResult').innerHTML=hint('时间已变化，请重新试算。')
+     }
+   }catch(err){if(valid())invalidate(err.message)}
+ }
+ async function history(more){
+   const panel=find('#dpHistory')
+   if(!more&&!panel.hidden)return clearHistory()
+   let r
+   try{r=await ask('hubPlanHistory',{snapshot:page.revision,scenes,cursor:more?cursor:0})}
+   catch(e){if(active())invalidate(e.message);return}
+   if(!active())return
+   labels=r.labels;cursor=r.next
+   panel.hidden=false
+   if(!more)panel.innerHTML=bar('只读历史',button('plan-history','收起历史'))
+   panel.querySelector('.cmActions')?.remove()
+   panel.insertAdjacentHTML('beforeend',r.history.map(p=>
+     expand(p.asOf.replace('T',' ')+' · 第 '+p.version+' 版',saved(p,true))).join('')||hint('暂无已确认的计划。'))
+   if(cursor!=null)panel.insertAdjacentHTML('beforeend',actions(button('plan-more','更早的记录')))
+ }
  function changed(target){
+   serial++
+   if(preview?.confirmation)discarding=ask('hubPlanCancel').catch(()=>{})
    preview=null
    if(['planProject','fallback'].includes(target.name)){
      find('.dpEstimates').replaceChildren()
      previous=null
      if(target.name==='fallback'){
        scenes=selected('fallback')
-       labels={}
+       labels={};basis=null;clearHistory()
        find('#dpCurrent').replaceChildren()
      }
    }
@@ -111,13 +156,19 @@ function DailyPlan({root,ask,active,find,input,value,field,button,bar,actions,hi
      (decisions.length?bar('等我决定')+decisions.join(''):'')+
      (p.deferred.length?bar('暂不安排')+p.deferred.map(row).join(''):'')+
      hint('可在「锁定时段与临时估时」中调整。确认只保存计划，原任务、授权和每日预算不变。')+
+     (p.confirmation?hint('仅本次试算有效。进入下一分钟或切换时区后请重新试算。'):'')+
      actions(button('plan-cancel',current?'保留原安排':'放弃试算'),p.confirmation?button('plan-confirm','确认保存计划','',true):'')
  }
  async function cancel(){
+   serial++
+   await discarding
    await ask('hubPlanCancel')
    preview=previous=null
  }
  async function handle(cmd){
+   serial++
+   await discarding
+   if(cmd==='plan-history'||cmd==='plan-more')return history(cmd==='plan-more')
    if(cmd==='plan-cancel'){
      await cancel()
      if(active())return open(page)
@@ -126,7 +177,18 @@ function DailyPlan({root,ask,active,find,input,value,field,button,bar,actions,hi
    if(cmd==='plan-confirm'){
      if(!preview?.confirmation)throw Error('请先重新试算。')
      const {requestId,confirmation,planVersion}=preview
-     await ask('hubPlanCommit',{requestId,confirmation,expectedPlanVersion:planVersion})
+     try{
+       await ask('hubPlanCommit',{requestId,confirmation,expectedPlanVersion:planVersion})
+     }catch(e){
+       if(!active())return
+       if(/时刻|确认已失效/.test(e.message)){
+         preview=null
+         find('#dpResult').innerHTML=hint(e.message)+actions(button('plan-preview','重新试算','',true))
+       }else if(/变化|失效|版本/.test(e.message))invalidate(e.message)
+       else find('#dpResult').innerHTML=hint('保存结果待核对。'+e.message+' 可重试同一请求，或刷新查看已确认版本。')+
+         actions(button('refresh','刷新核对'),button('plan-confirm','重试同一请求','',true))
+       return
+     }
      preview=null
      if(active())return refresh()
      return
@@ -136,9 +198,15 @@ function DailyPlan({root,ask,active,find,input,value,field,button,bar,actions,hi
    const args=intent()
    preview=null
    find('#dpResult').replaceChildren()
-   const p=await ask('hubPlanPreview',args)
+   let p
+   try{p=await ask('hubPlanPreview',args)}
+   catch(e){
+     if(active()&&/依据已变化|范围已失效/.test(e.message))return invalidate(e.message)
+     throw e
+   }
    if(!active())return
-   preview=p;labels=p.labels;scenes=args.scenes;current=p.current
+   clearHistory()
+   preview=p;labels=p.labels;scenes=args.scenes;current=p.current;basis=p.basis
    find('#dpCurrent').innerHTML=saved(current)
    const rows=p.ready.concat(p.conditional,p.deferred)
    find('.dpEstimates').innerHTML=hint('留空沿用原估时，单位为分钟。')+'<div class="cmPair">'+
@@ -147,5 +215,5 @@ function DailyPlan({root,ask,active,find,input,value,field,button,bar,actions,hi
    find('#dpResult').innerHTML=result(p)
    find('#dpResult').scrollIntoView({block:'start'})
  }
- return {open,handle,changed,cancel}
+ return {open,handle,changed,cancel,recheck}
 }

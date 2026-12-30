@@ -22,13 +22,22 @@ async function run(){
  const capture=async name=>{
    if(process.env.SYMBIO_TEST_SHOTS)await page.screenshot({path:path.join(process.env.SYMBIO_TEST_SHOTS,mode+'-'+name+'.png')})
  }
- let partial=false,delay
+ let partial=false,delay,dropReply=false,minuteChanged=false
  try{
    if(mode==='home')await page.clock.install()
    await page.route('**/*',r=>new URL(r.request().url()).origin===origin?r.continue():r.abort())
    await page.route('**/api',async route=>{
      const body=route.request().postDataJSON()
      requests.push(body)
+     if(body.op==='hubPlanCommit'&&dropReply){
+       dropReply=false
+       assert.ok((await route.fetch()).ok())
+       return route.fulfill({status:503,json:{error:'本次响应中断'}})
+     }
+     if(body.op==='hubPlanCommit'&&minuteChanged){
+       minuteChanged=false
+       return route.fulfill({status:400,json:{error:'时刻、日期或时区已变化，请重新试算后核对时段。'}})
+     }
      if(body.op==='voiceModels')return route.fulfill({json:{groups:[]}})
      if(body.op==='hubSnapshot'&&partial){
        const response=await route.fetch()
@@ -245,6 +254,36 @@ async function run(){
    await editor.locator('#dpResult').getByText('移出',{exact:false}).waitFor({state:'hidden'})
    await checkText('已确认 · 第 1 版')
    assert.equal(requests.filter(d=>d.op==='hubPlanCommit').length,1)
+   await press('只剩 30 分钟')
+   await checkText('对比第 1 版')
+   await fill('planMinutes','45')
+   await checkText('条件已更改')
+   assert.equal(await editor.locator('[data-cmd=plan-confirm]').count(),0)
+   await press('试算安排')
+   await checkText('还差 15 分钟')
+   if(mode==='voice'){
+     minuteChanged=true
+     await press('确认保存计划')
+     await press('重新试算')
+   }
+   dropReply=mode==='home'
+   await press('确认保存计划')
+   if(mode==='home'){
+     await checkText('保存结果待核对')
+     await press('重试同一请求')
+     const sent=requests.filter(d=>d.op==='hubPlanCommit')
+     assert.deepEqual(sent[2],sent[1])
+   }
+   await checkText('已确认 · 第 2 版')
+   await press('计划历史')
+   await checkText('只读历史')
+   const history=editor.locator('#dpHistory')
+   assert.equal(await history.locator('summary').filter({hasText:'2026-01-02'}).count(),2)
+   await history.locator('summary').filter({hasText:'第 1 版'}).click()
+   await checkText('历史 · 第 1 版')
+   assert.equal(await history.locator('details button').count(),0)
+   await capture('versions')
+   await press('收起历史')
    await press('项目')
    await press('查看项目')
    await press('撤销查看')
@@ -262,6 +301,9 @@ async function run(){
    await checkText('视频开场样稿')
    await press('每日规划')
    await checkText('部分步骤已隐藏')
+   await press('计划历史')
+   await checkText('只读历史')
+   assert.doesNotMatch(await editor.locator('#dpHistory').innerText(),/书籍阅读/)
    await capture('narrow-plan')
    assert.ok(await editor.evaluate(el=>el.scrollWidth<=el.clientWidth))
    await press('项目')

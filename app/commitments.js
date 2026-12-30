@@ -35,6 +35,8 @@ function mount(root,dialog,initial='projects'){
  for(const event of ['click','keydown'])dialog.addEventListener(event,guard,{capture:true,signal:watch.signal})
  dialog.addEventListener('close',()=>{watch.abort();clearTimeout(timer);release(scope)},{once:true})
  const daily=DailyPlan({root,ask,active,find,input,value,field,button,bar,actions,hint,select,sceneOptions,refresh})
+ window.addEventListener('focus',daily.recheck,{signal:watch.signal})
+ document.addEventListener('visibilitychange',daily.recheck,{signal:watch.signal})
  root.oninput=e=>{if(tab==='plan')daily.changed(e.target);else dirty=true}
  function shell(){
    root.innerHTML=`<div class="cmBar"><strong>${zone?'练习区':linked?'语音版本机库':'本机正式库'}</strong>

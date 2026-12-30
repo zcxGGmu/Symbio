@@ -2,7 +2,7 @@
 
 [总体设计](README.md) · [实施与验收计划](roadmap.md)
 
-P1 已实现本机只读操作，P2 增加目标、项目及关联管理。具体范围见[开发记录](progress.md)、[分发器](../../app/hub/api.py)与[编辑流程](../../app/hub/edits.py)。后续阶段仍为拟议契约。示例只使用合成记录。5.0 的现有字段保持原义。
+P1 已实现本机只读操作，P2 增加目标、项目及关联管理，P3 增加[每日规划与版本](../../app/hub/plans.py)。具体范围见[开发记录](progress.md)、[分发器](../../app/hub/api.py)与[编辑流程](../../app/hub/edits.py)。后续阶段仍为拟议契约。示例只使用合成记录。5.0 的现有字段保持原义。
 
 ## 1. 数据所有权
 
@@ -33,7 +33,7 @@ P1 已实现本机只读操作，P2 增加目标、项目及关联管理。具�
 | `changes`、`decisions` | `id, targetRef, beforeVersion, afterVersion, kind, disposition, at` | 保存影响范围、确认、推迟及否决。仅含编号、状态和可控的原因字段，不存原始提示词 |
 | `requests` | `requestId, op, intentDigest, resultRef, committedAt` | 与业务记录同一事务。相同请求同一意图只提交一次，意图不同拒绝，重放不返回已失权内容 |
 
-以上为逻辑字段。P2 用 `records` 按类型存储目标、项目、日期预算、关联项和关系，验收清单嵌在项目中。短期操作票据只在内存，持久来源许可、去重回执分别存入 `grants` 和 `requests`。项目及其成员、依赖、验收条件每次修改一并递增项目修订。用户自填目标和验收文字属于私人数据，默认不出库。解除关联不删除原任务或原件。计划、变更和决定记录留待后续阶段实现。
+以上为逻辑字段。P2 用 `records` 按类型存储目标、项目、日期预算、关联项和关系，验收清单嵌在项目中。短期操作票据只在内存，持久来源许可、去重回执分别存入 `grants` 和 `requests`。项目及其成员、依赖、验收条件每次修改一并递增项目修订。用户自填目标和验收文字属于私人数据，默认不出库。解除关联不删除原任务或原件。P3 将计划、排入与暂缓的工作保存在同一个不可修改的 `plans` 记录，按本地日期从第 1 版开始编号。跨次变更和决定记录留待后续阶段实现。
 
 ### 统一引用和状态
 
@@ -121,14 +121,16 @@ P1 已实现本机只读操作，P2 增加目标、项目及关联管理。具�
 | `hubDraft / hubGoalSources / hubItemChoices`（P2） | 委托文字或手选场景，协作另指定发送场景 | 本机确定性匹配，选择可关联的记忆或任务，不写入 |
 | `hubEditPreview / hubEditCommit`（P2） | 预览传当前修订和变更，提交只传范围、请求编号和确认票据 | 先返回核对内容，120 秒内确认。重新核对当前权限和修订后才写入。相同请求重放只返回保存代次 |
 | `hubItemResolve`（P2） | 查看范围、修订和项目内关联编号 | 再核对查看权与原记录版本，返回任务或协作箱入口 |
-| `hubPlanPreview / hubPlanCommit` | 项目集合、可用分钟、临时约束、基准快照 | 试算可重复，保存只追加一版计划。用户更改条件后须重新试算 |
+| `hubPlanCurrent / hubPlanHistory`（P3） | 项目窗口范围、快照、独立任务场景，历史另传整数游标 `cursor`，首批从 0 开始 | 查看今日最新版或倒序每页 10 版历史，`next` 为空表示已到底。按当前来源与版本裁剪，旧版没有执行入口 |
+| `hubPlanPreview / hubPlanCancel`（P3） | 试算传项目集合、可用分钟、临时约束、基准快照和可选独立任务场景，取消只传窗口范围与资料区 | 重复试算替换上次确认，取消不写库，无可排工作不发确认票据 |
+| `hubPlanCommit`（P3） | 窗口范围、资料区、请求编号、预期计划版本和确认票据 | 服务端复核快照、当地时间和权限，只追加一版计划。重试相同请求只取回执 |
 | `hubChanges / hubDecision` | 当前项目、事件版本、处理决定 | 读取变化或记录已阅、推迟、否决。影响范围、依据或验收的改变走编辑预览 |
 | `hubResolve`（P1） | 当前范围、快照版本、条目编号 | 服务端重查身份、范围与版本，返回白名单场景和原记录入口。不能传任意 URL、提示词、命令或文件路径 |
 | `hubExplainPreview / hubExplainGenerate` | 当前可见的选中候选、解释问题、已核验路由 | 展示确切外发摘要，确认后才调用模型。输出仅解释或备选，不调用业务操作 |
 
 ### 示例请求与响应
 
-下面是省略无关记录的完整试算示例。标识是示意值。项目有一项能立即推进的核对工作，一项依赖其成功的母稿工作，另有一项待确认的试听安排。
+下例节选请求与响应字段，标识为示意值。核对工作可立即推进，母稿工作依赖核对，试听尚待接收，不预占时间。试算的 `snapshot` 取自项目窗口的 `revision`。可选 `scenes` 缺省为空。剩余净分钟 `minutes` 传 `null` 时沿用同一天、同一偏移的登记预算扣除预留。临时约束支持 `prefer` 的 `scene`、`lock` 的 `start/end`（本地 HH:MM）及 `estimate` 的 `item/minutes`。
 
 ```json
 {
@@ -154,13 +156,16 @@ P1 已实现本机只读操作，P2 增加目标、项目及关联管理。具�
     {"item": "r1", "scene": "read", "minutes": 20, "reasonCodes": ["UNBLOCKS_REQUIRED"]}
   ],
   "conditional": [
-    {"item": "m1", "scene": "media", "minutes": 40, "requires": ["r1"]},
-    {"item": "v1", "scene": "video", "minutes": 30, "requires": ["m1", "consent-1"]}
+    {"item": "m1", "scene": "media", "minutes": 40, "requires": ["r1"]}
+  ],
+  "deferred": [
+    {"item": "v1", "scene": "video", "minutes": 30, "reasonCodes": ["REVIEW_TRANSFER"]}
   ],
   "decisions": [
-    {"id": "consent-1", "kind": "REVIEW_TRANSFER", "target": "v1"}
+    {"item": "v1", "kind": "REVIEW_TRANSFER"}
   ],
-  "unallocatedMinutes": 0,
+  "requestId": "request-0001",
+  "unallocatedMinutes": 30,
   "partial": false,
   "confirmation": "preview-only-demo"
 }
@@ -177,7 +182,7 @@ P1 已实现本机只读操作，P2 增加目标、项目及关联管理。具�
 }
 ```
 
-此处 `planVersion` 指保存前的当前版本。服务端只接受仍有效的预览，成功返回第 4 版及保存回执。页面自行传入的行动列表、模型结论、已批准标记或修改后的时间均无效。
+此处 `planVersion` 指保存前的当前版本。确认在当前项目窗口内有效，上限 120 秒，跨本地分钟、日期或 UTC 偏移须重新试算。取得写锁后再次核对时间，过期则回滚。服务端只接受仍有效的预览，成功返回第 4 版及保存回执。页面自行传入的行动列表、模型结论、已批准标记或修改后的时间均无效。
 
 ### 一致性与失败处理
 

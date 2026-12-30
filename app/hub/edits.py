@@ -47,8 +47,10 @@ def _run(d, identity):
     for token, session in list(SESSIONS.items()):
         if now >= session['expires']:
             del SESSIONS[token]
-        elif session.get('pending', {}).get('expires', 0) <= now:
-            session.pop('pending', None)
+        else:
+            for key in ('pending', 'plan'):
+                if session.get(key, {}).get('expires', 0) <= now:
+                    session.pop(key, None)
     if op == 'hubProjectOpen':
         root = identity()
         state = store.read(desk.root(), zone)

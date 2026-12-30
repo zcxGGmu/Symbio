@@ -149,7 +149,7 @@ def receipt(base, zone, request, digest):
             return _receipt(db, request, digest)
 
 
-def save(base, state, request, digest):
+def save(base, state, request, digest, *, check_time=None):
     """The caller completes external checks first. No scene access inside the transaction."""
     require(re.fullmatch('[a-f0-9]{32}', request) and re.fullmatch('[a-f0-9]{64}', digest))
     _snapshot(state)
@@ -161,6 +161,9 @@ def save(base, state, request, digest):
             return previous
         require((create and state.generation == 0) or current.key() == state.key(), CHANGED)
         before = {k: (kind, body) for k, kind, body in db.execute('SELECT * FROM records')}
+        for key, pair in before.items():
+            if pair[0] == 'plans':
+                require(values.get(key) == pair, '已确认的计划历史只能追加。')
         db.executemany('DELETE FROM records WHERE id=?', [(k,) for k in before.keys()-values.keys()])
         for key, pair in values.items():
             if key not in before:
@@ -168,8 +171,12 @@ def save(base, state, request, digest):
             elif before[key] != pair:
                 # Keep the row and its place in the project when revoking one source.
                 db.execute('UPDATE records SET kind=?, body=? WHERE id=?', (*pair, key))
-        db.execute('DELETE FROM grants')
-        db.executemany('INSERT INTO grants VALUES(?,?)', state.grants.items())
+        if state.grants != dict(db.execute('SELECT id,untilDay FROM grants')):
+            db.execute('DELETE FROM grants')
+            db.executemany('INSERT INTO grants VALUES(?,?)', state.grants.items())
+        # A deadline may pass during lock acquisition. Only check local clocks here.
+        if check_time:
+            check_time()
         generation = current.generation+1
         db.execute('UPDATE meta SET generation=?', (generation,))
         db.execute('INSERT INTO requests VALUES(?,?,?,?)',

@@ -11,12 +11,15 @@ from .schema import require
 
 FIELDS = {
     'hubPlanCurrent': {'scope', 'snapshot', 'scenes'},
+    'hubPlanHistory': {'scope', 'snapshot', 'scenes', 'cursor'},
     'hubPlanPreview': {'scope', 'snapshot', 'projects', 'minutes', 'constraints', 'scenes'},
     'hubPlanCancel': {'scope'},
     'hubPlanCommit': {'scope', 'requestId', 'expectedPlanVersion', 'confirmation'},
 }
 CHANGED = '规划依据已变化，请刷新后重新试算。'
 EXPIRED = '规划确认已失效，请重新试算。'
+TIME_MOVED = '时刻、日期或时区已变化，请重新试算后核对时段。'
+HISTORY_PAGE = 10
 
 
 def clock():
@@ -58,7 +61,7 @@ def inputs(d, state, snapshot):
             page.update(partial=True, standalone=[])
     # Digest covers all project dependencies. A save alone advances generation, not the inputs.
     digest = fingerprint(state.library, store.encode(page))
-    sources = {i['id']:i['source'] for p in page['projects'] for i in p['items']
+    sources = {i['id']:dict(i['source'], project=p['id']) for p in page['projects'] for i in p['items']
                if 'source' in i and i['source']['availability'] == 'available' and not i['recheck']}
     for row in page.get('standalone', []):
         require(row['id'] not in state.data['items'])
@@ -75,22 +78,45 @@ def latest(state, day):
                key=lambda p:p['version'], default=None)
 
 
-def visible(plan, digest, sources):
+def visible(plan, digest, sources, at, projects):
     if not plan:
         return None
     result = dict(version=plan['version'], asOf=plan['asOf'], minutes=plan['minutes'],
                   changed=digest != plan['baseDigest'], hidden=False, slots=[], alternatives=[])
+    stamp = at.isoformat(timespec='minutes')
+    result['timeReview'] = (stamp[:10] != plan['asOf'][:10] or stamp[-6:] != plan['asOf'][-6:]
+                            or stamp < plan['asOf'] or at.hour*60+at.minute > plan['slots'][0]['start'])
     allowed = set()
     for group in ('slots', 'alternatives'):
         for row in plan[group]:
             source = sources.get(row['item'])
             if (not source or source_key(source) != row['sourceKey'] or source['version'] != row['version']
+                    or not all((row['sourceKey'], pid) in projects for pid in row['projects'])
                     or not allowed.issuperset(row.get('requires', []))):
                 result.update(hidden=True, changed=True)
                 continue
             allowed.add(row['item'])
             result[group].append({k:v for k,v in row.items() if k != 'sourceKey'})
     return result
+
+
+def access(sources):
+    return {(source_key(row), row['project']) for row in sources.values() if 'project' in row}
+
+
+def read_plans(d, state, snapshot):
+    page, digest, sources = inputs(d, state, snapshot)
+    at, projects = clock(), access(sources)
+    labels = {r['id']:r['title'] for r in page.get('standalone', [])}
+    if d['op'] == 'hubPlanCurrent':
+        return dict(current=visible(latest(state, page['today']), digest, sources, at, projects),
+                    labels=labels, asOf=at.isoformat(timespec='minutes'), basis=digest)
+    cursor = d['cursor']
+    rows = sorted(state.data['plans'].values(), key=lambda p:(p['asOf'][:10], p['version']), reverse=True)
+    schema.integer(cursor, 0, len(rows))
+    end = cursor+HISTORY_PAGE
+    return dict(history=[visible(p, digest, sources, at, projects) for p in rows[cursor:end]],
+                labels=labels, next=end if end < len(rows) else None)
 
 
 def calculate(d, state, snapshot, at):
@@ -113,7 +139,8 @@ def calculate(d, state, snapshot, at):
     record['slots'].sort(key=lambda r:r['start'])
     labels = {r['id']:r['title'] for r in page.get('standalone', [])}
     return dict(proposal, practice=state.practice, scope=d['scope'], snapshot=d['snapshot'],
-                planVersion=version, labels=labels, current=visible(current, digest, sources)), record
+                planVersion=version, labels=labels, basis=digest,
+                current=visible(current, digest, sources, at, access(sources))), record
 
 
 def action(d, session, state, identity, snapshot, now, ttl):
@@ -121,10 +148,8 @@ def action(d, session, state, identity, snapshot, now, ttl):
     if op == 'hubPlanCancel':
         session.pop('plan', None)
         return dict(cancelled=True)
-    if op == 'hubPlanCurrent':
-        page, digest, sources = inputs(d, state, snapshot)
-        return dict(current=visible(latest(state, page['today']), digest, sources),
-                    labels={r['id']:r['title'] for r in page.get('standalone', [])})
+    if op in ('hubPlanCurrent', 'hubPlanHistory'):
+        return read_plans(d, state, snapshot)
     if op == 'hubPlanPreview':
         session.pop('plan', None)
         proposal, record = calculate(d, state, snapshot, clock())
@@ -132,7 +157,7 @@ def action(d, session, state, identity, snapshot, now, ttl):
             return proposal
         request = secrets.token_hex(16)
         confirmation = fingerprint(secrets.token_hex(32), request, store.encode(record), store.encode(d))
-        session['plan'] = dict(request=request, token=confirmation, expires=now+ttl,
+        session['plan'] = dict(request=request, token=confirmation, expires=min(now+ttl, session['expires']),
                                intent=deepcopy(d), record=record)
         return dict(proposal, confirmation=confirmation, requestId=request, ttl=ttl)
     require(op == 'hubPlanCommit')
@@ -146,14 +171,36 @@ def action(d, session, state, identity, snapshot, now, ttl):
     pending = session.get('plan')
     require(pending and pending['request'] == request and pending['token'] == token
             and now < pending['expires'], EXPIRED)
-    require(pending['record']['version'] == version+1, CHANGED)
-    _, record = calculate(pending['intent'], state, snapshot, clock())
-    require(pending['record'] == record and identity() == session['root'], CHANGED)
-    require(time.monotonic() < pending['expires'], EXPIRED)
-    key = request[:16]
-    require(key not in state.data['plans'])
-    state.data['plans'][key] = dict(record, id=key)
-    result = store.save(desk.root(), state, request, digest)
+
+    def check_time():
+        if time.monotonic() >= pending['expires']:
+            session.pop('plan', None)
+            raise ValueError(EXPIRED)
+        if clock().isoformat(timespec='minutes') != pending['record']['asOf']:
+            session.pop('plan', None)
+            raise ValueError(TIME_MOVED)
+
+    try:
+        check_time()
+        at = clock()
+        current = latest(state, at.date().isoformat())
+        require((current['version'] if current else 0) == version == pending['record']['version']-1,
+                '已有其他版本，请刷新后重新试算。')
+        _, record = calculate(pending['intent'], state, snapshot, at)
+        require(pending['record'] == record and identity() == session['root'], CHANGED)
+        key = request[:16]
+        require(key not in state.data['plans'])
+        state.data['plans'][key] = dict(record, id=key)
+    except ValueError:
+        session.pop('plan', None)
+        raise
+    # A transient I/O error can be retried with this exact request, never a new write intent.
+    try:
+        result = store.save(desk.root(), state, request, digest, check_time=check_time)
+    except (ValueError, OSError):
+        if not state.library and store.receipt(desk.root(), state.practice, request, digest):
+            session.update(library=store.read(desk.root(), state.practice).library, root=identity())
+        raise
     session.pop('plan', None)
     if not state.library:
         session.update(library=store.read(desk.root(), state.practice).library, root=identity())
