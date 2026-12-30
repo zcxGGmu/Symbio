@@ -69,7 +69,7 @@ async function chooseVoiceModel(){
    if(session){
      const s=session
      if(s.ready)interrupt()
-     s.choice=choice;s.confirmed=[];s.history=[];s.preview=null;s.card='';s.stream=''
+     s.continuous=null;s.choice=choice;s.confirmed=[];s.history=[];s.preview=null;s.card='';s.stream=''
      s.route='已切换模型';s.line=note;s.waitWeather=false;s.fallback=false;s.soundError=false
      if(s.report)showForecast(s,s.report)
      paint()
@@ -82,12 +82,20 @@ function modelText(raw){
  return /已(经)?(提[交炼]|保存|删除|执行|提醒|设置|写入|发送|完成|安排|修改|创建|记录|记住|添加)/.test(text)?
   '我只能提供建议。实际保存需要你在工作台确认。':text
 }
+function revokeContinuous(){
+ const s=session
+ if(!s?.continuous)return
+ interrupt()
+ s.continuous=null;s.preview=null;s.confirmed=[];s.card='';s.route='逐条确认'
+ s.line='已停止连续发送。下一次问答会先给你预览。'
+ paint()
+}
 async function previewModel(s,turn,question,history=s.confirmed,report=null){
  const groups=await desk.models
  if(!current(s,turn))return
  if(!s.choice.model||s.choice.error)s.choice=resolveVoice(s.choice,groups)
  if(s.choice.error){
-   s.route='模型不可用'
+   s.continuous=null;s.route='模型不可用'
    factCard(s,providerName(s.choice)+' 未发送',s.choice.error)
    speak('当前模型不可用，请在左下角选择其他模型。')
    return
@@ -100,16 +108,25 @@ async function previewModel(s,turn,question,history=s.confirmed,report=null){
    const view=await requestFor(s,'voicePreview',data,8000)
    if(!current(s,turn))return
    if(!view.ticket)throw Error(view.runtime?.error||'请先配置工作台模型。')
-   s.preview={data,ticket:view.ticket,report}
+   const scope=report?null:view.voiceScope
+   const preview={data,ticket:view.ticket,report,scope}
+   if(!report&&s.continuous){
+     if(scope&&s.continuous===scope)return sendModel(s,turn,preview)
+     s.continuous=null
+     if(data.history.length)return previewModel(s,turn,question,[])
+   }
+   s.preview=preview
    s.route='等待发送确认'
    const r=view.runtime
    factCard(s,modelName(s.choice),[r.provider,r.host,r.reasoningEffort].filter(Boolean).join(' · '),
      '<div class="va-review">'+html(view.prompt)+'</div><div class="va-actions"><button data-va="approve">确认发送</button>'+
-     (data.history.length?'<button data-va="omit">仅本题</button>':'')+'</div><details><summary>查看系统指令</summary>'+html(view.instructions)+'</details>')
+     (data.history.length?'<button data-va="omit">仅本题</button>':'')+'</div>'+
+     (scope?'<div class="va-consent"><button data-va="continuous">本轮连续发送</button><p>本次对话内，普通提问和最近两轮问答将直接发给此模型。随时可停，查资料另行确认。</p></div>':'')+
+     '<details><summary>查看系统指令</summary>'+html(view.instructions)+'</details>')
    speak('要发给'+providerName(s.choice)+'吗？请核对右侧文字，点击按钮或说出按钮上的文字。')
  }catch(e){
    if(!current(s,turn))return
-   s.route='模型不可用'
+   s.continuous=null;s.route='模型不可用'
    factCard(s,'未发送',clip(e.message,120))
    speak(report?'未能解读这份预报。'+clip(e.message,90):'没有取得可用的模型预览，请在左下角检查模型设置。')
  }
@@ -145,12 +162,12 @@ async function sendModel(s,turn,preview){
      const r=preview.report
      factCard(s,modelName(s.choice),'AI 建议 · 依据'+r.city+'预报，'+r.checked+' 查询',
        '<a href="'+html(r.url)+'" rel="noreferrer">Open-Meteo ↗</a>')
-   }else factCard(s,modelName(s.choice),'模型生成 · 未查询外部资料。可继续追问，每次发送前会重新确认。')
+   }else factCard(s,modelName(s.choice),s.continuous?'普通提问连续发送中。可说「停止连续发送」恢复逐条确认。':'模型生成 · 未查询外部资料。可继续追问，每次发送前会重新确认。')
    s.sentences=reply.match(/[^。！？]+[。！？]*|[。！？]+/gu)||[reply]
    speak(reply,s.sentences.shift())
  }catch(e){
    if(!current(s,turn))return
-   s.route='未取得回答'
+   s.continuous=null;s.route='未取得回答'
    factCard(s,modelName(s.choice),clip(e.message,140))
    speak('这次没有取得工作台模型的回答。请核对右侧提示后重试。')
  }finally{

@@ -210,13 +210,13 @@ async function run(){
    await page.evaluate(()=>VoiceA.library('off'))
    assert.doesNotMatch(await page.innerText('#vaDesk'),/配乐盖过了人声/)
    const requests=[]
-   let condition='ok',release
+   let condition='ok',release,scope='stable'
    await page.route('**/api',async r=>{
      const body=r.request().postDataJSON()
      if(!body.op.startsWith('voice'))return r.fallback()
      if(body.op==='voiceModels')return r.fulfill({json:{groups}})
      requests.push(body)
-     if(body.op==='voicePreview')return r.fulfill({json:{ticket:'single',prompt:body.question,instructions:'测试指令',
+     if(body.op==='voicePreview')return r.fulfill({json:{ticket:'single',voiceScope:scope,prompt:body.question,instructions:'测试指令',
        runtime:{provider:'测试服务',model:body.model}}})
      if(body.op==='voiceProgress')return r.fulfill({json:{partial:'流式草稿'}})
      if(body.op==='voiceSend'){
@@ -280,6 +280,7 @@ async function run(){
    assert.equal(requests.at(-1).op,'voicePreview')
    assert.equal(requests.at(-1).backend,'dsh')
    assert.equal(requests.at(-1).forecastId,'verified')
+   assert.equal(await page.locator('[data-va=continuous]').count(),0)
    assert.deepEqual(requests.at(-1).history,[])
    await press('[data-va=approve]')
    await wait('#vaContext:has-text("AI 建议")')
@@ -325,9 +326,30 @@ async function run(){
    assert.equal(requests.at(-1).backend,'dsh')
    assert.equal(requests.at(-1).revision,'test-only')
    assert.equal(await page.evaluate(()=>out.findLast(p=>p.op==='begin').offline),false)
-   await press('[data-va=approve]')
+   await press('[data-va=continuous]')
    await wait('#vaCaption:has-text("第二句")')
    assert.equal(requests.at(-1).backend,'dsh')
+   await wait('[data-va=revoke]:visible')
+   await heard('再简单一点')
+   await wait('#vaCaption:has-text("第二句")')
+   assert.deepEqual(requests.slice(-2).map(d=>d.op),['voicePreview','voiceSend'])
+   assert.equal(requests.at(-1).history.length,1)
+   await shot('continuous')
+   scope='changed'
+   await heard('换个比喻')
+   await wait('[data-va=approve]')
+   assert.equal(requests.at(-1).op,'voicePreview')
+   assert.deepEqual(requests.at(-1).history,[])
+   await press('[data-va=continuous]')
+   await wait('#vaCaption:has-text("第二句")')
+   const count=requests.length
+   await heard('停止连续发送。')
+   await wait('#vaCaption:has-text("已停止连续发送")')
+   assert.equal(requests.length,count)
+   await typed('重新开始')
+   await wait('[data-va=continuous]')
+   await press('[data-va=continuous]')
+   await wait('[data-va=revoke]:visible')
    await press('#vaModel')
    await press('.mp-rail [title=Codex]')
    await press('.mp-list [role=option]')

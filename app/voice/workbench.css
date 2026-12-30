@@ -98,6 +98,10 @@
 #shome #vaDesk .va-foot #vaLocal{position:absolute;bottom:calc(100% + 5px);max-width:17%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 body:has(#vaModel[aria-expanded=true]) .mp-rail button:empty::before{content:attr(title);font-size:11px}
 #shome #vaContext .va-review{white-space:pre-wrap;color:#e1f6ff;max-height:6em;overflow:auto;margin:8px 0;padding:6px;border-left:2px solid var(--glow);background:#0b203a;font-size:12px}
+#shome #vaDesk #vaContext .va-actions button{padding:7px 9px}
+#shome #vaDesk .va-consent{margin-top:10px;padding-top:10px;border-top:1px solid var(--line)}
+#shome #vaDesk .va-consent button{padding:6px 9px;color:var(--glow)}
+#shome #vaDesk .va-foot [data-va=revoke]{position:absolute;bottom:calc(100% + 4px);left:0;color:#ffda9f;border:1px solid #ffc97869;background:#251e18;border-radius:7px}
 #shome #vaContext summary{cursor:pointer;margin-top:6px}
 #shome #vaContext .va-hit{border-top:1px solid var(--line);padding:7px 0;line-height:1.5}
 #shome #vaContext .va-hit b{display:block;font-size:12px;font-weight:520;color:#e1f6ff}

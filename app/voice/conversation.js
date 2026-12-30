@@ -191,9 +191,14 @@ function actionOf(message,hasItem){
  if(/为什么(提醒|找|这么|是|会|你)?|哪[些两几二个项条次份]|什么依据|证据|根据什么|看一下|是什么问题|哪两个|^原因|^(好[的呀啊吧嘞]?|嗯嗯?|行|可以[呀啊]?|要|想|说吧|是的|听听|你说|看看)$/.test(k))return 'why'
  return 'ask'
 }
-async function answer(raw){
+async function answer(raw,authorizeScope=null){
  const s=session, text=String(raw).trim().slice(0,280)
  if(!s?.ready||!text)return
+ if(/^(停止|关闭|退出|取消)连续(发送|对话|问答)$|^恢复逐条确认$/.test(text.replace(/[^\p{L}]/gu,''))){
+   if(s.continuous)revokeContinuous()
+   else{interrupt();s.line='当前没有开启连续发送。';paint()}
+   return
+ }
  interrupt()
  const turn=s.turn
  s.heard=text;s.history.push({role:'user',text})
@@ -203,7 +208,7 @@ async function answer(raw){
  const preview=s.preview
  if(name!=='repeat'){s.card='';s.route='';s.preview=null}
  if(['stop','later','mute','draft'].includes(name)||/https?:\/\//i.test(text))s.waitWeather=false
- if(name==='stop'){s.lookup=s.retry=null;s.line='已暂停，请继续说。';listen();return}
+ if(name==='stop'){s.continuous=null;s.lookup=s.retry=null;s.line='已暂停，请继续说。';listen();return}
  phase('thinking')
  deadline(s,37000)
  try{
@@ -211,6 +216,7 @@ async function answer(raw){
    if(!items||!current(s,turn))return
    if(preview&&/^(确认发送|仅本题)[。！!？?]?$/.test(text.replace(/\s/g,''))){
      if(text.startsWith('仅'))return previewModel(s,turn,preview.data.question,[])
+     if(authorizeScope&&authorizeScope===preview.scope)s.continuous=authorizeScope
      return sendModel(s,turn,preview)
    }
    if(!['repeat','later','mute','draft'].includes(name)){

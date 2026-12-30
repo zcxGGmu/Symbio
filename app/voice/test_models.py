@@ -80,6 +80,16 @@ class VoiceModels(unittest.TestCase):
         with patch('voice.tools.time.monotonic', return_value=10**12), self.assertRaisesRegex(ValueError, '失效'):
             self.call('Preview', **options)
 
+    def test_continuous_scope_changes_with_route_or_zone_but_not_question(self):
+        first = self.call('Preview')
+        second = self.call('Preview', question='再举一个例子')
+        self.assertEqual(first['voiceScope'], second['voiceScope'])
+        self.assertNotEqual(first['ticket'], second['ticket'])
+        for changed in (dict(practice=False), dict(backend='codex', model=codex.MODELS[0], effort='medium')):
+            self.assertNotEqual(first['voiceScope'], self.call('Preview', **changed)['voiceScope'])
+        with self.assertRaisesRegex(ValueError, '预览'):
+            self.call('Send', ticket=first['voiceScope'])
+
     def test_bind_history_usage_and_route(self):
         self.base['history'] = [dict(question='上个问题', reply='上个回答')]
         for change in [dict(question='替换'), dict(history=[]), dict(practice=False), dict(model='unused')]:

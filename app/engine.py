@@ -1,5 +1,6 @@
 """Preview-bound workbench requests and explicit per-turn chat routing."""
 import hashlib
+import hmac
 import json
 import os
 from pathlib import Path
@@ -30,6 +31,7 @@ mutex=threading.Lock()
 # The knowledge agent may call the normal engine for page vision or a second review.
 knowledge_mutex=threading.Lock()
 _tickets={}
+_voice_scope_key=secrets.token_bytes(32)
 _guard=threading.Lock()
 DISABLED="""tool-plugin-manager tool-bash tool-pwsh tool-jobs tool-fs tool-fs-search
 tool-skill tool-agent-team tool-subagent-control tool-subagent tool-subagent-fork
@@ -113,7 +115,12 @@ def preview(prompt,context):
             if exp<now:del _tickets[k]
         if len(_tickets)>=128:del _tickets[next(iter(_tickets))]
         _tickets[key]=(now+600,digest(prompt,context,route))
-    return dict(ticket=key,runtime=route['info'],instructions=persona)
+    result=dict(ticket=key,runtime=route['info'],instructions=persona)
+    # This opaque equality check covers the resolved route, including account
+    # version, and the instructions. Every actual turn still needs its own ticket.
+    if context.get('scene')=='voice' and context.get('op')=='aiPanel':
+        result['voiceScope']=hmac.digest(_voice_scope_key,digest('',context,route),'sha256').hex()
+    return result
 
 def generate(prompt,*,ticket,context,trace,native=None,progress=None,images=(),knowledge_tool=None):
     route,_=scoped_profile(context)

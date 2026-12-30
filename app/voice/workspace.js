@@ -197,7 +197,7 @@ function markup({day,week,greet,icon}){
        <button type="button" data-va="end">结束</button>
      </form>
    </div>
-   <div class="va-foot"><button id="vaModel" data-va="model" aria-haspopup="dialog" aria-expanded="false"></button><span id="vaLocal"></span><div class="va-sound">
+   <div class="va-foot"><button id="vaModel" data-va="model" aria-haspopup="dialog" aria-expanded="false"></button><span id="vaLocal"></span><button type="button" data-va="revoke" hidden>连续发送中 · 停止</button><div class="va-sound">
     <button type="button" id="vaSpeaker" data-va="voices" aria-haspopup="dialog">${speakerIcon}<b></b> ▾</button>
     <button type="button" data-va="motion" title="切换粒子动效"></button></div></div>
  </section>`
@@ -223,7 +223,8 @@ function paint(){
    model.dataset.name=title
    model.innerHTML=(choice?ChatPicker.logo(choice.backend):'')+'<b>'+html(title)+'</b> ▾'
  }
- $('vaLocal').hidden=!s
+ el('revoke').hidden=!s?.continuous
+ $('vaLocal').hidden=!s||!!s.continuous
  $('vaLocal').textContent=s?.fallback?'已切换到系统语音':s?.route||(s?.item?'本机工作记录':s?.choice?providerName(s.choice)+' · 待提问':modelReady?'本机处理 · Qwen3':'本机处理')
  el('mic').disabled=!!s&&!s.ready
  el('motion').textContent=still?'恢复动效':'暂停动效'
@@ -278,6 +279,8 @@ function mount(ctx){
    if(op==='model')chooseVoiceModel()
    if(op==='voices')chooseSpeaker()
    if(op==='approve'&&session?.preview)answer('确认发送')
+   if(op==='continuous'&&session?.preview?.scope)answer('确认发送',session.preview.scope)
+   if(op==='revoke')revokeContinuous()
    if(op==='omit'&&session?.preview)answer('仅本题')
    if(op==='search'&&session?.lookup)answer('确认搜索')
    if(op==='retryPublic'&&session?.retry)answer('重试')
