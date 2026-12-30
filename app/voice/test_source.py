@@ -39,6 +39,15 @@ class SourceTests(unittest.TestCase):
         self.assertEqual(len(self.key),64)
         self.args = dict(practice=False,source=self.key,details=True)
 
+    def test_current_library_cannot_be_linked_to_itself(self):
+        source = Source(current=self.root)
+        self.assertEqual(select(source, self.root.parent), 'current')
+        self.assertFalse(source.key)
+        self.assertEqual(select(source, self.root), 'current')
+        elsewhere = self.root.parent/'other'/'本地资料'
+        pair(elsewhere)
+        self.assertEqual(len(select(source, elsewhere)), 64)
+
     def test_remember_only_by_explicit_choice(self):
         settings = self.root.parent/'selection.json'
         encoded = base64.b64encode(str(self.root).encode()).decode()

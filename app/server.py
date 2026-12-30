@@ -279,6 +279,13 @@ if __name__=='__main__':
     except OSError:sys.exit(48)
     server.daemon_threads=False
     server.desktop_key=secrets.token_hex(32)
+    commands=sys.stdin
+    # Only the installed voice bundle ships this assembled asset. Source and
+    # QA builds keep their own entry points and do not share schedulers.
+    if (BASE/'voice/workbench.js').is_file() and BASE.parent.parts[-3:]==('Contents','Resources','payload'):
+        from voice import desktop
+        desktop.configure(sys.modules[__name__],server,desk.engine.STORAGE)
+        commands=desktop.commands(server,commands)
     import daily
     import knowledge_feeds
     import invest_schedule
@@ -286,7 +293,7 @@ if __name__=='__main__':
     threading.Thread(target=invest_schedule.watch,args=(stopped,),name='invest-clock',daemon=True).start()
     threading.Thread(target=knowledge_feeds.watch,args=(stopped,),name='knowledge-clock',daemon=True).start()
     threading.Thread(target=daily.watch,args=(stopped,),name='daily-clock',daemon=True).start()
-    threading.Thread(target=supervise,args=(server,sys.stdin,sys.stdout),daemon=True).start()
+    threading.Thread(target=supervise,args=(server,commands,sys.stdout),daemon=True).start()
     try: server.serve_forever(poll_interval=.15)
     except KeyboardInterrupt: pass
     finally:

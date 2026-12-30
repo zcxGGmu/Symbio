@@ -14,12 +14,12 @@ ROOT = APP.parent
 UI = ROOT/'prototypes/voice-a/ui'
 
 
-def script(qa=False):
+def script(qa=False, installed=False):
     parts = [UI/(name+'.js') for name in ('mesh', 'renderer', 'particles')]
     parts += [HERE/(name+'.js') for name in ('facts','models','scenes','flows','drafts','research','study','voices','conversation','workspace')]
     code = '\n'.join(p.read_text() for p in parts)
     code = 'const cities='+json.dumps(list(runpy.run_path(str(HERE/'weather.py'))['CITIES']))+'\n'+code
-    return "'use strict'\nwindow.VoiceA=(()=>{\nconst synthetic="+('true' if qa else 'false')+"\n"+code+"\nreturn {markup,mount,signal,synthetic,library,sourceId:()=>sourceId}\n})()\n"
+    return "'use strict'\nwindow.VoiceA=(()=>{\nconst installedVoice="+json.dumps(installed)+"\nconst synthetic="+('true' if qa else 'false')+"\n"+code+"\nreturn {markup,mount,signal,synthetic,library,sourceId:()=>sourceId}\n})()\n"
 
 
 def page(source):
@@ -59,7 +59,7 @@ def pack(dest, mode):
     assets = payload/'app/voice'
     index = payload/'app/index.html'
     index.write_text(page(index.read_text()))
-    (assets/'workbench.js').write_text(script(mode=='qa'))
+    (assets/'workbench.js').write_text(script(mode=='qa', mode=='installed'))
     shutil.copyfile(HERE/'workbench.css',assets/'workbench.css')
     if mode=='qa':
         (assets/'synthetic').touch()
@@ -69,6 +69,9 @@ def pack(dest, mode):
                 CFBundleIdentifier='local.symbio.voiceworkbench.'+mode, LSMinimumSystemVersion='26.0',
                 NSMicrophoneUsageDescription='仅在本次语音对话中使用麦克风，用于本机普通话识别和打断。结束后关闭，不保存录音。',
                 NSSpeechRecognitionUsageDescription='在本机把语音转换为文字，用于当前对话。')
+    if mode == 'installed':
+        info.update(CFBundleName='共生 · Symbio', CFBundleDisplayName='共生 · Symbio',
+                    CFBundleIdentifier='local.symbio.workbench', SymbioStandalone=True)
     plist.write_bytes(plistlib.dumps(info))
 
 

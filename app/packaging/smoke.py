@@ -138,6 +138,13 @@ assert len(action(dict(op='state',practice=True))['tasks'])==1
 assert not action(dict(op='state'))['tasks']
 assert not (engine.ROOT/'本地资料').exists()
 srv=server.ThreadingHTTPServer(('127.0.0.1',0),server.Local)
+from voice import desktop
+desktop.configure(server, srv, root)
+for practice in (True, False):
+    result=srv.voice_tools.handle(dict(op='voicePlan',request=server.secrets.token_hex(16),
+        practice=practice,plan=dict(mode='priorities',scenes=list(desk.SCENES))))
+    assert len(result['steps'])==11, result['steps']
+    assert ('Release test' in str(result['rows']))==practice, result['rows']
 srv.desktop_key=server.secrets.token_hex(32)
 threading.Thread(target=srv.serve_forever,daemon=True).start()
 try:
@@ -156,7 +163,17 @@ def test(bundle):
     verify=['/usr/bin/codesign','--verify','--strict','--deep']
     subprocess.run([*verify,bundle],check=True)
     info=plistlib.loads((bundle/'Contents/Info.plist').read_bytes())
-    assert info['SymbioStandalone'] and info['CFBundleShortVersionString']=='4.0.1'
+    assert info['SymbioStandalone'] and info['CFBundleShortVersionString']=='5.0.0'
+    assert info['LSMinimumSystemVersion']=='26.0' and info['NSMicrophoneUsageDescription']
+    assert info['CFBundleIdentifier']=='local.symbio.workbench'
+    res=bundle/'Contents/Resources'
+    assert (res/'model.gguf').stat().st_size==1834426016
+    assert (res/'Qwen3-License.txt').is_file() and (res/'llama-license.txt').is_file()
+    assert (bundle/'Contents/Frameworks/libllama.dylib').is_file()
+    assert not (res/'payload/app/voice/synthetic').exists()
+    script=(res/'payload/app/voice/workbench.js').read_text()
+    assert 'const synthetic=false' in script and 'const installedVoice=true' in script
+    assert 'src="/voice-a.js"' in (res/'payload/app/index.html').read_text()
     assert not any(p.name in {'本地资料','本地备份','.git','.credentials.yaml','node_modules'}
                    for p in bundle.rglob('*'))
     with tempfile.TemporaryDirectory() as base:

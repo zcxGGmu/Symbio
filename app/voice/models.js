@@ -8,7 +8,11 @@ function modelName(choice){
  return providerName(choice)+(choice?(choice.model?' · '+choice.model:''):' · Qwen3')
 }
 function preferred(zone){
- try{if(localStorage.getItem(offlineKey(zone))==='1')return null}catch{}
+ // A fresh installation has a bundled model and needs no provider account.
+ try{
+   const saved=localStorage.getItem(offlineKey(zone))
+   if(saved==='1'||(installedVoice&&saved===null))return null
+ }catch{if(installedVoice)return null}
  return AiPanel.preference('voice',zone)
 }
 function resolveVoice(pref,groups){

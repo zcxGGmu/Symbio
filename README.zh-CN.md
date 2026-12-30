@@ -17,7 +17,7 @@
 
 [![共生从待机粒子环切换到对话，展示三个场景的今日优先级。点击看从查询到开始任务的完整录屏。](docs/images/voice/assistant.gif)][plan-demo]
 
-<p align="center"><strong>macOS · Apple 芯片</strong>　｜　画面来自 <a href="#语音工作台">main 的可选语音构建</a>　｜　已发布的 <a href="#安装与配置">4.0.1 安装包</a>不含语音助手</p>
+<p align="center"><strong><a href="https://github.com/zcxGGmu/Symbio/releases/download/v5.0.0/Symbio-5.0.0-macOS-arm64.dmg">下载 Symbio 5.0.0 · 已含语音助手和九个场景</a></strong><br>Apple silicon · macOS 26+ · 1.79 GB</p>
 
 | 工作台录屏 | 看哪里 |
 | :--- | :--- |
@@ -64,7 +64,7 @@
 
 </details>
 
-**怎么接上已有工作？** 在语音版首页切到正式库，点「连接正式工作台」，用系统面板选择原来的 `本地资料` 或其上级目录。默认只连接到本次退出，可选择记住目录。查到的原库记录会标「正式工作台」。左侧任务和普通编辑器仍用语音版自己的库，练习区独立。
+**怎么接上已有工作？** 5.0.0 安装版首页和九个场景默认共用安装版资料，无需连接。录屏展示的是读取另一份资料库的流程。需要跨库时，在语音版首页切到正式库，点「连接正式工作台」，用系统面板选择原来的 `本地资料` 或其上级目录。默认只连接到本次退出，可选择记住目录。查到的原库记录会标「正式工作台」。左侧任务和普通编辑器仍用语音版自己的库，练习区独立。
 
 正式库里的新增、开始、提交待验收都要单独确认。每次确认只可用一次，两分钟后或目标版本改变时失效。选「断开正式工作台并忘记」可清除连接，已经保存的任务仍在原库。
 
@@ -224,13 +224,13 @@ Open-Meteo 只收到城市中心坐标和预报参数。共生在本机把天气
 | 场景里的 AI 会话 | 默认 DeepSeek Harness（DSH），可切到 Codex。用圆环勾选要带上的历史。`Enter` 直接发送。先看内容可点手掌图标。普通会话只处理文字和所选引用，知识收集有专用工具 |
 | 语音首页普通问答 | DSH 或 Codex。追问最多带本次对话前两轮已确认问答，「仅本题」可去掉历史。默认逐条预览。「本轮连续发送」只授权普通问答，随时可停。查询工作资料、天气分析、研究与写入各按自己的确认流程进行 |
 | 语音首页本机问答 | 选「本机 → Qwen3」，本机识别、生成回答和播报。可离线问答。时钟、天气和公开检索由各自的工具处理 |
-| 专用流程 | 工作台任务起草和日报仍使用 DSH。启用定时日报后会按计划调用远程模型。语音构建不启动定时简报或订阅轮询 |
+| 专用流程 | 工作台任务起草和日报仍使用 DSH。启用定时日报后会按计划调用远程模型。独立语音源码构建不启动定时简报或订阅轮询。5.0.0 安装版沿用安装版的调度设置 |
 
 **资料保存在本机，发给远程模型的内容会离开电脑。** 远程推理可能包含问题、场景指令、选中的历史和资料，练习区也一样。语音客户端不保存麦克风音频或该语音对话的转写。普通场景会话另有本机记录。已发给外部服务的内容无法撤回，发送前请核对隐私与费用。[后端配置与发送范围][backend]
 
 ## 系统架构
 
-普通版和语音版复用同一套场景、任务与会话代码。两者各自启动本机 Python 服务，各有自己的资料目录。下图按一个请求从桌面到资料库或外部服务的路径展开。
+图中是两种源码构建。**5.0.0 安装版在 18761 端口的工作台中直接加载右侧的语音与工具模块**，随包提供 Python 和 Qwen3。普通版和语音版复用同一套场景、任务与会话代码。两者各自启动本机 Python 服务，各有自己的资料目录。下图按一个请求从桌面到资料库或外部服务的路径展开。
 
 [![两种 macOS 构建分别连接本机服务，分流到场景任务、语音工具及模型联网接口，再到各自存储、选定正式库和外部服务。](docs/images/voice/architecture-zh.svg)](docs/images/voice/architecture-zh.svg)
 
@@ -248,13 +248,15 @@ Open-Meteo 只收到城市中心坐标和预报参数。共生在本机把天气
 
 ## 安装与配置
 
-目前适配 **Apple 芯片 Mac**。先按你想体验的功能选一个入口。
+**推荐 [下载 5.0.0 安装包][dmg]**，适用于 Apple 芯片 Mac 和 macOS 26 及以上系统。先核对[校验文件][sha]和[安装说明][install]，再把 Symbio.app 拖入「应用程序」。安装包采用临时签名，未经 Apple 公证。
+
+首次进入首页就能打字问本机 Qwen3，也可以点「体验一次主动对话 → 只听和打字」。练习区准备好两条示例后，让首页在前台停留 8 秒。点左侧场景名即可开始工作。语音输入需系统简体中文听写资源和麦克风授权。DSH 与 Codex 需另行登录。
 
 | 版本 | 适合做什么 |
 | :--- | :--- |
+| **[5.0.0 DMG][dmg]** | 九个场景、语音助手、本机问答与多步骤工具。无需安装开发工具 |
 | **普通工作台 · main** | 九个场景、DSH 与 Codex 会话、静默观察 |
 | **语音工作台 · main 可选构建** | 上述工作台加粒子助手、本机问答、主动语音和多步骤工具 |
-| **[下载 4.0.1 DMG][dmg]** | 七个场景、DSH 会话，无语音助手 |
 
 ### 普通工作台
 
@@ -283,13 +285,13 @@ bash app/voice/build.sh release
 open ./prototypes/voice-a/build/workbench-release/Symbio-Voice-Desk.app
 ```
 
-语音版使用 `127.0.0.1:18764`，资料保存在 `~/Library/Application Support/Symbio Voice A/`。打开后可以先体验一次主动对话，再连接正式工作台。[完整构建与语音指南](app/voice/README.md) · [本机依赖](prototypes/voice-a/README.md)
+独立语音源码版使用 `127.0.0.1:18764`，资料保存在 `~/Library/Application Support/Symbio Voice A/`。打开后可以先体验一次主动对话，再连接正式工作台。[完整构建与语音指南](app/voice/README.md) · [本机依赖](prototypes/voice-a/README.md)
 
 ### 连接模型与备份
 
 - 登录 [DSH 桌面版](https://www.deepseek.com/download/)，选好模型后重开共生。使用 Codex 须在本机安装并登录 Codex CLI 或桌面版。[连接后端][backend]
-- 4.0.1 的资料保存在 `~/Library/Application Support/Symbio/`。安装包使用临时签名，未经 Apple 公证。安装前核对 [SHA-256][sha]、[发行说明](docs/releases/v4.0.1.md)和[安装指南][install]。
-- 各版资料不会自动同步，4.0.1 无法读取新版书库。升级前保存编辑，分别在正式库和练习区按 `⇧⌘B` 做[本地备份][restore]，视频原片请另存。
+- 5.0.0 沿用 4.0.1 安装版资料，保存在 `~/Library/Application Support/Symbio/`。安装包使用临时签名，未经 Apple 公证。安装前核对 [SHA-256][sha]、[发行说明](docs/releases/v5.0.0.md)和[安装指南][install]。
+- 源码版与安装版资料不会自动同步，4.0.1 无法读取新版书库。升级前保存编辑，分别在正式库和练习区按 `⇧⌘B` 做[本地备份][restore]，视频原片请另存。
 
 ---
 
@@ -319,8 +321,8 @@ open ./prototypes/voice-a/build/workbench-release/Symbio-Voice-Desk.app
 [restore]: USER_GUIDE.md#本地存储和备份
 [build]: USER_GUIDE.md#从源码运行
 [install]: USER_GUIDE.md#安装客户端
-[dmg]: https://github.com/zcxGGmu/Symbio/releases/download/v4.0.1/Symbio-4.0.1-macOS-arm64.dmg
-[sha]: https://github.com/zcxGGmu/Symbio/releases/download/v4.0.1/Symbio-4.0.1-macOS-arm64.dmg.sha256
+[dmg]: https://github.com/zcxGGmu/Symbio/releases/download/v5.0.0/Symbio-5.0.0-macOS-arm64.dmg
+[sha]: https://github.com/zcxGGmu/Symbio/releases/download/v5.0.0/Symbio-5.0.0-macOS-arm64.dmg.sha256
 [plan-demo]: https://github.com/zcxGGmu/Symbio/raw/refs/heads/main/docs/images/voice/plan.mp4
 [study-demo]: https://github.com/zcxGGmu/Symbio/raw/refs/heads/main/docs/images/voice/study.mp4
 [voice-picker]: app/voice/README.md#选择共生的声音

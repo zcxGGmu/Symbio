@@ -17,7 +17,7 @@ Symbio checks three workspaces and puts the opening voiceover for your coastal f
 
 [![Symbio’s particle ring forms a face as it presents three priorities. Click to watch the complete workflow.](docs/images/voice/assistant.gif)][plan-demo]
 
-<p align="center"><strong>macOS · Apple silicon</strong>　|　Shown here is the <a href="#voice-workbench">optional voice build on main</a>. The <a href="#installation">4.0.1 download</a> does not include the assistant.</p>
+<p align="center"><strong><a href="https://github.com/zcxGGmu/Symbio/releases/download/v5.0.0/Symbio-5.0.0-macOS-arm64.dmg">Download Symbio 5.0.0 · Voice assistant and nine workspaces</a></strong><br>Apple silicon · macOS 26+ · 1.79 GB</p>
 
 | Watch a workflow | Moments to look for |
 | :--- | :--- |
@@ -64,7 +64,7 @@ Ask for `我的任务`, choose 开始任务 and confirm. Revision 2 now shows th
 
 </details>
 
-**Connect existing work.** On the voice home screen, return to the personal library and choose 连接正式工作台. Select the original `本地资料` directory or its parent in the system picker. The connection lasts until quit unless you ask Symbio to remember it. Look for 正式工作台 on linked results. The sidebar task list and regular editors still use the voice app’s own library. Practice stays separate.
+**Connect existing work.** The 5.0.0 installer shares one library across the assistant and all nine workspaces. No connection is needed for your own work. The recordings show an optional second library. To link one, on the voice home screen, return to the personal library and choose 连接正式工作台. Select the original `本地资料` directory or its parent in the system picker. The connection lasts until quit unless you ask Symbio to remember it. Look for 正式工作台 on linked results. The sidebar task list and regular editors still use the voice app’s own library. Practice stays separate.
 
 Creating, starting and submitting a linked task each require a single-use confirmation. It expires after two minutes or when the target revision changes. Choose 断开正式工作台并忘记 to disconnect and forget the directory. Saved tasks remain in the original library.
 
@@ -228,13 +228,13 @@ To reuse a lesson after publishing, compare two reviews in Growth Records. Draft
 | Workspace chat | DeepSeek Harness (DSH) by default. Switch to Codex and use the ring to choose earlier turns. `Enter` sends immediately. Use the hand icon to preview first. Ordinary chat handles text and references. The research library has dedicated tools. |
 | Voice home screen | DSH or Codex. Follow-ups can include up to two confirmed exchanges in this conversation. Select 仅本题 to remove them. Preview each question by default. Continuous sending is optional for ordinary questions and can be stopped. Workspace queries, weather analysis, research and writes have their own controls. |
 | Local voice answers | Select 本机 → Qwen3 for on-device speech recognition, answers and playback. Conversation works offline. Dedicated tools handle the clock, weather and public search. |
-| Specialist workflows | Workbench task drafting and daily digests still use DSH. Scheduled digests call a remote model when enabled. The voice build runs no scheduled digests or subscription polling. |
+| Specialist workflows | Workbench task drafting and daily digests still use DSH. Scheduled digests call a remote model when enabled. The separate voice source build skips scheduled digests and subscription polling. The 5.0.0 app keeps the installed workbench’s schedule settings. |
 
 **Records live on the Mac. Remote inference sends selected content outside it.** Requests may include questions, workspace instructions, selected history and references, even in practice. The voice client keeps no microphone recordings or transcripts of the voice conversation. Regular workspace chat has its own local history. Data already sent cannot be recalled. Check sensitive material and costs before sending. [Provider setup and data sharing][backend]
 
 ## Architecture
 
-Both desktop builds reuse workspace, task and conversation code. Each starts its own local Python server with a separate data directory. Follow a request from the desktop to local records, an explicitly linked library or external services.
+The diagram shows the two source builds. **The 5.0.0 installer integrates voice and tools into the workbench on port 18761**, with Python and Qwen3 included. Both desktop builds reuse workspace, task and conversation code. Each starts its own local Python server with a separate data directory. Follow a request from the desktop to local records, an explicitly linked library or external services.
 
 [![Two desktop builds run separate local servers with workspace services, voice tools and model access. Data paths lead to app storage, a linked library and external services.](docs/images/voice/architecture.svg)](docs/images/voice/architecture.svg)
 
@@ -254,13 +254,15 @@ Both desktop builds reuse workspace, task and conversation code. Each starts its
 
 ## Installation
 
-Choose a build for an **Apple silicon Mac**.
+**[Download Symbio 5.0.0][dmg]** for Apple silicon and macOS 26 or later. Review the [checksum][sha] and [installation steps][install] before dragging Symbio.app to Applications. This ad hoc signed build is not notarized by Apple.
+
+Type a question for the bundled Qwen3 model or try 体验一次主动对话 → 只听和打字. Leave the practice home screen in front for eight seconds to hear a prompt based on two sample reviews. Open any workspace in the sidebar. Speech input requires Simplified Chinese dictation resources and microphone access. DSH and Codex require separate setup.
 
 | Edition | What you get |
 | :--- | :--- |
+| **[5.0.0 DMG][dmg]** | Nine workspaces, voice assistant, local answers and multi-step tools. No developer tools required. |
 | **Standard workbench · main** | Nine workspaces, DSH and Codex chat, silent observation |
 | **Voice workbench · optional build on main** | The workbench with a particle assistant, local answers, proactive voice and multi-step tools |
-| **[Download 4.0.1 DMG][dmg]** | Seven workspaces, DSH chat, no voice assistant |
 
 ### Standard workbench
 
@@ -289,13 +291,13 @@ bash app/voice/build.sh release
 open ./prototypes/voice-a/build/workbench-release/Symbio-Voice-Desk.app
 ```
 
-The voice build uses `127.0.0.1:18764` and stores data in `~/Library/Application Support/Symbio Voice A/`. Try a practice conversation before linking an existing library. [Voice guide](app/voice/README.md) · [Local dependencies](prototypes/voice-a/README.md)
+The separate voice source build uses `127.0.0.1:18764` and stores data in `~/Library/Application Support/Symbio Voice A/`. Try a practice conversation before linking an existing library. [Voice guide](app/voice/README.md) · [Local dependencies](prototypes/voice-a/README.md)
 
 ### Providers and backups
 
 - Sign in to [DSH Desktop](https://www.deepseek.com/download/), choose a default model and reopen Symbio. For Codex, install and sign in to the local CLI or desktop app. [Connect a provider][backend]
-- Version 4.0.1 stores data in `~/Library/Application Support/Symbio/`. It is ad hoc signed and has no Apple notarization. Check the [SHA-256 file][sha], [release notes](docs/releases/v4.0.1.md) and [installation guide][install].
-- Editions keep separate data. Version 4.0.1 cannot read the newer book library. Save your edits and press `⇧⌘B` in each personal and practice area to [back up locally][restore] before upgrading. Keep separate copies of original videos.
+- Version 5.0.0 reuses the installed 4.0.1 library in `~/Library/Application Support/Symbio/`. It is ad hoc signed and has no Apple notarization. Check the [SHA-256 file][sha], [release notes](docs/releases/v5.0.0.md) and [installation guide][install].
+- Source and installed builds keep separate data. Version 4.0.1 cannot read the newer book library. Save your edits and press `⇧⌘B` in each personal and practice area to [back up locally][restore] before upgrading. Keep separate copies of original videos.
 
 ---
 
@@ -325,8 +327,8 @@ Thanks to [Luanyujia Workbench](https://github.com/mashanglinyu/luanyujia-workbe
 [restore]: docs/quickstart.en.md#data-and-backups
 [build]: docs/quickstart.en.md#build-from-source
 [install]: docs/quickstart.en.md#install-the-macos-app
-[dmg]: https://github.com/zcxGGmu/Symbio/releases/download/v4.0.1/Symbio-4.0.1-macOS-arm64.dmg
-[sha]: https://github.com/zcxGGmu/Symbio/releases/download/v4.0.1/Symbio-4.0.1-macOS-arm64.dmg.sha256
+[dmg]: https://github.com/zcxGGmu/Symbio/releases/download/v5.0.0/Symbio-5.0.0-macOS-arm64.dmg
+[sha]: https://github.com/zcxGGmu/Symbio/releases/download/v5.0.0/Symbio-5.0.0-macOS-arm64.dmg.sha256
 [plan-demo]: https://github.com/zcxGGmu/Symbio/raw/refs/heads/main/docs/images/voice/plan.mp4
 [study-demo]: https://github.com/zcxGGmu/Symbio/raw/refs/heads/main/docs/images/voice/study.mp4
 [voice-picker]: app/voice/README.md#选择共生的声音

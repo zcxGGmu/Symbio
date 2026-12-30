@@ -63,7 +63,8 @@ def identity(path, root):
 
 
 class Source:
-    def __init__(self, settings=None):
+    def __init__(self, settings=None, current=None):
+        self.current = current
         self.settings = settings
         self.remembered = False
         self.lock = threading.Lock()
@@ -133,6 +134,8 @@ class Source:
                 if '练习区' in path.parts or '练习区' in path.resolve().parts:
                     raise ValueError()
                 with directory(path) as root:
+                    if self.current and self.current.exists() and os.path.samestat(os.fstat(root), self.current.stat()):
+                        return 'current'
                     stores = {'任务', '经验', '书籍', '投资', '布局', 'review', '内容视频', '创作'}
                     present = stores.intersection(os.listdir(root))
                     if not present:

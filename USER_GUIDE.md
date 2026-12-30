@@ -2,7 +2,7 @@
 
 **人与智能，共同进化。** 你提供目标、选择证据、判断结果。Symbio 帮你找回记忆、移交摘要、发现重复出现的问题。每一条新做法仍由你决定是否采用。
 
-本手册以 `main` 源码版为主，涵盖九个场景。使用 4.0.1 安装版时，请参阅[对应版本的手册](https://github.com/zcxGGmu/Symbio/blob/v4.0.1/USER_GUIDE.md)。[English quick start](docs/quickstart.en.md)
+本手册适用于 5.0.0 安装版和 `main` 源码版，涵盖九个场景。使用 4.0.1 安装版时，请参阅[对应版本的手册](https://github.com/zcxGGmu/Symbio/blob/v4.0.1/USER_GUIDE.md)。[English quick start](docs/quickstart.en.md)
 
 | 想做什么 | 直接前往 |
 | --- | --- |
@@ -13,21 +13,27 @@
 
 ## 安装客户端
 
-[下载 4.0.1 安装版](https://github.com/zcxGGmu/Symbio/releases/download/v4.0.1/Symbio-4.0.1-macOS-arm64.dmg) · [SHA-256 校验文件](https://github.com/zcxGGmu/Symbio/releases/download/v4.0.1/Symbio-4.0.1-macOS-arm64.dmg.sha256)　·　[发行说明](docs/releases/v4.0.1.md)
+[下载 5.0.0 安装版](https://github.com/zcxGGmu/Symbio/releases/download/v5.0.0/Symbio-5.0.0-macOS-arm64.dmg) · [SHA-256 校验文件](https://github.com/zcxGGmu/Symbio/releases/download/v5.0.0/Symbio-5.0.0-macOS-arm64.dmg.sha256)　·　[发行说明](docs/releases/v5.0.0.md)
 
-适用于 **Apple Silicon Mac**，最低系统设为 macOS 13，尚未逐版测试。安装包自带 Python 和 PyYAML。升级前先按 `⇧⌘B` 备份，再按 `⌘Q` 退出旧版。
+适用于 **Apple 芯片 Mac 和 macOS 26 及以上系统**。安装包自带 Python、PyYAML、Pillow 和 Qwen3-1.7B。升级前先按 `⇧⌘B` 备份，再按 `⌘Q` 退出旧版。
 
 把 DMG 和校验文件放进「下载」目录，保留原文件名。在终端运行下列命令。
 
 ```sh
 cd ~/Downloads
-shasum -a 256 -c Symbio-4.0.1-macOS-arm64.dmg.sha256
+shasum -a 256 -c Symbio-5.0.0-macOS-arm64.dmg.sha256
 ```
 
-确认结果为 `OK` 后打开 DMG，把 **Symbio.app** 拖入「应用程序」，推出磁盘映像。从「应用程序」启动，切到「练习区」体验。手写任务、便笺和备份都不需要 AI 账号。
+确认结果为 `OK` 后打开 DMG，把 **Symbio.app** 拖入「应用程序」，推出磁盘映像。从「应用程序」启动，从侧栏打开任一场景。首页默认使用本机 Qwen3，输入问题即可对话，手写任务、便笺和备份也不需要模型账号。
+
+1. 点「体验一次主动对话 → 只听和打字」，让练习区首页在前台停留 8 秒。听完提醒，试着问「第二条呢」。按 `Esc` 结束。
+2. 点粒子环可用普通话对话。需要系统简体中文听写资源和麦克风授权，音色按钮可试听系统声音。切到 DSH 或 Codex 需另行配置。
+3. 回到正式库，首页和九个场景共用安装版记录。语音查询可直接读取进度。仅在使用另一份工作台的资料时点「连接正式工作台」。[更多语音操作](app/voice/README.md)
+
+书籍阅读可用《小店日记》和 EPUB 样书。安装包未附带 PyMuPDF，书库的 PDF 阅读和相应备份恢复请使用配齐依赖的源码版。
 
 > [!IMPORTANT]
-> 4.0.1 使用临时签名，未经 Apple 公证。若系统无法验证开发者，仅在核对来源、校验值并信任该版本后，按 [Apple 说明](https://support.apple.com/zh-cn/102445) 操作。若提示文件损坏或含恶意软件，请停止安装。
+> 5.0.0 使用临时签名，未经 Apple 公证。若系统无法验证开发者，仅在核对来源、校验值并信任该版本后，按 [Apple 说明](https://support.apple.com/zh-cn/102445) 操作。若提示文件损坏或含恶意软件，请停止安装。
 
 ## 从源码运行
 
@@ -560,7 +566,7 @@ DSH 当前远程模型先根据公开标题、时间、摘要和近两天已引�
 
 在「一键成片」输入选题，核对模型输入后确认一次，等待本机生成横竖两版待验收视频。选题与分镜使用配置的 DSH 模型，普通话合成使用本机 Qwen3-TTS。已有分镜可在「素材」页点「本机自动配音」。详见[一键成片指南](docs/creator-studio/voice.md)。
 
-以下三套示例工程需在本机另备，Git 仓库和 4.0.1 安装包都不含示例工程。具备示例文件时，在练习区打开「视频制作」，点「配音示例」查看 26 秒一键制作的读书练习，点「光影示例」预览 42 秒的生成视频，或点「载入示例」查看 45 秒的插画版。选择「自媒体工作台」查看同一期母稿。要分步创作，可从「记灵感」开始。DSH 调用会显示发送预览。可在对话中用 Sound 生成普通话音轨后回到「素材」接收。画面生成、字幕对齐、剪辑和检测在本机完成。操作与依赖见[光影示例指南](docs/creator-studio/film.md)。发布包需要本人在平台手动发布。
+以下三套示例工程需在本机另备，Git 仓库和 5.0.0 安装包都不含示例工程。具备示例文件时，在练习区打开「视频制作」，点「配音示例」查看 26 秒一键制作的读书练习，点「光影示例」预览 42 秒的生成视频，或点「载入示例」查看 45 秒的插画版。选择「自媒体工作台」查看同一期母稿。要分步创作，可从「记灵感」开始。DSH 调用会显示发送预览。可在对话中用 Sound 生成普通话音轨后回到「素材」接收。画面生成、字幕对齐、剪辑和检测在本机完成。操作与依赖见[光影示例指南](docs/creator-studio/film.md)。发布包需要本人在平台手动发布。
 
 备份 ZIP 包含创作记录与内容视频工程版本。请另行保留「视频工程」「发布包」以及「内容视频」目录下的媒体文件，详见[本地存储和备份][restore]。
 
@@ -632,7 +638,7 @@ resources="/Applications/Symbio.app/Contents/Resources"
 
 使用 Codex 会话请参阅[连接 Agent 后端][backend]。需要 DSH 功能时，请另装 DeepSeek Harness 桌面版，在 DSH 登录 DeepSeek 账号并选择默认模型，或选择已配置的 `llm-pi-ai` 自定义 HTTPS 服务。4.0.1 起，原生会话、经典对话、任务起草和复盘都支持 `deepseek-account` 账号直连。登录凭据由 DSH 自己管理。若登录过期，请先在 DSH 重新登录，使用旧版 DSH 时再回共生点「重新连接 DSH」。更改后请先保存未发送的文字，再退出并重开工作台，核对模型。无法连接时可继续手写、查原文、移交、记录反馈和备份。源码版还需要系统 Python 3 和 PyYAML。
 
-4.0.1 支持视频脚本、时间轴和分发准备清单。源码版另有本机剪辑、成片导出和投资数据更新功能。共生不会替你发布、实盘交易、投递简历或联系他人。模型可能漏读或虚构。核对提示也会漏报和误报，重要结论请对照原始出处。
+5.0.0 支持视频脚本、时间轴和分发准备清单。配齐相应工具和数据后可使用本机剪辑、成片导出和投资数据更新功能。共生不会替你发布、实盘交易、投递简历或联系他人。模型可能漏读或虚构。核对提示也会漏报和误报，重要结论请对照原始出处。
 
 实现依据、测试范围和复测命令见 [架构与验收](docs/architecture-and-validation.md)。此前的 [GitHub 项目对照](docs/github-project-comparison.md) 与 [系统蓝图](docs/system-blueprint.md) 保留作研究背景。
 

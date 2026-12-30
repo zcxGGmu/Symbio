@@ -4,6 +4,7 @@ import os
 import platform
 import plistlib
 import shutil
+import runpy
 import struct
 import subprocess
 import sys
@@ -68,8 +69,9 @@ native_host.py restore_backup.py scenes.py server.py observation.py observation.
 symbio.svg verify.py visuals.js knowledge_repository.js knowledge_editor.js knowledge_organize.js knowledge_removal.js knowledge_reading.js knowledge_region.js vendor/marked.min.js vendor/highlight.min.js
 vendor/marked-LICENSE.txt vendor/highlight-LICENSE.txt""".split()
 SCENES = 'review inspiration read invest video career film radar media'.split()
-MINIMUM = '13.0'
-NAME = 'Symbio-4.0.1-macOS-arm64.dmg'
+MINIMUM = '26.0'
+VERSION = '5.0.0'
+NAME = f'Symbio-{VERSION}-macOS-arm64.dmg'
 
 
 def run(*cmd, **kw):
@@ -77,7 +79,11 @@ def run(*cmd, **kw):
 
 
 def digest(path):
-    return hashlib.sha256(path.read_bytes()).hexdigest()
+    sha = hashlib.sha256()
+    with path.open('rb') as source:
+        for chunk in iter(lambda: source.read(1024*1024), b''):
+            sha.update(chunk)
+    return sha.hexdigest()
 
 
 def download(path, url, expected):
@@ -152,34 +158,25 @@ def unpack_pillow(wheel, resources):
 def package(bundle, cache):
     import zstandard
     resources = bundle / 'Contents/Resources'
-    payload = resources / 'payload'
-    files = ['app/' + f for f in APP_FILES] + [
-        'dsh-core/dsh_route.py', 'dsh-core/remote.yml', 'workspace/AGENTS.md',
-        'docs/system-blueprint.html', 'docs/github-project-comparison.html',
-    ] + [f'workspace/.dsh/skills/desk-{scene}/SKILL.md' for scene in SCENES]
-    for rel in files:
-        src, dst = ROOT/rel, payload/rel
-        if src.resolve() != src or not src.is_file():
-            raise ValueError(f'Invalid application input {rel}')
-        dst.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(src, dst)
+    # voice/pack.py already copied the allowlisted payload, YAML and licenses.
+    deps = runpy.run_path(str(ROOT/'prototypes/voice-a/deps.py'))
+    voice = deps['FILES']
+    deps['check'](resources/'model.gguf', voice['model.gguf'][1])
     python = download(cache/'cpython.tar.zst', PYTHON_URL, PYTHON_SHA)
-    yaml = download(cache/'pyyaml.tar.gz', YAML_URL, YAML_SHA)
     pillow = download(cache/'pillow.whl', PILLOW_URL, PILLOW_SHA)
     with python.open('rb') as f, zstandard.ZstdDecompressor().stream_reader(f) as stream:
         with tarfile.open(fileobj=stream, mode='r|') as tar:
             unpack(tar, python_member, resources)
-    with tarfile.open(yaml) as tar:
-        unpack(tar, yaml_member, resources)
     unpack_pillow(pillow, resources)
     (resources/'licenses/SOURCES.txt').write_text(
         f'CPython 3.12.16 (python-build-standalone)\n{PYTHON_URL}\nSHA-256 {PYTHON_SHA}\n'
         f'PyYAML 6.0.3 (pure Python)\n{YAML_URL}\nSHA-256 {YAML_SHA}\n'
-        f'Pillow 13.0.0 (arm64)\n{PILLOW_URL}\nSHA-256 {PILLOW_SHA}\n')
+        f'Pillow 13.0.0 (arm64)\n{PILLOW_URL}\nSHA-256 {PILLOW_SHA}\n'
+        + ''.join(f'{name}\n{url}\nSHA-256 {sha}\n' for name, (url, sha) in voice.items()))
     plist = bundle/'Contents/Info.plist'
     info = plistlib.loads(plist.read_bytes())
     info.update(SymbioStandalone=True, LSMinimumSystemVersion=MINIMUM,
-                CFBundleShortVersionString='4.0.1', CFBundleVersion='401')
+                CFBundleShortVersionString=VERSION, CFBundleVersion='500')
     plist.write_bytes(plistlib.dumps(info))
     runtime = resources/'runtime'
     native = sorted(runtime.rglob('*.dylib')) + sorted(runtime.rglob('*.so'))
@@ -213,7 +210,12 @@ def clear_finder_positions(raw):
     Only handle the contiguous catalog generated here. Never scan file data
     for byte patterns. The volume icon layout is stored separately in .DS_Store.
     """
-    image = bytearray(raw.read_bytes())
+    import mmap
+    with raw.open('r+b') as handle, mmap.mmap(handle.fileno(), 0) as image:
+        clear_catalog(image)
+
+
+def clear_catalog(image):
 
     def number(offset, fmt='I'):
         return struct.unpack_from('>'+fmt, image, offset)[0]
@@ -261,7 +263,6 @@ def clear_finder_positions(raw):
         leaf = number(node)
     if not records or records != number(catalog+20):
         raise ValueError('Incomplete catalog')
-    raw.write_bytes(image)
 
 
 def build(destination, cache):
@@ -277,7 +278,7 @@ def build(destination, cache):
         volume = base/'Symbio'
         volume.mkdir()
         bundle = volume/'Symbio.app'
-        run('/bin/zsh', ROOT/'app/build-mac.sh', bundle,
+        run('/bin/bash', ROOT/'app/voice/build.sh', 'installed', bundle,
             env=dict(os.environ, MACOSX_DEPLOYMENT_TARGET=MINIMUM))
         package(bundle, cache)
         run('/usr/bin/python3', ROOT/'app/packaging/smoke.py', bundle)

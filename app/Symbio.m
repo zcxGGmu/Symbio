@@ -5,13 +5,13 @@
 // WebKit owns the shared top bar. AppKit keeps the window, menus and saved scene order.
 #ifdef SYMBIO_VOICE
 #import "Voice-Swift.h"
+#endif
 #ifdef VOICE_QA
 static NSString *const rootURL=@"http://127.0.0.1:18765";
 static const NSInteger deskPort=18765;
-#else
+#elif defined(SYMBIO_VOICE) && !defined(SYMBIO_INSTALLED)
 static NSString *const rootURL=@"http://127.0.0.1:18764";
 static const NSInteger deskPort=18764;
-#endif
 #else
 static NSString *const rootURL=@"http://127.0.0.1:18761";
 static const NSInteger deskPort=18761;
@@ -377,9 +377,9 @@ static NSURL *videoDownloadURL(NSString *path) {
                 NSOpenPanel *panel=[NSOpenPanel openPanel];
                 panel.title=@"连接正式工作台";
                 NSString *formal=[NSHomeDirectory() stringByAppendingPathComponent:@"Library/Application Support/Symbio"];
-                if([NSFileManager.defaultManager fileExistsAtPath:formal])
+                if(!self.standalone&&[NSFileManager.defaultManager fileExistsAtPath:formal])
                     panel.directoryURL=[NSURL fileURLWithPath:formal isDirectory:YES];
-                panel.message=@"选择正式工作台的「本地资料」或它的上级目录。可查九个场景的进度、知识库和有效偏好。写入任务需要逐次确认。资料不会自动发给模型。断开连接时会清除记忆。";
+                panel.message=self.standalone ? @"当前工作台已直接使用安装版资料。只在需要时选择另一份工作台的「本地资料」或其上级目录。写入需单独确认。" : @"选择正式工作台的「本地资料」或它的上级目录。可查九个场景的进度、知识库和有效偏好。写入任务需要逐次确认。资料不会自动发给模型。断开连接时会清除记忆。";
                 NSButton *saveLink=[NSButton checkboxWithTitle:@"记住此资料库，下次启动自动连接" target:nil action:nil];
                 [saveLink sizeToFit];
                 panel.accessoryView=saveLink;
@@ -585,7 +585,7 @@ static NSURL *videoDownloadURL(NSString *path) {
     }
     self.key=nil;
     NSTask *task=[NSTask new];self.server=task;
-#ifdef SYMBIO_VOICE
+#if defined(SYMBIO_VOICE) && !defined(SYMBIO_INSTALLED)
     task.executableURL=[NSURL fileURLWithPath:@"/usr/bin/python3"];
     task.currentDirectoryURL=[NSBundle.mainBundle.resourceURL URLByAppendingPathComponent:@"payload" isDirectory:YES];
     task.arguments=@[@"-I",@"-B",@"-u",@"app/voice/desktop.py",@"--desktop"];
@@ -702,7 +702,7 @@ static NSURL *videoDownloadURL(NSString *path) {
     self.standalone=[[NSBundle.mainBundle objectForInfoDictionaryKey:@"SymbioStandalone"] boolValue];
     self.folder=self.standalone ? [NSHomeDirectory() stringByAppendingPathComponent:@"Library/Application Support/Symbio"]
                                 : NSBundle.mainBundle.bundlePath.stringByDeletingLastPathComponent;
-#ifdef SYMBIO_VOICE
+#if defined(SYMBIO_VOICE) && !defined(SYMBIO_INSTALLED)
     self.folder=[NSHomeDirectory() stringByAppendingPathComponent:@"Library/Application Support/Symbio Voice A"];
 #endif
     self.preferences=NSUserDefaults.standardUserDefaults;
@@ -735,7 +735,7 @@ static int scheduledEdition(void) {
 
 int main(int argc,const char *argv[]) {
     @autoreleasepool {
-#ifndef SYMBIO_VOICE
+#if !defined(SYMBIO_VOICE) || defined(SYMBIO_INSTALLED)
         if(argc==2&&!strcmp(argv[1],"--scheduled"))return scheduledEdition();
 #endif
         if(argc==2&&!strcmp(argv[1],"--quit")){

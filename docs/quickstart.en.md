@@ -2,27 +2,31 @@
 
 [Overview](../README.md) · [Full guide in Chinese](../USER_GUIDE.md) · [Install][install] · [Build][build] · [Set up AI][ai] · [Practice][practice] · [Back up][backup]
 
-The source build has nine workspaces and a choice of chat backends. The 4.0.1 installer has seven workspaces and uses DeepSeek Harness. The Chinese labels below match the controls in the app.
+The installer includes all nine workspaces and a voice assistant with local Qwen3 answers. The Chinese labels below match the controls in the app.
 
 ## Install the macOS app
 
-[Download the 4.0.1 DMG](https://github.com/zcxGGmu/Symbio/releases/download/v4.0.1/Symbio-4.0.1-macOS-arm64.dmg) · [Release guide (中文)](https://github.com/zcxGGmu/Symbio/blob/v4.0.1/USER_GUIDE.md)
+[Download the 5.0.0 DMG](https://github.com/zcxGGmu/Symbio/releases/download/v5.0.0/Symbio-5.0.0-macOS-arm64.dmg) · [Release guide (中文)](https://github.com/zcxGGmu/Symbio/blob/v5.0.0/USER_GUIDE.md)
 
-[SHA-256 file](https://github.com/zcxGGmu/Symbio/releases/download/v4.0.1/Symbio-4.0.1-macOS-arm64.dmg.sha256) · [Release notes (中文)](releases/v4.0.1.md)
+[SHA-256 file](https://github.com/zcxGGmu/Symbio/releases/download/v5.0.0/Symbio-5.0.0-macOS-arm64.dmg.sha256) · [Release notes (中文)](releases/v5.0.0.md)
 
-The DMG is for **Apple Silicon Macs**. It targets macOS 13 or later, with limited testing across OS versions. Python and PyYAML are included. Before upgrading, back up with `⇧⌘B` and quit the old version with `⌘Q`.
+The DMG is for **Apple Silicon Macs**. It requires macOS 26 or later. Python, PyYAML, Pillow and Qwen3 are included. Before upgrading, back up with `⇧⌘B` and quit the old version with `⌘Q`.
 
 Keep the original filenames and save both files to Downloads. Run the following commands in Terminal.
 
 ```sh
 cd ~/Downloads
-shasum -a 256 -c Symbio-4.0.1-macOS-arm64.dmg.sha256
+shasum -a 256 -c Symbio-5.0.0-macOS-arm64.dmg.sha256
 ```
 
-Once you see `OK`, open the DMG, drag **Symbio.app** to Applications, and eject the disk image. Launch Symbio from Applications and switch to 练习区. Tasks, notes, and backups work without an AI account.
+Once you see `OK`, open the DMG, drag **Symbio.app** to Applications, and eject the disk image. Launch Symbio from Applications and type a question on the home screen. No model sign-in is needed for local answers.
+
+Try 体验一次主动对话 → 只听和打字 and wait eight seconds in practice. For spoken input, enable Simplified Chinese dictation and grant microphone permission. The assistant shares the installed library with all nine workspaces. Use 连接正式工作台 only for a different library. [Voice controls](../app/voice/README.md)
+
+Use the story or sample EPUB in Reading. The DMG omits PyMuPDF. Reading or restoring book PDFs requires a source build with that dependency.
 
 > [!IMPORTANT]
-> Version 4.0.1 is ad hoc signed and has no Apple notarization. If macOS cannot verify the developer, follow [Apple’s instructions](https://support.apple.com/en-us/102445) only after verifying the source and checksum and deciding you trust the build. Stop if macOS reports damage or malware.
+> Version 5.0.0 is ad hoc signed and has no Apple notarization. If macOS cannot verify the developer, follow [Apple’s instructions](https://support.apple.com/en-us/102445) only after verifying the source and checksum and deciding you trust the build. Stop if macOS reports damage or malware.
 
 ## Build from source
 

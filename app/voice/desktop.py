@@ -1,4 +1,4 @@
-"""Opt-in desktop flavor. Keep this store separate from both installed and source workbenches."""
+"""Shared voice tools, plus the isolated launcher used by source and QA builds."""
 import os
 from pathlib import Path
 import secrets
@@ -7,6 +7,29 @@ import tempfile
 import threading
 
 APP = Path(__file__).resolve().parents[1]
+
+
+def configure(server, http, storage):
+    server.ASSETS.update({
+        '/voice-a.js': ('voice/workbench.js', 'application/javascript'),
+        '/voice-a.css': ('voice/workbench.css', 'text/css'),
+    })
+    from voice.source import Source
+    from voice.tools import Tools
+    http.voice_source = Source(storage/'voice-library.json', current=storage/'本地资料')
+    http.voice_tools = Tools(http.voice_source)
+
+
+def commands(http, lines):
+    for line in lines:
+        if line.startswith(('SOURCE ', 'SOURCE_SAVE ')):
+            remember = line.startswith('SOURCE_SAVE ')
+            status = http.voice_source.select(line.split(' ', 1)[1].strip(), remember)
+            if remember and status == http.voice_source.key:
+                status = 'saved-' + status
+            print('SOURCE '+status, flush=True)
+        else:
+            yield line
 
 
 def main():
@@ -24,34 +47,16 @@ def main():
             os.environ['CODEX_HOME'] = temp
             engine.dsh_route.DESKTOP = Path(temp)
         import server
-        from voice.source import Source
-        server.ASSETS.update({
-            '/voice-a.js': ('voice/workbench.js', 'application/javascript'),
-            '/voice-a.css': ('voice/workbench.css', 'text/css'),
-        })
         try:
             http = server.ThreadingHTTPServer(('127.0.0.1', 18765 if qa else 18764), server.Local)
         except OSError:
             sys.exit(48)
-        from voice.tools import Tools
-        http.voice_source = Source(engine.STORAGE/'voice-library.json')
-        http.voice_tools = Tools(http.voice_source)
+        configure(server, http, engine.STORAGE)
         http.daemon_threads = False
         http.desktop_key = secrets.token_hex(32)
         # The parent owns this process. The preview must not start another set of schedules.
-        def commands():
-            for line in sys.stdin:
-                if line.startswith(('SOURCE ', 'SOURCE_SAVE ')):
-                    remember = line.startswith('SOURCE_SAVE ')
-                    status = http.voice_source.select(line.split(' ', 1)[1].strip(), remember)
-                    if remember and status == http.voice_source.key:
-                        status = 'saved-' + status
-                    print('SOURCE '+status, flush=True)
-                else:
-                    yield line
-
         with http:
-            threading.Thread(target=server.supervise, args=(http,commands(),sys.stdout), daemon=True).start()
+            threading.Thread(target=server.supervise, args=(http,commands(http, sys.stdin),sys.stdout), daemon=True).start()
             http.serve_forever(poll_interval=.15)
 
 

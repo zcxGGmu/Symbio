@@ -17,7 +17,7 @@ async function library(status){
  accepted=null
  home()
  if(!linked){
-   message(status==='off'?'已断开正式工作台，恢复查询语音版本机库。':'未找到正式资料，请选「本地资料」或其上级目录。')
+   message(status==='off'?'已断开连接，恢复查询当前工作台。':status==='current'?'已在使用此工作台，无需连接。':'未找到正式资料，请选「本地资料」或其上级目录。')
    return
  }
  const ctx=desk
@@ -148,7 +148,7 @@ async function enable(trial,mic){
 function confirmVoice(trial){
  if(!trial&&armed()){disable();message('已暂停主动语音，保留静默观察。');return}
  const ctx=desk
- const desc=trial?'切换到本体验版的练习区，创建或复用两项视频验收记录。回到首页停留 8 秒，共生会根据实际记录开口。练习任务保存在本机。':
+ const desc=trial?'切换到练习区，创建或复用两项视频验收记录。回到首页停留 8 秒，共生会根据实际记录开口。练习任务保存在本机。':
   '仅对当前资料区生效，退出应用后重新授权。已有观察保留在列表中。发现新的重复问题时，共生会在首页停顿 8 秒后主动开口。'
  ctx.show(trial?'体验一次主动对话':'开启主动语音','sprout',
   `<div id="vaConsent"><p class="hpara">${desc}</p>
@@ -191,7 +191,7 @@ function markup({day,week,greet,icon}){
      <div id="vaContext"></div>
      <div id="vaStandby">
        <div class="va-about"><b id="vaCount">${completed}</b> 项视频任务已验收</div>
-       <p>${practice?'练习记录与个人资料分开保存。':linked?'正式工作台 · 写入任务需逐次确认。':'使用语音版本机库。'}<br>同一问题出现两次时可提醒。</p>
+       <p>${practice?'练习记录与个人资料分开保存。':linked?'正式工作台 · 写入任务需逐次确认。':installedVoice?'使用当前工作台资料。':'使用语音版本机库。'}<br>同一问题出现两次时可提醒。</p>
        <button type="button" data-va="arm"></button>
        <button type="button" data-va="demo">${icon('play')}体验一次主动对话</button>
        ${practice?'':'<button type="button" data-va="library">'+(linked?(remembered?'断开正式工作台并忘记':'断开正式工作台'):'连接正式工作台')+'</button>'}
@@ -203,7 +203,7 @@ function markup({day,week,greet,icon}){
      <div id="vaCaption" aria-live="polite"></div>
      <form id="vaForm">
        <button type="button" data-va="mic" title="语音对话" aria-label="语音对话">${micSymbol}</button>
-       <input id="vaText" type="text" autocomplete="off" maxlength="280" aria-label="给共生发消息" placeholder="点击粒子环说话，或输入问题">
+       <input id="vaText" type="text" autocomplete="off" maxlength="280" aria-label="给共生发消息" placeholder="${installedVoice?'点粒子环或打字，试试「我读到哪儿了」':'点击粒子环说话，或输入问题'}">
        <button type="button" data-va="cut">打断</button>
        <button type="submit" data-va="send" aria-label="发送">${icon('right')}</button>
        <button type="button" data-va="end">结束</button>
