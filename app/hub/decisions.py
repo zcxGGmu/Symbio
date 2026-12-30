@@ -64,7 +64,7 @@ def inbox(state, report, page):
     available = next((a for a in page['availability'] if a['localDate'] == today), None)
     budget = None
     if available and now.isoformat()[-6:] == available['tz']:
-        budget = available['minutes'] - available['reservedMin']
+        budget = planner.net_minutes(available)
     version = current['version'] if current else 0
     minute = now.hour*60 + now.minute
     if current:

@@ -174,23 +174,33 @@ def _risks(nodes, now, free, net, daily, result):
                                             items=sorted(nodes[k]['item'] for k in group)))
 
 
+def net_minutes(row):
+    return min(row['minutes']-row['reservedMin'], row.get('careerLimitMin', 1440))
+
+
 def build(view, as_of, *, minutes=None, prefer='', locks=None, estimates=None):
     """Plan within remaining *net* minutes or the local saved budget less reserves."""
     require(isinstance(as_of, datetime) and as_of.utcoffset() is not None, '请明确规划时区。')
     now = as_of.replace(second=0, microsecond=0)
     today, offset = now.date().isoformat(), now.isoformat()[-6:]
     require(view['today'] == today and (prefer == '' or prefer in ORDER), '日期或优先场景已变化。')
-    daily = {a['localDate']:a['minutes']-a['reservedMin'] for a in view['availability'] if a['tz'] == offset}
+    dates = {a['localDate']:a for a in view['availability'] if a['tz'] == offset}
+    daily = {day:net_minutes(row) for day, row in dates.items()}
+    limit = dates.get(today, {}).get('careerLimitMin')
     budget = daily.get(today) if minutes is None else minutes
     if budget is not None:
         integer(budget, 0, 1440)
     start = 60*now.hour+now.minute
     free = windows(start, [] if locks is None else locks)
     total = sum(b-a for a,b in free)
-    net = min(budget or 0, total)
+    clipped = limit is not None and (budget or 0) > limit
+    net = min(limit if clipped else budget or 0, total)
     result = dict(policyVersion=POLICY, asOf=now.isoformat(timespec='minutes'), minutes=net,
                   ready=[], conditional=[], deferred=[], decisions=[], conflicts=[],
                   partial=bool(view.get('partial')), unallocatedMinutes=net)
+    if clipped:
+        result['conflicts'].append(dict(kind='CAREER_LIMIT', shortfall=budget-limit))
+        budget = limit
     if budget is None:
         result['decisions'].append(dict(kind='NO_BUDGET'))
     elif budget > total:

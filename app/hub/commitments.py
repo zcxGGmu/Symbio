@@ -213,7 +213,8 @@ def apply(state, change, new_id, now):
         touch(p)
         return '确认验收条件' if change['confirmed'] else '撤销验收', [p['title'], criterion['label']]
     if action == 'time':
-        keys(change, 'action localDate tz minutes reservedMin')
+        has_limit = 'careerLimitMin' in change
+        keys(change, 'action localDate tz minutes reservedMin'+(' careerLimitMin' if has_limit else ''))
         rows = data['availability']
         old = next((a for a in rows.values() if a['localDate'] == change['localDate']), None)
         values = {k: change[k] for k in ('localDate', 'tz', 'minutes', 'reservedMin')}
@@ -223,8 +224,19 @@ def apply(state, change, new_id, now):
             rows[new_id] = dict(values, id=new_id, rev=1)
         schema.integer(values['minutes'], 0, 1440)
         schema.integer(values['reservedMin'], 0, values['minutes'])
-        return '保存可用时间', [values['localDate']+' UTC'+values['tz'],
-                             f"总计 {values['minutes']} 分钟，预留 {values['reservedMin']} 分钟。"]
+        row = old or rows[new_id]
+        details = [values['localDate']+' UTC'+values['tz'],
+                   f"总计 {values['minutes']} 分钟，预留 {values['reservedMin']} 分钟。"]
+        # Older clients cannot implicitly remove a saved cap.
+        if has_limit and change['careerLimitMin'] is None:
+            if row.pop('careerLimitMin', None) is not None:
+                details.append('解除当天工作时间上限。')
+        elif has_limit:
+            schema.integer(change['careerLimitMin'], 0, 1440)
+            row['careerLimitMin'] = change['careerLimitMin']
+        if 'careerLimitMin' in row:
+            details.append(f"工作相关限制当天最多安排 {row['careerLimitMin']} 分钟，临时试排也遵守。")
+        return '保存可用时间', details
     if action == 'relay':
         return relay.connect(state, change, new_id)
     if action == 'evidence':

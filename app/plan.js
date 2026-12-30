@@ -8,7 +8,7 @@ function DailyPlan({root,ask,active,find,input,value,field,button,bar,actions,hi
    INACTIVE:'已验收或搁置',REVIEW_TRANSFER:'请先决定是否接收',CONSTRAINT:'约束未满足',BLOCKED:'前置工作尚未排入',
    NO_ESTIMATE:'请补充估时',NO_BUDGET:'请填写今天剩余的可用分钟，或登记本地时区预算',SHORTFALL:'连续时间不足',
    NO_WORK:'请先关联任务',UNAVAILABLE:'关联不可用，请核对授权',EXPIRING:'查看授权今天到期',VERIFY_PROJECT:'等待本人验收',
-   GOAL_REVIEW:'目标来源需要复核',WINDOW_LIMIT:'剩余时段不足',CAPACITY:'截止前容量不足',OVERDUE:'已过截止时间',NO_MARGIN:'没有机动时间'
+   GOAL_REVIEW:'目标来源需要复核',CAREER_LIMIT:'工作相关上限已生效',WINDOW_LIMIT:'剩余时段不足',CAPACITY:'截止前容量不足',OVERDUE:'已过截止时间',NO_MARGIN:'没有机动时间'
  }
  const hhmm=n=>String(Math.floor(n/60)).padStart(2,'0')+':'+String(n%60).padStart(2,'0')
  const when=r=>hhmm(r.start)+'–'+hhmm(r.end)
@@ -46,7 +46,8 @@ function DailyPlan({root,ask,active,find,input,value,field,button,bar,actions,hi
    const pool=page.projects.filter(p=>p.status==='待验收'||p.status==='进行中'&&page.goals.some(g=>g.id===p.goalId&&g.status==='进行中'))
    find('#dayPlan').innerHTML=bar('今日计划',button('plan-history','计划历史'))+
      '<div id="dpHistory" hidden></div><div id="dpCurrent">'+saved(current)+'</div>'+bar('安排今天',html(page.today))+
-     hint(budget?'登记 '+budget.minutes+' 分钟，预留 '+budget.reservedMin+' 分钟（UTC'+budget.tz+'）。留空沿用同一时区的净预算。':'还没有今天的预算，请填写剩余分钟。')+
+     hint(budget?'登记 '+budget.minutes+' 分钟，预留 '+budget.reservedMin+' 分钟（UTC'+budget.tz+'）。'+
+       (budget.careerLimitMin==null?'':'工作相关上限 '+budget.careerLimitMin+' 分钟。')+'留空沿用同一时区的净预算。':'还没有今天的预算，请填写剩余分钟。')+
      '<div class="cmForm"><div class="cmPair">'+field('planMinutes','本次剩余分钟','', 'number')+
      select('prefer','同等时限下优先',[['','按目标顺序'],...sceneOptions()])+'</div>'+
      expand('参与规划的项目（'+pool.length+'）与独立任务',

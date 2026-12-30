@@ -187,7 +187,11 @@ async function run(){
      await press('确认保存')
      await editor.locator('#cmPreview').waitFor({state:'hidden'})
    }
-   if(mode==='installed'){
+   if(mode==='home'){
+     await page.evaluate(()=>doAction('scene','career'))
+     await page.locator('[data-act=careerTime]').click()
+     await checkText('每天可用于项目的时间')
+   }else if(mode==='installed'){
      await page.fill('#vaText','打开目标与项目')
      await page.press('#vaText','Enter')
    }else await page.locator('[data-home=projects]').click()
@@ -202,10 +206,11 @@ async function run(){
    await checkText('交付一期视频')
    await press('可用时间')
    await press('登记时间')
-   await fill('minutes','90')
+   await fill('minutes','120')
    await fill('reservedMin','20')
+   await fill('careerLimitMin','70')
    await save()
-   await checkText('还可安排 70 分钟')
+   await checkText('工作相关上限 70 分钟，还可安排 70 分钟')
    await press('项目')
    await press('新建项目')
    await fill('brief','本周五前在视频制作交付开场，90 分钟')

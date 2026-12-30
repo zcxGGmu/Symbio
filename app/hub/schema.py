@@ -111,7 +111,9 @@ def validate(data, grants):
                 require(p['status'] != '已完成', '还有验收条件尚未确认。')
     dates = set()
     for a in data['availability'].values():
-        keys(a, 'id rev localDate tz minutes reservedMin')
+        keys(a, 'id rev localDate tz minutes reservedMin'+(' careerLimitMin' if 'careerLimitMin' in a else ''))
+        if 'careerLimitMin' in a:
+            integer(a['careerLimitMin'], 0, 1440)
         day(a['localDate'])
         require(a['localDate'] not in dates)
         dates.add(a['localDate'])

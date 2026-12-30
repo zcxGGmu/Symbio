@@ -153,8 +153,8 @@ def review_preview(d, view, session, now, ttl):
         lines.append('估时不完整，未计算差额')
     picks = d['facts']
     require(isinstance(picks, list) and len(set(picks)) == len(picks) <= 40)
-    for key in picks:
-        item = next((i for i in p['items'] if i['id'] == key), None)
+    for pick in picks:
+        item = next((i for i in p['items'] if i['id'] == pick), None)
         require(item and item.get('source') and item['progress'] == '已满足', STALE)
         row = item['source']
         lines.append('- '+desk.SCENES[row['scene']]['name']+' · '+item['role']+' · 需要'+item['requiredState']+

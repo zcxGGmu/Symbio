@@ -150,7 +150,9 @@ function mount(root,dialog,initial='projects'){
    }else if(tab==='time'){
      body+=bar('每天可用于项目的时间',button('time','登记时间','',true))+
        (data.availability.map(a=>'<article>'+bar(a.localDate+' · UTC'+a.tz,button('time','调整',a.id))+
-       hint('总计 '+a.minutes+' 分钟，预留 '+a.reservedMin+' 分钟，还可安排 '+(a.minutes-a.reservedMin)+' 分钟。')+'</article>').join('')||hint('只记录你确认的时间。未登记的日期保持未知。'))
+       hint('总计 '+a.minutes+' 分钟，预留 '+a.reservedMin+' 分钟，'+
+         (a.careerLimitMin==null?'':'工作相关上限 '+a.careerLimitMin+' 分钟，')+
+         '还可安排 '+Math.min(a.minutes-a.reservedMin,a.careerLimitMin??1440)+' 分钟。')+'</article>').join('')||hint('只记录你确认的时间。未登记的日期保持未知。'))
    }else{
      const w=data.workload
      body+=bar('个人项目',button('project','新建项目','',true))+
@@ -202,6 +204,8 @@ function mount(root,dialog,initial='projects'){
  function timeForm(a={}){
    form('可用时间', '<div class="cmPair">'+field('localDate','本地日期',a.localDate||data.today,'date')+field('tz','UTC 偏移',a.tz||offset())+
      field('minutes','可用分钟（含预留）',a.minutes,'number')+field('reservedMin','预留分钟',a.reservedMin??0,'number')+'</div>'+
+     field('careerLimitMin','工作相关 · 当天最多可用于项目的分钟数（可选）',a.careerLimitMin??'','number')+
+     hint('只登记时间，不读取工作内容。上限适用于当天所有项目和临时试排。填 0 表示当天不排，调整时清空可解除限制。')+
      hint('同一天再次登记会替换该日的时间安排。'))
  }
  function sourceForm(g){
@@ -327,7 +331,8 @@ function mount(root,dialog,initial='projects'){
      kind:value('kind'),requiredState:value('requiredState')}
    if(tab==='time'){
      if(!value('minutes')||!value('reservedMin'))throw Error('请填写可用和预留分钟数。')
-     return {action:'time',localDate:value('localDate'),tz:value('tz'),minutes:Number(value('minutes')),reservedMin:Number(value('reservedMin'))}
+     return {action:'time',localDate:value('localDate'),tz:value('tz'),minutes:Number(value('minutes')),reservedMin:Number(value('reservedMin')),
+       careerLimitMin:value('careerLimitMin')===''?null:Number(value('careerLimitMin'))}
    }
    if(tab==='projects'){
      return {action:'project',id,title:value('title'),brief:value('brief'),goalId:value('goalId'),ownerScene:value('ownerScene'),
