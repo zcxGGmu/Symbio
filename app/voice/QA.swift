@@ -95,6 +95,19 @@ extension SymbioVoice{
           await snap("weather-"+expected)
         }
       }
+      if FileManager.default.fileExists(atPath:artifacts.appendingPathComponent("live-search").path){
+        await feed("今天有什么人工智能新闻？")
+        await wait("!!document.querySelector('[data-va=search]')",10)
+        _=await js("document.querySelector('[data-va=search]').click();true")
+        await wait("!!document.querySelector('[data-va=readHit]')",28)
+        trace("search",await js("document.querySelectorAll('.va-hit').length"))
+        await snap("search")
+        _=await js("document.getElementById('vaText').value='总结 https://open-meteo.com/en/docs';document.getElementById('vaForm').requestSubmit();true")
+        await wait("!!document.querySelector('[data-va=readPage]')")
+        _=await js("document.querySelector('[data-va=readPage]').click();true")
+        await wait("document.getElementById('vaLocal').textContent==='原文摘录'&&document.querySelector('#vaDesk').dataset.phase==='speaking'",28)
+        trace("article",await js("document.querySelector('#vaContext a').hostname"))
+      }
       await feed("结束对话。")
       await wait("document.querySelector('#vaDesk')?.dataset.phase==='idle'&&document.querySelector('.soul')?.dataset.pose==='ring'",8)
       await pause(0.6)

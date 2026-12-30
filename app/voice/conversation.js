@@ -199,7 +199,7 @@ async function answer(raw){
  if(name==='end'){end('对话已结束 · 麦克风关闭');return}
  const preview=s.preview
  if(name!=='repeat'){s.card='';s.route='';s.preview=null}
- if(name==='stop'){s.line='已暂停，请继续说。';listen();return}
+ if(name==='stop'){s.lookup=null;s.line='已暂停，请继续说。';listen();return}
  phase('thinking')
  deadline(s,37000)
  try{
@@ -209,8 +209,14 @@ async function answer(raw){
      if(text.startsWith('仅'))return previewModel(s,turn,preview.data.question,[])
      return sendModel(s,turn,preview)
    }
-   if(!['repeat','later','mute','draft'].includes(name)&&await facts(s,turn,text))return
-   if(!current(s,turn))return
+   if(!['repeat','later','mute','draft'].includes(name)){
+     if(!/https?:\/\//i.test(text)&&await facts(s,turn,text)){
+       if(current(s,turn))s.lookup=s.article=s.results=null
+       return
+     }
+     if(!current(s,turn)||publicIntent(s,turn,text))return
+     s.article=s.results=null
+   }
    const {pattern:p,records:rows}=s.item||{}
    const describe=(r,i)=>`第${i+1}项，${clip(r.title,35)}。${r.fix?'你记录的调整是，'+clip(r.fix,62):'当时没有记录调整。'}`
    switch(name){

@@ -18,6 +18,10 @@ def run():
         if live:
             (Path(tmp)/'live-weather').touch()
         cases = CASES + (['最近南京天气如何？', '明天呢？', '那上海呢？'] if live else [])
+        search = os.environ.get('SYMBIO_TEST_SEARCH') == '1'
+        if search:
+            (Path(tmp)/'live-search').touch()
+            cases = cases + ['今天有什么人工智能新闻？']
         for text in cases:
             subprocess.run(['say','-v','Tingting','-o',text+'.aiff',text],cwd=tmp,check=True)
         result = subprocess.run([APP/'MacOS/Symbio'],cwd=tmp,timeout=145,text=True,
@@ -29,6 +33,7 @@ def run():
             for image in Path(tmp).glob('*.png'):
                 shutil.copyfile(image,out/image.name)
         if (result.returncode or log.count('["heard",') != len(cases) or (live and log.count('["forecast",') != 3)
+                or (search and ('["search",' not in log or '["article", "open-meteo.com"]' not in log))
                 or log.count('["cut", true]') < 3
                 or '["evidence", "第2项' not in log or '["model", "' not in log
                 or '["model", ""]' in log or '["end", false, false, "ring"]' not in log

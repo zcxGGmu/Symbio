@@ -7,7 +7,7 @@ async function chooseVoiceModel(){
  const ctx=desk
  if(!ctx||session||permission)return
  ctx.show('对话模型与隐私','layers',
-   '<div id="vaSettings"><p class="hpara">语音识别和播报留在本机。工作台模型每轮发送前可核对文字，最多附上本次对话已确认的两轮问答。不会附加观察记录、场景资料或录音。天气查询另行确认。</p>'+
+   '<div id="vaSettings"><p class="hpara">语音识别和播报留在本机。工作台模型每轮发送前可核对文字，最多附上本次对话已确认的两轮问答。不会附加观察记录、场景资料或录音。天气和公开检索另行确认。</p>'+
    '<label>普通问答<select id="vaProvider"><option value="local">本机 · Qwen3（离线）</option></select></label>'+
    '<label hidden>推理强度<select id="vaEffort"></select></label>'+
    '<p id="vaSettingsInfo" class="hpara">正在读取工作台模型…</p>'+

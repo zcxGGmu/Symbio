@@ -32,6 +32,13 @@
 
 天气工具只对 [列表中的城市](weather.py) 发送预设中心坐标和预报字段，不发送设备位置、语音、转写或工作记录。使用 [Open-Meteo 预报](https://open-meteo.com/en/docs) 的天气模型估算和预报，北京时间显示。数据时刻并非气象站实测时刻或服务发布时间。当前估算超过一小时、日期或坐标不符、数据缺失及超时均不播报数值。时段查询覆盖上午 8 至 11 点、下午 13 至 17 点和晚上 18 至 22 点的整点。
 
+## 公开检索与原文
+
+- 问「今天有什么值得关注的 AI 新闻」或「联网搜索 开源语音识别」。核对右侧的公开关键词和时间范围后，说或点「确认搜索」。仅向 Exa 发送关键词和相应日期范围。不附加任务、个人记忆、音频或历史对话。不要把个人信息放入公开关键词。
+- 结果按链接和标题去重，最多显示三条。今天按本机日期筛选，近期新闻按含今天的七天筛选。时效检索排除缺少日期的结果。搜索日期来自索引，检索标题是线索。说「这个消息的来源是什么」查看域名和链接。
+- 点「读取原文」或说「读第二条」，会访问所选公开来源。也可输入「总结 https://open-meteo.com/en/docs」，核对网址后点「确认读取」。只处理公开 HTTPS 静态页面，在本机从正文中选取一至两句原文作为摘要。不会保存到知识库、执行页面指令或把正文发给大模型。链接用系统浏览器打开。
+- 结果缺失、超时、站点拒绝访问、登录墙或缺少正文时明确说明，不能据此生成结论。股价、汇率、航班等专用实时数据尚未接入。中文意图识别使用规则，遇到未识别的说法可明确使用「联网搜索」并核对右侧来源。
+
 ## 让它观察自己的工作
 
 回到需要的资料区，选「开启主动语音」。每区单独同意，本次应用运行有效。已存在的重复问题只留在「共生观察」中，可以点「语音聊聊」。待机时不收音，不保存麦克风音频或对话转写。
@@ -54,13 +61,15 @@
 ```sh
 python3 prototypes/voice-a/deps.py --fetch
 bash app/voice/build.sh release
-(cd app && python3 -B -m unittest voice.test_source voice.test_weather voice.test_models)
+(cd app && python3 -B -m unittest voice.test_source voice.test_weather voice.test_models voice.test_research)
 python3 -B app/voice/test_ui.py
 python3 -B app/voice/test_ui.py --orbit
 bash app/voice/build.sh qa
 python3 -B app/voice/test_native.py
 # 额外进行三轮真实天气查询，仅发送预设的南京、上海坐标和预报参数
 SYMBIO_TEST_WEATHER=1 python3 -B app/voice/test_native.py
+# 加入固定的人工智能新闻查询及 Open-Meteo 文档读取
+SYMBIO_TEST_WEATHER=1 SYMBIO_TEST_SEARCH=1 python3 -B app/voice/test_native.py
 ```
 
 仅首次缺少依赖时执行 fetch。构建产物位于 prototypes/voice-a/build/workbench-release/Symbio-Voice-Desk.app。网页回归需要 Playwright，可设 CHROMIUM_PATH。加 --orbit 检查两种明暗模式、三套界面、宽窄布局、九个工作场景和样式加载失败的回退。原生验证独立使用 18765 端口，会打开临时窗口，在测试构建内模拟前台与动画时钟，避免被遮挡时 WebKit 暂停渲染。页面可见性门槛在单独的网页回归中验证。原生验证将五段合成语句直接送入识别器，输出混音静音，使用临时资料，不测试物理扬声器的回声消除效果。QA 入口不会编译进体验构建。

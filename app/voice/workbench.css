@@ -99,3 +99,7 @@
 #vaSettings select{flex:1;min-width:0;font:inherit;color:inherit;border-radius:8px;padding:7px;background:transparent;border:1px solid currentColor}
 #shome #vaContext .va-review{white-space:pre-wrap;color:#e1f6ff;max-height:6em;overflow:auto;margin:8px 0;padding:6px;border-left:2px solid var(--glow);background:#0b203a;font-size:12px}
 #shome #vaContext summary{cursor:pointer;margin-top:6px}
+#shome #vaContext .va-hit{border-top:1px solid var(--line);padding:7px 0;line-height:1.5}
+#shome #vaContext .va-hit b{display:block;font-size:12px;font-weight:520;color:#e1f6ff}
+#shome #vaContext .va-hit span{display:block;margin:3px 0}
+#shome #vaDesk #vaContext .va-hit button{padding:4px 7px;border-radius:6px;font-size:11px}

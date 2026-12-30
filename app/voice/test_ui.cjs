@@ -189,6 +189,13 @@ async function run(){
        if(condition==='slow')await new Promise(resolve=>{release=resolve})
        return r.fulfill({json:{text:'第一句。第二句。'}})
      }
+     if(body.op==='voiceSearch'){
+       if(condition==='fail')return r.fulfill({status:400,json:{error:'限流'}})
+       return r.fulfill({json:{source:'Exa',checked:'10:15',rows:[
+         {title:'第一条公开报道',url:'https://example.org/news',date:'今天',host:'example.org'},
+         {title:'第二条公开报道',url:'https://example.org/story',date:'今天',host:'example.org'}]}})
+     }
+     if(body.op==='voiceRead')return r.fulfill({json:{title:'公开文章',url:body.url,host:'example.org',checked:'10:16',summary:'摘录自公开网页的两句话。'}})
      if(body.op==='voiceCancel')return r.fulfill({json:{}})
      assert.equal(body.op,'voiceWeather')
      if(condition==='fail')return r.fulfill({status:400,json:{error:'无数据'}})
@@ -281,10 +288,42 @@ async function run(){
    assert.equal(requests.at(-1).op,'voiceCancel')
    await press('[data-va=end]')
    await advance(1550)
+   condition='ok'
+   await typed('今天有什么值得关注的 AI 新闻？')
+   await wait('[data-phase=rising]')
+   await advance(1600)
+   await wait('[data-va=search]')
+   assert.notEqual(requests.at(-1).op,'voiceSearch')
+   await heard('确认搜索')
+   await wait('#vaCaption:has-text("尚未核实原文")')
+   assert.deepEqual(Object.keys(requests.at(-1)).sort(),['op','practice','query','range','request'])
+   assert.equal(requests.at(-1).range,'today')
+   await shot('search-results')
+   await heard('这个消息的来源是什么？')
+   await wait('#vaCaption:has-text("搜索结果来自")')
+   await heard('读第二条')
+   await wait('#vaCaption:has-text("摘录自公开网页")')
+   assert.equal(requests.at(-1).url,'https://example.org/story')
+   await typed('请总结 https://example.org/read')
+   await wait('[data-va=readPage]')
+   await press('[data-va=readPage]')
+   await wait('#vaCaption:has-text("摘录自公开网页")')
+   assert.equal(requests.at(-1).url,'https://example.org/read')
+   condition='fail'
+   await typed('联网搜索人工智能')
+   await wait('[data-va=search]')
+   await press('[data-va=search]')
+   await wait('#vaCaption:has-text("暂时无法核实")')
+   assert.equal(requests.at(-1).query,'人工智能')
+   await typed('今天的实时汇率')
+   await wait('#vaCaption:has-text("没有接入")')
+   assert.equal(requests.at(-1).op,'voiceSearch')
+   await press('[data-va=end]')
+   await advance(1550)
    await page.evaluate(()=>switchZone(true))
    assert.match(await page.innerText('#vaModel'),/Qwen3/)
    assert.deepEqual(errors,[])
-   console.log('OK: new approvals, idle and baseline, evidence, stale model, snooze, withdrawal, rehearsal, candidate, Escape, zone isolation and read-only library')
+   console.log('OK: new approvals, idle and baseline, evidence, stale model, snooze, withdrawal, rehearsal, candidate, Escape, zone isolation, read-only library, forecast, clock, model confirmation, streaming, cancellation and public sources')
  }catch(error){
    console.error(await page.evaluate(()=>[document.getElementById('vaDesk')?.innerText,window.out?.slice(-6).map(o=>[o.op,o.text?.slice(0,66)])]))
    throw error

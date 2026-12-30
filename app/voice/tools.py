@@ -2,7 +2,7 @@
 import re
 import threading
 
-from . import models, weather
+from . import models, research, weather
 
 
 class Tools:
@@ -39,6 +39,8 @@ class Tools:
         try:
             if op == 'voiceWeather':
                 return weather.lookup(data, cancel)
+            if op in ('voiceSearch', 'voiceRead'):
+                return research.run(data, cancel)
             if op in ('voicePreview', 'voiceSend'):
                 return models.answer(data, cancel, progress)
             raise ValueError('无法识别这项查询。')
