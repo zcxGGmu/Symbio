@@ -66,7 +66,7 @@ class Tools:
 
         try:
             if op == 'voicePlan':
-                return flows.execute(data.get('plan'), data, self.source, cancel)
+                return flows.execute(data.get('plan'), data, self.source, cancel, self.forecast(data))
             if op == 'voiceWorkspace':
                 query = dict(scene=data.get('scene'), query=data.get('query', ''))
                 return scenes.cards([query], data, self.source)[0]
@@ -78,7 +78,7 @@ class Tools:
                 if 'material' in data:
                     def verify():
                         if isinstance(data['material'], dict) and 'plan' in data['material']:
-                            return flows.checked(data, self.source, cancel)
+                            return flows.checked(data, self.source, cancel, self.forecast(data))
                         return scenes.checked(data, self.source)
                     result = models.answer(data, cancel, None, material=verify())
                     if op == 'voiceSend':

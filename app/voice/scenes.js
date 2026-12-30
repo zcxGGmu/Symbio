@@ -50,7 +50,11 @@ async function sceneIntent(s,turn,text){
  s.work=null
  if(work&&/^(?:帮我|请)?(?:梳理进度|梳理一下|下一步做什么|接下来做什么|总结一下)[。？！!?]?$/.test(text)){
    if(!work.rows.length||!s.choice)speak('需要先查到记录，并在左下角选好工作台模型。')
-   else await previewModel(s,turn,work.plan?'请结合各场景记录，说明优先顺序的理由和每项可执行的下一步。':'请简述当前进度，并建议一个可核对的下一步。',[],null,work)
+   else{
+     const question=work.forecast?'请结合这份预报和工作进度，给出可行的安排和备选方案。':
+       work.plan?'请结合各场景记录，说明优先顺序的理由和每项可执行的下一步。':'请简述当前进度，并建议一个可核对的下一步。'
+     await previewModel(s,turn,question,[],null,work)
+   }
    return true
  }
  const query=sceneQuery(text)

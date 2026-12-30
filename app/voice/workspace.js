@@ -292,7 +292,7 @@ function mount(ctx){
      if(session)answer('今日优先级')
      else talk(null,'今日优先级')
    }
-   if(op==='runPlan'&&session?.proposal?.plan)answer('确认执行')
+   if(op==='runPlan'&&session?.proposal?.plan)answer(session.proposal.plan.weather?'确认联网执行':'确认执行')
    if(op==='stopPlan')answer('取消执行')
    if(op==='rerun'&&session?.work?.plan)answer('重新核对')
    if(op==='planDraft'&&session?.work?.plan)answer('第'+(Number(e.target.closest('[data-index]').dataset.index)+1)+'项起草跟进任务')

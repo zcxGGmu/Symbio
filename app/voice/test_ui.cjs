@@ -244,6 +244,13 @@ async function run(){
      if(body.op==='voiceModels')return r.fulfill({json:{groups}})
      if(body.op==='voiceWorkspace'&&body.practice&&body.scene==='preferences')return r.continue()
      requests.push(body)
+     if(body.op==='voicePlan'&&body.plan.weather){
+       assert.equal(body.forecastId,'verified')
+       return r.fulfill({json:{plan:body.plan,label:'天气与工作安排',forecastId:'verified',
+         forecast:{...body.plan.weather,text:'预报示例',checked:'10:25',url:'https://api.open-meteo.com/'},
+         steps:[{label:'日期',result:'今天'},{label:'预报',result:'最高降水概率 75%'}],total:1,revision:'combined',
+         rows:[{scene:'video',label:'视频制作',title:'录制片头',detail:'旁白',reason:'进行中'}]}})
+     }
      if(body.op==='voicePlan')return r.fulfill({json:{plan:body.plan,label:'今日优先级',steps:[{label:'本机日期',result:'2026-01-01'}],
        total:1,revision:'multi',rows:[{scene:'read',label:'书籍阅读',title:'梳理笔记',detail:'复查',reason:'今天复查'}]}})
      if(body.op==='voiceWorkspace')return r.fulfill({json:{scene:body.scene,label:'书籍阅读',query:body.query||'',revision:'v3',total:1,
@@ -415,6 +422,34 @@ async function run(){
    await press('[data-va=approve]')
    await wait('[data-va=planDraft]')
    assert.equal(requests.at(-1).op,'voiceSend')
+   const startPlan=requests.length
+   await typed('结合南京明天下午的天气安排视频拍摄')
+   await wait('[data-va=runPlan]:has-text("确认联网执行")')
+   await heard('确认执行')
+   await wait('[data-va=runPlan]:has-text("确认联网执行")')
+   assert.equal(requests.length,startPlan)
+   await press('[data-va=runPlan]')
+   await wait('#vaContext:has-text("最高降水概率")')
+   assert.deepEqual(requests.slice(startPlan).map(b=>b.op),['voiceWeather','voicePlan'])
+   assert.deepEqual(Object.keys(requests.at(-2)).sort(),['city','day','op','period','practice','request'])
+   assert.deepEqual(requests.at(-1).plan.weather,{city:'南京',day:'明天',period:'下午'})
+   await press('[data-va=summarize]')
+   await wait('[data-va=approve]')
+   assert.equal(requests.at(-1).forecastId,'verified')
+   assert.equal(requests.at(-1).material.revision,'combined')
+   assert.equal(await page.locator('[data-va=continuous]').count(),0)
+   condition='slow';release=null
+   await typed('结合南京明天的天气安排视频拍摄')
+   await wait('[data-va=runPlan]')
+   await press('[data-va=runPlan]')
+   for(let i=0;!release&&i<100;i++)await new Promise(resolve=>setTimeout(resolve,15))
+   assert.ok(release)
+   await press('[data-va=stopPlan]')
+   await wait('#vaCaption:has-text("已取消")')
+   release()
+   condition='ok'
+   await advance(500)
+   assert.equal(requests.at(-1).op,'voiceCancel')
    await suggest('报个时',{tool:'clock'},'#vaCaption:has-text("本机时间")')
    await typed('我读到哪儿了')
    await wait('[data-va=summarize]')

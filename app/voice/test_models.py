@@ -191,6 +191,45 @@ class VoiceModels(unittest.TestCase):
             self.call('Send', material=ref, ticket=view['ticket'])
         send.assert_not_called()
 
+    def test_weather_and_workspace_share_an_expiring_after_approval_plan(self):
+        from voice.test_weather import fixture, read
+        from voice.models import proposal
+        q = dict(city='南京', day='明天', period='')
+        plan = dict(scenes=['video'], mode='priorities', weather=q)
+        self.base.update(question='结合南京明天天气安排视频拍摄')
+        self.assertEqual(proposal(json.dumps(dict(plan, tool='plan')), self.base, True)['plan'], plan)
+        for invalid in [dict(q, city='上海'), dict(q, day='过去'), dict(q, url='地址'), dict(q, period=[])]:
+            with self.assertRaises(ValueError):
+                proposal(json.dumps(dict(plan, tool='plan', weather=invalid)), self.base, True)
+        desk.action(dict(op='save', scene='video', practice=True, title='海边拍摄', state='进行中',
+                         step=desk.SCENES['video']['steps'][0], fields=['未公开脚本','','','']))
+        with self.assertRaises(ValueError):
+            self.call('Plan', plan=plan, forecast=read(fixture()))
+        with patch('voice.weather.lookup', return_value=read(fixture())) as lookup:
+            key = self.call('Weather', **q)['forecastId']
+            result = self.call('Plan', plan=plan, forecastId=key)
+            self.assertEqual(result['steps'][1]['result'], '最高降水概率 81%')
+            ref = dict(plan=plan, revision=result['revision'])
+            options = dict(material=ref, forecastId=key)
+            for backend in ('dsh', 'codex'):
+                if backend == 'codex':
+                    self.base.update(backend=backend, model=codex.MODELS[0], effort='medium')
+                view = self.call('Preview', **options, forecast='伪造预报')
+                self.assertIn('南京 · 明天', view['prompt'])
+                self.assertIn('海边拍摄', view['prompt'])
+                for text in ('未公开脚本', '伪造预报', key, 'voiceScope'):
+                    self.assertNotIn(text, str(view))
+                with patch.object(dsh if backend == 'dsh' else codex.CodexBackend, 'complete', return_value='备选建议') as send:
+                    self.call('Send', ticket=view['ticket'], **options)
+                    self.assertEqual(send.call_args.args[1], view['prompt'])
+            with self.assertRaises(ValueError):
+                self.call('Plan', plan=dict(plan, weather=dict(q, city='上海')), forecastId=key)
+            with self.assertRaises(ValueError):
+                self.call('Plan', plan=plan, practice=False, forecastId=key)
+            with patch('voice.tools.time.monotonic', return_value=10**12), self.assertRaisesRegex(ValueError, '失效'):
+                self.call('Preview', **options)
+            lookup.assert_called_once()
+
     def test_plans_reject_untrusted_steps_and_cross_zone_replays(self):
         from voice import models
         plan = dict(mode='brief', scenes=['video','read'])

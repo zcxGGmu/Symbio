@@ -104,6 +104,7 @@ async function previewModel(s,turn,question,history=s.confirmed,report=null,work
  const data={...s.choice,question,history:history.slice(-2)}
  if(work?.linked)data.source=desk.source
  if(work)data.material=work.plan?{plan:work.plan,revision:work.revision}:{scene:work.scene,query:work.query,revision:work.revision}
+ if(work?.forecastId)data.forecastId=work.forecastId
  if(report)data.forecastId=report.forecastId
  s.route='核对模型'
  paint()
