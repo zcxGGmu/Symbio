@@ -10,10 +10,12 @@ LABELS = dict(overview='当前任务', knowledge='知识库', preferences='个�
               **{key: scene['name'] for key, scene in desk.SCENES.items()})
 
 
+def short(text, limit):
+    text = ' '.join(text.split())
+    return text if len(text) <= limit else text[:limit-1]+'…'
+
+
 def row(title, detail, version):
-    def short(text, limit):
-        text = ' '.join(text.split())
-        return text if len(text) <= limit else text[:limit-1]+'…'
     return dict(title=short(title, 45), detail=short(detail, 72), version=version)
 
 
@@ -63,7 +65,8 @@ def collect(scene, query, zone):
                    and all(not p.is_symlink() for p in base.glob('*/*.json')), '本地记录路径异常。')
     journal = desk.journal()
     if scene == 'preferences':
-        return [row(m.get('topic') or '偏好', m['rule'], (m['id'], m['rev']))
+        return [row(LABELS[m['scene']]+' · '+(m.get('topic') or '偏好'),
+                    short(m['rule'], 38)+' · 例外 '+short(m['except'], 27), (m['id'], m['rev']))
                 for m in sorted(journal.mem.values(), key=lambda m: m['at'], reverse=True)
                 if m.get('kind') == '偏好' and not m.get('scope') and journal.assess(m)[0] == '有效']
     tasks = [row(t['title'], ' · '.join((LABELS[t['scene']], t['step'], t['state'])), (t['id'], t['rev']))

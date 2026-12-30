@@ -7,15 +7,20 @@ function taskCommand(text){
  const value=match[3].replace(/^[，,：: ]*(?:标题是|题目是|叫做|叫|名为|内容是)?[，,：: ]*/,'').trim()
  return {scene,value,kind:'任务'}
 }
+function preferenceCommand(text){
+ const match=text.match(/^(?:请|帮我|给我|麻烦你)*(?:在(.{1,12}?)(?:场景)?(?:里|中)?[，, ]*)?(?:记住|记一下|记录|添加)(?:一下)?[，,：: ]*(?:(?:我的|个人)?(?:偏好|喜好)(?:是)?[，,：: ]*|(?=我(?:更?喜欢|希望|习惯|不喜欢|比较喜欢|想要)))(.*)$/)
+ if(match)return {scene:sceneKey(match[1]),value:match[2].trim(),kind:'偏好'}
+}
 function showDraft(s,draft){
  s.route='本机草稿'
  s.waitWeather=false;s.continuous=null;s.confirmed=[]
  s.work=s.lookup=s.retry=s.proposal=s.weather=s.report=s.results=s.article=null
  s.draft=draft
- if(!draft.value||draft.value.length>110){
-   factCard(s,'请补充任务标题',draft.scene?sc(draft.scene):'稍后选择场景')
+ const preference=draft.kind==='偏好'
+ if(!draft.value||draft.value.length>(preference?250:110)){
+   factCard(s,preference?'请补充偏好内容':'请补充任务标题',draft.scene?sc(draft.scene):'稍后选择场景')
    draft.value=''
-   speak('请说出一百一十字以内的任务标题，例如，录制海边旁白。')
+   speak(preference?'请说出两百五十字以内的偏好，例如，我喜欢简短的旁白。':'请说出一百一十字以内的任务标题，例如，录制海边旁白。')
    return
  }
  const {scene,value,kind}=draft
@@ -30,7 +35,7 @@ function draftIntent(s,text){
  const pending=s.draft
  s.draft=null
  const clean=text.replace(/[。！？!?]+$/,'').trim()
- const command=taskCommand(clean)
+ const command=taskCommand(clean)||preferenceCommand(clean)
  if(command){showDraft(s,command);return true}
  if(!pending)return false
  const scene=sceneKey(clean.replace(/^(?:换到|改到|改为|放到|放在|选择|在)/,''))
@@ -52,7 +57,12 @@ function draftIntent(s,text){
    return true
  }
  end('',true)
- edit({scene:pending.scene,title:pending.value})
- dirty=true
+ if(pending.kind==='偏好'){
+   memoryForm({scene:pending.scene,kind:'偏好',topic:clip(pending.value,32),rule:pending.value,
+      evidence:'本人在共生对话中提出。'})
+ }else{
+   edit({scene:pending.scene,title:pending.value})
+   dirty=true
+ }
  return true
 }

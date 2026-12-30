@@ -72,4 +72,8 @@ class SceneTest(unittest.TestCase):
                              rule='请说短句', evidence='本人提出', **{'except':'讲解时除外'}))
         self.assertFalse(self.card('preferences')['rows'])
         desk.action(dict(op='decide', practice=True, id=m['id'], rev=m['rev'], status='有效'))
-        self.assertEqual(self.card('preferences')['rows'][0]['detail'], '请说短句')
+        row = self.card('preferences')['rows'][0]
+        self.assertEqual(row['title'], '视频制作 · 风格')
+        self.assertEqual(row['detail'], '请说短句 · 例外 讲解时除外')
+        desk.action(dict(op='decide', practice=True, id=m['id'], rev=2, status='停用'))
+        self.assertFalse(self.card('preferences')['rows'])

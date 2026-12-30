@@ -9,6 +9,14 @@ import tempfile
 from voice.test_source import pair, select, Source
 import test_observation_ui
 from voice import pack
+from voice.tools import Tools
+
+
+class LocalCards(Tools):
+    def handle(self, data):
+        if data['op'] != 'voiceWorkspace' or data.get('practice') is not True:
+            raise ValueError('仅可查询练习区。')
+        return super().handle(data)
 
 
 class VoiceTest(server.Local):
@@ -32,6 +40,7 @@ if __name__ == '__main__':
     with tempfile.TemporaryDirectory() as tmp:
         root=Path(tmp)/'本地资料'
         pair(root)
+        server.ThreadingHTTPServer.voice_tools=LocalCards()
         VoiceTest.fixture=Source()
         select(VoiceTest.fixture,root)
         orbit = sys.argv[1:] == ['--orbit']
