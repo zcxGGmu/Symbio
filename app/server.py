@@ -15,10 +15,12 @@ PROJECT_FILTER='sha256-pden4FSyAd0piudGPPnC5bNrjGnJSz2GB2dmQMX0e8s='
 ASSETS={
     '/observation.js':('observation.js','application/javascript'),
     '/home.js':('home.js','application/javascript'),
+    '/hub.js':('hub.js','application/javascript'),
     '/orbit.js':('orbit.js','application/javascript'),
     '/orbit.css':('orbit.css','text/css'),
     '/lanhuan.css':('lanhuan.css','text/css'),
     '/home.css':('home.css','text/css'),
+    '/hub.css':('hub.css','text/css'),
     '/settings.js':('settings.js','application/javascript'),
     '/settings.css':('settings.css','text/css'),
     '/appearance.js':('appearance.js','application/javascript'),
