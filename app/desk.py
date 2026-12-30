@@ -581,9 +581,6 @@ def action(d):
     ZONE.practice=d.get('practice') is True
     try:
         op=d['op']
-        if isinstance(op, str) and op.startswith('hub'):
-            from hub import api as hub_api
-            return hub_api.action(d)
         if op in ('aiPanelOpen','aiPanelPreview','aiPanelSend','aiPanelCancel','aiPanelNew','aiPanelSelect'):
             from ai_providers import panel
             return panel.dispatch(d)

@@ -191,27 +191,21 @@ class Journal:
                          sources=[pointer(t) for t in tasks[:5]],count=len(tasks))
             yield pattern,tasks
 
-    def letter(self,t):
-        """Derive one effective handoff without materialising the entire workspace."""
-        h=t['handoff']
-        issue=self.problem(t)
-        issued=self.tasks.get(t['parent'])
-        blocked=not same(h['source'],issued) or self.problem(issued)
-        status=h['status']
-        if status not in ('已撤回','已退回'):
-            if blocked:status='上游已变更或撤回'
-            elif h.get('until') and h['until']<self.today:status='授权已到期'
-            elif status!='待接收' and issue:status=issue
-        return dict(h,id=t['id'],rev=t['rev'],to=t['scene'],sender=t['parent'],
-                    effective=status,at=t['at'],accepted=t['state']=='已验收')
-
     def snapshot(self):
         tasks=[]; mem=[]; letters=[]
         for t in self.tasks.values():
             h=t.get('handoff')
             issue=self.problem(t)
             if h:
-                letters.append(self.letter(t))
+                issued=self.tasks.get(t['parent'])
+                blocked=not same(h['source'],issued) or self.problem(issued)
+                status=h['status']
+                if status not in ('已撤回','已退回'):
+                    if blocked:status='上游已变更或撤回'
+                    elif h.get('until') and h['until']<self.today:status='授权已到期'
+                    elif status!='待接收' and issue:status=issue
+                letters.append(dict(h,id=t['id'],rev=t['rev'],to=t['scene'],sender=t['parent'],
+                                   effective=status,at=t['at'],accepted=t['state']=='已验收'))
                 if h['status'] not in ('已接收','已回执') and not h.get('taken'):continue
             tasks.append(dict(t,blocked=issue))
         for m in self.mem.values():

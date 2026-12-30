@@ -220,7 +220,7 @@ function deliver(t){
   await sync();mail();toast('已发出，等待目标场景接收')
  })
 }
-function mail(focusId){
+function mail(){
  const list=mailList()
  const body=list.map(h=>{
   const active=['待接收','已接收','已回执'].includes(h.effective)
@@ -232,7 +232,7 @@ function mail(focusId){
    (receive&&h.effective==='已接收'&&h.accepted?button('reply','发送回执',h.id,'primary'):'')+
    (receive&&['已接收','待接收'].includes(h.effective)?button('return','退回',h.id):'')+
    (send&&!['已撤回','已退回'].includes(h.status)?button('withdraw','撤回授权',h.id,'danger'):'')
-  return `<article class="paper" data-letter="${html(h.id)}"><div class="line"><b>${sc(h.origin)}　→　${sc(h.to)}</b>${tag(h.effective,h.effective==='已回执'?'':'warm')}</div>
+  return `<article class="paper"><div class="line"><b>${sc(h.origin)}　→　${sc(h.to)}</b>${tag(h.effective,h.effective==='已回执'?'':'warm')}</div>
   <small>来源 v${h.source.rev}　·　授权至 ${h.until}</small>
   ${active?`<h3>${html(h.purpose)}</h3><p class="copy">${html(h.summary)}</p>`:'<p>原授权不可用，不能继续引用。已有副本和历史保留供核对。</p>'}
   ${h.effective==='已回执'?`<div class="tip">回执 · v${h.receiptRev}<p>${html(h.receipt)}</p></div>`:''}
@@ -241,10 +241,6 @@ function mail(focusId){
  setMain(heading('协作箱','按用途分享 · 每份移交只返回一条回执',button('back','返回工作台'))+scopeBar()+
  '<p class="info">从任务右上角发起协作。按场景筛选后，发件方可撤回授权，收件方可接收、退回或在验收后回执。回执只供你阅读。</p>'+
  (body?'<div class="grid">'+body+'</div>':empty('还没有相关协作。先打开一张任务卡，填写要交给另一场景的摘要与用途。')),'mail')
- if(focusId){
-   const target=$('main').querySelector('[data-letter="'+CSS.escape(focusId)+'"]')
-   if(target){target.tabIndex=-1;target.focus();target.scrollIntoView({block:'center'})}
- }
 }
 function handleMail(a,k){
  const h=S.letters.find(x=>x.id===k)

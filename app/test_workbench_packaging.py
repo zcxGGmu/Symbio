@@ -10,15 +10,15 @@ class WorkbenchPackaging(unittest.TestCase):
     def test_runtime_files_and_samples_only(self):
         files = runpy.run_path(str(BASE/'packaging/build.py'))['APP_FILES']
         self.assertEqual(len(files), len(set(files)))
-        self.assertTrue({'home.js', 'home.css', 'hub.js', 'hub.css', 'lanhuan.css', 'orbit.js', 'orbit.css', 'observation.py', 'observation.js'} <= set(files))
+        self.assertTrue({'home.js', 'home.css', 'lanhuan.css', 'orbit.js', 'orbit.css', 'observation.py', 'observation.js'} <= set(files))
         for name in files:
             path = BASE/name
             self.assertTrue(path.is_file() and path.resolve() == path, name)
         expected = {'books/entry.js', 'books/shore.epub', 'books/mist.pdf'}
-        for package in ('investment', 'books', 'hub'):
+        for package in ('investment', 'books'):
             expected.update(str(p.relative_to(BASE)) for p in (BASE/package).glob('*.py')
                             if not p.name.startswith(('test_', '.')))
-        self.assertSetEqual({f for f in files if f.startswith(('investment/', 'books/', 'hub/'))}, expected)
+        self.assertSetEqual({f for f in files if f.startswith(('investment/', 'books/'))}, expected)
 
     def test_studio_runtime_excludes_separate_hosts(self):
         files = runpy.run_path(str(BASE/'packaging/build.py'))['APP_FILES']
