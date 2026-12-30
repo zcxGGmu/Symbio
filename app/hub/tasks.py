@@ -11,6 +11,20 @@ def load():
     return desk.journal()
 
 
+class Projection:
+    """Lazily read one journal per projection, including when a source is unavailable."""
+    def __init__(self):
+        self.attempted = False
+        self.journal = None
+
+    def read(self):
+        if not self.attempted:
+            self.attempted = True
+            self.journal = load()
+        desk.check(self.journal is not None, '本次任务读取不完整。')
+        return self.journal
+
+
 def reference(t):
     key = desk.ident(t['id'])
     rev, epoch = t['rev'], t.get('epoch', 1)

@@ -17,6 +17,7 @@
 !/tools/
 /tools/*
 !/tools/git_appledouble.py
+!/tools/hub_benchmark.py
 
 # Only the built-in workflows and the common instructions are source files.
 /workspace/*

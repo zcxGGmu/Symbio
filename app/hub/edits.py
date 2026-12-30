@@ -34,8 +34,8 @@ STALE = '项目查看范围已失效，请关闭后重新打开。'
 REFRESH = '项目或来源已变化，请刷新后重新核对。'
 
 
-def snapshot(state):
-    result = commitments.view(state)
+def snapshot(state, projection=None):
+    result = commitments.view(state, projection=projection)
     result['revision'] = fingerprint(state.library, store.encode(result))
     return result
 

@@ -69,16 +69,17 @@ def goal_card(state, goal, journal):
     return card
 
 
-def view(state, failures=None):
+def view(state, failures=None, projection=None):
+    projection = projection or tasks.Projection()
     data = state.data
     journal = None
     if any(g['origin'] and authorized(state, g['id']) for g in data['goals'].values()):
         try:
-            journal = tasks.load()
+            journal = projection.read()
         except (ValueError, OSError, KeyError, TypeError):
             pass
     goals = sorted(data['goals'].values(), key=lambda row: row['rank'])
-    projects, workload = links.project_view(state, failures)
+    projects, workload = links.project_view(state, failures, projection)
     return dict(practice=state.practice, generation=state.generation, today=desk.date.today().isoformat(),
                 goals=[goal_card(state, g, journal) for g in goals],
                 projects=projects, workload=workload,

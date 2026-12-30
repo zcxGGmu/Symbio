@@ -47,7 +47,8 @@ def options(d):
 
 
 def inputs(d, state, snapshot):
-    page = snapshot(state)
+    projection = tasks.Projection()
+    page = snapshot(state, projection)
     require(page.pop('revision') == d['snapshot'], CHANGED)
     page.pop('generation')
     scenes = d['scenes']
@@ -55,7 +56,7 @@ def inputs(d, state, snapshot):
     if scenes:
         linked = {i['ref']['id'] for i in state.data['items'].values()}
         try:
-            rows, page['partial'] = tasks.collect(tasks.load(), dict(scenes=scenes, transfers={}, zone=state.practice))
+            rows, page['partial'] = tasks.collect(projection.read(), dict(scenes=scenes, transfers={}, zone=state.practice))
             page['standalone'] = [r for r in rows if r['id'] not in linked and r['state'] not in ('已验收', '搁置')]
         except (ValueError, OSError, KeyError, TypeError):
             page.update(partial=True, standalone=[])

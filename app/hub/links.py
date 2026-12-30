@@ -48,7 +48,7 @@ def choices(scene, origin, zone, journal=None):
     return sorted(rows.values(), key=lambda row: tasks.order(row, journal.today))
 
 
-def current(state, failures=None):
+def current(state, failures=None, projection=None):
     today = desk.date.today().isoformat()
     refs = [r['ref'] for r in state.data['items'].values() if state.grants.get(r['id'], '') >= today
             and creative.bound(state, r['projectId'], r['ref'])]
@@ -56,7 +56,8 @@ def current(state, failures=None):
     result = {}
     if ordinary:
         try:
-            rows = lookup(tasks.load(), ordinary, state.practice, failures)
+            journal = (projection or tasks.Projection()).read()
+            rows = lookup(journal, ordinary, state.practice, failures)
             result.update((schema.identity(row), row) for row in rows.values())
         except evidence.ERRORS:
             pass
@@ -84,10 +85,10 @@ def met(card, expected):
     return row['state'] == expected
 
 
-def project_view(state, failures=None):
+def project_view(state, failures=None, projection=None):
     from . import decisions
     history = decisions.latest(state)
-    rows, today = current(state, failures), desk.date.today().isoformat()
+    rows, today = current(state, failures, projection), desk.date.today().isoformat()
     projects = {p['id']: dict(p, items=[], edges=[]) for p in state.data['projects'].values()}
     cards, counts, visible, estimates = {}, Counter(), defaultdict(list), {}
     for item in state.data['items'].values():
