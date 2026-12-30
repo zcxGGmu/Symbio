@@ -118,8 +118,13 @@ function mount(root,dialog,initial='projects'){
      '<p class="cmText">'+html(p.brief)+'</p>'+
      actions(['草稿','暂停','进行中'].includes(p.status)?button('project','编辑项目',p.id):'',
        ...states[p.status].map(label=>button('status',label,p.id,label==='启动'||label==='完成')))+
-     bar('验收条件')+(p.criteria.map((c,i)=>bar((c.confirmedAt?'✓ ':'○ ')+c.label,
-       p.status==='待验收'?button('criterion',c.confirmedAt?'撤销':'确认达成',i):'')).join('')||hint('还未登记验收条件。'))+
+     bar('验收条件')+(p.criteria.map((c,i)=>bar((p.staleCriteria.includes(i)?'需重验 · ':c.confirmedAt?'✓ ':'○ ')+c.label,
+       p.status==='待验收'?button('criterion',p.staleCriteria.includes(i)?'重新确认':c.confirmedAt?'撤销':'确认达成',i):'')).join('')||hint('还未登记验收条件。'))+
+     (p.acceptances?.length?'<details><summary>验收记录 · '+p.acceptances.length+'</summary>'+
+       p.acceptances.map(a=>hint(a.at.replace('T',' ')+' · 当时已检查 '+a.total+' 项关联')).join('')+'</details>':'')+
+     (p.status==='已完成'&&!p.needsReview&&p.acceptances?.length?actions(button('reflection','个人复盘',p.id,true)):'')+
+     (p.items.length?bar('项目接力',html(p.items.filter(i=>i.progress==='已满足').length+' / '+p.items.length+' 项已满足'))+
+       hint('按原任务发起移交，再关联下一站。已发出时直接查找下一站。接收、退回、回执与撤回在协作箱办理。'):'')+
      (p.needsReview?hint('已完成的交付有变化，请复核。'):'')+related(p))
  }
  function form(title,contents,save='预览保存'){
@@ -174,7 +179,13 @@ function mount(root,dialog,initial='projects'){
        '跟踪至 '+item.until,row.reading?[row.reading.label,row.reading.part,'版本 '+row.reading.rev,row.reading.state].join(' · '):''].filter(Boolean).join(' · '):'关联不可用，请重新核对。'
      const timing=[item.role,'需要'+item.requiredState,item.estimateMin?item.estimateMin+' 分钟':'估时未知',
        item.reviewAt&&'复查 '+item.reviewAt,item.deadlineAt&&'截止 '+item.deadlineAt.replace('T',' ')].filter(Boolean)
+     const available=row&&!item.recheck&&row.transferState!=='待接收'
+     const relay=available&&p.status==='进行中'
      return '<article>'+bar(numbered(item),html(item.progress))+hint(state)+hint(timing.join(' · '))+
+       (available?actions(row.kind==='handoff'?button('task','办理接收方任务',key):'',
+         ['media','video'].includes(row.scene)?button('maker','前往制作',key):'',
+         relay&&item.progress!=='等待'?button('deliver','发起移交',key):'',
+         relay?button('next','关联下一站',key):''):'')+
        actions(row?button('locate',row.kind==='task'?'回到任务':'去协作箱',key):'',
          row?.reading?.state==='来源在库'?button('reading','回查研读来源',key):'',
          button('link',row?'调整与复核':'重新授权',key),row?button('revoke','撤销查看',key):'',button('detach','解除关联',key))+'</article>'
@@ -235,6 +246,12 @@ function mount(root,dialog,initial='projects'){
  }
  function change(){
    const id=editing
+   if(input('nextScene')){
+     const row=choices[input('child')?.value]
+     if(!row)throw Error('请选择已发送的协作。')
+     return {action:'relay',projectId:focus,fromItem:id,to:value('nextScene'),taskId:row.id,rev:row.version.rev,
+       estimateMin:value('minutes')?Number(value('minutes')):null,until:value('until')}
+   }
    if(input('evidenceKind')){
      const row=choices[input('proof')?.value]
      if(!row||!input('checked')?.checked)throw Error('请在原处核对并勾选这一版记录。')
@@ -271,11 +288,59 @@ function mount(root,dialog,initial='projects'){
    root.parentElement.scrollTop=0
  }
  root.onchange=e=>{
+   if(e.target.name==='nextScene'){choices=[];find('#nextItems').replaceChildren()}
    if(e.target.name==='evidenceKind')evidenceFilter()
    if(['evidenceKind','selector','anchor'].includes(e.target.name)){choices=[];find('#evidenceRows').replaceChildren()}
    if(e.target.name==='proof')input('checked').checked=false
    if(['taskScene','origin'].includes(e.target.name)){choices=[];find('#cmItems').replaceChildren()}
    if(e.target.name==='scene'){choices=[];find('#cmSources').replaceChildren()}
+ }
+ function nextForm(id,to=''){
+   editing=id;choices=[]
+   const item=project(focus).items.find(i=>i.id===id)
+   form('关联已发送的下一站',hint(numbered(item))+
+     select('nextScene','接收场景',sceneOptions().filter(([k])=>k!==item.source.scene),to)+
+     button('fetchNext','查找已发协作')+'<div id="nextItems"></div>'+
+     field('minutes','估时（分钟，可留空）','','number')+field('until','本机跟踪授权截止日',item.until,'date')+
+     hint('只列出此任务发出的有效移交。确认后增加硬依赖，前置需验收，下一站需回执。不重复发出。'),'预览接力')
+ }
+ async function nextItems(){
+   const r=await ask('hubRelayChoices',{revision:data.revision,id:editing,to:value('nextScene')})
+   if(!active())return
+   choices=r.choices
+   find('#nextItems').innerHTML=choices.length?select('child','选择接力',[['','请选择'],...choices.map((r,i)=>
+     [i,describe(r)+' · '+r.id.slice(-6)+' · v'+r.version.rev])]):hint('没有尚未关联的有效协作，请先查看协作箱。')
+ }
+ async function openReview(id){
+   if(!active()||!leaveWorkspace()||busy||backingUp)return
+   dirty=false;dialog.close()
+   try{await Review.locate({kind:'note',id})}catch(e){toast(e.message)}
+ }
+ async function relayRoute(id,route){
+   if(!leaveWorkspace()||busy||backingUp)return
+   await sync()
+   if(!active())return
+   const grant={revision:data.revision,id}
+   const target=await ask('hubRelayResolve',{...grant,route})
+   if(!active())return
+   const task=getTask(target.id)
+   if(!task||task.rev!==target.rev||task.scene!==target.scene)throw Error('任务已变化，请刷新后核对。')
+   if(route==='deliver'){
+     return deliver(task,{active,grant:{scope,...grant},until:target.until,sent:async to=>{
+       if(!active())return
+       toast('协作已发出，请核对下一站。')
+       try{
+         await refresh()
+         if(!active())return
+         nextForm(id,to)
+         await nextItems()
+       }catch(e){error(Error('协作已发出，请刷新后用「关联下一站」核对。'))}
+     }})
+   }
+   if(route==='task')return Hub.openRecord(dialog,target)
+   dialog.close()
+   await doAction('workspace',target.scene)
+   if(practice===zone&&scene===target.scene)return Maker.locate({...target,action:target.scene==='media'?'manuscript':'work'})
  }
  async function handle(cmd,id,label){
    if(cmd.startsWith('plan-'))return daily.handle(cmd)
@@ -292,6 +357,33 @@ function mount(root,dialog,initial='projects'){
      await doAction('workspace',id)
      if(practice===zone&&scene===id&&view==='home')await Board.locateNote()
      return
+   case 'next':return nextForm(id)
+   case 'fetchNext':return nextItems()
+   case 'deliver':case 'task':case 'maker':return relayRoute(id,cmd)
+   case 'reflection':{
+     show(bar('个人复盘')+hint('仅写入个人复盘的「Agent 项目汇总」。不复制专业材料、协作摘要或回执。每次验收对应一篇，已有笔记会直接打开。')+
+       '<div class="cmForm">'+field('actual','实际用时（分钟）','','number')+field('reflection','结果、问题与下一步（可留空）','','area',2000)+
+       '<label class="cmCheck"><input name="include" type="checkbox">附上我填写的验收条件</label></div>'+
+       actions(button('cancel','取消'),button('reflectPreview','预览或打开复盘',id,true)))
+     return
+   }
+   case 'reflectPreview':{
+     const r=await ask('hubReviewPreview',{revision:data.revision,id,minutes:value('actual')?Number(value('actual')):null,
+       summary:value('reflection'),includeCriteria:input('include').checked})
+     if(!active())return
+     if(r.existing)return openReview(r.id)
+     pending=r
+     find('#cmWork').hidden=true
+     const box=find('#cmPreview')
+     box.hidden=false
+     box.innerHTML=bar(r.title)+'<p class="cmText">'+html(r.body)+'</p>'+
+       actions(button('return','返回修改'),button('reflectSave','确认写入个人复盘','',true))
+     return
+   }
+   case 'reflectSave':{
+     const r=await ask('reviewSave',{scene:'review',confirmation:pending.confirmation})
+     return openReview(r.id)
+   }
    case 'evidence':editing=id;return evidenceForm(project(focus).items.find(i=>i.id===id))
    case 'fetchEvidence':{
      const kind=value('evidenceKind')
@@ -360,7 +452,7 @@ function mount(root,dialog,initial='projects'){
      return preview({action:'goalStatus',id,status:{pauseGoal:'暂停',resumeGoal:'进行中',archiveGoal:'已归档'}[cmd]})
    case 'unlink':return preview({action:'source',id,ref:null,until:''})
    case 'status':return preview({action:'projectStatus',id,status:{启动:'进行中',继续:'进行中',暂停:'暂停',提交验收:'待验收',完成:'已完成',重开:'进行中',归档:'已归档',恢复草稿:'草稿'}[label]})
-   case 'criterion':return preview({action:'criterion',id:focus,index:Number(id),confirmed:!project(focus).criteria[id].confirmedAt})
+   case 'criterion':return preview({action:'criterion',id:focus,index:Number(id),confirmed:label!=='撤销'})
    case 'preview':return preview(change())
    case 'return':pending=null;find('#cmPreview').hidden=true;find('#cmWork').hidden=false;return
    case 'confirm':{

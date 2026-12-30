@@ -2,7 +2,7 @@
 from collections import Counter, defaultdict, deque
 
 import desk
-from . import creative, evidence, schema, tasks
+from . import creative, evidence, relay, schema, tasks
 from .schema import keys, require
 
 LOST = '关联不可用，请重新核对。'
@@ -150,7 +150,7 @@ def project_view(state):
             else:
                 card['progress'] = '可推进'
         p['blocked'] = any(c['progress'] in ('不可用', '待复核', '等待') for c in p['items'])
-        p['needsReview'] = p['status'] == '已完成' and any(c['progress'] != '已满足' for c in p['items'])
+        relay.decorate(p)
     return (sorted(projects.values(), key=lambda p: (p['deadlineAt'] or '~', p['id'])),
             dict(uniqueWork=len(estimates), knownMinutes=sum(n for n in estimates.values() if n is not None),
                  unknown=sum(n is None for n in estimates.values())))

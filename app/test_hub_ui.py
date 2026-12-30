@@ -34,7 +34,8 @@ def exercise(mode, handler):
     allowed = {'state', 'observationList', 'boardOpen', *api.FIELDS, *edits.FIELDS}
 
     def limited(data):
-        if data['op'] in allowed or (data['op'] in ('transition', 'bookLetterWithdraw') and data['practice'] is True):
+        if data['op'] in allowed or (data['op'] in ('transition', 'bookLetterWithdraw', 'deliver',
+                                                   'reviewList', 'reviewSave') and data['practice'] is True):
             return original(data)
         raise ValueError('只允许临时进度演练。')
 

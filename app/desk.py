@@ -655,6 +655,9 @@ def action(d):
             import native_host
             native_host.flush_all(ZONE.practice)
         with LOCK:
+            if op == 'reviewSave' and 'confirmation' in d:
+                from hub import api as hub_api, edits
+                return edits.action(d, hub_api.identity)
             if op in ('reviewList','reviewSave'):
                 import review
                 return review.action(d)
@@ -675,7 +678,11 @@ def action(d):
                 return save(dict(v,rev=t['rev'],state='进行中',checks=[],proof=''),restored=v)
             if op=='propose':return propose(d)
             if op=='decide':return decide(d)
-            if op=='deliver':return deliver(d,journal())
+            if op=='deliver':
+                if 'relay' in d:
+                    from hub import relay
+                    relay.verify_send(d)
+                return deliver(d,journal())
             if op=='transition':return transition(d,journal())
             if op=='vote':return vote(d,journal())
             if op=='backupList':return backup_list()

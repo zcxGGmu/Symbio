@@ -7,11 +7,12 @@ import time
 
 import desk
 from observation import fingerprint
-from . import commitments, evidence, links, plans, schema, store
+from . import commitments, evidence, links, plans, relay, schema, store
 from .schema import require
 
 FIELDS = {
     **plans.FIELDS,
+    **relay.FIELDS,
     'hubProjectOpen': set(),
     'hubProjectList': {'scope'},
     'hubProjectClose': {'scope'},
@@ -50,7 +51,7 @@ def _run(d, identity):
         if now >= session['expires']:
             del SESSIONS[token]
         else:
-            for key in ('pending', 'plan'):
+            for key in ('pending', 'plan', 'reflection'):
                 if session.get(key, {}).get('expires', 0) <= now:
                     session.pop(key, None)
     if op == 'hubProjectOpen':
@@ -71,6 +72,8 @@ def _run(d, identity):
     require(session['root'] == identity(), STALE)
     state = store.read(desk.root(), zone)
     require(state.library == session['library'], STALE)
+    if op in relay.FIELDS or op == 'reviewSave':
+        return relay.action(d, session, snapshot(state), now, CONFIRM_TTL)
     if op in plans.FIELDS:
         return plans.action(d, session, state, identity, snapshot, now, CONFIRM_TTL)
     if op == 'hubProjectList':
@@ -122,7 +125,11 @@ def _run(d, identity):
 def action(d, identity):
     if d['op'] == 'hubPlanPreview' and 'scenes' not in d:
         d = dict(d, scenes=[])
-    require(set(d) == FIELDS[d['op']] | {'op', 'practice'} and type(d['practice']) is bool,
+    if d['op'] == 'reviewSave':
+        schema.keys(d, 'op scene practice scope confirmation')
+        require(d['scene'] == 'review' and type(d['practice']) is bool)
+    else:
+        require(set(d) == FIELDS[d['op']] | {'op', 'practice'} and type(d['practice']) is bool,
             '请核对项目操作和资料区。')
     with desk.LOCK:
         try:

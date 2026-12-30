@@ -76,7 +76,17 @@ def validate(data, grants):
             eligible.add(g['id'])
     require(ranks == set(range(1, len(data['goals'])+1)), '目标顺序不完整。')
     for p in data['projects'].values():
-        keys(p, 'id rev goalId title ownerScene brief deadlineAt criteria status')
+        keys(p, 'id rev goalId title ownerScene brief deadlineAt criteria status' +
+             (' acceptances' if 'acceptances' in p else ''))
+        require(isinstance(p.get('acceptances', []), list))
+        previous = 0
+        for receipt in p.get('acceptances', []):
+            keys(receipt, 'rev at total digest')
+            integer(receipt['rev'], previous+1, p['rev'])
+            previous = receipt['rev']
+            instant(receipt['at'])
+            integer(receipt['total'], 0)
+            require(re.fullmatch('[a-f0-9]{64}', receipt['digest']))
         require(p['status'] in PROJECT_STATES)
         text(p['title'], 100)
         text(p['brief'], 1200, True)
@@ -89,7 +99,9 @@ def validate(data, grants):
                 '请填写 1 到 40 条验收条件。')
         labels = set()
         for c in p['criteria']:
-            keys(c, 'label confirmedAt')
+            keys(c, 'label confirmedAt' + (' basis' if 'basis' in c else ''))
+            if 'basis' in c:
+                require(c['confirmedAt'] and re.fullmatch('[a-f0-9]{64}', c['basis']))
             text(c['label'], 200)
             require(c['label'] not in labels, '验收条件不能重复。')
             labels.add(c['label'])

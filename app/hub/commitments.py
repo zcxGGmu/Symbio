@@ -3,7 +3,7 @@ from datetime import timedelta
 import re
 
 import desk
-from . import links, schema, tasks
+from . import links, relay, schema, tasks
 from .schema import keys, require
 
 TRANSITIONS = {
@@ -181,12 +181,16 @@ def apply(state, change, new_id, now):
         if status in ('进行中', '待验收', '已完成'):
             active_goal(goals, p['goalId'])
         if status == '已完成':
-            current = next(v for v in links.project_view(state)[0] if v['id'] == key)
-            require(all(item['progress'] == '已满足' for item in current['items']),
-                    '请先核对未满足的关联状态和依赖。')
+            current = relay.checked_project(state, key)
+            require(current['satisfied'], relay.BLOCKED)
+            require(all(c['confirmedAt'] for c in p['criteria']), '还有验收条件尚未确认。')
+            require(not current['staleCriteria'], '验收依据已经变化，请重新确认每一项条件。')
+            p.setdefault('acceptances', []).append(dict(rev=p['rev']+1, at=now,
+                total=len(current['items']), digest=current['acceptanceKey']))
         if status in ('进行中', '草稿'):
             for c in p['criteria']:
                 c['confirmedAt'] = ''
+                c.pop('basis', None)
         touch(p, status=status)
         return '更改项目状态', [p['title'], status, '重开后需重新验收。' if status in ('进行中', '草稿') else '']
     if action == 'criterion':
@@ -195,6 +199,13 @@ def apply(state, change, new_id, now):
         require(p['status'] == '待验收' and type(change['confirmed']) is bool)
         schema.integer(change['index'], 0, len(p['criteria'])-1)
         criterion = p['criteria'][change['index']]
+        criterion.pop('basis', None)
+        if change['confirmed']:
+            current = relay.checked_project(state, key)
+            if relay.requires_proof(current):
+                require(current['satisfied'], relay.BLOCKED)
+            if current['satisfied']:
+                criterion['basis'] = current['acceptanceKey']
         criterion['confirmedAt'] = now if change['confirmed'] else ''
         touch(p)
         return '确认验收条件' if change['confirmed'] else '撤销验收', [p['title'], criterion['label']]
@@ -211,6 +222,8 @@ def apply(state, change, new_id, now):
         schema.integer(values['reservedMin'], 0, values['minutes'])
         return '保存可用时间', [values['localDate']+' UTC'+values['tz'],
                              f"总计 {values['minutes']} 分钟，预留 {values['reservedMin']} 分钟。"]
+    if action == 'relay':
+        return relay.connect(state, change, new_id)
     if action == 'evidence':
         from . import evidence
         return evidence.apply(state, change, new_id)

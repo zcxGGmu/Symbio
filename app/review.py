@@ -73,7 +73,7 @@ def load(path):
     return validate(json.loads(path.read_text(encoding='utf-8')), path.stem)
 
 
-def action(data, research=None, evidence=None):
+def action(data, research=None, evidence=None, *, assigned_id=None):
     desk.check(data['scene'] == 'review', '请进入个人复盘。')
     base = storage()
     if data['op'] == 'reviewList':
@@ -94,7 +94,7 @@ def action(data, research=None, evidence=None):
     fields = note_fields(item)
     rev = item['rev']
     desk.check(type(rev) is int and rev >= 0, '版本错误。')
-    key = desk.ident(item['id']) if rev else desk.uid()
+    key = desk.ident(item['id']) if rev else (desk.ident(assigned_id) if assigned_id else desk.uid())
     path = base / (key+'.json')
     desk.check(not path.is_symlink() and ((not rev and not path.exists()) or
                (rev and path.is_file() and load(path)['rev'] == rev)),

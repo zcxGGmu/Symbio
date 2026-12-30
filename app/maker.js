@@ -84,9 +84,12 @@ async function open(target=null){
    const task=target?.action?tasks().find(x=>x.id===target.id&&x.rev===target.rev):
      tasks().find(x=>x.id===selected[scope])||tasks()[0]
    if(target?.action&&!task){
-     toast('当前频道或任务版本已变化，请从工作台列表重新选择。')
-     return open()
+     t=null;v=null
+     q('.base').innerHTML=summary('当前频道或任务版本已变化，请从工作台列表重新选择。',true)+
+       B('choose','查看列表','inbox','outline')+B('refresh','回到工作台','sync','outline')
+     return choose()
    }
+   if(target?.action==='manuscript'){tab='write';part='母稿'}
    if(target?.action==='voice')tab='assets'
    if(target?.action==='quick')tab='review'
    if(t?.id!==task?.id||!v){idx=0;pos=0;hint='';q('.base').innerHTML='<p class="pad">正在读取本地工程…</p>'}
@@ -2698,7 +2701,7 @@ root.addEventListener('input',e=>{
  if(e.target.id==='instruction')hint=e.target.value
 })
 function locate(target){
- if(!shown||target.scene!==scene||!['manuscript','quick','voice','demo','film'].includes(target.action))return
+ if(!shown||target.scene!==scene||!['manuscript','work','quick','voice','demo','film'].includes(target.action))return
  return open(target)
 }
 return {route,open,locate,active:()=>shown,create,components,back}

@@ -210,13 +210,18 @@ function recallBox(t){
   <div class="row">${!live?tag('旧版或已失效','warm'):v?tag('已评 · '+v.result):ready(t)?button('vote','评价效果',r.id,'link'):'<small>验收后可反馈</small>'}</div></div>`
  }).join('')}</details>`
 }
-function deliver(t){
+function deliver(t,relay=null){
  modal(`<div class="stack"><h2>发起跨场景协作</h2><div class="tip">仅发送下面的摘要和用途，附来源编号与版本。请先去掉身份、持仓和其他敏感信息。接收后才能起草。</div>
  ${sceneInput('dest','',t.scene)}
  ${field('summary','可传递的摘要','',4,'只填写必要事实与可公开的依据','text',1000)}
  ${field('purpose','允许用途与验收条件','',2,'对方需要交回什么？','text',300)}
- ${field('expires','授权截止日',plusDays(14),0,'','date')}</div>`,'发到协作箱',async()=>{
-  await api('deliver',{...ptr(t),to:val('dest'),summary:val('summary'),purpose:val('purpose'),until:val('expires')})
+ ${relay?'<label><input id="relayOK" type="checkbox"> 已逐层核对授权，用途允许向本次接收方转交以上摘要</label>':''}
+ ${field('expires','授权截止日',relay?relay.until:plusDays(14),0,'','date')}</div>`,'发到协作箱',async()=>{
+  const to=val('dest')
+  if(relay&&(!relay.active()||!$('relayOK').checked))throw Error('请先核对项目与上游授权，未获准时请向来源重新申请。')
+  await api('deliver',{...ptr(t),to,summary:val('summary'),purpose:val('purpose'),until:val('expires'),
+    ...(relay?{relay:{...relay.grant,authorized:true}}:{})})
+  if(relay)return relay.sent(to)
   await sync();mail();toast('已发出，等待目标场景接收')
  })
 }
