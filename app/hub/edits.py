@@ -7,10 +7,11 @@ import time
 
 import desk
 from observation import fingerprint
-from . import commitments, links, schema, store
+from . import commitments, links, plans, schema, store
 from .schema import require
 
 FIELDS = {
+    **plans.FIELDS,
     'hubProjectOpen': set(),
     'hubProjectList': {'scope'},
     'hubProjectClose': {'scope'},
@@ -66,6 +67,8 @@ def _run(d, identity):
     require(session['root'] == identity(), STALE)
     state = store.read(desk.root(), zone)
     require(state.library == session['library'], STALE)
+    if op in plans.FIELDS:
+        return plans.action(d, session, state, identity, snapshot, now, CONFIRM_TTL)
     if op == 'hubProjectList':
         return snapshot(state)
     if op == 'hubDraft':
@@ -111,6 +114,8 @@ def _run(d, identity):
 
 
 def action(d, identity):
+    if d['op'] == 'hubPlanPreview' and 'scenes' not in d:
+        d = dict(d, scenes=[])
     require(set(d) == FIELDS[d['op']] | {'op', 'practice'} and type(d['practice']) is bool,
             '请核对项目操作和资料区。')
     with desk.LOCK:

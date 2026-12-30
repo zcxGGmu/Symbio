@@ -16,6 +16,7 @@ ASSETS={
     '/observation.js':('observation.js','application/javascript'),
     '/home.js':('home.js','application/javascript'),
     '/hub.js':('hub.js','application/javascript'),
+    '/plan.js':('plan.js','application/javascript'),
     '/commitments.js':('commitments.js','application/javascript'),
     '/commitments.css':('commitments.css','text/css'),
     '/orbit.js':('orbit.js','application/javascript'),

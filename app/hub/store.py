@@ -190,9 +190,13 @@ def restore(base, raw, zone):
         require(doc['practice'] is zone and type(doc['schemaVersion']) is int
                 and doc['schemaVersion'] == VERSION, INVALID)
         data = doc['data']
-        # H06/H07 snapshots predate the two optional relationship collections.
-        if isinstance(data, dict) and set(data) == {'goals', 'projects', 'availability'}:
-            data.update(items={}, edges={})
+        # Only upgrade complete earlier P2 layouts. Preserve strict field checking.
+        if isinstance(data, dict):
+            if set(data) in ({'goals', 'projects', 'availability'},
+                             {'goals', 'projects', 'availability', 'plans'}) and not data.get('plans'):
+                data.update(items={}, edges={})
+            if set(data) == {'goals', 'projects', 'availability', 'items', 'edges'}:
+                data['plans'] = {}
         state = State(zone, data=data)
         _snapshot(state)
     except (RecursionError, TypeError, KeyError) as exc:

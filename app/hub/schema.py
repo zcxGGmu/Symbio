@@ -5,7 +5,7 @@ import re
 
 from scenes import SCENES
 
-KINDS = ('goals', 'projects', 'availability', 'items', 'edges')
+KINDS = ('goals', 'projects', 'availability', 'items', 'edges', 'plans')
 TARGETS = ('可用', '待验收', '已验收', '已接收', '已回执')
 GOAL_STATES = ('进行中', '暂停', '已归档')
 PROJECT_STATES = ('草稿', '进行中', '暂停', '待验收', '已完成', '已归档')
@@ -105,6 +105,7 @@ def validate(data, grants):
         integer(a['minutes'], 0, 1440)
         integer(a['reservedMin'], 0, a['minutes'])
     validate_links(data)
+    validate_plans(data['plans'])
     eligible.update(data['items'])
     require(isinstance(grants, dict) and grants.keys() <= eligible)
     for until in grants.values():
@@ -176,3 +177,58 @@ def validate_links(data):
             if not degree[child]:
                 ready.append(child)
     require(not any(degree.values()), '硬依赖形成循环，请检查本项目和共享任务。')
+
+
+PLAN_REASONS = frozenset("""
+    DEADLINE_RISK UNVERIFIED PREFERRED GOAL_RANK UNBLOCKS_REQUIRED REVIEW_DUE SHARED
+    ESTIMATE_OVERRIDE ALTERNATIVE LATE_SLOT TASK_STATE RECHECK RECEIPT INACTIVE
+    REVIEW_TRANSFER CONSTRAINT BLOCKED NO_ESTIMATE NO_BUDGET SHORTFALL
+""".split())
+
+
+def validate_plans(plans):
+    """Historical references need not exist today. Reject payloads and invalid schedules."""
+    versions = defaultdict(list)
+    for plan in plans.values():
+        keys(plan, 'id rev version policyVersion baseDigest asOf minutes slots alternatives')
+        integer(plan['version'])
+        versions[plan['asOf'][:10]].append(plan['version'])
+        integer(plan['policyVersion'], 1, 1)
+        require(plan['rev'] == 1 and re.fullmatch('[a-f0-9]{64}', plan['baseDigest']))
+        instant(plan['asOf'])
+        at = datetime.fromisoformat(plan['asOf'])
+        integer(plan['minutes'], 1, 1440)
+        slots, other = plan['slots'], plan['alternatives']
+        require(isinstance(slots, list) and slots and isinstance(other, list))
+        end, total = at.hour*60+at.minute, 0
+        used = set()
+        for row in slots + other:
+            allocated = 'start' in row
+            keys(row, 'item scene projects sourceKey version reasonCodes minutes' +
+                 (' start end requires' if allocated else ''))
+            identifier(row['item'])
+            require(row['item'] not in used and row['scene'] in SCENES)
+            require(re.fullmatch('[a-f0-9]{64}', row['sourceKey']))
+            keys(row['version'], 'rev epoch')
+            for n in row['version'].values():
+                integer(n)
+            require(isinstance(row['projects'], list))
+            for k in row['projects']:
+                identifier(k)
+            codes = row['reasonCodes']
+            require(isinstance(codes, list) and codes and set(codes) <= PLAN_REASONS)
+            require(allocated == (len(used) < len(slots)))
+            if allocated:
+                integer(row['start'], end, 1439)
+                integer(row['end'], row['start']+1, 1440)
+                integer(row['minutes'], 1, 1440)
+                require(row['minutes'] == row['end']-row['start'])
+                require(isinstance(row['requires'], list) and set(row['requires']) <= used)
+                end = row['end']
+                total += row['minutes']
+            elif row['minutes'] is not None:
+                integer(row['minutes'], 1, 525600)
+            used.add(row['item'])
+        require(total <= plan['minutes'])
+    for values in versions.values():
+        require(sorted(values) == list(range(1, len(values)+1)))

@@ -14,7 +14,7 @@ function offset(){
  const n=-new Date().getTimezoneOffset(),abs=Math.abs(n)
  return (n<0?'-':'+')+String(Math.floor(abs/60)).padStart(2,'0')+':'+String(abs%60).padStart(2,'0')
 }
-function mount(root,dialog){
+function mount(root,dialog,initial='projects'){
  const zone=practice,linked=!zone&&window.VoiceA?.sourceId()
  const active=()=>root.isConnected&&dialog.open&&practice===zone&&view==='home'&&!scene
  const find=selector=>root.querySelector(selector)
@@ -23,7 +23,7 @@ function mount(root,dialog){
  const ask=(op,body={})=>api(op,{scope,...body},zone)
  const goal=id=>data.goals.find(g=>g.id===id)
  const project=id=>data.projects.find(p=>p.id===id)
- let scope='',data,tab='projects',pending,editing='',dirty=false,waiting=false,timer,choices=[],focus=''
+ let scope='',data,tab=initial,pending,editing='',dirty=false,waiting=false,timer,choices=[],focus=''
  const release=key=>{if(key)api('hubProjectClose',{scope:key},zone).catch(()=>{})}
  const leave=()=>!dirty||confirm('放弃这次未保存的填写内容？')
  const watch=new AbortController()
@@ -34,7 +34,8 @@ function mount(root,dialog){
  }
  for(const event of ['click','keydown'])dialog.addEventListener(event,guard,{capture:true,signal:watch.signal})
  dialog.addEventListener('close',()=>{watch.abort();clearTimeout(timer);release(scope)},{once:true})
- root.oninput=()=>{dirty=true}
+ const daily=DailyPlan({root,ask,active,find,input,value,field,button,bar,actions,hint,select,sceneOptions,refresh})
+ root.oninput=e=>{if(tab==='plan')daily.changed(e.target);else dirty=true}
  function shell(){
    root.innerHTML=`<div class="cmBar"><strong>${zone?'练习区':linked?'语音版本机库':'本机正式库'}</strong>
     <span class="hmuted">仅本机保存</span>${button('refresh','刷新')}</div>
@@ -53,14 +54,14 @@ function mount(root,dialog){
    if(!active())return
    data=result
    if(focus&&project(focus))detail(project(focus))
-   else overview()
+   else return overview()
  }
  async function open(){
    const result=await api('hubProjectOpen',{},zone)
    if(!active()){release(result.scope);return}
    scope=result.scope;data=result
    timer=setTimeout(()=>{if(active()){dirty=false;dialog.close();toast('项目查看范围已到期。')}},result.ttl*1000)
-   shell();overview()
+   shell();return overview()
  }
  function listGoal(g,i){
    const key=g.id
@@ -83,8 +84,12 @@ function mount(root,dialog){
  }
  function overview(){
    focus=''
-   const tabs=[['projects','项目'],['goals','目标'],['time','可用时间']].map(([k,label])=>button('tab',label,k,k===tab))
+   const tabs=[['projects','项目'],['goals','目标'],['time','可用时间'],['plan','每日规划']].map(([k,label])=>button('tab',label,k,k===tab))
    let body=`<div class="cmTabs">${tabs.join('')}</div>`
+   if(tab==='plan'){
+     show(body+'<div id="dayPlan"></div>')
+     return daily.open(data)
+   }
    if(tab==='goals'){
      body+=bar('目标优先顺序',button('goal','新建目标','',true))+
        (data.goals.map(listGoal).join('')||hint('写下想达成的结果和成功标准。目标可以跨越多个项目。'))
@@ -238,6 +243,8 @@ function mount(root,dialog){
    if(e.target.name==='scene'){choices=[];find('#cmSources').replaceChildren()}
  }
  async function handle(cmd,id,label){
+   if(cmd.startsWith('plan-'))return daily.handle(cmd)
+   if(tab==='plan'&&['tab','refresh'].includes(cmd))await daily.cancel()
    switch(cmd){
    case 'open':return open()
    case 'refresh':if(leave())await refresh();return

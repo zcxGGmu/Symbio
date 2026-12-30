@@ -545,7 +545,7 @@ function dashboard(){
  const greet=hour<5?'夜深了':hour<11?'早上好':hour<14?'中午好':hour<18?'下午好':'晚上好'
  const ids=recent()
  const cards=[...new Set([...ids,'review','read','video',...sceneKeys()])].filter(id=>Object.hasOwn(S.scenes,id)).slice(0,3)
- const more=local('projects',I('tasks')+'目标与项目','hlink')+local('hub',I('layers')+'项目进度','hlink')+local('history',I('history')+'最近访问'+I('right'),'hlink')
+ const more=local('plan',I('calendar')+'每日规划','hlink')+local('projects',I('tasks')+'目标与项目','hlink')+local('hub',I('layers')+'项目进度','hlink')+local('history',I('history')+'最近访问'+I('right'),'hlink')
  return `<div id="hcontent" class="happ">
  ${window.VoiceA?.markup({day,week,greet,icon:I})??`<section class="hsplash"><canvas aria-hidden="true" id="hlake"></canvas><button id="hMotion" hidden></button>
   <div><div class="hflex hdate">${I('calendar')}<time datetime="${S.today}">${day}</time><span>·</span>${week}</div>
@@ -610,10 +610,10 @@ function show(title,ic,body){
   ${mini('close','close','关闭')}</div><div class="hbody">${body}</div></section>`
  if(!dialog.open)dialog.showModal()
 }
-function openProjects(){
+function openProjects(tab='projects'){
  if(!S||view!=='home'||scene||document.querySelector('dialog[open]'))return
- show('目标与项目','tasks','<div id="commitments"></div>')
- Commitments.mount($('commitments'),$('hmodal'))
+ show(tab==='plan'?'每日规划':'目标与项目',tab==='plan'?'calendar':'tasks','<div id="commitments"></div>')
+ Commitments.mount($('commitments'),$('hmodal'),tab)
 }
 function openHub(){
  if(!S||view!=='home'||scene||document.querySelector('dialog[open]'))return
@@ -727,6 +727,7 @@ function handle(button){
  case 'theme':Appearance.toggle();break
  case 'personal':personal();break
  case 'hub':openHub();break
+ case 'plan':openProjects('plan');break
  case 'projects':openProjects();break
  case 'history':show('最近访问','history',recent().map(id=>visit(id,true)).join('')||blank('打开场景后，可以在这里继续工作','history'));break
  case 'shortcuts':Settings.open('shortcuts');break

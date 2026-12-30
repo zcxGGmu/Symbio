@@ -27,3 +27,16 @@
  #shome #hcontent .hsection .hhead{flex-wrap:wrap;gap:4px}
  #shome #hcontent .hsection .hhead h2{width:100%}
 }
+
+#shome #hcontent [data-home=plan]{color:var(--jadeH);font-weight:550}
+#shome #dayPlan details{border:1px solid var(--borderH);border-radius:10px;padding:8px 12px}
+#shome #dayPlan summary{cursor:pointer;color:var(--copyH)}
+#shome #dayPlan details[open] summary{margin-bottom:10px}
+#shome #dayPlan .dpPick{display:flex;align-items:center;gap:7px;margin:5px 0}
+#shome #dayPlan .dpPick input{width:auto;accent-color:var(--jadeH)}
+#shome #dayPlan .dpChoices{display:flex;flex-wrap:wrap;gap:3px 16px}
+#shome #dayPlan :is(.dpSaved,.dpRisk,.dpDiff){border-radius:10px;background:var(--altH);padding:6px 14px 10px;margin:12px 0}
+#shome #dayPlan .dpRisk{border-left:3px solid #d99834}
+#shome #dayPlan article b{color:var(--jadeH);font-variant-numeric:tabular-nums}
+#shome #dayPlan article strong{font-size:inherit}
+#shome #dpResult{scroll-margin-top:12px}

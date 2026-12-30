@@ -200,6 +200,11 @@ async function answer(raw,authorizeScope=null){
    return
  }
  interrupt()
+ if(/^(?:请)?(?:帮我)?(?:打开|查看|看看)(?:我的)?每日规划$/.test(text.replace(/[^\p{L}]/gu,''))){
+   end('请在每日规划里试算和确认 · 麦克风关闭',true)
+   Home.openProjects('plan')
+   return
+ }
  if(/^(?:请)?(?:帮我)?(?:打开|查看|看看)?(?:我的)?(?:目标与项目|目标和项目|长期目标|个人项目)$/.test(text.replace(/[^\p{L}]/gu,''))){
    end('请在目标与项目里核对 · 麦克风关闭',true)
    Home.openProjects()

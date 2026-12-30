@@ -1,0 +1,151 @@
+'use strict'
+// Uses the local project window. No access to voice transcripts or remote libraries.
+function DailyPlan({root,ask,active,find,input,value,field,button,bar,actions,hint,select,sceneOptions,refresh}){
+ const reasons={
+   DEADLINE_RISK:'交付有风险',UNVERIFIED:'排期未核实',PREFERRED:'本次优先',UNBLOCKS_REQUIRED:'能解除后续阻塞',
+   REVIEW_DUE:'已到复查日',SHARED:'跨项目只算一次',ESTIMATE_OVERRIDE:'临时估时',ALTERNATIVE:'较优先的工作放不下，改排此项',
+   LATE_SLOT:'预计晚于截止时间',TASK_STATE:'按复查和任务状态',RECHECK:'来源有变，请重新核对',RECEIPT:'请先回执',
+   INACTIVE:'已验收或搁置',REVIEW_TRANSFER:'请先决定是否接收',CONSTRAINT:'约束未满足',BLOCKED:'前置工作尚未排入',
+   NO_ESTIMATE:'请补充估时',NO_BUDGET:'请填写今天剩余的可用分钟，或登记本地时区预算',SHORTFALL:'连续时间不足',
+   NO_WORK:'请先关联任务',UNAVAILABLE:'关联不可用，请核对授权',EXPIRING:'查看授权今天到期',VERIFY_PROJECT:'等待本人验收',
+   GOAL_REVIEW:'目标来源需要复核',WINDOW_LIMIT:'剩余时段不足',CAPACITY:'截止前容量不足',OVERDUE:'已过截止时间',NO_MARGIN:'没有机动时间'
+ }
+ const hhmm=n=>String(Math.floor(n/60)).padStart(2,'0')+':'+String(n%60).padStart(2,'0')
+ const when=r=>hhmm(r.start)+'–'+hhmm(r.end)
+ const pick=(name,key,label,on=false)=>`<label class="dpPick"><input type="checkbox" name="${name}" value="${html(key)}" ${on?'checked':''}>${html(label)}</label>`
+ const selected=name=>Array.from(root.querySelectorAll('[name="'+name+'"]:checked'),x=>x.value)
+ const expand=(label,body,open=false)=>'<details'+(open?' open':'')+'><summary>'+html(label)+'</summary>'+body+'</details>'
+ let page,names,preview,previous,current,labels={},scenes=[]
+ const title=id=>names.get(id)||labels[id]||'关联工作'
+ const why=r=>r.reasonCodes.map(k=>k==='GOAL_RANK'?(r.rank?'目标顺位 '+r.rank:'按目标顺序'):reasons[k]||k).join(' · ')
+ const prerequisites=r=>r.requires?.length?'前置完成后再做 · '+r.requires.map(title).join('、'):''
+ function row(r){
+   return '<article>'+bar(title(r.item),'<b>'+html(r.start==null?'暂缓':when(r))+'</b>')+
+     hint([sc(r.scene),r.minutes==null?'估时未知':r.minutes+' 分钟',why(r),r.shortfall&&'还差 '+r.shortfall+' 分钟'].filter(Boolean).join(' · '))+
+     ([prerequisites(r),r.deadlineAt&&'截止 '+r.deadlineAt.replace('T',' '),r.reviewAt&&'复查 '+r.reviewAt].filter(Boolean).map(hint).join(''))+'</article>'
+ }
+ function saved(p){
+   if(!p)return hint('今天还没有确认过计划。')
+   return '<section class="dpSaved">'+bar('已确认 · 第 '+p.version+' 版',html(p.asOf.slice(11,16)+' · 可用 '+p.minutes+' 分钟'))+
+     (p.changed?hint('依据已变化，请重新试算。这份安排仅供对照。'):'')+
+     (p.hidden?hint('部分步骤已隐藏。请核对项目授权、来源版本或重新选择独立任务场景。'):'')+
+     p.slots.map(row).join('')+(p.alternatives.length?expand('当时暂缓的工作',p.alternatives.map(row).join('')):'')+'</section>'
+ }
+ async function open(data){
+   page=data;preview=previous=null;names=new Map()
+   for(const p of data.projects){
+     names.set(p.id,p.title)
+     for(const i of p.items)names.set(i.id,i.source?.title||(i.source?sc(i.source.scene)+'协作 · '+i.id.slice(-6):p.title+' · 关联不可用'))
+   }
+   const response=await ask('hubPlanCurrent',{snapshot:page.revision,scenes})
+   if(!active())return
+   current=response.current;labels=response.labels
+   const budget=page.availability.find(a=>a.localDate===page.today)
+   const pool=page.projects.filter(p=>p.status==='待验收'||p.status==='进行中'&&page.goals.some(g=>g.id===p.goalId&&g.status==='进行中'))
+   find('#dayPlan').innerHTML='<div id="dpCurrent">'+saved(current)+'</div>'+bar('安排今天',html(page.today))+
+     hint(budget?'登记 '+budget.minutes+' 分钟，预留 '+budget.reservedMin+' 分钟（UTC'+budget.tz+'）。留空沿用同一时区的净预算。':'还没有今天的预算，请填写剩余分钟。')+
+     '<div class="cmForm"><div class="cmPair">'+field('planMinutes','本次剩余分钟','', 'number')+
+     select('prefer','同等时限下优先',[['','按目标顺序'],...sceneOptions()])+'</div>'+
+     expand('参与规划的项目（'+pool.length+'）与独立任务',
+       (pool.map(p=>pick('planProject',p.id,p.title,true)).join('')||hint('可先启动项目并关联工作，也可以选择下面的独立任务。'))+
+       hint('仅本次纳入勾选场景的未关联任务，不含协作。')+
+       '<div class="dpChoices">'+sceneOptions().map(([k,v])=>pick('fallback',k,v,scenes.includes(k))).join('')+'</div>',!pool.length)+
+     expand('锁定时段与临时估时','<div class="cmPair">'+field('lockStart','锁定开始','','time')+field('lockEnd','锁定结束','','time')+'</div>'+
+       '<div class="dpEstimates">'+hint('先试算一次，即可逐项调整本次估时。')+'</div>')+
+     '</div>'+actions(button('plan-short','只剩 30 分钟'),button('plan-read','今天优先阅读'),button('plan-preview','试算安排','',true))+
+     '<div id="dpResult" aria-live="polite"></div>'
+ }
+ function changed(target){
+   preview=null
+   if(['planProject','fallback'].includes(target.name)){
+     find('.dpEstimates').replaceChildren()
+     previous=null
+     if(target.name==='fallback'){
+       scenes=selected('fallback')
+       labels={}
+       find('#dpCurrent').replaceChildren()
+     }
+   }
+   find('#dpResult').innerHTML=hint('条件已更改，请重新试算。')
+ }
+ function intent(){
+   if(Array.from(root.querySelectorAll('#dayPlan input')).some(el=>!el.validity.valid))throw Error('请核对输入的时刻和整分钟数。')
+   const constraints=[]
+   if(value('prefer'))constraints.push({kind:'prefer',scene:value('prefer')})
+   if(value('lockStart')||value('lockEnd'))constraints.push({kind:'lock',start:value('lockStart'),end:value('lockEnd')})
+   for(const el of root.querySelectorAll('.dpEstimates input')){
+     if(el.value)constraints.push({kind:'estimate',item:el.name.slice(3),minutes:Number(el.value)})
+   }
+   return {snapshot:page.revision,scenes:selected('fallback'),projects:selected('planProject'),
+     minutes:value('planMinutes')===''?null:Number(value('planMinutes')),constraints}
+ }
+ function compare(prior,slots,p){
+   if(!prior)return ''
+   const next=new Map(slots.map(r=>[r.item,r])),before=new Map(prior.slots.map(r=>[r.item,r]))
+   const changes=[]
+   for(const old of prior.slots){
+     const r=next.get(old.item),later=p.deferred.find(x=>x.item===old.item)
+     if(!r)changes.push('移出 '+title(old.item)+' · 腾出 '+old.minutes+' 分钟 · '+(later?why(later):'本次范围或进度已变化'))
+     else if(when(old)!==when(r))changes.push('调整 '+title(r.item)+' · '+when(old)+' → '+when(r)+' · '+why(r))
+   }
+   for(const r of slots)if(!before.has(r.item))changes.push('加入 '+title(r.item)+' · 占用 '+r.minutes+' 分钟 · '+why(r))
+   return '<div class="dpDiff">'+bar(prior.version?'对比第 '+prior.version+' 版':'对比上次试算')+
+     (changes.length?changes.map(hint).join(''):hint('可见的工作与时段保持不变。'))+'</div>'
+ }
+ function result(p){
+   const slots=p.ready.concat(p.conditional).sort((a,b)=>a.start-b.start)
+   const changes=compare(p.current||previous,slots,p)
+   previous={slots}
+   const issues=p.conflicts.map(c=>hint([reasons[c.kind],c.deadlineAt?.replace('T',' '),
+     c.items?.map(title).join('、'),c.demand!=null&&'需 '+c.demand+' 分钟，可用 '+c.available+' 分钟',
+     c.shortfall&&'还差 '+c.shortfall+' 分钟'].filter(Boolean).join(' · ')))
+   const decisions=p.decisions.map(d=>hint([d.item||d.project?title(d.item||d.project):'',reasons[d.kind]].filter(Boolean).join(' · ')))
+   const more=p.ready.slice(3)
+   return bar('试算 · 尚未保存',html(p.asOf.slice(11,16)+' 起'))+
+     hint('可用 '+p.minutes+' 分钟 · 已排 '+(p.minutes-p.unallocatedMinutes)+' 分钟 · 剩余 '+p.unallocatedMinutes+' 分钟')+
+     (p.partial?hint('范围不完整，未读取的工作没有计入。'):'')+changes+
+     (issues.length?'<div class="dpRisk">'+bar('时间冲突与风险')+issues.join('')+'</div>':'')+
+     bar('现在可做')+(p.ready.slice(0,3).map(row).join('')||hint('暂无可以排入的工作。'))+
+     (more.length?expand('另有 '+more.length+' 项可做',more.map(row).join('')):'')+
+     (p.conditional.length?bar('有前置条件 · 已预留时间')+p.conditional.map(row).join(''):'')+
+     (decisions.length?bar('等我决定')+decisions.join(''):'')+
+     (p.deferred.length?bar('暂不安排')+p.deferred.map(row).join(''):'')+
+     hint('可在「锁定时段与临时估时」中调整。确认只保存计划，原任务、授权和每日预算不变。')+
+     actions(button('plan-cancel',current?'保留原安排':'放弃试算'),p.confirmation?button('plan-confirm','确认保存计划','',true):'')
+ }
+ async function cancel(){
+   await ask('hubPlanCancel')
+   preview=previous=null
+ }
+ async function handle(cmd){
+   if(cmd==='plan-cancel'){
+     await cancel()
+     if(active())return open(page)
+     return
+   }
+   if(cmd==='plan-confirm'){
+     if(!preview?.confirmation)throw Error('请先重新试算。')
+     const {requestId,confirmation,planVersion}=preview
+     await ask('hubPlanCommit',{requestId,confirmation,expectedPlanVersion:planVersion})
+     preview=null
+     if(active())return refresh()
+     return
+   }
+   if(cmd==='plan-short')input('planMinutes').value=30
+   if(cmd==='plan-read')input('prefer').value='read'
+   const args=intent()
+   preview=null
+   find('#dpResult').replaceChildren()
+   const p=await ask('hubPlanPreview',args)
+   if(!active())return
+   preview=p;labels=p.labels;scenes=args.scenes;current=p.current
+   find('#dpCurrent').innerHTML=saved(current)
+   const rows=p.ready.concat(p.conditional,p.deferred)
+   find('.dpEstimates').innerHTML=hint('留空沿用原估时，单位为分钟。')+'<div class="cmPair">'+
+     rows.map(r=>field('est'+r.item,html(title(r.item))+' · '+(r.minutes??'未知'),
+       args.constraints.find(c=>c.item===r.item)?.minutes??'','number')).join('')+'</div>'
+   find('#dpResult').innerHTML=result(p)
+   find('#dpResult').scrollIntoView({block:'start'})
+ }
+ return {open,handle,changed,cancel}
+}
