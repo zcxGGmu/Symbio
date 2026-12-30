@@ -108,4 +108,4 @@ SYMBIO_TEST_WEATHER=1 python3 -B app/voice/test_native.py
 SYMBIO_TEST_WEATHER=1 SYMBIO_TEST_SEARCH=1 python3 -B app/voice/test_native.py
 ```
 
-仅首次缺少依赖时执行 fetch。构建产物位于 prototypes/voice-a/build/workbench-release/Symbio-Voice-Desk.app。网页回归需要 Playwright，可设 CHROMIUM_PATH。加 --orbit 检查两种明暗模式、三套界面、宽窄布局、九个工作场景和样式加载失败的回退。原生验证独立使用 18765 端口，会打开临时窗口，在测试构建内模拟前台与动画时钟，避免被遮挡时 WebKit 暂停渲染。页面可见性门槛在单独的网页回归中验证。原生验证依次试听可用声音，检查切换后再将五段合成语句直接送入识别器，输出混音静音，使用临时资料，不测试物理扬声器的回声消除效果。QA 入口不会编译进体验构建。
+仅首次缺少依赖时执行 fetch。构建产物位于 prototypes/voice-a/build/workbench-release/Symbio-Voice-Desk.app。网页回归需要 Playwright，可设 CHROMIUM_PATH。加 --orbit 检查两种明暗模式、三套界面、宽窄布局、九个工作场景和样式加载失败的回退。原生验证独立使用 18765 端口，会打开临时窗口，在测试构建内模拟前台与动画时钟，避免被遮挡时 WebKit 暂停渲染。页面可见性门槛在单独的网页回归中验证。原生验证依次试听可用声音，检查切换后再将六段合成语句直接送入识别器，并检查练习区已批准偏好的播报内容，输出混音静音，使用临时资料，不测试物理扬声器的回声消除效果。QA 入口不会编译进体验构建。

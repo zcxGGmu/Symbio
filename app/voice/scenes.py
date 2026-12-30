@@ -53,6 +53,16 @@ def research(zone):
             yield row(name, '自选 · '+code, fetched)
 
 
+def preference(m):
+    # A voice draft initially uses the beginning of the rule as its topic.
+    # Keep distinct user-authored topics, but don't read the same rule twice.
+    title = LABELS[m['scene']]
+    topic = m.get('topic', '')
+    if topic and not m['rule'].startswith(topic.rstrip('…')):
+        title += ' · '+topic
+    return row(title, short(m['rule'], 38)+' · 例外 '+short(m['except'], 27), (m['id'], m['rev']))
+
+
 def collect(scene, query, zone):
     if scene == 'knowledge':
         import knowledge
@@ -65,8 +75,7 @@ def collect(scene, query, zone):
                    and all(not p.is_symlink() for p in base.glob('*/*.json')), '本地记录路径异常。')
     journal = desk.journal()
     if scene == 'preferences':
-        return [row(LABELS[m['scene']]+' · '+(m.get('topic') or '偏好'),
-                    short(m['rule'], 38)+' · 例外 '+short(m['except'], 27), (m['id'], m['rev']))
+        return [preference(m)
                 for m in sorted(journal.mem.values(), key=lambda m: m['at'], reverse=True)
                 if m.get('kind') == '偏好' and not m.get('scope') and journal.assess(m)[0] == '有效']
     tasks = [row(t['title'], ' · '.join((LABELS[t['scene']], t['step'], t['state'])), (t['id'], t['rev']))

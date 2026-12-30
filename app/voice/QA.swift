@@ -135,6 +135,21 @@ extension SymbioVoice{
         await wait("document.getElementById('vaLocal').textContent==='原文摘录'&&document.querySelector('#vaDesk').dataset.phase==='speaking'",28)
         trace("article",await js("document.querySelector('#vaContext a').hostname"))
       }
+      // Use the QA profile and the real approval flow, without calling a model.
+      _=await js("""
+        if(practice){
+          api('propose',{scene:'video',kind:'偏好',topic:'旁白用短句',rule:'旁白用短句',
+            evidence:'合成练习',except:'完整引用'},true)
+          .then(m=>api('decide',{id:m.id,rev:m.rev,status:'有效'},true))
+          .then(()=>window.fixtureApproved=true)
+        }
+        true
+        """)
+      await wait("window.fixtureApproved")
+      await feed("我的偏好。")
+      await wait("document.querySelector('#vaDesk')?.dataset.phase==='speaking'&&document.querySelector('#vaCaption').innerText.split('旁白用短句').length===2",10)
+      trace("preference",await js("document.querySelector('#vaCaption').innerText"))
+      await snap("preference-native")
       await feed("结束对话。")
       await wait("document.querySelector('#vaDesk')?.dataset.phase==='idle'&&document.querySelector('.soul')?.dataset.pose==='ring'",8)
       await pause(0.6)

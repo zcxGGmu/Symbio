@@ -522,6 +522,7 @@ async function run(){
    await advance(1580)
    await wait('#vaContext:has-text("我喜欢简短的旁白")')
    assert.match(await page.innerText('#vaContext'),/需要完整讲解时除外/)
+   assert.equal((await page.innerText('#vaCaption')).split('我喜欢简短的旁白').length,2)
    await shot('preference')
    await press('[data-va=end]')
    await advance(1580)
