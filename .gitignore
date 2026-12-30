@@ -51,3 +51,8 @@ __pycache__/
 *.pem
 *.key
 *.p12
+
+# Only the standalone voice prototype belongs to source control.
+!/prototypes/
+/prototypes/*
+!/prototypes/voice-a/

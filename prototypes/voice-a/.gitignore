@@ -1,0 +1,14 @@
+/build/
+/.cache/
+/node_modules/
+*.gguf
+*.safetensors
+*.dylib
+*.o
+*.aiff
+*.app/
+*.metal
+*.tar.gz
+*.zip
+*.icns
+*.log
