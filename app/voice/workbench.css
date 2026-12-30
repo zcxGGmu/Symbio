@@ -83,3 +83,5 @@
  #shome #vaDesk #vaChat{width:58%;left:21%}
  #shome #vaDesk .va-foot span{max-width:88px}
 }
+#shome #vaDesk #vaStandby [data-va=library]{font-size:12px;background:none;border:none;color:#abd4e7;margin-top:1px;padding:4px 8px}
+#shome #vaContext .va-actions span{align-self:center;color:var(--copy);font-size:12px}

@@ -5,12 +5,17 @@ import sys
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 import server
+import tempfile
+from voice.test_source import pair, select, Source
 import test_observation_ui
 from voice import pack
 
 
 class VoiceTest(server.Local):
     def do_GET(self):
+        if self.path == '/exercise-link':
+            self.server.voice_source=self.fixture
+            return self.send(dict(key=self.fixture.key))
         if self.path == '/voice-a.js':
             return self.send(pack.script(), 'application/javascript')
         if self.path == '/voice-a.css':
@@ -24,4 +29,9 @@ class VoiceTest(server.Local):
 
 
 if __name__ == '__main__':
-    test_observation_ui.run(handler=VoiceTest,client=HERE/'test_ui.cjs')
+    with tempfile.TemporaryDirectory() as tmp:
+        root=Path(tmp)/'本地资料'
+        pair(root)
+        VoiceTest.fixture=Source()
+        select(VoiceTest.fixture,root)
+        test_observation_ui.run(handler=VoiceTest,client=HERE/'test_ui.cjs')

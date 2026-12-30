@@ -18,6 +18,13 @@
 
 此构建在本机 18764 端口启动单独的工作台，个人和练习记录保存在 ~/Library/Application Support/Symbio Voice A 下。原有应用的资料目录不变。为避免双份调度，体验版不启动定时简报和订阅轮询。当前信号来自通用视频任务里本人填写的问题，不会从音频或渲染次数推断问题。
 
+## 使用原项目正在产生的记录
+
+1. 在语音版首页切回正式库，点「只读连接已有资料」，在系统文件面板里选原项目内的「本地资料」文件夹，也可选它的上级目录。不会自动搜索磁盘。仅当前应用运行期间连接，点「断开只读连接」随时退出。
+2. 右侧「共生观察」改为只读核对原库中的视频复盘。左侧任务、新建、编辑和原有场景仍使用体验版自己的资料库。不会混入原库的练习区、移交任务、附带上游授权的任务或其他场景的记录。
+3. 连接时已有的重复问题默认静默。点「共生观察」展开分组，用「语音聊聊」直接追问。另点「开启主动语音」，就可以在原 Symbio 中继续验收任务。回到语音版首页，停顿 8 秒后会核对新增记录，有符合条件的分组才开口。
+4. 原库只提供观察、讲解和本地提醒偏好。目录只经原生文件面板和父子进程管道传递。观察只读任务和经验的最新 JSON 版本，不复制原文件、读取媒体或向原库提交候选。目录消失、换盘或版本无法核对时会停止提供相应依据。
+
 ## 构建和检查
 
 使用 Apple 芯片 Mac、macOS 26 或更新版本、简体中文听写资源、Command Line Tools、Python 3 和 Node.js。依赖缓存与[独立原型](../../prototypes/voice-a/README.md)共用。体验应用使用本机 /usr/bin/python3 以及命令行工具，其他业务模块所需的外部工具和模型需另备。
@@ -25,6 +32,7 @@
 ```sh
 python3 prototypes/voice-a/deps.py --fetch
 bash app/voice/build.sh release
+(cd app && python3 -B -m unittest voice.test_source)
 python3 -B app/voice/test_ui.py
 bash app/voice/build.sh qa
 python3 -B app/voice/test_native.py

@@ -1,6 +1,29 @@
 const arms=new Set(),reminders=new Set()
-let exercise=null
-const track=ctx=>'symbio.voice.notice.v1.'+(ctx.zone?'practice':'personal')
+let exercise=null,sourceId='',accepted=null
+function count(n){
+ accepted=n
+ if($('vaCount'))$('vaCount').textContent=String(n)
+}
+async function library(status){
+ if(!desk?.current()||desk.zone||dirty||busy||pending)return
+ const linked=/^[a-f0-9]{64}$/.test(status)
+ arms.delete(false)
+ sourceId=linked?status:''
+ accepted=null
+ home()
+ if(!linked){
+   message(status==='off'?'已断开，恢复观察体验版资料。':'未找到任务目录。请选择已有项目的「本地资料」文件夹。')
+   return
+ }
+ const ctx=desk
+ try{
+   const records=await ctx.list(false)
+   if(!ctx.current())return
+   ctx.enable(records)
+   message(records.length?'已只读连接。点「共生观察」可与我讨论已有记录。':'已只读连接。暂时没有符合条件的重复问题。')
+ }catch(error){if(ctx.current())message(error.message)}
+}
+const track=ctx=>'symbio.voice.notice.v1.'+(ctx.zone?'practice':ctx.source||'personal')
 function ledger(ctx){
  try{return JSON.parse(localStorage.getItem(track(ctx)))||{}}catch{return {}}
 }
@@ -137,7 +160,8 @@ function confirmVoice(trial){
 const micSymbol='<svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3m-3 0h6"/></svg>'
 function markup({day,week,greet,icon}){
  const tasks=S.tasks.filter(progress)
- const completed=S.tasks.filter(t=>t.state==='已验收'&&t.scene==='video'&&!t.blocked).length
+ const linked=!practice&&sourceId
+ const completed=linked?accepted??'…':S.tasks.filter(t=>t.state==='已验收'&&t.scene==='video'&&!t.blocked).length
  return `<section id="vaDesk" data-phase="idle" aria-label="共生语音中枢">
    <div id="vaHost"></div>
    <div class="va-left">
@@ -153,10 +177,11 @@ function markup({day,week,greet,icon}){
      <div class="va-toolbar"><button type="button" id="hobserve" aria-haspopup="dialog">${icon('sprout')}共生观察<span></span></button></div>
      <div id="vaContext"></div>
      <div id="vaStandby">
-       <div class="va-about"><b>${completed}</b> 项视频任务已验收</div>
-       <p>${practice?'练习记录与个人资料分开保存。':'使用独立的本机资料库。'}<br>同一问题出现两次时可提醒。</p>
+       <div class="va-about"><b id="vaCount">${completed}</b> 项视频任务已验收</div>
+       <p>${practice?'练习记录与个人资料分开保存。':linked?'只读观察已连接的原库。':'使用独立的本机资料库。'}<br>同一问题出现两次时可提醒。</p>
        <button type="button" data-va="arm"></button>
        <button type="button" data-va="demo">${icon('play')}体验一次主动对话</button>
+       ${practice?'':'<button type="button" data-va="library">'+(linked?'断开只读连接':'只读连接已有资料')+'</button>'}
      </div>
    </div>
    <div id="vaChat">
@@ -196,7 +221,7 @@ function paint(){
  $('vaStandby').hidden=!!s
  $('vaContext').innerHTML=s?(item?`<h3>${html(item.pattern.topic)}</h3>
    ${records.slice(0,2).map((t,i)=>`<div class="va-proof"><span>0${i+1}　已验收 · v${t.rev}</span><b>${html(clip(t.title,30))}</b></div>`).join('')}
-   <div class="va-actions"><button data-va="why">为什么</button><button data-va="draft">起草候选</button></div>`:
+   <div class="va-actions"><button data-va="why">为什么</button>${item.readOnly?'<span>只读</span>':'<button data-va="draft">起草候选</button>'}</div>`:
    '<h3>本机对话</h3><p>直接说话，或在下方输入问题。说「结束对话」回到粒子环。</p>'):''
 }
 function mount(ctx){
@@ -226,6 +251,9 @@ function mount(ctx){
      else{const item=session.item;end('',true);talk(item)}
    }
    if(op==='arm'||op==='demo')confirmVoice(op==='demo')
+   if(op==='library'&&!ctx.zone&&!session&&!permission){
+     window.webkit.messageHandlers.voice.postMessage({op:'library',select:!sourceId})
+   }
    if(op==='why')answer('为什么？')
    if(op==='draft')answer('起草候选')
    if(op==='end')end('对话已结束 · 麦克风关闭')
@@ -259,5 +287,5 @@ function mount(ctx){
  document.addEventListener('visibilitychange',quietIfHidden,opts)
  if(!synthetic)window.addEventListener('blur',()=>{if(session)end('已结束对话 · 麦克风关闭')},opts)
  paint()
- return {offer,talk,feedback,armed,disable}
+ return {offer,talk,feedback,armed,disable,count}
 }

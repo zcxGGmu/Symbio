@@ -4,7 +4,8 @@
 // after explicit opt-in. It never receives a license to approve or write tasks.
 const Observation=(()=>{
  const quiet=8000, away=120000, later=600000
- const storageKey=zone=>'symbio.observation.v1.'+(zone?'practice':'personal')
+ const sourceFor=zone=>zone?'':window.VoiceA?.sourceId()||''
+ const storageKey=zone=>'symbio.observation.v1.'+(zone?'practice':sourceFor(zone)||'personal')
  const token=s=>typeof s==='string'&&/^[a-f0-9]{64}$/.test(s)
  function read(zone){
    try{
@@ -33,15 +34,17 @@ const Observation=(()=>{
    window.VoiceA?.mount(null)
    if(!button)return
    let voice
-   const name=zone?'隔离练习区':'正式库'
+   const source=sourceFor(zone)
+   const name=zone?'隔离练习区':source?'已有资料 · 只读':'正式库'
    const controller=new AbortController(),{signal}=controller
    let timer,serial=0,activeAt=Date.now(),enabled=!!read(zone)
    const current=()=>!signal.aborted&&button.isConnected&&practice===zone
    const modal=$('hmodal')
    dispose=()=>{clearTimeout(timer);controller.abort()}
    const list=async details=>{
-     const result=await api('observationList',{details},zone)
-     if(result.practice!==zone)throw Error('资料区已变更，请重新打开。')
+     const result=await api('observationList',source?{details,source}:{details},zone)
+     if(result.practice!==zone||(result.source||'')!==source)throw Error('资料区已变更，请重新打开。')
+     if(source&&current())voice?.count(result.accepted)
      return result.items
    }
    function badge(count=0){
@@ -98,7 +101,7 @@ const Observation=(()=>{
        <ol>${records}</ol>
        <div class="hactions">${state==='quiet'?'':action('mute','本组不再提示')}
        ${state==='new'?action('later','10 分钟后提醒'):action('resume','恢复提示')}
-       ${voice?action('talk','语音聊聊'):''}${action('draft','起草候选',true)}</div></details>`
+       ${voice?action('talk','语音聊聊',item.readOnly):''}${item.readOnly?'':action('draft','起草候选',true)}</div></details>`
    }
    function render(items,message=''){
      const data=read(zone)
@@ -112,7 +115,7 @@ const Observation=(()=>{
        const ready=grouped.filter(g=>g.state==='new')
        const silent=grouped.filter(g=>g.state!=='new')
        body=(ready.length?'<h3>有些问题重复出现了</h3>':'<h3>暂时没有新观察</h3>')+
-         `<p class="hpara">${ready.length?'依据来自你在验收时填写的问题和调整。起草后仍需你提交并另行批准。':intro}</p>`+
+         `<p class="hpara">${source?'只读核对原库里的视频任务。可展开静默保留的记录，再选择「语音聊聊」。':ready.length?'依据来自你在验收时填写的问题和调整。起草后仍需你提交并另行批准。':intro}</p>`+
          ready.map((g,i)=>card(g.item,g.state,i===0)).join('')+
          (silent.length?`<h3>已推迟或静默保留 · ${silent.length}</h3>`+silent.map(g=>card(g.item,g.state,false)).join(''):'')
      }
@@ -158,6 +161,7 @@ const Observation=(()=>{
      }finally{panel.inert=false}
    }
    function draft(item){
+     if(source||item.readOnly)throw Error('只读连接不能提交候选。')
      if(!current()||busy||pending||dirty)throw Error('当前仍有未完成的操作，请稍后再试。')
      if(modal.open)modal.close()
      memoryForm({...item.pattern,sourceTitles:item.records.map(t=>t.title),observationRevision:item.revision,
@@ -171,7 +175,7 @@ const Observation=(()=>{
      save(data)
      voice?.feedback(item,op)
    }
-   voice=window.VoiceA?.mount({zone,signal,show,list,draft,feedback,current,idle,activity,
+   voice=window.VoiceA?.mount({zone,source,signal,show,list,draft,feedback,current,idle,activity,
      enabled:()=>!!read(zone),
      enable(items){
        if(current()&&!read(zone))save({enabled:true,rules:items.map(item=>rule(item))})

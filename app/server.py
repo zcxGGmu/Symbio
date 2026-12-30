@@ -188,7 +188,11 @@ class Local(BaseHTTPRequestHandler):
                 self.send({'stopping':True})
                 threading.Thread(target=self.server.shutdown,daemon=True).start()
                 return
-            if data['op']=='nativeOpen':result=native_host.open_frame(data,'http://'+self.origin())
+            if data['op']=='observationList' and 'source' in data:
+                source=getattr(self.server,'voice_source',None)
+                if not source:raise ValueError('当前工作台没有连接已有资料。')
+                result=source.read(data)
+            elif data['op']=='nativeOpen':result=native_host.open_frame(data,'http://'+self.origin())
             elif data['op']=='nativeStatus':result=native_host.heartbeat(data)
             else:result=desk.action(data)
         except ValueError as e:return self.send({'error':str(e)},code=400)

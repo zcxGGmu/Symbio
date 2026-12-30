@@ -363,8 +363,24 @@ static NSURL *videoDownloadURL(NSString *path) {
     if(![origin.host isEqual:@"127.0.0.1"]||origin.port!=deskPort||![origin.protocol isEqual:@"http"])return;
 #ifdef SYMBIO_VOICE
     if([m.name isEqual:@"voice"]){
-        if(self.loaded && self.server.isRunning && !self.quitting && [self.board.URL.path isEqual:@"/"])
-            [self.voice receive:m.body];
+        if(!self.loaded||!self.server.isRunning||self.quitting||![self.board.URL.path isEqual:@"/"])return;
+        if([m.body[@"op"] isEqual:@"library"]){
+            if(!self.window.isKeyWindow||![self.activePage isEqual:@"home"])return;
+            NSString *encoded=@"-";
+            if([m.body[@"select"] isEqual:@YES]){
+                NSOpenPanel *panel=[NSOpenPanel openPanel];
+                panel.title=@"只读连接已有 Symbio 资料";
+                panel.message=@"选择原项目的「本地资料」文件夹。仅在本次运行中核对视频任务和经验，不会写入原目录。";
+                panel.prompt=@"只读连接";
+                panel.canChooseDirectories=YES;panel.canChooseFiles=NO;
+                panel.canCreateDirectories=NO;panel.allowsMultipleSelection=NO;
+                if([panel runModal]!=NSModalResponseOK||!panel.URL.isFileURL)return;
+                encoded=[[panel.URL.path dataUsingEncoding:NSUTF8StringEncoding] base64EncodedStringWithOptions:0];
+            }
+            NSString *command=[NSString stringWithFormat:@"SOURCE %@\n",encoded];
+            if(![self.control writeData:[command dataUsingEncoding:NSUTF8StringEncoding] error:nil])
+                [self notify:@"未能连接本机资料服务。"];
+        }else [self.voice receive:m.body];
         return;
     }
 #endif
@@ -527,6 +543,14 @@ static NSURL *videoDownloadURL(NSString *path) {
 }
 - (void)receive:(NSString *)line task:(NSTask *)task {
     if(self.server!=task)return;
+#ifdef SYMBIO_VOICE
+    if([line hasPrefix:@"SOURCE "]&&self.loaded&&!self.quitting){
+        [self.board callAsyncJavaScript:@"return await window.VoiceA.library(status)"
+               arguments:@{@"status":[line substringFromIndex:7]} inFrame:nil inContentWorld:WKContentWorld.pageWorld
+               completionHandler:nil];
+        return;
+    }
+#endif
     if([line hasPrefix:@"READY "]&&line.length==70){
         self.key=[line substringFromIndex:6];
         if(!self.quitting)[self load:@"/" into:self.board];

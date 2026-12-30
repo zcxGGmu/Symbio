@@ -23,6 +23,7 @@ def main():
             engine.status = lambda: dict(configured=False, error='离线验证')
             os.environ['CODEX_HOME'] = temp
         import server
+        from voice.source import Source
         server.ASSETS.update({
             '/voice-a.js': ('voice/workbench.js', 'application/javascript'),
             '/voice-a.css': ('voice/workbench.css', 'text/css'),
@@ -31,11 +32,20 @@ def main():
             http = server.ThreadingHTTPServer(('127.0.0.1', 18764), server.Local)
         except OSError:
             sys.exit(48)
+        http.voice_source = Source()
         http.daemon_threads = False
         http.desktop_key = secrets.token_hex(32)
         # The parent owns this process. The preview must not start another set of schedules.
+        def commands():
+            for line in sys.stdin:
+                if line.startswith('SOURCE '):
+                    status = http.voice_source.select(line[7:].strip())
+                    print('SOURCE '+status, flush=True)
+                else:
+                    yield line
+
         with http:
-            threading.Thread(target=server.supervise, args=(http,sys.stdin,sys.stdout), daemon=True).start()
+            threading.Thread(target=server.supervise, args=(http,commands(),sys.stdout), daemon=True).start()
             http.serve_forever(poll_interval=.15)
 
 

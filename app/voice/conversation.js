@@ -204,9 +204,11 @@ async function answer(raw){
    }
    case 'fix':speak(rows.slice(0,2).map((r,i)=>`第${i+1}项，${clip(r.fix,60)||'没有记录调整'}。`).join(''));break
    case 'short':speak(`${p.count} 次验收都标记了“${clip(p.topic,35)}”。${p.rule?'建议，'+clip(p.rule,60):'可以先核对两次记录。'}`);break
-   case 'advice':if(p.rule){speak(`可以试试这个做法。${clip(p.rule,95)}${p.except?' 例外是，'+clip(p.except,42):''} 要起草一条候选经验吗？`);break}
+   case 'advice':if(p.rule){speak(`可以试试这个做法。${clip(p.rule,95)}${p.except?' 例外是，'+clip(p.except,42):''}${s.item.readOnly?'':' 要起草一条候选经验吗？'}`);break}
      ask(s);break
-   case 'draft':end('请核对候选，提交后仍需批准。',true);desk.draft(s.item);break
+   case 'draft':
+     if(s.item.readOnly){speak('这次是只读连接。我可以解释依据，需要保存时请回原工作台确认。');break}
+     end('请核对候选，提交后仍需批准。',true);desk.draft(s.item);break
    case 'later':case 'mute':
      desk.feedback(s.item,name,items)
      end(name==='later'?'已推迟 10 分钟 · 回到首页后再提醒':'已静默本组 · 麦克风关闭')
