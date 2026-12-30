@@ -16,6 +16,15 @@ zsh app/build-mac.sh "$app"
 python3 -B "$p/deps.py" --unpack "$stage"
 python3 -B app/voice/pack.py "$base" "$mode"
 node --check "$res/payload/app/voice/workbench.js"
+/usr/bin/python3 -IB - "$res/payload/app" <<'PY'
+from pathlib import Path
+import sys
+app = Path(sys.argv[1])
+sys.path.insert(0, str(app))
+import engine, yaml
+assert Path(yaml.__file__).parent == app/'yaml'
+assert engine.dsh_route.read_config(app.parent/'dsh-core/remote.yml')
+PY
 mkdir -p "$base/Frameworks"
 cp "$stage/lib"/libggml*.dylib "$stage/lib"/libllama.dylib "$base/Frameworks/"
 cp "$stage/lib"/ggml*metal* "$stage/lib"/ggml-common.h "$res/"

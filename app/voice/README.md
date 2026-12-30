@@ -64,7 +64,7 @@
 
 ## 构建和检查
 
-使用 Apple 芯片 Mac、macOS 26 或更新版本、简体中文听写资源、Command Line Tools、Python 3 和 Node.js。依赖缓存与[独立原型](../../prototypes/voice-a/README.md)共用。体验应用使用本机 /usr/bin/python3 以及命令行工具，其他业务模块所需的外部工具和模型需另备。
+使用 Apple 芯片 Mac、macOS 26 或更新版本、简体中文听写资源、Command Line Tools、Python 3 和 Node.js。依赖缓存与[独立原型](../../prototypes/voice-a/README.md)共用。首次构建会下载并校验与正式包同版本的 PyYAML 纯 Python 源包，缓存在 SYMBIO_VOICE_CACHE 中。构建时会用隔离模式检查内置解析器能读取 DSH 模板。体验应用使用本机 /usr/bin/python3 以及命令行工具，其他业务模块所需的外部工具和模型需另备。
 
 ```sh
 python3 prototypes/voice-a/deps.py --fetch

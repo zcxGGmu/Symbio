@@ -5,6 +5,8 @@ import plistlib
 import runpy
 import shutil
 import sys
+import tarfile
+import tempfile
 
 HERE = Path(__file__).resolve().parent
 APP = HERE.parent
@@ -42,6 +44,18 @@ def pack(dest, mode):
             raise ValueError(name)
         target.parent.mkdir(parents=True,exist_ok=True)
         shutil.copyfile(src,target)
+    # Match the standalone distribution. The desktop runs with -I, so user
+    # site-packages must never be needed to read the DSH model catalog.
+    cache = runpy.run_path(str(UI.parent/'deps.py'))['CACHE']
+    cache.mkdir(parents=True, exist_ok=True)
+    archive = cache/'pyyaml.tar.gz'
+    url, checksum = manifest['YAML_URL'], manifest['YAML_SHA']
+    if not archive.is_file():
+        with tempfile.TemporaryDirectory(dir=cache) as tmp:
+            manifest['download'](Path(tmp)/archive.name, url, checksum).replace(archive)
+    with tarfile.open(manifest['download'](archive, url, checksum)) as tar:
+        manifest['unpack'](tar, manifest['yaml_member'], dest/'Resources')
+    (dest/'Resources/licenses/PyYAML-source.txt').write_text(f'{url}\nSHA-256 {checksum}\n')
     assets = payload/'app/voice'
     index = payload/'app/index.html'
     index.write_text(page(index.read_text()))
