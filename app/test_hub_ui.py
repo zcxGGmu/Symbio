@@ -42,6 +42,8 @@ def exercise(mode, handler):
         case.setUp()
         book.setUp()
         book.send(to='media')
+        desk.action(dict(op='knowledgeAdd', scene='review', practice=True,
+                         title='合成资料卡', body='不进入项目的原文'))
         for scene in desk.SCENES:
             case.task(scene, practice=True)
         for i in range(12):

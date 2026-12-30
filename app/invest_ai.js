@@ -2097,7 +2097,7 @@ const InvestAI=(()=>{
    const {items,more}=await api('investRunList',{scene:'invest',code:c.s.code,limit:8,offset},c.zone)
    if(!wait.valid())return
    const rows=items.map(r=>command(c,r.id,`${symbol('message')}<span>${html(r.question)}
-     <small>${html(r.created.slice(0,16).replace('T',' '))} · ${runState(r)} · 已完成 ${r.done}/3 步</small></span>${symbol('next')}`))
+     <small>${html(r.created.slice(0,16).replace('T',' '))} · ${runState(r)} · 已完成 ${r.done}/3 步 · ${html(r.id.slice(-6))}</small></span>${symbol('next')}`))
    const list=panel(c,'runs','研究记录',rows.length?`<div class="mist-modes">${rows.join('')}</div>`:tip('这只证券还没有分步研究记录。'),
      command(c,'reports','已存报告')+(offset?command(c,'prev','上一页'):'')+(more?command(c,'next','下一页'):'')+command(c,'refresh','刷新','active'),async k=>{
        if(k==='reports')return reportList(c)

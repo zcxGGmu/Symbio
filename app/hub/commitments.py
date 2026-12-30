@@ -211,6 +211,9 @@ def apply(state, change, new_id, now):
         schema.integer(values['reservedMin'], 0, values['minutes'])
         return '保存可用时间', [values['localDate']+' UTC'+values['tz'],
                              f"总计 {values['minutes']} 分钟，预留 {values['reservedMin']} 分钟。"]
+    if action == 'evidence':
+        from . import evidence
+        return evidence.apply(state, change, new_id)
     if action in ('link', 'renew', 'revoke', 'unlink', 'edge', 'removeEdge'):
         return links.apply(state, change, new_id)
     raise ValueError('不支持的项目操作。')

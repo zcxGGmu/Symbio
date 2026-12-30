@@ -7,7 +7,7 @@ import time
 
 import desk
 from observation import fingerprint
-from . import commitments, links, plans, schema, store
+from . import commitments, evidence, links, plans, schema, store
 from .schema import require
 
 FIELDS = {
@@ -17,7 +17,9 @@ FIELDS = {
     'hubProjectClose': {'scope'},
     'hubDraft': {'scope', 'brief'},
     'hubGoalSources': {'scope', 'scene'},
+    'hubEvidenceChoices': {'scope', 'kind', 'selector'},
     'hubItemChoices': {'scope', 'scene', 'origin'},
+    'hubReadingResolve': {'scope', 'revision', 'id'},
     'hubItemResolve': {'scope', 'revision', 'id'},
     'hubEditPreview': {'scope', 'revision', 'change'},
     'hubEditCommit': {'scope', 'requestId', 'ticket'},
@@ -77,12 +79,14 @@ def _run(d, identity):
         return commitments.draft(d['brief'])
     if op == 'hubGoalSources':
         return dict(choices=commitments.sources(d['scene']))
+    if op == 'hubEvidenceChoices':
+        return dict(choices=evidence.choices(d['kind'], d['selector'], zone))
     if op == 'hubItemChoices':
         return dict(choices=links.choices(d['scene'], d['origin'], zone))
-    if op == 'hubItemResolve':
+    if op in ('hubItemResolve', 'hubReadingResolve'):
         view = snapshot(state)
         require(view['revision'] == d['revision'], REFRESH)
-        return links.resolve(view, d['id'])
+        return links.resolve(view, d['id'], reading=op == 'hubReadingResolve')
     if op == 'hubEditPreview':
         session.pop('pending', None)
         revision = snapshot(state)['revision']

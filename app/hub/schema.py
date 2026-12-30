@@ -6,6 +6,7 @@ import re
 from scenes import SCENES
 
 KINDS = ('goals', 'projects', 'availability', 'items', 'edges', 'plans')
+EVIDENCE = {'knowledge':'review', 'research':'invest'}
 TARGETS = ('可用', '待验收', '已验收', '已接收', '已回执')
 GOAL_STATES = ('进行中', '暂停', '已归档')
 PROJECT_STATES = ('草稿', '进行中', '暂停', '待验收', '已完成', '已归档')
@@ -117,6 +118,9 @@ def identity(ref):
 
 
 def target(ref, state):
+    if ref['kind'] in EVIDENCE:
+        require(state == '可用', '专业依据只支持核对可用状态。')
+        return
     require(state in TARGETS and (ref['kind'] == 'handoff' or state not in ('已接收', '已回执')),
             '接收和回执状态仅适用于协作。')
 
@@ -128,13 +132,19 @@ def validate_links(data):
         keys(item, 'id rev projectId ref role requiredState estimateMin reviewAt deadlineAt observedVersion')
         require(item['projectId'] in data['projects'] and item['role'] in ('工作', '依据', '约束'))
         ref = item['ref']
-        keys(ref, 'scene kind id origin parent')
+        if ref['kind'] in EVIDENCE:
+            keys(ref, 'scene kind id stamp')
+            require(ref['scene'] == EVIDENCE[ref['kind']] and re.fullmatch('[a-f0-9]{64}', ref['stamp'])
+                    and item['role'] == '依据' and item['estimateMin'] is None
+                    and item['reviewAt'] == item['deadlineAt'] == '')
+        else:
+            keys(ref, 'scene kind id origin parent')
         identifier(ref['id'])
         require(ref['scene'] in SCENES)
         if ref['kind'] == 'handoff':
             require(ref['origin'] in SCENES and ref['origin'] != ref['scene'])
             identifier(ref['parent'])
-        else:
+        elif ref['kind'] not in EVIDENCE:
             require(ref['kind'] == 'task' and ref['origin'] == ref['parent'] == '')
         target(ref, item['requiredState'])
         key = (item['projectId'], identity(ref))

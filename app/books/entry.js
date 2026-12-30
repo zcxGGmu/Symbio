@@ -32,7 +32,7 @@ const BookDesk=(()=>{
    custom=true;home()
  }
  function back(){if(scene==='read'&&!busy&&leave()){custom=false;home()}}
- return {register,route,open,components,back,closeState,active:()=>shown,available:()=>!!mount}
+ return {register,route,open,components,back,closeState,locateDispatch:(id,rev)=>reader?.locateDispatch?.(id,rev),active:()=>shown,available:()=>!!mount}
 })()
 
 // One offline chapter. Only the practice zone mounts its sample data.
@@ -6724,7 +6724,17 @@ const BookReader=(()=>{
      readLocal(item,'c1',{demoInk:true})
    }else if(offlineFile&&startLibrary)localShelf(true)
    else if(practice)openChapter()
-   return {closeState}
+   function locateDispatch(id,rev){
+     if(offlineFile||signal.aborted)return
+     localShelf()
+     return send('bookDispatches',{},data=>{
+       const active=data.letters.findIndex(h=>h.id===id&&h.rev===rev)
+       local.dispatch={...data,mode:'mail',active,term:'',filter:'',position:0,
+         notice:active<0?'协作版本已变化，请从来源回执中重新选择。':''}
+       return 'xStart'
+     })
+   }
+   return {closeState,locateDispatch}
  }
 
  const css=`

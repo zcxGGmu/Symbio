@@ -40,3 +40,5 @@
 #shome #dayPlan article b{color:var(--jadeH);font-variant-numeric:tabular-nums}
 #shome #dayPlan article strong{font-size:inherit}
 #shome #dpResult{scroll-margin-top:12px}
+#shome #commitments .cmCheck{display:flex;align-items:center;gap:8px;margin:10px 0}
+#shome #commitments .cmCheck input{width:auto;accent-color:var(--jadeH)}

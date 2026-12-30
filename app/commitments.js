@@ -153,6 +153,7 @@ function mount(root,dialog,initial='projects'){
  }
  const options=names=>names.map(n=>[n,n])
  const required=['已验收','待验收','可用','已接收','已回执']
+ const evidenceTypes={knowledge:'知识收集',research:'投资研究'}
  const describe=row=>row.kind==='handoff'?sc(row.origin)+' → '+sc(row.scene)+' · '+row.transferState:sc(row.scene)+' · '+row.title
  const itemLabel=item=>item.source?describe(item.source):'关联不可用'
  const numbered=item=>itemLabel(item)+' · '+item.id.slice(-6)
@@ -160,19 +161,25 @@ function mount(root,dialog,initial='projects'){
    const editable=!['已完成','已归档'].includes(p.status)
    const cards=p.items.map(item=>{
      const row=item.source,key=item.id
+     if(item.evidenceKind)return '<article>'+bar(row?row.title+' · '+key.slice(-6):'依据不可用',html(item.progress))+
+       hint(row?[row.state,'v'+row.version.rev,row.cutoff&&'证据截至 '+row.cutoff,'跟踪至 '+item.until].filter(Boolean).join(' · '):
+         '请回原处核对版本、归档状态与查看权限。')+
+       actions(row?button('locate','回到'+evidenceTypes[item.evidenceKind],key):'',
+         editable?button('evidence','重新核对',key):'',row?button('revoke','撤销查看',key):'',button('detach','解除关联',key))+'</article>'
      const state=row?[row.state,'v'+row.version.rev,item.shared>1?'共享于 '+item.shared+' 个项目':'',
-       '跟踪至 '+item.until,row.reasonCodes.includes('NEW_EDITION')?'研读有新版':''].filter(Boolean).join(' · '):'关联不可用，请重新核对。'
+       '跟踪至 '+item.until,row.reading?[row.reading.label,row.reading.part,'版本 '+row.reading.rev,row.reading.state].join(' · '):''].filter(Boolean).join(' · '):'关联不可用，请重新核对。'
      const timing=[item.role,'需要'+item.requiredState,item.estimateMin?item.estimateMin+' 分钟':'估时未知',
        item.reviewAt&&'复查 '+item.reviewAt,item.deadlineAt&&'截止 '+item.deadlineAt.replace('T',' ')].filter(Boolean)
      return '<article>'+bar(numbered(item),html(item.progress))+hint(state)+hint(timing.join(' · '))+
        actions(row?button('locate',row.kind==='task'?'回到任务':'去协作箱',key):'',
+         row?.reading?.state==='来源在库'?button('reading','回查研读来源',key):'',
          button('link',row?'调整与复核':'重新授权',key),row?button('revoke','撤销查看',key):'',button('detach','解除关联',key))+'</article>'
    })
    const byId=new Map(p.items.map(item=>[item.id,item]))
    const edges=p.edges.map(e=>'<article>'+bar(e.kind+' · '+(e.satisfied?'已满足':'未满足'),
      editable?button('removeEdge','移除关系',e.id):'')+hint(numbered(byId.get(e.fromItem))+'（'+e.requiredState+'） → '+
      numbered(byId.get(e.toItem))+' · '+e.id.slice(-6))+'</article>')
-   return '<section class="cmRelated">'+bar('关联任务',editable?button('link','关联任务','',true):'')+
+   return '<section class="cmRelated">'+bar('任务与专业依据',editable?button('evidence','核对专业依据')+button('link','关联任务','',true):'')+
      (cards.join('')||hint('选择一个场景里的任务或一条协作。原记录继续由场景管理。'))+
      (cards.length?bar('依赖与参考',editable&&p.items.filter(i=>i.source).length>=2?button('edge','添加关系'):'')+edges.join(''):'')+
      (['film','career','inspiration','radar'].includes(p.ownerScene)?
@@ -194,11 +201,18 @@ function mount(root,dialog,initial='projects'){
      field('until','本机跟踪授权截止日',item.until||data.today,'date')+'</div>'+
      hint('独立任务显示标题、版本和进度，协作仅跟踪状态。超过授权日期需重新选择。'),'预览关联')
  }
+ function evidenceForm(item={}){
+   choices=[]
+   form('选择专业依据',select('evidenceKind','来源',Object.entries(evidenceTypes),item.evidenceKind)+
+     field('selector','投资研究请填证券代码，其他来源留空')+button('fetchEvidence','查看依据版本')+
+     '<div id="evidenceRows"></div>'+field('until','本机跟踪授权截止日',item.until||data.today,'date')+
+     hint('知识材料须核对当前正文。已归档、待验证、仅标题或仍有新版待处理的资料不参与。投研只显示研究状态和证据时间。'),'预览依据')
+ }
  function edgeForm(){
-   const records=project(focus).items.filter(i=>i.source).map(i=>[i.id,numbered(i)])
+   const records=project(focus).items.filter(i=>i.source).sort((a,b)=>Number(!a.evidenceKind)-Number(!b.evidenceKind)).map(i=>[i.id,numbered(i)])
    form('添加关系',select('fromItem','前置任务',records)+select('toItem','后续任务',records,records[1][0])+
      '<div class="cmPair">'+select('kind','关系类型',options(['硬依赖','参考','约束']))+
-     select('requiredState','前置所需状态',options(required))+'</div>'+
+     select('requiredState','前置所需状态',options(required),project(focus).items.some(i=>i.evidenceKind&&i.source)?'可用':'已验收')+'</div>'+
      hint('硬依赖会向后传递阻塞。约束限制当前步骤。参考只显示提示。'))
  }
  function linkChange(){
@@ -210,6 +224,11 @@ function mount(root,dialog,initial='projects'){
  }
  function change(){
    const id=editing
+   if(input('evidenceKind')){
+     const row=choices[input('proof')?.value]
+     if(!row||!input('checked')?.checked)throw Error('请在原处核对并勾选这一版记录。')
+     return {action:'evidence',projectId:focus,id,kind:row.kind,key:row.id,stamp:row.stamp,checked:true,until:value('until')}
+   }
    if(input('taskScene'))return linkChange()
    if(input('fromItem'))return {action:'edge',projectId:focus,fromItem:value('fromItem'),toItem:value('toItem'),
      kind:value('kind'),requiredState:value('requiredState')}
@@ -241,6 +260,8 @@ function mount(root,dialog,initial='projects'){
    root.parentElement.scrollTop=0
  }
  root.onchange=e=>{
+   if(['evidenceKind','selector'].includes(e.target.name)){choices=[];find('#evidenceRows').replaceChildren()}
+   if(e.target.name==='proof')input('checked').checked=false
    if(['taskScene','origin'].includes(e.target.name)){choices=[];find('#cmItems').replaceChildren()}
    if(e.target.name==='scene'){choices=[];find('#cmSources').replaceChildren()}
  }
@@ -259,11 +280,33 @@ function mount(root,dialog,initial='projects'){
      await doAction('workspace',id)
      if(practice===zone&&scene===id&&view==='home')await Board.locateNote()
      return
-   case 'locate':{
+   case 'evidence':editing=id;return evidenceForm(project(focus).items.find(i=>i.id===id))
+   case 'fetchEvidence':{
+     const kind=value('evidenceKind')
+     const r=await ask('hubEvidenceChoices',{kind,selector:value('selector').toUpperCase()})
+     if(!active())return
+     choices=r.choices
+     find('#evidenceRows').innerHTML=choices.length?select('proof','选定版本',[['','请选择'],...choices.map((r,i)=>
+       [i,[r.title,r.state,'v'+r.version.rev,r.cutoff,r.id.slice(-6)].filter(Boolean).join(' · ')])])+
+       '<label class="cmCheck"><input name="checked" type="checkbox">我已在原处核对这一版记录，按当前状态关联</label>':hint('没有可核对的依据。')
+     return
+   }
+   case 'reading':case 'locate':{
      await sync()
      if(!active())return
-     const target=await ask('hubItemResolve',{revision:data.revision,id})
-     if(active())Hub.openRecord(dialog,target)
+     const target=await ask(cmd==='reading'?'hubReadingResolve':'hubItemResolve',{revision:data.revision,id})
+     if(!active())return
+     if(target.action==='dispatch'||Object.hasOwn(evidenceTypes,target.action)){
+       if(!leave()||!leaveWorkspace()||busy||backingUp)return
+       dialog.close()
+       if(target.action==='knowledge')return Review.locate({kind:'knowledge',id:target.id})
+       await doAction('workspace',target.scene)
+       if(practice!==zone||scene!==target.scene)return
+       if(target.action==='dispatch')return BookDesk.locateDispatch(target.id,target.rev)
+       toast('请在 AI 投研的研究记录中选择尾号 '+target.id.slice(-6)+'，未自动选择证券。')
+       return
+     }
+     Hub.openRecord(dialog,target)
      return
    }
    case 'link':editing=id;return linkForm(project(focus).items.find(i=>i.id===id))

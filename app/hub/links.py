@@ -2,7 +2,7 @@
 from collections import Counter, defaultdict, deque
 
 import desk
-from . import schema, tasks
+from . import evidence, schema, tasks
 from .schema import keys, require
 
 LOST = '关联不可用，请重新核对。'
@@ -20,8 +20,10 @@ def lookup(journal, refs, zone):
     names = {r['scene'] for r in refs} | {r['origin'] for r in refs if r['origin']}
     rows, _ = tasks.collect(journal, dict(scenes=names, transfers=pairs, zone=zone))
     wanted = {r['id']: r for r in refs}
-    return {r['id']: r for r in rows if r['id'] in wanted and r['availability'] != 'blocked'
-            and source(journal.tasks[r['id']]) == wanted[r['id']]}
+    result = {r['id']: r for r in rows if r['id'] in wanted and r['availability'] != 'blocked'
+              and source(journal.tasks[r['id']]) == wanted[r['id']]}
+    evidence.trace(result, zone)
+    return result
 
 
 def choices(scene, origin, zone, journal=None):
@@ -45,18 +47,27 @@ def choices(scene, origin, zone, journal=None):
 def current(state):
     today = desk.date.today().isoformat()
     refs = [r['ref'] for r in state.data['items'].values() if state.grants.get(r['id'], '') >= today]
-    if not refs:
-        return {}
-    try:
-        return lookup(tasks.load(), refs, state.practice)
-    except (OSError, ValueError, KeyError, TypeError, AttributeError):
-        return {}
+    ordinary = [r for r in refs if r['kind'] not in schema.EVIDENCE]
+    result = {}
+    if ordinary:
+        try:
+            rows = lookup(tasks.load(), ordinary, state.practice)
+            result.update((schema.identity(row), row) for row in rows.values())
+        except evidence.ERRORS:
+            pass
+    for ref in refs:
+        key = schema.identity(ref)
+        if ref['kind'] in schema.EVIDENCE and key not in result:
+            result[key] = evidence.read(ref, state.practice)
+    return result
 
 
 def met(card, expected):
     row = card.get('source')
     if not row or card['recheck'] or row.get('transferState') == '待接收':
         return False
+    if row['kind'] in schema.EVIDENCE:
+        return expected == '可用' and row['ready']
     if expected == '已接收':
         return row.get('transferState') in ('已接收', '待回执', '已回执')
     if expected == '已回执':
@@ -77,13 +88,16 @@ def project_view(state):
         card = {k: item[k] for k in ('id', 'rev', 'role', 'estimateMin', 'requiredState', 'deadlineAt', 'reviewAt')}
         cards[key] = card
         projects[item['projectId']]['items'].append(card)
-        row = rows.get(ref['id'])
+        row = rows.get(schema.identity(ref))
+        if ref['kind'] in schema.EVIDENCE:
+            card['evidenceKind'] = ref['kind']
         if not row or state.grants.get(key, '') < today:
             card.update(progress='不可用', recheck=True)
             continue
         card.update(source=row, until=state.grants[key],
                     recheck=row['availability'] == 'recheck' or
-                    row['version']['epoch'] != item['observedVersion']['epoch'])
+                    row['version']['epoch'] != item['observedVersion']['epoch'] or
+                    ('stamp' in ref and row['stamp'] != ref['stamp']))
         identity = schema.identity(ref)
         counts[identity] += 1
         visible[identity].append(key)
@@ -128,7 +142,7 @@ def project_view(state):
             card['shared'] = counts[schema.identity(row)]
             if card['recheck']:
                 card['progress'] = '待复核'
-            elif card['id'] in blocked or row.get('transferState') == '待接收' or row['state'] == '搁置':
+            elif not row.get('ready', True) or card['id'] in blocked or row.get('transferState') == '待接收' or row['state'] == '搁置':
                 card['progress'] = '等待'
             elif met(card, card['requiredState']):
                 card['progress'] = '已满足'
@@ -141,17 +155,22 @@ def project_view(state):
                  unknown=sum(n is None for n in estimates.values())))
 
 
-def resolve(view, key):
+def resolve(view, key, *, reading=False):
     schema.identifier(key)
     for project in view['projects']:
         for item in project['items']:
             if item['id'] == key and item.get('source'):
                 row = item['source']
+                if reading:
+                    require(row.get('reading') and row['reading']['state'] == '来源在库', LOST)
+                    return dict(scene='read', action='dispatch', id=row['id'], rev=row['version']['rev'])
                 return dict(scene=row['scene'], action=row['openAction'], id=row['id'], rev=row['version']['rev'])
     raise ValueError(LOST)
 
 
 def label(row):
+    if row['kind'] in schema.EVIDENCE:
+        return row['title']+' · '+row['state']
     if row['kind'] == 'task':
         return desk.SCENES[row['scene']]['name']+' · '+row['title']
     return (desk.SCENES[row['origin']]['name']+' → '+desk.SCENES[row['scene']]['name']+
@@ -221,10 +240,10 @@ def apply(state, change, new_id):
         rows = current(state)
         today = desk.date.today().isoformat()
         for endpoint in (left, right):
-            require(state.grants.get(endpoint['id'], '') >= today and endpoint['ref']['id'] in rows, LOST)
+            require(state.grants.get(endpoint['id'], '') >= today and rows.get(schema.identity(endpoint['ref'])), LOST)
         edges[new_id] = dict(id=new_id, rev=1, **{k: change[k] for k in
                               ('projectId', 'fromItem', 'toItem', 'kind', 'requiredState')})
-        return '新增'+change['kind'], [p['title'], label(rows[left['ref']['id']])+' → '+label(rows[right['ref']['id']]),
+        return '新增'+change['kind'], [p['title'], label(rows[schema.identity(left['ref'])])+' → '+label(rows[schema.identity(right['ref'])]),
                                   '前置状态 · '+change['requiredState']]
     if action == 'removeEdge':
         keys(change, 'action projectId id')
