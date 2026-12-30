@@ -28,7 +28,7 @@ function showDraft(s,draft){
    Object.keys(S.scenes).map(k=>'<button data-va="targetScene" data-target="'+html(k)+'">'+html(sc(k))+'</button>').join('')
  factCard(s,(scene?sc(scene):'选择场景')+' · '+kind,(s.zone?'练习区':desk.source?'保存到语音版，不写入正式工作台':'语音版本机库')+' · 未保存，未发送给模型',
     '<div class="va-review">'+html(value)+'</div><div class="va-actions">'+choices+'</div>')
- speak(scene?'准备在'+sc(scene)+'起草'+kind+'。请核对右侧文字，说「打开草稿」后可以编辑。':
+ speak(scene?'准备在'+sc(scene)+'起草'+kind+'。核对后可点右侧按钮，或说出按钮上的文字。':
    '要在哪个场景起草？可以说出场景名称，或在右侧选择。')
 }
 function draftIntent(s,text){

@@ -103,7 +103,7 @@ async function previewModel(s,turn,question,history=s.confirmed,report=null,work
  }
  const data={...s.choice,question,history:history.slice(-2)}
  if(work?.linked)data.source=desk.source
- if(work)data.material={scene:work.scene,query:work.query,revision:work.revision}
+ if(work)data.material=work.plan?{plan:work.plan,revision:work.revision}:{scene:work.scene,query:work.query,revision:work.revision}
  if(report)data.forecastId=report.forecastId
  s.route='核对模型'
  paint()
@@ -131,12 +131,13 @@ async function previewModel(s,turn,question,history=s.confirmed,report=null,work
    if(!current(s,turn))return
    s.continuous=null;s.route='模型不可用'
    factCard(s,'未发送',clip(e.message,120))
-   speak(report?'未能解读这份预报。'+clip(e.message,90):'没有取得可用的模型预览，请在左下角检查模型设置。')
+   speak(work?clip(e.message,110):report?'未能解读这份预报。'+clip(e.message,90):'没有取得可用的模型预览，请在左下角检查模型设置。')
  }
 }
 function offerTool(s,proposal){
  const {tool,city,day,period,query,range,scene,label}=proposal
  s.confirmed=[];s.stream=''
+ if(tool==='plan')return offerPlan(s,proposal.plan,true)
  if(tool==='clock')return clockAnswer(s,'现在几点')
  // Never reuse earlier weather consent for a model-chosen target.
  if(tool==='weather')return offerWeather(s,{city,day,period},true)
@@ -177,7 +178,9 @@ async function sendModel(s,turn,preview){
    s.confirmed=preview.report||preview.work?[]:[...data.history,{question:data.question,reply}].slice(-2)
    s.route=s.choice.backend==='codex'?'Codex 回答':'DSH 回答'
    if(preview.work){
-     factCard(s,modelName(s.choice),'AI 建议 · 仅依据本次确认的「'+preview.work.label+'」摘要。')
+     if(preview.work.plan)s.work=preview.work
+     factCard(s,modelName(s.choice),'AI 建议 · 仅依据本次确认的「'+preview.work.label+'」摘要。',
+       preview.work.plan?planLog(preview.work)+planRows(preview.work):'')
    }else if(preview.report){
      const r=preview.report
      factCard(s,modelName(s.choice),'AI 建议 · 依据'+r.city+'预报，'+r.checked+' 查询',

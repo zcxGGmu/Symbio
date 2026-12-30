@@ -4,7 +4,7 @@ import secrets
 import threading
 import time
 
-from . import models, research, scenes, weather
+from . import flows, models, research, scenes, weather
 
 
 class Tools:
@@ -65,6 +65,8 @@ class Tools:
                     job['partial'] = (job['partial']+piece)[:600]
 
         try:
+            if op == 'voicePlan':
+                return flows.execute(data.get('plan'), data, self.source, cancel)
             if op == 'voiceWorkspace':
                 query = dict(scene=data.get('scene'), query=data.get('query', ''))
                 return scenes.cards([query], data, self.source)[0]
@@ -74,10 +76,13 @@ class Tools:
                 return research.run(data, cancel)
             if op in ('voicePreview', 'voiceSend'):
                 if 'material' in data:
-                    card = scenes.checked(data, self.source)
-                    result = models.answer(data, cancel, None, material=card)
+                    def verify():
+                        if isinstance(data['material'], dict) and 'plan' in data['material']:
+                            return flows.checked(data, self.source, cancel)
+                        return scenes.checked(data, self.source)
+                    result = models.answer(data, cancel, None, material=verify())
                     if op == 'voiceSend':
-                        scenes.checked(data, self.source)
+                        verify()
                     return result
                 return models.answer(data, cancel, progress, self.forecast(data))
             raise ValueError('无法识别这项查询。')

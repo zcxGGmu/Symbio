@@ -129,17 +129,20 @@ def preference(m):
     return row(title, short(m['rule'], 38)+' · 例外 '+short(m['except'], 27), (m['id'], m['rev']))
 
 
-def collect(scene, query, zone):
-    if scene == 'knowledge':
-        import knowledge
-        return [row(r['title'], f"{r['kind']} · 第 {r['version']} 版", (r['id'], r['rev']))
-                for r in knowledge.listing(dict(q=query), research=True)['rows']]
+def load_journal():
     root = desk.root()
     for group in ('任务', '经验', '评价'):
         base = root/group
         desk.check(not base.is_symlink() and all(not p.is_symlink() for p in base.glob('*'))
                    and all(not p.is_symlink() for p in base.glob('*/*.json')), '本地记录路径异常。')
-    journal = desk.journal()
+    return desk.journal()
+
+
+def collect(scene, query, zone, journal):
+    if scene == 'knowledge':
+        import knowledge
+        return [row(r['title'], f"{r['kind']} · 第 {r['version']} 版", (r['id'], r['rev']))
+                for r in knowledge.listing(dict(q=query), research=True)['rows']]
     if scene == 'preferences':
         return [preference(m)
                 for m in sorted(journal.mem.values(), key=lambda m: m['at'], reverse=True)
@@ -159,19 +162,44 @@ def collect(scene, query, zone):
 
 
 def snapshot(data, zone):
-    scene, query = data.get('scene'), data.get('query', '')
-    desk.check(type(zone) is bool and isinstance(scene, str) and scene in LABELS, '请选择当前资料区和场景。')
-    desk.check(isinstance(query, str) and len(query) <= 80 and (scene == 'knowledge' or not query), '请核对检索词。')
+    return snapshots([data], zone)[0]
+
+
+def snapshots(queries, zone):
+    desk.check(type(zone) is bool, '请核对资料区。')
     with desk.LOCK:
         prev = getattr(desk.ZONE, 'practice', False)
         desk.ZONE.practice = zone
         try:
             desk.check(not desk.DATA.is_symlink() and not desk.root().is_symlink(), '资料区路径异常。')
-            items = collect(scene, query, zone)
+            journal = None if all(q.get('scene') == 'knowledge' for q in queries) else load_journal()
+            return [build_card(q, zone, journal) for q in queries]
         except (sqlite3.Error, OSError, KeyError, TypeError) as exc:
             raise ValueError('无法核对本地进度，请打开工作场景检查。') from exc
         finally:
             desk.ZONE.practice = prev
+
+
+def priority(item, today):
+    due = item.get('due')
+    if due and due <= today:
+        return (0, due), '复查已逾期' if due < today else '今天复查'
+    if item.get('state') == '待验收':
+        return (1, due or '9999'), '待验收'
+    if item.get('state') == '进行中':
+        return (2, due or '9999'), '正在进行'
+    if item.get('state') or item['detail'].endswith('清单待办'):
+        return (3, due or '9999'), '待处理'
+    return (4, ''), '可继续查看'
+
+
+def build_card(data, zone, journal):
+    scene, query = data.get('scene'), data.get('query', '')
+    desk.check(isinstance(scene, str) and scene in LABELS, '请选择当前资料区和场景。')
+    desk.check(isinstance(query, str) and len(query) <= 80 and (scene == 'knowledge' or not query), '请核对检索词。')
+    items = collect(scene, query, zone, journal)
+    if 'asOf' in data:
+        items.sort(key=lambda item: priority(item, data['asOf'])[0])
     rows = items[:5]
     revision = hashlib.sha256(json.dumps([zone, scene, query, len(items), rows], sort_keys=True).encode()).hexdigest()
     return dict(scene=scene, label=LABELS[scene], query=query, revision=revision, total=len(items),
@@ -184,7 +212,7 @@ def cards(queries, data, source=None):
         desk.check(source is not None, '正式工作台未连接。')
         return source.cards(queries, zone, data['source'])
     desk.check(not (source and source.key and zone is False), '请重新连接正式工作台或断开后再查询。')
-    return [snapshot(query, zone) for query in queries]
+    return snapshots(queries, zone)
 
 
 def checked(data, source=None):

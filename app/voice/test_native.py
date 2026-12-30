@@ -7,7 +7,7 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
 APP = ROOT / 'prototypes/voice-a/build/workbench-qa/Symbio-Voice-Desk.app/Contents'
-CASES = ['为什么？', '第二条呢？', '等一下，直接说重点。', '帮我想一句关于海边的开场白。', '我的偏好。', '结束对话。']
+CASES = ['为什么？', '第二条呢？', '等一下，直接说重点。', '帮我想一句关于海边的开场白。', '我的偏好。', '今日优先级。', '确认执行。', '结束对话。']
 
 
 def run():
@@ -40,6 +40,7 @@ def run():
         if (result.returncode or log.count('["heard",') != len(cases) or (live and log.count('["forecast",') != 3)
                 or (search and ('["search",' not in log or '["article", "open-meteo.com"]' not in log))
                 or log.count('["cut", true]') < 3
+                or '["plan", "执行记录 · 11 步"]' not in log
                 or '["preference", "个人偏好' not in log
                 or '["evidence", "第2项' not in log or '["model", "' not in log
                 or '["model", ""]' in log or '["end", false, false, "ring"]' not in log

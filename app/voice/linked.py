@@ -14,7 +14,7 @@ def main():
     os.fchdir(int(sys.argv[1]))
     desk.DATA = Path('.')
     queries = json.load(sys.stdin)
-    cards = [scenes.snapshot(query, False) for query in queries]
+    cards = scenes.snapshots(queries, False)
     print(json.dumps(cards, ensure_ascii=False))
 
 

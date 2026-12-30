@@ -38,7 +38,7 @@ async function readScene(s,turn,params){
      (card.linked||card.scene==='overview'?'':'<button data-va="openScene">'+(card.scene==='knowledge'?'打开个人复盘':card.scene==='preferences'?'打开记忆':'打开场景')+'</button>')
    factCard(s,card.label+(card.query?' · '+card.query:''),summary+' · '+(card.linked?'正式工作台只读':s.zone?'练习区':'语音版本机库')+'，未发送给模型',rows+'<div class="va-actions">'+actions+'</div>')
    const first=card.rows[0]
-   speak(card.label+'，'+summary+'。'+(first?first.title+'，'+first.detail+'。'+(s.choice?'可以说「梳理进度」预览要发给模型的内容。':''):''))
+   speak(card.label+'，'+summary+'。'+(first?first.title+'，'+first.detail+'。'+(s.choice?'可在右侧预览要发给模型的摘要。':''):''))
  }catch(e){
    if(!current(s,turn))return
    s.route='未读取';factCard(s,'本地查询',clip(e.message,120))
@@ -50,7 +50,7 @@ async function sceneIntent(s,turn,text){
  s.work=null
  if(work&&/^(?:帮我|请)?(?:梳理进度|梳理一下|下一步做什么|接下来做什么|总结一下)[。？！!?]?$/.test(text)){
    if(!work.rows.length||!s.choice)speak('需要先查到记录，并在左下角选好工作台模型。')
-   else await previewModel(s,turn,'请简述当前进度，并建议一个可核对的下一步。',[],null,work)
+   else await previewModel(s,turn,work.plan?'请结合各场景记录，说明优先顺序的理由和每项可执行的下一步。':'请简述当前进度，并建议一个可核对的下一步。',[],null,work)
    return true
  }
  const query=sceneQuery(text)

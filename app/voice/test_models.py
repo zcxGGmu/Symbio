@@ -153,6 +153,69 @@ class VoiceModels(unittest.TestCase):
             self.call('Preview', history=self.base['history']*3)
         self.run_model.assert_not_called()
 
+    def test_approved_multistep_plan_is_rebuilt_and_bound_on_both_backends(self):
+        from datetime import date
+        plan = dict(mode='priorities', scenes=['invest','read','video'])
+        saved = []
+        for scene in plan['scenes']:
+            saved.append(desk.action(dict(op='save', scene=scene, practice=True, title=scene+'跟进',
+                        state='进行中', step=desk.SCENES[scene]['steps'][0], fields=['未授权材料','','',''],
+                        due=date.today().isoformat() if scene=='video' else '')))
+        with patch.object(desk, 'journal', wraps=desk.journal) as load:
+            result = self.call('Plan', plan=plan)
+            self.assertEqual(load.call_count, 1)
+        self.assertEqual(result['rows'][0]['scene'], 'video')
+        self.assertEqual(result['rows'][0]['reason'], '今天复查')
+        self.assertEqual(len(result['steps']), 5)
+        self.assertNotIn('未授权材料', str(result))
+        ref = dict(plan=plan, revision=result['revision'])
+        for backend in ('dsh', 'codex'):
+            if backend == 'codex':
+                self.base.update(backend='codex', model=codex.MODELS[0], effort='medium')
+            with patch.object(dsh if backend == 'dsh' else codex.CodexBackend, 'complete') as send:
+                send.return_value = json.dumps(dict(plan, tool='plan'))
+                v = self.call('Preview')
+                proposal = self.call('Send', ticket=v['ticket'])['proposal']
+                self.assertEqual(proposal, dict(tool='plan', plan=plan))
+                send.return_value = '先核对需要复查的任务。'
+                view = self.call('Preview', material=ref)
+                self.assertNotIn('voiceScope', view)
+                for scene in plan['scenes']:
+                    self.assertIn(scene+'跟进', view['prompt'])
+                self.assertNotIn('未授权材料', str(view))
+                self.call('Send', material=ref, ticket=view['ticket'])
+                self.assertEqual(send.call_args.args[1], view['prompt'])
+        view = self.call('Preview', material=ref)
+        desk.action(dict(saved[0], op='save', practice=True, title='最新记录'))
+        with patch.object(codex.CodexBackend, 'complete') as send, self.assertRaisesRegex(ValueError, '已变化'):
+            self.call('Send', material=ref, ticket=view['ticket'])
+        send.assert_not_called()
+
+    def test_plans_reject_untrusted_steps_and_cross_zone_replays(self):
+        from voice import models
+        plan = dict(mode='brief', scenes=['video','read'])
+        for invalid in [dict(plan, mode='save'), dict(plan, scenes=['video','video']),
+                        dict(plan, scenes=[]), dict(plan, scenes=['unknown']), dict(plan, command='delete')]:
+            with self.assertRaises(ValueError):
+                self.call('Plan', plan=invalid)
+            with self.assertRaises(ValueError):
+                models.proposal(json.dumps(dict(invalid, tool='plan')), self.base, True)
+        self.assertEqual(self.call('Plan', plan=plan)['rows'], [])
+        self.assertFalse(desk.DATA.exists())
+        t = desk.action(dict(op='save', practice=True, scene='video', title='待复查', state='进行中',
+                             step=desk.SCENES['video']['steps'][0], fields=['数据','','','']))
+        ref = dict(plan=plan, revision=self.call('Plan', plan=plan)['revision'])
+        for changed in [dict(practice=False), dict(history=[dict(question='1', reply='2')]),
+                        dict(material=dict(ref, rows=['伪造'])), dict(forecastId='混入')]:
+            with self.assertRaises(ValueError):
+                self.call('Preview', **dict(dict(material=ref), **changed))
+        view = self.call('Preview', material=ref)
+        def change(*args, **kwargs):
+            desk.action(dict(t, op='save', practice=True, title='已更新'))
+            return '过时建议'
+        with patch.object(dsh, 'complete', side_effect=change), self.assertRaisesRegex(ValueError, '已变化'):
+            self.call('Send', material=ref, ticket=view['ticket'])
+
     def test_models_propose_one_read_without_invoking_it(self):
         self.base.update(question='明早去南京骑车合适吗')
         for backend in ('dsh', 'codex'):

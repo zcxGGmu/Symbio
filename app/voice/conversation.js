@@ -223,6 +223,7 @@ async function answer(raw,authorizeScope=null){
      return sendModel(s,turn,preview)
    }
    if(!['repeat','later','mute','draft'].includes(name)){
+     if(await planIntent(s,turn,text,proposal)||!current(s,turn))return
      if(await sceneIntent(s,turn,text)||!current(s,turn))return
      if(!/https?:\/\//i.test(text)&&await facts(s,turn,text)){
        if(current(s,turn))s.lookup=s.retry=s.article=s.results=null

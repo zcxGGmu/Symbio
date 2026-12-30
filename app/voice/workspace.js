@@ -168,7 +168,7 @@ function markup({day,week,greet,icon}){
    <div class="va-left">
     <div class="va-over"><i></i>SYMBIO <b>/</b> 共生中枢</div>
     <h1>${greet}，<br>欢迎回来</h1><div class="va-date">${day} · ${week}</div>
-    <div id="vaTasks">${tasks.length?html(clip(tasks[0].title,21)):'当前没有进行中的任务'}</div>
+    <div id="vaTasks"><button data-va="agenda">今日优先级 ↗</button>${tasks.length?' · '+html(clip(tasks[0].title,12)):''}</div>
     <div class="va-actions">
       <button type="button" class="va-fill" data-act="new">${icon('plus')}新建任务</button>
       <button type="button" data-act="addmem">${icon('pen')}记录记忆</button>
@@ -288,6 +288,14 @@ function mount(ctx){
    if(op==='readHit'&&session?.results)answer('读第'+(Number(e.target.closest('[data-hit]').dataset.hit)+1)+'条')
    if(op==='editDraft'&&session?.draft)answer('打开草稿')
    if(op==='targetScene'&&session?.draft)answer(sc(e.target.closest('[data-target]').dataset.target))
+   if(op==='agenda'){
+     if(session)answer('今日优先级')
+     else talk(null,'今日优先级')
+   }
+   if(op==='runPlan'&&session?.proposal?.plan)answer('确认执行')
+   if(op==='stopPlan')answer('取消执行')
+   if(op==='rerun'&&session?.work?.plan)answer('重新核对')
+   if(op==='planDraft'&&session?.work?.plan)answer('第'+(Number(e.target.closest('[data-index]').dataset.index)+1)+'项起草跟进任务')
    if(op==='checkScene'&&session?.proposal)answer('确认查看')
    if(op==='summarize'&&session?.work)answer('梳理进度')
    if(op==='openScene'&&session?.work)openScene(session.work.scene)
