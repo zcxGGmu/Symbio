@@ -39,21 +39,25 @@ function clockAnswer(s,k){
 }
 function weatherIntent(s,k){
  const prev=s.weather
+ if(/(?:[一二三四五六七八九十\d]+天|一周)(?:之前|以后|前|后)|[一二三四五六七八九十\d]{2,}天/.test(k)&&/天气|气温|降水|下雨|下雪/.test(k))
+   return {error:'暂时只能核实未来一周内的天气。'}
+ k=k.replace(/(?:未来|接下来|最近|近|这)?(?:三|3)天/g,'近期')
+    .replace(/(?:未来|接下来|最近|近|这)?(?:七天|7天|一星期|一周)/g,'一周')
  const found=cities.filter(city=>k.includes(city))
  const explicit=/天气|气温|温度|下不下雨|下不下雪|下雨|下雪|降雨|降水|雨量|风速|风力|刮风|带伞|冷不冷|热不热|晴天|阴天|多云|有雨|有雪|会冷|会热|几度|空气质量|台风|暴雨|有雾|雾霾|湿度|weather|forecast/i.test(k)
- const when=k.match(/大后天|今天|明天|后天|今日|明日|今晚|明早|明晚|周末|星期六|星期日|星期天|周[六日天]|最近|近期|这几天|未来几天|现在/)?.[0]
+ const when=k.match(/大后天|今天|明天|后天|今日|明日|今晚|明早|明晚|周末|星期六|星期日|星期天|周[六日天]|一周|最近|近期|这几天|未来几天|现在/)?.[0]
  const period=k.match(/上午|下午|晚上|今晚|明早|明晚/)?.[0]
- const unsupported=/昨天|前天|上周|上个|去年|历史|大后天|下周|下个|下星期|未来[一二三四五六七八九十\d]+[天周]|一周|周[一二三四五]|星期[一二三四五]|[一二三四五六七八九十\d]+[月号日点]|台风|空气质量|湿度|雾霾|紫外线|预警|小时后/.test(k)
+ const unsupported=/昨天|前天|上周|上个|去年|历史|大后天|下周|下个|下星期|未来[一二三四五六七八九十\d]+[天周]|周[一二三四五]|星期[一二三四五]|[一二三四五六七八九十\d]+[月号日点]|台风|空气质量|湿度|雾霾|紫外线|预警|小时后/.test(k)
  // Reuse a city only when the entire follow-up consists of recognised weather terms.
  // Unrecognised place names must never inherit the previous city's coordinates.
- const rest=k.replace(/那么|那|请问|请|帮我|我问的是|我是说|我说的是|换成|换到|还有|看看|改成|重新查询|再查一次|再查|重试|查一下|查查/g,'')
-   .replace(/今天|明天|后天|今日|明日|上午|下午|晚上|明早|今晚|明晚|周末|周六|周日|周天|星期六|星期天|星期日|最近|近期|这几天|未来几天|现在/g,'')
+ const rest=k.replace(/那么|那|请问|请|帮我|我问的是|我是说|我说的是|换成|换到|还有|看看|改成|重新查询|再查一次|再查|重试|查询一下|查询|查一下|查查|查/g,'')
+   .replace(/今天|明天|后天|今日|明日|上午|下午|晚上|明早|今晚|明晚|周末|周六|周日|周天|星期六|星期天|星期日|一周|最近|近期|这几天|未来几天|现在/g,'')
    .replace(/天气|预报|气温|温度|下不下雨|下不下雪|下雨|下雪|降雨|降水|雨量|风速|风力|刮风|带伞|冷不冷|热不热|晴天|阴天|多云|有雨|有雪|会冷|会热|几度|暴雨|有雾|概率|大不大|多少|怎么样|如何|会不会|需不需要|要不要|适不适合|适合|可以|能不能|是否|户外|出去|出门|跑步|拍摄|拍视频|拍照|需要|会|要|的|呢|吧|吗|啊|有|去|还/g,'')
  const follow=prev&&(!rest||found.length&&/^(那|换|我问的是|我是说|我说的是|再查|改|还有|看看)/.test(k)||
    /^(那|那么|换成|我问的是|改成|还有)?[\u4e00-\u9fa5]{2,6}呢$/.test(k)&&!/^第/.test(k)||
    found.some(c=>rest===c||rest===c+'市')||unsupported&&k.length<=10)
  if(!explicit&&(!follow||/新闻|消息|搜索|联网|股价|汇率|航班|任务|记录|来源/.test(k)))return null
- if(unsupported)return {error:'这个时段或指标暂时不能核实。我可以查今天、明后天和周末的天气。'}
+ if(unsupported)return {error:'这个时段或指标暂时不能核实。我可以查今天、明后天、周末或未来一周的天气。'}
  const positive=found.filter(c=>!k.includes('不是'+c)&&!k.includes('不要'+c))
  if(positive.length>1)return {error:'请一次指定一个城市，我会逐个查询。'}
  const city=positive[0]||(!rest&&prev?.city)||''
@@ -71,7 +75,12 @@ async function facts(s,turn,text){
    return true
  }
  if(clockAnswer(s,k)){s.weather=s.report=null;return true}
- const confirmed=s.weather&&!s.weatherAllowed&&/^(确认查询|允许查询|允许查天气|同意查询|确认联网)$/.test(k)
+ const pending=s.waitWeather
+ s.waitWeather=false
+ const confirmed=pending&&s.weather?.city&&/^(?:好|好的|好啊|好呀|行|可以|允许|同意|确认|确认查询|允许查询|允许查天气|同意查询|确认联网|(?:请|帮我)?(?:查|查查|查询|查一下|查询一下|查天气|联网查)(?:吧|啊)?)$/.test(k)
+ if(pending&&/^(不|不要|不行|不允许|不同意|不用|别查了|算了)$/.test(k)){
+   s.weather=null;s.route='未联网';speak('好的，不查了。');return true
+ }
  const q=confirmed?s.weather:weatherIntent(s,k)
  if(!q){s.weather=s.report=null;return false}
  s.report=null
@@ -85,9 +94,12 @@ async function facts(s,turn,text){
  s.weather=q
  if(confirmed)s.weatherAllowed=true
  if(!s.weatherAllowed){
+   s.waitWeather=true
    s.route='等待联网确认'
-   factCard(s,'查询'+q.city+'天气','本次对话只向 Open-Meteo 发送所查城市的中心坐标和预报参数。','<button data-va="weather">允许查天气</button>')
-   speak('要联网查'+q.city+'的天气吗？本次对话只发送城市坐标和预报参数。同意的话，请按右侧按钮，或说出按钮上的文字。')
+   factCard(s,'查询'+q.city+'天气','说「可以」或点下方按钮。本次对话只向 Open-Meteo 发送城市中心坐标和预报参数。','<button data-va="weather">允许查天气</button>')
+   // Keep the response words out of the spoken prompt so the native echo filter
+   // can distinguish an interruption from the robot's own voice.
+   speak('要联网查'+q.city+'天气吗？请直接回答，或点右侧按钮。')
    return true
  }
  s.route='正在查询天气'
@@ -104,11 +116,12 @@ async function facts(s,turn,text){
     '<a href="'+html(r.url)+'" rel="noreferrer">Open-Meteo ↗</a> · '+html(r.checked.slice(11))+' 查询')
    r.card=s.card
    speak(r.text)
- }catch{
+ }catch(error){
    if(current(s,turn)){
      s.route='暂时无法核实'
-     factCard(s,q.city+'天气','未取得有效数据。请检查网络，或稍后再查。','<button data-va="retryWeather">重新查询</button>')
-     speak('这次没能核实'+q.city+'的天气，暂时无法确认。')
+     const reason=clip(error.message,100)||'天气服务暂不可用，请稍后再查。'
+     factCard(s,q.city+'天气',reason,'<button data-va="retryWeather">重新查询</button>')
+     speak(q.city+'的天气暂时无法确认。'+reason)
    }
  }
  return true

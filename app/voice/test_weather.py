@@ -1,4 +1,5 @@
 from datetime import datetime
+from threading import Event
 import unittest
 from unittest.mock import patch
 
@@ -26,6 +27,32 @@ class Forecast(unittest.TestCase):
         self.assertIn('南京明天小雨，2到10度，最高降水概率百分之81', read(fixture())['text'])
         self.assertIn('目前阴', read(fixture(), '近期')['text'])
         self.assertEqual([r['date'] for r in read(fixture(), '周末')['rows']], ['2026-01-03', '2026-01-04'])
+
+    def test_only_requested_dates_are_required(self):
+        d = fixture()
+        d['daily'] = {k: v[:3] for k, v in d['daily'].items()}
+        self.assertEqual(len(read(d, '近期')['rows']), 3)
+        d['daily']['temperature_2m_max'][2] = None
+        self.assertIn('南京目前', read(d, '今天')['text'])
+        with self.assertRaises(ValueError):
+            read(d, '近期')
+        self.assertEqual(len(read(fixture(), '一周')['rows']), 7)
+
+    def test_retry_is_bounded_and_respects_cancellation_and_rate_limit(self):
+        with patch.object(weather.subprocess, 'Popen') as open_url:
+            proc = open_url.return_value.__enter__.return_value
+            proc.returncode = 0
+            proc.communicate.side_effect = [(b'503', None), (b'{}200', None)]
+            self.assertEqual(weather.fetch('test', Event()), b'{}')
+            self.assertEqual(open_url.call_count, 2)
+            proc.communicate.side_effect = [(b'429', None)]
+            with self.assertRaisesRegex(ValueError, '过多'):
+                weather.fetch('test', Event())
+            cancelled = Event()
+            cancelled.set()
+            with self.assertRaisesRegex(ValueError, '取消'):
+                weather.fetch('test', cancelled)
+            self.assertEqual(open_url.call_count, 3)
 
     def test_hourly(self):
         d = fixture()

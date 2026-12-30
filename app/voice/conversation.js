@@ -202,6 +202,7 @@ async function answer(raw){
  if(name==='end'){end('对话已结束 · 麦克风关闭');return}
  const preview=s.preview
  if(name!=='repeat'){s.card='';s.route='';s.preview=null}
+ if(['stop','later','mute','draft'].includes(name)||/https?:\/\//i.test(text))s.waitWeather=false
  if(name==='stop'){s.lookup=s.retry=null;s.line='已暂停，请继续说。';listen();return}
  phase('thinking')
  deadline(s,37000)

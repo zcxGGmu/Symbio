@@ -52,6 +52,20 @@ def condition(value):
     return CONDITION[value]
 
 
+DAYS = ('今天', '明天', '后天', '近期', '一周', '周末', '周六', '周日')
+
+
+def offsets(day, today):
+    weekday = today.weekday()
+    return {'今天': [0], '明天': [1], '后天': [2], '近期': [0, 1, 2], '一周': list(range(7)),
+            '周末': list(range(max(0, 5-weekday), 7-weekday)),
+            '周六': [(5-weekday) % 7], '周日': [6-weekday]}[day]
+
+
+class Unavailable(ValueError):
+    pass
+
+
 def parse(data, city, day, period, now):
     lat, lon = CITIES[city]
     require(abs(number(data['latitude'], -90, 90)-lat) < .25 and
@@ -66,23 +80,21 @@ def parse(data, city, day, period, now):
         for field, unit in zip(fields.split(','), units):
             require(data[key+'_units'][field] == unit)
     stamp = datetime.strptime(c['time'], '%Y-%m-%dT%H:%M').replace(tzinfo=CN)
-    require(0 <= (now-stamp).total_seconds() <= 3600)
+    if not 0 <= (now-stamp).total_seconds() <= 3600:
+        raise Unavailable('天气数据时间异常或已过期，请稍后重试。')
     temp, sky = number(c['temperature_2m']), condition(c['weather_code'])
     wind = number(c['wind_speed_10m'], 0, 500)
     today = now.date()
-    days = []
-    for i in range(8):
+    indices = offsets(day, today)
+    rows = []
+    for i in indices:
         date = (today+timedelta(days=i)).isoformat()
         require(d['time'][i] == date)
         low, high = number(d['temperature_2m_min'][i]), number(d['temperature_2m_max'][i])
         require(low <= high)
-        days.append(dict(date=date, label=['今天', '明天', '后天'][i] if i < 3 else date[5:],
+        rows.append(dict(date=date, label=['今天', '明天', '后天'][i] if i < 3 else date[5:],
                          low=low, high=high, sky=condition(d['weather_code'][i]),
                          rain=number(d['precipitation_probability_max'][i], 0, 100)))
-    indices = {'今天': [0], '明天': [1], '后天': [2], '近期': [0, 1, 2],
-               '周末': list(range(max(0, 5-today.weekday()), 7-today.weekday())),
-               '周六': [(5-today.weekday()) % 7], '周日': [6-today.weekday()]}[day]
-    rows = [days[i] for i in indices]
     lines = [city]
     if 0 in indices and not period:
         lines.append(f'目前{sky}，约{temp:g}摄氏度，风速每小时{wind:g}公里。')
@@ -95,41 +107,76 @@ def parse(data, city, day, period, now):
             row.update(sky='', low=min(temperatures), high=max(temperatures),
                        rain=max(number(h['precipitation_probability'][j], 0, 100) for j in slots),
                        wind=max(number(h['wind_speed_10m'][j], 0, 500) for j in slots))
+        if day == '一周':
+            continue
         label = row['label'].replace('-', '月')+'日' if '-' in row['label'] else row['label']
         lines.append(f"{label}{period}{row['sky']}，{row['low']:g}到{row['high']:g}度，"
                      f"最高降水概率百分之{row['rain']:g}"+(f"，最高风速每小时{row['wind']:g}公里" if period else '')+'。')
+    if day == '一周':
+        low, high = min(r['low'] for r in rows), max(r['high'] for r in rows)
+        wet = max(rows, key=lambda r: r['rain'])
+        label = wet['date'][5:].replace('-', '月')+'日'
+        lines.append(f'未来七天{period}气温在{low:g}到{high:g}度之间。')
+        if wet['rain']:
+            lines.append(f"{label}降水概率最高，约百分之{wet['rain']:g}。")
+        else:
+            lines.append('预报降水概率均为零。')
+        lines.append('右侧可以查看逐日预报。')
     return dict(city=city, day=day, period=period, rows=rows, text=''.join(lines),
                 stamp=stamp.strftime('%m-%d %H:%M'), checked=now.strftime('%Y-%m-%d %H:%M'),
                 current=f'{temp:g}°C · {sky}', source='Open-Meteo')
 
 
-def lookup(query, cancel):
-    city, day, period = query['city'], query['day'], query['period']
-    require(city in CITIES and day in ('近期', '今天', '明天', '后天', '周六', '周日', '周末')
-            and (period == '' or period in PERIODS))
-    lat, lon = CITIES[city]
-    args = dict(latitude=lat, longitude=lon, current=CURRENT, daily=DAILY,
-                timezone='Asia/Shanghai', forecast_days=8)
-    if period:
-        args['hourly'] = HOURLY
-    url = 'https://api.open-meteo.com/v1/forecast?'+urlencode(args)
-    try:
-        with subprocess.Popen(['/usr/bin/curl', '-q', '--proto', '=https', '-fsS', '--max-time', '10',
-                               '--max-filesize', '100000', '--url', url], stdout=subprocess.PIPE,
-                              stderr=subprocess.DEVNULL) as proc:
+def fetch(url, cancel):
+    # A second request goes to the same approved endpoint only on transient failures.
+    for attempt in range(2):
+        if cancel.is_set():
+            raise Unavailable('查询已取消。')
+        with subprocess.Popen(['/usr/bin/curl', '-q', '--proto', '=https', '-sS', '--connect-timeout', '3',
+                               '--max-time', '5', '--max-filesize', '100000', '--write-out', '%{http_code}',
+                               '--url', url], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL) as proc:
             while True:
                 if cancel.is_set():
                     proc.kill()
-                    raise ValueError('查询已取消。')
+                    raise Unavailable('查询已取消。')
                 try:
                     raw, _ = proc.communicate(timeout=.15)
                     break
                 except subprocess.TimeoutExpired:
                     continue
-            if proc.returncode or len(raw) > 100000:
-                raise OSError()
+        if cancel.is_set():
+            raise Unavailable('查询已取消。')
+        status = raw[-3:] if not proc.returncode else b''
+        if status == b'200' and len(raw) <= 100003:
+            return raw[:-3]
+        if status == b'429':
+            raise Unavailable('天气服务请求过多，请稍后再查。')
+        transient = proc.returncode in (5, 6, 7, 18, 28, 52, 56) or status in (b'502', b'503', b'504')
+        if not attempt and transient:
+            continue
+        if proc.returncode == 28 or status == b'504':
+            raise Unavailable('连接天气服务超时，请检查网络后重试。')
+        if status:
+            raise Unavailable('天气服务暂不可用，请稍后再查。')
+        raise OSError()
+
+
+def lookup(query, cancel):
+    city, day, period = query['city'], query['day'], query['period']
+    require(city in CITIES and day in DAYS
+            and (period == '' or period in PERIODS))
+    lat, lon = CITIES[city]
+    args = dict(latitude=lat, longitude=lon, current=CURRENT, daily=DAILY,
+                timezone='Asia/Shanghai', forecast_days=max(offsets(day, datetime.now(CN).date()))+1)
+    if period:
+        args['hourly'] = HOURLY
+    url = 'https://api.open-meteo.com/v1/forecast?'+urlencode(args)
+    try:
+        raw = fetch(url, cancel)
         result = parse(json.loads(raw), city, day, period, datetime.now(CN))
         return dict(result, url=url)
+    except Unavailable:
+        raise
     except OSError:
         raise ValueError('没有取得天气数据，请检查网络后重试。') from None
     except (KeyError, TypeError, IndexError, ValueError, OverflowError, RecursionError):
