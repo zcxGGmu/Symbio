@@ -1,0 +1,62 @@
+<svg xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="title desc" width="1240" height="784" viewBox="0 0 1240 784">
+  <title id="title">共生的两种桌面构建与数据路径</title>
+  <desc id="desc">普通版与语音版各自运行本机服务。工作台使用本地存储，语音工具可连接指定的正式库，联网请求按用途发送。</desc>
+  <defs>
+    <linearGradient id="sky" x2="1" y2="1"><stop stop-color="#091628"/><stop offset="1" stop-color="#0d2230"/></linearGradient>
+    <marker id="tip" markerWidth="8" markerHeight="8" refX="5" refY="4" orient="auto"><path d="M0 1L6 4 0 7Z" fill="#819eba"/></marker>
+  </defs>
+  <rect width="1240" height="784" rx="24" fill="url(#sky)"/>
+  <g font-family="system-ui, 'PingFang SC', 'Microsoft YaHei', sans-serif">
+    <text x="36" y="51" font-size="25" font-weight="800" fill="#67ecdc">SYMBIO</text>
+    <text x="177" y="51" font-size="26" font-weight="650" fill="#f1f8ff">桌面架构与资料流向</text>
+    <text x="963" y="50" font-size="19" font-weight="550" fill="#bccde4">macOS   /   Apple Silicon</text>
+    <rect x="35" y="84" width="572" height="122" rx="15" fill="#11283e" stroke="#456598" stroke-width="1.5"/>
+    <text x="59" y="125" font-size="26" font-weight="650" fill="#90bcff">普通工作台</text>
+    <text x="475" y="123" font-size="23" font-weight="600" fill="#90bcff">18761</text>
+    <text x="59" y="168" font-size="21" font-weight="450" fill="#bccde4">AppKit · WebKit · 九个场景和统一会话</text>
+    <path d="M321 207v36" stroke="#819eba" stroke-width="2" fill="none" marker-end="url(#tip)"/>
+    <rect x="633" y="84" width="572" height="122" rx="15" fill="#11283e" stroke="#387977" stroke-width="1.5"/>
+    <text x="657" y="125" font-size="26" font-weight="650" fill="#67ecdc">语音工作台</text>
+    <text x="1073" y="123" font-size="23" font-weight="600" fill="#67ecdc">18764</text>
+    <text x="657" y="168" font-size="21" font-weight="450" fill="#bccde4">Swift · WebGL · 本机听写、问答和播报</text>
+    <path d="M919 207v36" stroke="#819eba" stroke-width="2" fill="none" marker-end="url(#tip)"/>
+    <rect x="35" y="250" width="1170" height="96" rx="15" fill="#113343" stroke="#407c85" stroke-width="1.5"/>
+    <text x="60" y="290" font-size="26" font-weight="650" fill="#f1f8ff">本机 Python 服务</text>
+    <text x="60" y="323" font-size="20" font-weight="500" fill="#67ecdc">127.0.0.1   /   app/server.py</text>
+    <text x="470" y="289" font-size="23" font-weight="600" fill="#f1f8ff">每个应用独立运行，复用工作台代码和场景接口</text>
+    <text x="470" y="322" font-size="20" font-weight="450" fill="#bccde4">校验资料区与请求，语音版另外加载工具和连接服务</text>
+    <path d="M222 347v42" stroke="#819eba" stroke-width="2" fill="none" marker-end="url(#tip)"/>
+    <rect x="35" y="396" width="374" height="172" rx="15" fill="#11283e" stroke="#3e5a85" stroke-width="1.5"/>
+    <text x="57" y="434" font-size="25" font-weight="650" fill="#90bcff">场景与任务</text>
+    <text x="57" y="473" font-size="20" font-weight="450" fill="#f1f8ff">desk.py  ·  learning.py</text>
+    <text x="57" y="506" font-size="20" font-weight="450" fill="#bccde4">任务版本、复盘和长期记忆</text>
+    <text x="57" y="539" font-size="20" font-weight="450" fill="#bccde4">笔记、书籍、投资和创作</text>
+    <path d="M222 569v39" stroke="#819eba" stroke-width="2" fill="none" marker-end="url(#tip)"/>
+    <rect x="35" y="615" width="374" height="132" rx="15" fill="#0a1b2c" stroke="#3e5a85" stroke-width="1.5"/>
+    <text x="57" y="653" font-size="23" font-weight="650" fill="#90bcff">各应用自己的资料库</text>
+    <text x="57" y="688" font-size="20" font-weight="450" fill="#f1f8ff">正式库与练习区分开</text>
+    <text x="57" y="720" font-size="20" font-weight="450" fill="#bccde4">JSON、SQLite、媒体文件</text>
+    <path d="M620 347v42" stroke="#819eba" stroke-width="2" fill="none" marker-end="url(#tip)"/>
+    <rect x="433" y="396" width="374" height="172" rx="15" fill="#11283e" stroke="#327271" stroke-width="1.5"/>
+    <text x="455" y="434" font-size="25" font-weight="650" fill="#67ecdc">语音工具</text>
+    <text x="455" y="473" font-size="20" font-weight="450" fill="#f1f8ff">tools.py  ·  flows.py  ·  study.py</text>
+    <text x="455" y="506" font-size="20" font-weight="450" fill="#bccde4">查进度、跨场景排序、联合研究</text>
+    <text x="455" y="539" font-size="20" font-weight="450" fill="#bccde4">核对范围、依据和版本</text>
+    <path d="M620 569v39" stroke="#819eba" stroke-width="2" fill="none" marker-end="url(#tip)"/>
+    <rect x="433" y="615" width="374" height="132" rx="15" fill="#0a1b2c" stroke="#327271" stroke-width="1.5"/>
+    <text x="455" y="653" font-size="23" font-weight="650" fill="#67ecdc">可选连接的正式库</text>
+    <text x="455" y="688" font-size="20" font-weight="450" fill="#f1f8ff">独立进程读取所选资料</text>
+    <text x="455" y="720" font-size="20" font-weight="450" fill="#bccde4">单次确认后新增或推进任务</text>
+    <path d="M1018 347v42" stroke="#819eba" stroke-width="2" fill="none" marker-end="url(#tip)"/>
+    <rect x="831" y="396" width="374" height="172" rx="15" fill="#11283e" stroke="#816d52" stroke-width="1.5"/>
+    <text x="853" y="434" font-size="25" font-weight="650" fill="#f7cb84">模型和网络请求</text>
+    <text x="853" y="473" font-size="20" font-weight="450" fill="#f1f8ff">ai_providers/  ·  voice/research.py</text>
+    <text x="853" y="506" font-size="20" font-weight="450" fill="#bccde4">统一会话与语音问答</text>
+    <text x="853" y="539" font-size="20" font-weight="450" fill="#bccde4">天气预报、搜索和公开网页</text>
+    <path d="M1018 569v39" stroke="#819eba" stroke-width="2" fill="none" marker-end="url(#tip)"/>
+    <rect x="831" y="615" width="374" height="132" rx="15" fill="#0a1b2c" stroke="#816d52" stroke-width="1.5"/>
+    <text x="853" y="653" font-size="23" font-weight="650" fill="#f7cb84">外部服务</text>
+    <text x="853" y="688" font-size="20" font-weight="450" fill="#f1f8ff">DSH  ·  Codex</text>
+    <text x="853" y="720" font-size="20" font-weight="450" fill="#bccde4">Open-Meteo、Exa、公开网站</text>
+  </g>
+</svg>

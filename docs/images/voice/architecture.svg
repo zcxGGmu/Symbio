@@ -1,0 +1,62 @@
+<svg xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="title desc" width="1240" height="784" viewBox="0 0 1240 784">
+  <title id="title">Symbio desktop builds and data paths</title>
+  <desc id="desc">Each build runs its own local server. Workspaces persist locally. Voice tools can access a linked library. External requests vary by purpose.</desc>
+  <defs>
+    <linearGradient id="sky" x2="1" y2="1"><stop stop-color="#091628"/><stop offset="1" stop-color="#0d2230"/></linearGradient>
+    <marker id="tip" markerWidth="8" markerHeight="8" refX="5" refY="4" orient="auto"><path d="M0 1L6 4 0 7Z" fill="#819eba"/></marker>
+  </defs>
+  <rect width="1240" height="784" rx="24" fill="url(#sky)"/>
+  <g font-family="system-ui, 'PingFang SC', 'Microsoft YaHei', sans-serif">
+    <text x="36" y="51" font-size="25" font-weight="800" fill="#67ecdc">SYMBIO</text>
+    <text x="177" y="51" font-size="26" font-weight="650" fill="#f1f8ff">Desktop architecture and data flow</text>
+    <text x="963" y="50" font-size="19" font-weight="550" fill="#bccde4">macOS   /   Apple Silicon</text>
+    <rect x="35" y="84" width="572" height="122" rx="15" fill="#11283e" stroke="#456598" stroke-width="1.5"/>
+    <text x="59" y="125" font-size="26" font-weight="650" fill="#90bcff">Standard workbench</text>
+    <text x="475" y="123" font-size="23" font-weight="600" fill="#90bcff">18761</text>
+    <text x="59" y="168" font-size="21" font-weight="450" fill="#bccde4">AppKit · WebKit · Nine workspaces and chat</text>
+    <path d="M321 207v36" stroke="#819eba" stroke-width="2" fill="none" marker-end="url(#tip)"/>
+    <rect x="633" y="84" width="572" height="122" rx="15" fill="#11283e" stroke="#387977" stroke-width="1.5"/>
+    <text x="657" y="125" font-size="26" font-weight="650" fill="#67ecdc">Voice workbench</text>
+    <text x="1073" y="123" font-size="23" font-weight="600" fill="#67ecdc">18764</text>
+    <text x="657" y="168" font-size="21" font-weight="450" fill="#bccde4">Swift · WebGL · Local speech and Qwen3</text>
+    <path d="M919 207v36" stroke="#819eba" stroke-width="2" fill="none" marker-end="url(#tip)"/>
+    <rect x="35" y="250" width="1170" height="96" rx="15" fill="#113343" stroke="#407c85" stroke-width="1.5"/>
+    <text x="60" y="290" font-size="26" font-weight="650" fill="#f1f8ff">Local Python server</text>
+    <text x="60" y="323" font-size="20" font-weight="500" fill="#67ecdc">127.0.0.1   /   app/server.py</text>
+    <text x="470" y="289" font-size="23" font-weight="600" fill="#f1f8ff">Separate processes share workspace code and APIs</text>
+    <text x="470" y="322" font-size="20" font-weight="450" fill="#bccde4">Check scope and requests. Voice adds tools and library access.</text>
+    <path d="M222 347v42" stroke="#819eba" stroke-width="2" fill="none" marker-end="url(#tip)"/>
+    <rect x="35" y="396" width="374" height="172" rx="15" fill="#11283e" stroke="#3e5a85" stroke-width="1.5"/>
+    <text x="57" y="434" font-size="25" font-weight="650" fill="#90bcff">Workspace services</text>
+    <text x="57" y="473" font-size="20" font-weight="450" fill="#f1f8ff">desk.py  ·  learning.py</text>
+    <text x="57" y="506" font-size="20" font-weight="450" fill="#bccde4">Task revisions and feedback</text>
+    <text x="57" y="539" font-size="20" font-weight="450" fill="#bccde4">Notes, books, research, video</text>
+    <path d="M222 569v39" stroke="#819eba" stroke-width="2" fill="none" marker-end="url(#tip)"/>
+    <rect x="35" y="615" width="374" height="132" rx="15" fill="#0a1b2c" stroke="#3e5a85" stroke-width="1.5"/>
+    <text x="57" y="653" font-size="23" font-weight="650" fill="#90bcff">App-specific storage</text>
+    <text x="57" y="688" font-size="20" font-weight="450" fill="#f1f8ff">Personal and practice areas</text>
+    <text x="57" y="720" font-size="20" font-weight="450" fill="#bccde4">JSON · SQLite · Media files</text>
+    <path d="M620 347v42" stroke="#819eba" stroke-width="2" fill="none" marker-end="url(#tip)"/>
+    <rect x="433" y="396" width="374" height="172" rx="15" fill="#11283e" stroke="#327271" stroke-width="1.5"/>
+    <text x="455" y="434" font-size="25" font-weight="650" fill="#67ecdc">Voice tools</text>
+    <text x="455" y="473" font-size="20" font-weight="450" fill="#f1f8ff">tools.py  ·  flows.py  ·  study.py</text>
+    <text x="455" y="506" font-size="20" font-weight="450" fill="#bccde4">Progress, plans and research</text>
+    <text x="455" y="539" font-size="20" font-weight="450" fill="#bccde4">Scope and version checks</text>
+    <path d="M620 569v39" stroke="#819eba" stroke-width="2" fill="none" marker-end="url(#tip)"/>
+    <rect x="433" y="615" width="374" height="132" rx="15" fill="#0a1b2c" stroke="#327271" stroke-width="1.5"/>
+    <text x="455" y="653" font-size="23" font-weight="650" fill="#67ecdc">Linked library (optional)</text>
+    <text x="455" y="688" font-size="20" font-weight="450" fill="#f1f8ff">Isolated reads of selected data</text>
+    <text x="455" y="720" font-size="20" font-weight="450" fill="#bccde4">Confirm each task write</text>
+    <path d="M1018 347v42" stroke="#819eba" stroke-width="2" fill="none" marker-end="url(#tip)"/>
+    <rect x="831" y="396" width="374" height="172" rx="15" fill="#11283e" stroke="#816d52" stroke-width="1.5"/>
+    <text x="853" y="434" font-size="25" font-weight="650" fill="#f7cb84">Models and web access</text>
+    <text x="853" y="473" font-size="20" font-weight="450" fill="#f1f8ff">ai_providers/  ·  voice/research.py</text>
+    <text x="853" y="506" font-size="20" font-weight="450" fill="#bccde4">Shared chat and voice Q&amp;A</text>
+    <text x="853" y="539" font-size="20" font-weight="450" fill="#bccde4">Forecasts, search and pages</text>
+    <path d="M1018 569v39" stroke="#819eba" stroke-width="2" fill="none" marker-end="url(#tip)"/>
+    <rect x="831" y="615" width="374" height="132" rx="15" fill="#0a1b2c" stroke="#816d52" stroke-width="1.5"/>
+    <text x="853" y="653" font-size="23" font-weight="650" fill="#f7cb84">External services</text>
+    <text x="853" y="688" font-size="20" font-weight="450" fill="#f1f8ff">DSH  ·  Codex</text>
+    <text x="853" y="720" font-size="20" font-weight="450" fill="#bccde4">Open-Meteo · Exa · Public sites</text>
+  </g>
+</svg>
