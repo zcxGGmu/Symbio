@@ -12,6 +12,7 @@ TTL = 600
 SCOPES = {}
 FIELDS = {
     'hubOpen': {'scenes'},
+    'hubTransfers': {'scenes'},
     'hubSnapshot': {'scope', 'cursor'},
     'hubResolve': {'scope', 'revision', 'id'},
     'hubClose': {'scope'},
@@ -36,10 +37,15 @@ def begin(d, now):
     desk.check(isinstance(names, list) and len(names) <= len(desk.SCENES)
                and all(isinstance(k, str) and k in desk.SCENES for k in names)
                and len(set(names)) == len(names), '请明确选择不重复的场景。')
+    root = identity()
+    if d['op'] == 'hubTransfers':
+        return dict(practice=d['practice'], choices=tasks.choices(names))
+    selected = tasks.select(names, d.get('transfers', []))
     key = secrets.token_hex(16)
     if len(SCOPES) >= 64:
         SCOPES.pop(next(iter(SCOPES)))
-    SCOPES[key] = dict(zone=d['practice'], root=identity(), expires=now+TTL, scenes=tuple(names))
+    SCOPES[key] = dict(zone=d['practice'], root=root, expires=now+TTL,
+                       scenes=tuple(names), transfers=selected)
     return dict(practice=d['practice'], scope=key, scenes=names, ttl=TTL)
 
 
@@ -86,14 +92,15 @@ def progress(d, scope):
 
 def action(d):
     op = d['op']
-    desk.check(op in FIELDS and set(d) == FIELDS[op] | {'op', 'practice'}
+    extra = {'transfers'} if op == 'hubOpen' and 'transfers' in d else set()
+    desk.check(op in FIELDS and set(d) == FIELDS[op] | {'op', 'practice'} | extra
                and type(d.get('practice')) is bool, '请核对进度操作和资料区。')
     with desk.LOCK:
         now = time.monotonic()
         for k in list(SCOPES):
             if SCOPES[k]['expires'] <= now:
                 del SCOPES[k]
-        if op == 'hubOpen':
+        if op in ('hubOpen', 'hubTransfers'):
             return begin(d, now)
         key = d['scope']
         scope = SCOPES.get(key) if isinstance(key, str) else None

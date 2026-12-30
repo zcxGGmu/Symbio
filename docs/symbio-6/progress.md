@@ -18,3 +18,9 @@
 新增本机 `hubOpen / hubSnapshot / hubResolve / hubClose`。本次范围由布尔资料区与显式场景组成，保存在进程内，最多十分钟。分页和跳转重新核对范围与可见记录版本。先排序再分页，每页二十项。没有读取权限的材料不进入列表，读取失败提供覆盖不完整标记。普通任务仅返回标题、状态、复查日及核对引用。无编辑、模型和调度入口。
 
 在干净副本运行 `python3 -B -m unittest test_hub_scope test_hub_contract test_hub_baseline test_desk test_books_dispatch voice.test_scenes test_workbench_packaging`，覆盖空库、切区、过期、目录替换、缺损、排序和分页。
+
+## H04 · 本次授权的协作进度
+
+选择多个场景后，可显式请求 `hubTransfers` 查看这些场景之间的方向、日期与编号，再把所选接收任务的 `id / rev` 交给 `hubOpen`。一次最多选 100 项。默认不带协作。只有书籍模块能核对的成对来源才折叠。通用任务的待验收、协作的待回执、授权失效和书籍新版分开显示。失效项不再返回来源方向和可用操作。原语音查询与正式库写入范围不变。
+
+离线验证以 `test_hub_handoffs` 为主，覆盖待接收、接收、验收、回执、退回、授权过期、研读新版本、跨两跳撤回、书库不可用与超范围选择。

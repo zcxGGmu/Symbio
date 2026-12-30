@@ -267,6 +267,13 @@ def _origin(letter):
                 label=_KINDS[kind][0],field=_PARTS[part]), t['source']
 
 
+def progress_sources(practice, refs):
+    """Return only current revision numbers for verified reading letters."""
+    with lib._database(dict(scene='read', practice=practice)) as db:
+        return {(r['kind'], r['id']): r['rev'] for r in _items(db)
+                if (r['kind'], r['id']) in refs}
+
+
 def _mail(d):
     with desk.LOCK, lib._database(d) as db:
         j = desk.journal()
