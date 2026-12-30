@@ -147,12 +147,12 @@ import WebKit
         }
         guard home, focused else {emit("failed","请先回到工作台首页。",id);return}
         if op == "authorize" || op == "begin" {stopPreview()}
-        if op == "authorize" {warm();authorize(id);return}
+        if op == "authorize" {authorize(id);return}
         if op == "begin" {
             guard !live.running,!live.isStarting else {emit("failed","已有一轮对话。",id);return}
             let mic = data["mic"] as? Bool == true
             ticket = id
-            warm()
+            if data["offline"] as? Bool == true {warm()}
             #if QA
             qaBegin(mic)
             #else
@@ -173,7 +173,7 @@ import WebKit
             trace("narrator",voice)
             #endif
             live.say(text,clip:-1)
-        case "ask": if !text.isEmpty && text.count <= 6000 {live.think(text)}
+        case "ask": if !text.isEmpty && text.count <= 6000 {warm();live.think(text)}
         case "interrupt": live.interrupt(text)
         case "submit": live.submit()
         default:break

@@ -58,7 +58,7 @@ function feedback(item,op){
 }
 async function offer(items,gate){
  const ctx=desk
- if(!ctx||(!armed()&&!exercise)||session||permission||!gate()||chat.phase!=='idle'||$('vaText').value.trim())return
+ if(!ctx||ChatPicker.isOpen()||(!armed()&&!exercise)||session||permission||!gate()||chat.phase!=='idle'||$('vaText').value.trim())return
  const box=$('vaHost').getBoundingClientRect()
  if(box.top+box.height*.6<0||box.top+box.height*.4>innerHeight)return
  const candidate=items.find(i=>i.key===exercise?.key)||
@@ -197,7 +197,7 @@ function markup({day,week,greet,icon}){
        <button type="button" data-va="end">结束</button>
      </form>
    </div>
-   <div class="va-foot"><button id="vaModel" data-va="model" aria-label="对话模型与隐私"></button><span id="vaLocal"></span><div class="va-sound">
+   <div class="va-foot"><button id="vaModel" data-va="model" aria-haspopup="dialog" aria-expanded="false"></button><span id="vaLocal"></span><div class="va-sound">
     <button type="button" id="vaSpeaker" data-va="voices" aria-haspopup="dialog">${speakerIcon}<b></b> ▾</button>
     <button type="button" data-va="motion" title="切换粒子动效"></button></div></div>
  </section>`
@@ -214,11 +214,17 @@ function paint(){
  $('vaSpeaker').hidden=!!s
  $('vaSpeaker').querySelector('b').textContent=chosenSpeaker[1]
  $('vaSpeaker').title='试听和选择声音 · '+chosenSpeaker[2]
- $('vaModel').hidden=!!s
- $('vaModel').textContent=modelName(voiceChoices.get(desk.zone))+' ▾'
- $('vaModel').title='对话模型与隐私 · '+modelName(voiceChoices.get(desk.zone))
+ const model=$('vaModel'),choice=s?s.choice:voiceChoices.get(desk.zone)
+ const title=modelName(choice)
+ model.title='选择模型和智能体 · '+title+(choice?.effort?' · '+choice.effort:'')
+ model.setAttribute('aria-label',model.title)
+ model.disabled=!!permission||!!s&&!s.ready
+ if(model.dataset.name!==title){
+   model.dataset.name=title
+   model.innerHTML=(choice?ChatPicker.logo(choice.backend):'')+'<b>'+html(title)+'</b> ▾'
+ }
  $('vaLocal').hidden=!s
- $('vaLocal').textContent=s?.fallback?'已切换到系统语音':s?.route||(s?.item?'本机工作记录':modelReady?'本机处理 · Qwen3':'本机处理')
+ $('vaLocal').textContent=s?.fallback?'已切换到系统语音':s?.route||(s?.item?'本机工作记录':s?.choice?providerName(s.choice)+' · 待提问':modelReady?'本机处理 · Qwen3':'本机处理')
  el('mic').disabled=!!s&&!s.ready
  el('motion').textContent=still?'恢复动效':'暂停动效'
  el('arm').textContent=armed()?'主动语音已开启 · 暂停':'开启主动语音'
@@ -246,6 +252,10 @@ function mount(ctx){
  desk=ctx
  if(!ctx)return
  const root=$('vaDesk'),input=$('vaText'),opts={signal:ctx.signal}
+ loadVoiceModels(ctx)
+ ctx.signal.addEventListener('abort',()=>{
+   if(root.querySelector('#vaModel')?.getAttribute('aria-expanded')==='true')ChatPicker.close()
+ },{once:true})
  if(!ctx.enabled())arms.delete(ctx.zone)
  still=matchMedia('(prefers-reduced-motion: reduce)').matches||document.documentElement.classList.contains('reduce-motion')
  try{still=still||localStorage.getItem('symbio.voice.still')==='1'}catch{}

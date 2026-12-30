@@ -4,7 +4,7 @@ let still=false,dialog=false,stage,desk=null,session=null,permission=null,modelR
 let lastMessage='',fallTimer
 const isOpen=()=>!!session?.ready
 const bridge=(id,op,text='',mic=false,voice=chosenSpeaker[0])=>
- window.webkit.messageHandlers.voice.postMessage({id,op,text,mic,voice})
+ window.webkit.messageHandlers.voice.postMessage({id,op,text,mic,voice,offline:desk&&voiceChoices.get(desk.zone)===null})
 let sequence=0
 const nextID=()=>Date.now().toString(36)+'-'+(++sequence)
 const clean=s=>String(s||'').replace(/[<>|]/g,' ').replace(/\s+/g,' ').trim()
@@ -123,7 +123,7 @@ async function verify(s,turn){
  return items
 }
 function begin(item,mic,{automatic=false,gate=()=>true,text='',trial=false}={}){
- if(!desk?.current()||session||permission||!gate()||document.querySelector('dialog[open]'))return
+ if(!desk?.current()||session||permission||ChatPicker.isOpen()||!gate()||document.querySelector('dialog[open]'))return
  clearTimeout(fallTimer)
  const s=session={id:nextID(),zone:desk.zone,choice:voiceChoices.get(desk.zone),confirmed:[],item,automatic,gate,trial,text,requestMic:mic,turn:0,history:[],partial:'',mic:false,ready:false,
    line:'',heard:'',duplex:false,typing:false,announced:false}
@@ -235,6 +235,7 @@ async function answer(raw){
    case 'fix':speak(rows.slice(0,2).map((r,i)=>`第${i+1}项，${clip(r.fix,60)||'没有记录调整'}。`).join(''));break
    case 'short':speak(`${p.count} 次验收都标记了“${clip(p.topic,35)}”。${p.rule?'建议，'+clip(p.rule,60):'可以先核对两次记录。'}`);break
    case 'advice':if(p.rule){speak(`可以试试这个做法。${clip(p.rule,95)}${p.except?' 例外是，'+clip(p.except,42):''}${s.item.readOnly?'':' 要起草一条候选经验吗？'}`);break}
+     if(s.choice)return previewModel(s,turn,text)
      ask(s);break
    case 'draft':
      if(s.item.readOnly){speak('这次是只读连接。我可以解释依据，需要保存时请回原工作台确认。');break}

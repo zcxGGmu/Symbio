@@ -1,59 +1,80 @@
-// A choice is scoped to this window and zone. Only confirmed turns enter remote history.
+// The home robot is a separate scene in the shared preferences. Local speech
+// synthesis does not dictate which backend receives an approved question.
 const voiceChoices=new Map()
+const offlineKey=zone=>'symbio.voice.offline.'+(zone?'practice':'main')
+const offlineModel={backend:'local',model:'Qwen3',effort:'offline'}
+const providerName=choice=>choice?(choice.backend==='codex'?'Codex':'DSH'):'本机'
 function modelName(choice){
- return choice?(choice.backend==='codex'?'Codex':'DSH')+' · '+choice.model:'本机 · Qwen3'
+ return providerName(choice)+(choice?(choice.model?' · '+choice.model:''):' · Qwen3')
+}
+function preferred(zone){
+ try{if(localStorage.getItem(offlineKey(zone))==='1')return null}catch{}
+ return AiPanel.preference('voice',zone)
+}
+function resolveVoice(pref,groups){
+ if(!pref)return null
+ const group=groups.find(g=>g.id===pref.backend)
+ const model=group?.models.find(m=>m.id===(pref.model||group.model))||(!pref.model&&group?.models[0])
+ if(!model)return {...pref,error:group?.error||'所选模型不可用，请点击左下角重新选择。'}
+ const effort=model.efforts.includes(pref.effort)?pref.effort:model.effort
+ return {backend:group.id,model:model.id,effort,revision:group.revision}
+}
+function loadVoiceModels(ctx){
+ const pref=preferred(ctx.zone)
+ voiceChoices.set(ctx.zone,pref)
+ ctx.models=api('voiceModels',{},ctx.zone).then(v=>v.groups).catch(()=>[]).then(groups=>{
+   if(ctx.current()&&voiceChoices.get(ctx.zone)===pref){
+     voiceChoices.set(ctx.zone,resolveVoice(pref,groups))
+     paint()
+   }
+   return groups
+ })
+}
+function sceneChoices(groups,zone){
+ const models=[]
+ for(const scene of Object.keys(S.scenes)){
+   const pref=AiPanel.preference(scene,zone)
+   if(!pref.model)continue
+   const source=resolveVoice(pref,groups)
+   if(source.error)continue
+   const group=groups.find(g=>g.id===source.backend)
+   const row=group.models.find(m=>m.id===source.model)
+   models.push({...row,id:sc(scene)+' · '+modelName(source),effort:source.effort,source})
+ }
+ return models
 }
 async function chooseVoiceModel(){
- const ctx=desk
- if(!ctx||session||permission)return
- ctx.show('对话模型与隐私','layers',
-   '<div id="vaSettings"><p class="hpara">语音识别和播报留在本机。工作台模型每轮发送前可核对文字，最多附上本次对话已确认的两轮问答。不会附加观察记录、场景资料或录音。天气和公开检索另行确认。</p>'+
-   '<label>普通问答<select id="vaProvider"><option value="local">本机 · Qwen3（离线）</option></select></label>'+
-   '<label hidden>推理强度<select id="vaEffort"></select></label>'+
-   '<p id="vaSettingsInfo" class="hpara">正在读取工作台模型…</p>'+
-   '<div class="hactions"><button class="hbtn hmain" id="vaApply">本次使用</button></div></div>')
- const provider=$('vaProvider'),effort=$('vaEffort'),info=$('vaSettingsInfo')
- const options=new Map()
+ const ctx=desk,anchor=$('vaModel')
+ if(!ctx||permission||!anchor||session&&!session.ready)return
+ if(ChatPicker.isOpen()){ChatPicker.close(true);return}
+ const {groups}=await api('voiceModels',{},ctx.zone).catch(()=>({groups:[]}))
+ if(!ctx.current()||!anchor.isConnected||permission||session&&!session.ready)return
+ const copies=sceneChoices(groups,ctx.zone)
+ const menu=[...groups,{id:'local',name:'本机',models:[{id:'Qwen3',efforts:['offline'],effort:'offline'}]}]
+ if(copies.length)menu.push({id:'scene',name:'场景',models:copies})
+ if(!groups.length)message('暂时无法读取模型目录，请重试。仍可手动选择本机问答。')
  const active=voiceChoices.get(ctx.zone)
- function add(group,model,pref,label){
-   const value=String(options.size)
-   options.set(value,{group,model,pref})
-   provider.add(new Option(label,value))
-   if(!pref&&group.id===active?.backend&&model.id===active.model)provider.value=value
- }
- function update(){
-   const row=options.get(provider.value)
-   effort.parentNode.hidden=!row
-   if(!row)return
-   const {model,pref}=row
-   effort.replaceChildren(...model.efforts.map(id=>new Option(({default:'工作台默认',low:'低',medium:'中',high:'高'})[id]||id,id)))
-   const level=pref?.effort||(model.id===active?.model?active.effort:null)
-   effort.value=model.efforts.includes(level)?level:model.effort
- }
- provider.onchange=update
- $('vaApply').onclick=()=>{
-   if(!ctx.current())return
-   const row=options.get(provider.value)
-   if(row){
-     const {group,model}=row
-     voiceChoices.set(ctx.zone,{backend:group.id,model:model.id,effort:effort.value,revision:group.revision})
-   }else voiceChoices.delete(ctx.zone)
-   $('hmodal').close()
-   message('普通问答使用'+modelName(voiceChoices.get(ctx.zone))+'。')
- }
- try{
-   const {groups}=await api('voiceModels',{},ctx.zone)
-   if(!ctx.current()||!provider.isConnected)return
-   for(const scene of Object.keys(S.scenes)){
-     const pref=AiPanel.preference(scene,ctx.zone)
-     const group=groups.find(g=>g.id===pref.backend)
-     const model=group?.models.find(m=>m.id===pref.model)
-     if(model)add(group,model,pref,sc(scene)+' · '+group.name+' · '+model.id)
+ ChatPicker.open(anchor,menu,active||offlineModel,pick=>{
+   if(!ctx.current()||permission)return false
+   if(pick.backend==='scene'){
+     const copy=copies.find(m=>m.id===pick.model)
+     if(!copy)return false
+     pick={...copy.source,effort:pick.effort}
    }
-   for(const group of groups)for(const model of group.models)add(group,model,null,group.name+' · '+model.id)
-   info.textContent=groups.map(g=>g.error).filter(Boolean).join(' ')+' 选择仅在本次运行的当前资料区有效。'
-   update()
- }catch{info.textContent='工作台模型目录暂时不可用。你仍可选择本机问答。'}
+   const choice=pick.backend==='local'?null:resolveVoice(pick,groups)
+   if(choice&&(choice.error||!AiPanel.select('voice',ctx.zone,choice.backend,choice)))return false
+   try{localStorage.setItem(offlineKey(ctx.zone),choice?'0':'1')}catch{}
+   voiceChoices.set(ctx.zone,choice)
+   const note='普通问答使用'+modelName(choice)+'。'
+   if(session){
+     const s=session
+     if(s.ready)interrupt()
+     s.choice=choice;s.confirmed=[];s.history=[];s.preview=null;s.card='';s.stream=''
+     s.route='已切换模型';s.line=note;s.waitWeather=false;s.fallback=false;s.soundError=false
+     paint()
+   }else message(note)
+   ctx.activity()
+ })
 }
 function modelText(raw){
  const text=String(raw||'').replace(/<think>[\s\S]*?(?:<\/think>|$)/gi,'').replace(/<[^>]*>/g,'').replace(/[*#_`~]/g,'')
@@ -61,6 +82,15 @@ function modelText(raw){
   '我只能提供建议。实际保存需要你在工作台确认。':text
 }
 async function previewModel(s,turn,question,history=s.confirmed){
+ const groups=await desk.models
+ if(!current(s,turn))return
+ if(!s.choice.model||s.choice.error)s.choice=resolveVoice(s.choice,groups)
+ if(s.choice.error){
+   s.route='模型不可用'
+   factCard(s,providerName(s.choice)+' 未发送',s.choice.error)
+   speak('当前模型不可用，请在左下角选择其他模型。')
+   return
+ }
  const data={...s.choice,question,history:history.slice(-2)}
  s.route='核对模型'
  paint()
@@ -74,12 +104,12 @@ async function previewModel(s,turn,question,history=s.confirmed){
    factCard(s,modelName(s.choice),[r.provider,r.host,r.reasoningEffort].filter(Boolean).join(' · '),
      '<div class="va-review">'+html(view.prompt)+'</div><div class="va-actions"><button data-va="approve">确认发送</button>'+
      (data.history.length?'<button data-va="omit">仅本题</button>':'')+'</div><details><summary>查看系统指令</summary>'+html(view.instructions)+'</details>')
-   speak('请核对右侧要发给工作台模型的文字。同意后请点击按钮，或说出按钮上的文字。')
+   speak('要发给'+providerName(s.choice)+'吗？请核对右侧文字，点击按钮或说出按钮上的文字。')
  }catch(e){
    if(!current(s,turn))return
    s.route='模型不可用'
    factCard(s,'未发送',clip(e.message,120))
-   speak('没有取得可用的模型预览，请结束对话后检查模型设置。')
+   speak('没有取得可用的模型预览，请在左下角检查模型设置。')
  }
 }
 async function sendModel(s,turn,preview){

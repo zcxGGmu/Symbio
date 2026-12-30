@@ -22,6 +22,7 @@ def main():
         if qa:
             engine.status = lambda: dict(configured=False, error='离线验证')
             os.environ['CODEX_HOME'] = temp
+            engine.dsh_route.DESKTOP = Path(temp)
         import server
         from voice.source import Source
         server.ASSETS.update({

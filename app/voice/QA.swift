@@ -86,6 +86,12 @@ extension SymbioVoice{
       _=await js("document.querySelector('#vaVoices input[value=\(selected)]').click();document.getElementById('vaSaveSpeaker').click();true")
       await wait("!document.querySelector('#hmodal').open")
       _=await js("document.querySelector('[data-va=demo]').click();document.querySelector('[data-allow=mic]').click();true")
+      await wait("practice&&document.querySelector('#vaCaption').textContent.includes('两项练习')",12)
+      // Use the same explicit offline choice as a user. No model account is needed for QA.
+      _=await js("document.querySelector('#vaModel').click();true")
+      await wait("!!document.querySelector('.mp-rail [title=本机]')")
+      _=await js("document.querySelector('.mp-rail [title=本机]').click();document.querySelector('.mp-list [role=option]').click();ChatPicker.close();true")
+      await wait("document.querySelector('#vaModel').textContent.includes('Qwen3')")
       await wait("document.querySelector('#vaDesk')?.dataset.phase==='speaking'",32)
       await pause(0.26)
       await snap("speaking")
