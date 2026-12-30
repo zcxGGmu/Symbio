@@ -43,24 +43,27 @@ function weatherIntent(s,k){
  const explicit=/天气|气温|温度|下不下雨|下不下雪|下雨|下雪|降雨|降水|雨量|风速|风力|刮风|带伞|冷不冷|热不热|晴天|阴天|多云|有雨|有雪|会冷|会热|几度|空气质量|台风|暴雨|有雾|雾霾|湿度|weather|forecast/i.test(k)
  const when=k.match(/大后天|今天|明天|后天|今日|明日|今晚|明早|明晚|周末|星期六|星期日|星期天|周[六日天]|最近|近期|这几天|未来几天|现在/)?.[0]
  const period=k.match(/上午|下午|晚上|今晚|明早|明晚/)?.[0]
- const follow=prev&&(found.some(c=>k===c||k===c+'市')||/^(那|那么|换成|换到|再查|还有|看看|我问的是|我是说|我说的是|查一下|帮我查|请查)?(今天|明天|后天|现在|上午|下午|晚上|明早|今晚|明晚|周末|周六|周日|星期六|星期天|星期日|最近|这几天|[\u4e00-\u9fa5]{2,5}市?呢|重试|再查一次)?(上午|下午|晚上)?(呢|吧|啊|怎么样|如何|适合.{0,8}吗)?$/.test(k)||
-    found.length&&/^(那|换|我问的是|我是说|我说的是|再查|改|还有|看看)/.test(k)&&!/新闻|消息|最近发生|搜索/.test(k)||/适合.*(拍|出门|户外|跑步)|要.*伞/.test(k))
- if(!explicit&&!follow)return null
- if(/昨天|前天|上周|上个|去年|历史|大后天|下周|下个|下星期|周[一二三四五]|星期[一二三四五]|[一二三四五六七八九十\d]+[月号日]|台风|空气质量|湿度|雾霾|紫外线|预警|小时后/.test(k))
-   return {error:'这个时段或指标暂时不能核实。我可以查今天、明后天和周末的天气。'}
- if(found.length>1&&!/不是/.test(k))return {error:'请一次指定一个城市，我会逐个查询。'}
- const change=/^(那|那么|换成|我问的是|我是说|我说的是|改成|还有)/.test(k)
- const place=k.replace(/请问|帮我|查一下|看看|查查|那|明天|今天|后天|最近|现在|周末|这几天|下午|上午|晚上|的/g,'').match(/^(.{2,8})天气/)?.[1]
- const unknown=!found.length&&(!prev?.city||place||change&&!when&&!period&&!/雨|雪|伞|风|出门|户外/.test(k)||
-   /[\u4e00-\u9fa5]{2,}市|^.{2,5}呢$/.test(k)&&!when&&!period&&!explicit&&!/再查一次/.test(k))
- const city=unknown?'':found.find(c=>!k.includes('不是'+c))||prev?.city
+ const unsupported=/昨天|前天|上周|上个|去年|历史|大后天|下周|下个|下星期|未来[一二三四五六七八九十\d]+[天周]|一周|周[一二三四五]|星期[一二三四五]|[一二三四五六七八九十\d]+[月号日点]|台风|空气质量|湿度|雾霾|紫外线|预警|小时后/.test(k)
+ // Reuse a city only when the entire follow-up consists of recognised weather terms.
+ // Unrecognised place names must never inherit the previous city's coordinates.
+ const rest=k.replace(/那么|那|请问|请|帮我|我问的是|我是说|我说的是|换成|换到|还有|看看|改成|重新查询|再查一次|再查|重试|查一下|查查/g,'')
+   .replace(/今天|明天|后天|今日|明日|上午|下午|晚上|明早|今晚|明晚|周末|周六|周日|周天|星期六|星期天|星期日|最近|近期|这几天|未来几天|现在/g,'')
+   .replace(/天气|预报|气温|温度|下不下雨|下不下雪|下雨|下雪|降雨|降水|雨量|风速|风力|刮风|带伞|冷不冷|热不热|晴天|阴天|多云|有雨|有雪|会冷|会热|几度|暴雨|有雾|概率|大不大|多少|怎么样|如何|会不会|需不需要|要不要|适不适合|适合|可以|能不能|是否|户外|出去|出门|跑步|拍摄|拍视频|拍照|需要|会|要|的|呢|吧|吗|啊|有|去|还/g,'')
+ const follow=prev&&(!rest||found.length&&/^(那|换|我问的是|我是说|我说的是|再查|改|还有|看看)/.test(k)||
+   /^(那|那么|换成|我问的是|改成|还有)?[\u4e00-\u9fa5]{2,6}呢$/.test(k)&&!/^第/.test(k)||
+   found.some(c=>rest===c||rest===c+'市')||unsupported&&k.length<=10)
+ if(!explicit&&(!follow||/新闻|消息|搜索|联网|股价|汇率|航班|任务|记录|来源/.test(k)))return null
+ if(unsupported)return {error:'这个时段或指标暂时不能核实。我可以查今天、明后天和周末的天气。'}
+ const positive=found.filter(c=>!k.includes('不是'+c)&&!k.includes('不要'+c))
+ if(positive.length>1)return {error:'请一次指定一个城市，我会逐个查询。'}
+ const city=positive[0]||(!rest&&prev?.city)||''
  const day=({最近:'近期',近期:'近期',这几天:'近期',未来几天:'近期',现在:'今天',今日:'今天',今晚:'今天',明日:'明天',明早:'明天',明晚:'明天',星期六:'周六',星期日:'周日',星期天:'周日',周天:'周日'})[when]||when||
     (prev?.day&&(!explicit||!found.length)?prev.day:period?'今天':'近期')
  return {city,day,period:({明早:'上午',今晚:'晚上',明晚:'晚上'})[period]||period||(!when&&!explicit?prev?.period:'')||''}
 }
 async function facts(s,turn,text){
  const k=text.replace(/[^\p{L}\p{N}]/gu,'')
- if(s.report&&/来源|什么时候(更新|查)|几点(更新|查)|数据时间|哪来的|什么时候的|从哪/.test(k)){
+ if(s.report&&!/新闻|消息|搜索/.test(k)&&/来源|什么时候(更新|查)|几点(更新|查)|数据时间|哪来的|什么时候的|从哪/.test(k)){
    const r=s.report
    s.route='天气预报'
    s.card=r.card
@@ -75,7 +78,8 @@ async function facts(s,turn,text){
  if(q.error||!q.city){
    s.weather=q.error?null:q
    s.route='需要确认地点或时间'
-   speak(q.error||'请告诉我具体城市，例如南京、上海或杭州。我不会读取你的位置。')
+   factCard(s,'请确认查询范围','支持 '+cities.length+' 座城市。','<details><summary>查看城市</summary>'+html(cities.join('、'))+'</details>')
+   speak(q.error||'我没能确认具体城市，请说右侧列表中的城市名，例如南京。')
    return true
  }
  s.weather=q

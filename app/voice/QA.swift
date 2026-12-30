@@ -86,7 +86,7 @@ extension SymbioVoice{
       if FileManager.default.fileExists(atPath:artifacts.appendingPathComponent("live-weather").path){
         await feed("最近南京天气如何？")
         await wait("!!document.querySelector('[data-va=weather]')",8)
-        _=await js("document.querySelector('[data-va=weather]').click();true")
+        await feed("确认查询。")
         for (question,city) in [("","南京"),("明天呢？","南京"),("那上海呢？","上海")] {
           if !question.isEmpty {await feed(question)}
           let expected = question.isEmpty ? "南京目前" : city+"明天"

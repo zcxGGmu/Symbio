@@ -17,7 +17,7 @@ def run():
         live = os.environ.get('SYMBIO_TEST_WEATHER') == '1'
         if live:
             (Path(tmp)/'live-weather').touch()
-        cases = CASES + (['最近南京天气如何？', '明天呢？', '那上海呢？'] if live else [])
+        cases = CASES + (['最近南京天气如何？', '确认查询。', '明天呢？', '那上海呢？'] if live else [])
         search = os.environ.get('SYMBIO_TEST_SEARCH') == '1'
         if search:
             (Path(tmp)/'live-search').touch()

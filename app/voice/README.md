@@ -66,7 +66,7 @@ python3 -B app/voice/test_ui.py
 python3 -B app/voice/test_ui.py --orbit
 bash app/voice/build.sh qa
 python3 -B app/voice/test_native.py
-# 额外进行三轮真实天气查询，仅发送预设的南京、上海坐标和预报参数
+# 用语音确认并额外进行三轮真实天气查询，仅发送预设的南京、上海坐标和预报参数
 SYMBIO_TEST_WEATHER=1 python3 -B app/voice/test_native.py
 # 加入固定的人工智能新闻查询及 Open-Meteo 文档读取
 SYMBIO_TEST_WEATHER=1 SYMBIO_TEST_SEARCH=1 python3 -B app/voice/test_native.py
