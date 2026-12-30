@@ -7,11 +7,12 @@ import json
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 import server
+import base64
 import engine
 import invest_store
 import desk
 import tempfile
-from voice.test_source import pair, select, Source
+from voice.test_source import pair, Source
 import test_observation_ui
 from voice import pack
 from voice.tools import Tools
@@ -67,9 +68,10 @@ if __name__ == '__main__':
             desk.action(dict(op='knowledgeAdd', scene='review', title='合成产业建设记录', body='生产线仍在建设阶段。'))
             with invest_store.connect(root=root) as db:
                 db.execute("INSERT INTO instruments VALUES ('X','合成产业','CNY','stock','test','2026-01-08',1)")
-        VoiceTest.fixture=Source()
+        settings=Path(tmp)/'link.json'
+        Source(settings).select(base64.b64encode(str(root).encode()).decode(), remember=True)
+        VoiceTest.fixture=Source(settings)
         server.ThreadingHTTPServer.voice_tools=LocalCards(VoiceTest.fixture)
-        select(VoiceTest.fixture,root)
         orbit = sys.argv[1:] == ['--orbit']
         client = 'test_orbit.cjs' if orbit else 'test_ui.cjs'
         test_observation_ui.run(handler=VoiceTest, client=HERE/client, scene_reads=orbit)

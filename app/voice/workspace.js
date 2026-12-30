@@ -1,5 +1,5 @@
 const arms=new Set(),reminders=new Set()
-let exercise=null,sourceId='',accepted=null,remembered=false,linkInitialized=false
+let exercise=null,sourceId='',accepted=null,remembered=false,linkInitialized=false,restoring=false
 function count(n){
  accepted=n
  if($('vaCount'))$('vaCount').textContent=String(n)
@@ -8,6 +8,7 @@ async function library(status){
  if(!desk?.current()||desk.zone||dirty||busy||pending)return
  if(status==='forget-error'){message('无法清除已记住的连接，请检查语音版目录权限。');return}
  linkInitialized=true
+ restoring=false
  remembered=status.startsWith('saved-')
  if(remembered)status=status.slice(6)
  const linked=/^[a-f0-9]{64}$/.test(status)
@@ -168,6 +169,7 @@ function markup({day,week,greet,icon}){
    linkInitialized=true
    sourceId=S.voiceConnection?.key||''
    remembered=!!S.voiceConnection?.remembered
+   restoring=!!sourceId
  }
  const linked=!practice&&sourceId
  const completed=linked?accepted??'…':S.tasks.filter(t=>t.state==='已验收'&&t.scene==='video'&&!t.blocked).length
@@ -268,6 +270,14 @@ function mount(ctx){
  if(!ctx)return
  const root=$('vaDesk'),input=$('vaText'),opts={signal:ctx.signal}
  loadVoiceModels(ctx)
+ if(restoring&&ctx.source){
+   // Read the counter once without arming speech or changing observation preferences.
+   ctx.list(false).then(()=>{
+     if(ctx.current())restoring=false
+   }).catch(error=>{
+     if(ctx.current()){count('—');message(error.message)}
+   })
+ }
  ctx.signal.addEventListener('abort',()=>{
    if(root.querySelector('#vaModel')?.getAttribute('aria-expanded')==='true')ChatPicker.close()
  },{once:true})
