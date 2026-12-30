@@ -5,7 +5,7 @@ import time
 
 import desk
 from observation import fingerprint
-from . import tasks
+from . import edits, tasks
 
 PAGE = 20
 TTL = 600
@@ -92,6 +92,8 @@ def progress(d, scope):
 
 def action(d):
     op = d['op']
+    if op in edits.FIELDS:
+        return edits.action(d, identity)
     extra = {'transfers'} if op == 'hubOpen' and 'transfers' in d else set()
     desk.check(op in FIELDS and set(d) == FIELDS[op] | {'op', 'practice'} | extra
                and type(d.get('practice')) is bool, '请核对进度操作和资料区。')

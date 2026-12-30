@@ -1,0 +1,26 @@
+#shome #hcontent [data-home=projects]{color:var(--jadeH);font-weight:550}
+#shome #hmodal:has(#commitments){width:min(720px,95vw)}
+#shome #commitments{font-size:calc(13.5px + var(--font-delta));line-height:1.6;overflow-wrap:anywhere}
+#shome #commitments :is(.cmBar,.cmActions,.cmTabs){display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:8px 0}
+#shome #commitments .cmBar>strong{font-size:calc(15px + var(--font-delta));font-weight:600;margin-right:auto}
+#shome #commitments .cmBar>span{margin-right:auto}
+#shome #commitments .cmTabs{padding:6px 0 14px;border-bottom:1px solid var(--borderH);margin-bottom:16px}
+#shome #commitments .cmActions{justify-content:flex-end;margin-top:14px}
+#shome #commitments .hbtn{font-size:calc(12.5px + var(--font-delta));padding:6px 11px}
+#shome #commitments article{padding:10px 0;border-bottom:1px solid var(--borderH)}
+#shome #commitments article:last-child{border-bottom:0}
+#shome #commitments p{margin:6px 0}
+#shome #commitments .cmText{white-space:pre-wrap;color:var(--copyH)}
+#shome #commitments .cmAlert:not(:empty){margin-top:10px;padding:10px;background:var(--altH);border-left:3px solid #d99834}
+#shome #commitments .cmForm{display:grid;gap:12px}
+#shome #commitments .cmForm>button{justify-self:start}
+#shome #commitments .cmPair{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+#shome #commitments label{display:grid;gap:4px;font:inherit;color:var(--copyH);margin:0}
+#shome #commitments :is(input,select,textarea){width:100%;border-radius:8px;border:1px solid var(--borderH);background:var(--darkH);color:var(--inkH);padding:8px 11px;line-height:1.6;resize:vertical}
+#shome #commitments select{appearance:auto}
+#shome #commitments #cmSuggestion{font-size:calc(12px + var(--font-delta));color:var(--jadeH)}
+@media(max-width:580px){
+ #shome #commitments .cmPair{grid-template-columns:1fr}
+ #shome #hcontent .hsection .hhead{flex-wrap:wrap;gap:4px}
+ #shome #hcontent .hsection .hhead h2{width:100%}
+}

@@ -8,7 +8,7 @@ from unittest.mock import patch
 import desk
 import native_host
 import server
-from hub import api
+from hub import api, edits
 import test_books_dispatch
 from test_hub_baseline import Sandbox
 from voice import pack
@@ -31,7 +31,7 @@ def exercise(mode, handler):
     case = Sandbox()
     book = Practice()
     original = desk.action
-    allowed = {'state', 'observationList', 'boardOpen', *api.FIELDS}
+    allowed = {'state', 'observationList', 'boardOpen', *api.FIELDS, *edits.FIELDS}
 
     def limited(data):
         if data['op'] in allowed or (data['op'] in ('transition', 'bookLetterWithdraw') and data['practice'] is True):

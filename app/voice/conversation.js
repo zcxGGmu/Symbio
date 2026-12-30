@@ -200,6 +200,11 @@ async function answer(raw,authorizeScope=null){
    return
  }
  interrupt()
+ if(/^(?:请)?(?:帮我)?(?:打开|查看|看看)?(?:我的)?(?:目标与项目|目标和项目|长期目标|个人项目)$/.test(text.replace(/[^\p{L}]/gu,''))){
+   end('请在目标与项目里核对 · 麦克风关闭',true)
+   Home.openProjects()
+   return
+ }
  if(/^(?:请)?(?:帮我|给我)?(?:打开|看看|看一下|查看|查一下|显示)?(?:我的)?(?:项目|统一|[九9]个场景的?(?:项目)?)进度(?:怎么样了?|如何|到哪了)?$/.test(text.replace(/[^\p{L}\p{N}]/gu,''))){
    end('请在项目进度里选择本次范围 · 麦克风关闭',true)
    Home.openHub()
