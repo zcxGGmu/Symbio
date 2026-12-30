@@ -3054,3 +3054,15 @@ dialog:has(.mist-panel[data-panel=route]){width:min(860px,calc(100vw - 28px))}
  :host([data-ui=lanhuan]) .mist-pages button{padding-inline:6px}
  :host([data-ui=lanhuan]) .controls button:not(.step){padding-inline:5px}
 }
+
+/* Explicit market palettes and price semantics remain independent of the shell. */
+:host([data-skin=orbit][data-theme="冰蓝"]){
+ --bg:#040c19;--panel:#0b192c;--high:#102842;--edge:#274662;--line:#18314a;
+ --a:#69e8ff;--fg:#edf8ff;--dim:#99b4cf;--on-accent:#031a2a
+}
+:host([data-skin=orbit]) .terminal>.onboard{
+ background:radial-gradient(ellipse at 50% 40%,var(--choice),transparent 64%),
+   radial-gradient(var(--rim) .65px,transparent 1px) 50% 50%/27px 27px,var(--bg)
+}
+:host([data-skin=orbit]) .terminal>.onboard button{border-radius:8px}
+:host([data-skin=orbit]) .terminal>nav.mist-bar{border-bottom:1px solid var(--edge)}

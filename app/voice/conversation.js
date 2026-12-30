@@ -40,7 +40,7 @@ function signal(id,event,value){
    break
  case 'level':
    chat.amplitude=Math.max(0,Math.min(1,Number(value)||0))
-   $('vaMeter')?.style.setProperty('--level',chat.amplitude)
+   showLevel()
    break
  case 'playing':
    if(chat.phase!=='buffering')return
@@ -77,8 +77,14 @@ function signal(id,event,value){
    break
  }
 }
+function showLevel(){
+ const level=still?0:chat.amplitude
+ $('vaMeter')?.style.setProperty('--level',level)
+ $('vaPulse')?.style.setProperty('opacity',level)
+}
 function phase(value){
  chat.phase=value;chat.amplitude=0
+ showLevel()
  stage?.draw();paint()
 }
 function end(note='',instant=false){

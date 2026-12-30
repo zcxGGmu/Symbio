@@ -78,6 +78,26 @@ async function run(){
    assert.match(await page.innerText('#vaCaption'),/风声过响/)
    assert.equal(await page.locator('.soul').count(),1)
    await shot('narrow')
+   const level=()=>page.evaluate(()=>{
+     VoiceA.signal(out.findLast(p=>p.op==='begin').id,'level',.75)
+     return document.querySelector('#vaPulse').style.opacity
+   })
+   assert.equal(await level(),'0.75')
+   await press('[data-va=motion]')
+   assert.equal(await level(),'0')
+   await press('[data-va=motion]')
+   assert.equal(await level(),'0.75')
+   const bounds=await page.evaluate(()=>{
+     const rect=selector=>document.querySelector(selector).getBoundingClientRect()
+     const caption=$('vaCaption'),heard=$('vaHeard')
+     const original=[caption.textContent,heard.textContent]
+     caption.textContent='需要保留完整的回答，并允许滚动查看。'.repeat(9)
+     heard.textContent='我刚才的问题是'.repeat(20)
+     const clear=rect('#vaCaption').top>=rect('.va-right').bottom&&rect('#vaHeard').right<=rect('.va-right').left
+     ;[caption.textContent,heard.textContent]=original
+     return clear
+   })
+   assert.equal(bounds,true,'long replies leave space for evidence and actions')
    await heard('为什么')
    await wait('#vaCaption:has-text("风铃的特写")')
    assert.match(await page.innerText('#vaCaption'),/暖色的镜头/)

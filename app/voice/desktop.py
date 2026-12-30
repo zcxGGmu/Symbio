@@ -29,7 +29,7 @@ def main():
             '/voice-a.css': ('voice/workbench.css', 'text/css'),
         })
         try:
-            http = server.ThreadingHTTPServer(('127.0.0.1', 18764), server.Local)
+            http = server.ThreadingHTTPServer(('127.0.0.1', 18765 if qa else 18764), server.Local)
         except OSError:
             sys.exit(48)
         http.voice_source = Source()

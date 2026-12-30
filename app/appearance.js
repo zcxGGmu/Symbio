@@ -1,7 +1,9 @@
 'use strict'
 // Load before the first stylesheet. All local windows and both libraries use the same preference.
 const Appearance=(()=>{
- const key='symbio.appearance.v1'
+ const baseKey='symbio.appearance.v1'
+ const voice=!!document.querySelector('meta[name="symbio-voice"]')
+ let key=baseKey,selection
  const uiKey='symbio.interface.v1'
  const colors=new Map([['#007965','共生绿'],['#138fa6','湖水青'],['#3276e6','晴空蓝'],
    ['#8260d7','鸢尾紫'],['#d75086','蔷薇粉'],['#d8772e','琥珀橙'],['#62717e','石墨灰']])
@@ -12,27 +14,43 @@ const Appearance=(()=>{
  function setInterface(value,save=false){
    // Only an absent preference follows the default. Preserve explicit choices
    // and keep the classic fallback for unreadable or invalid preferences.
-   if(value===null)value='lanhuan'
+   if(value===null)value=voice?'orbit':'lanhuan'
    // WebKit may fire DOMContentLoaded before the last stylesheet arrives.
    // Keep the requested interface until load, then check the current selection.
-   const enabled=value==='lanhuan'&&(!panel||document.readyState!=='complete'||styleReady())
-   const next=enabled?'lanhuan':'classic'
+   const loading=!panel||document.readyState!=='complete'
+   const styled=(value==='lanhuan'||value==='orbit')&&(loading||styleReady())
+   const next=styled?'lanhuan':'classic'
+   const orbit=styled&&value==='orbit'&&(loading||styleReady('--orbit-ready'))
+   selection=orbit?'orbit':next
+   // Keep one navigation tree and layout contract. Each skin remembers its own palette.
    root.dataset.ui=next
+   root.dataset.skin=selection
+   const prefKey=orbit?baseKey+'.orbit':baseKey
+   if(key!==prefKey||!settings){
+     key=prefKey
+     let saved
+     try{saved=localStorage.getItem(key)}catch{}
+     restore(saved)
+   }
    if(!panel)return
    // Shadow trees inherit tokens, but need an explicit selector on the live host.
-   for(const host of document.querySelectorAll('#production,#investment'))host.dataset.ui=next
-   for(const b of panel.querySelectorAll('[data-interface]'))b.setAttribute('aria-pressed',b.dataset.interface===next)
-   if(save){
+   for(const host of document.querySelectorAll('#production,#investment')){
+     host.dataset.ui=next
+     host.dataset.skin=selection
+   }
+   for(const b of panel.querySelectorAll('[data-interface]'))b.setAttribute('aria-pressed',b.dataset.interface===selection)
+   if(save&&selection===value){
      try{
-       localStorage.setItem(uiKey,next)
+       localStorage.setItem(uiKey,selection)
        $('apWarning').textContent=''
      }catch{$('apWarning').textContent='无法保存界面偏好，本次切换仅在当前窗口生效。'}
    }
+   if(!orbit&&value==='orbit')$('apWarning').textContent='深空样式未加载，已切换到可用界面。'
    if(next!==value&&value==='lanhuan')$('apWarning').textContent='澜环样式未加载，已使用经典界面。'
    window.dispatchEvent(new CustomEvent('symbio-interface',{detail:next}))
  }
- function styleReady(){
-   return getComputedStyle(root).getPropertyValue('--lh-ready').trim()==='1'
+ function styleReady(name='--lh-ready'){
+   return getComputedStyle(root).getPropertyValue(name).trim()==='1'
  }
  function customAccent(raw){
    try{return /^#[0-9a-f]{6}$/i.test(JSON.parse(raw)?.accent)}catch{return false}
@@ -41,8 +59,8 @@ const Appearance=(()=>{
    let pref
    try{pref=JSON.parse(raw)}catch{}
    return {
-     mode:['system','dark','light'].includes(pref?.mode)?pref.mode:'system',
-     accent:typeof pref?.accent==='string' && /^#[0-9a-f]{6}$/i.test(pref.accent)?pref.accent.toLowerCase():'#007965',
+     mode:['system','dark','light'].includes(pref?.mode)?pref.mode:selection==='orbit'?'dark':'system',
+     accent:typeof pref?.accent==='string' && /^#[0-9a-f]{6}$/i.test(pref.accent)?pref.accent.toLowerCase():selection==='orbit'?'#62e6ff':'#007965',
      size:Number.isInteger(pref?.size)&&pref.size>=min&&pref.size<=max?pref.size:14
    }
  }
@@ -100,9 +118,9 @@ const Appearance=(()=>{
  function mount(){
    panel=document.getElementById('appearance')
    if(!panel)return
-   setInterface(root.dataset.ui)
+   setInterface(selection)
    window.addEventListener('load',()=>{
-     if(root.dataset.ui==='lanhuan'&&!styleReady())setInterface('lanhuan')
+     if(root.dataset.ui==='lanhuan'&&(!styleReady()||selection==='orbit'&&!styleReady('--orbit-ready')))setInterface(selection)
    },{once:true})
    panel.querySelector('.ap-preview').insertAdjacentHTML('afterbegin',appearanceArt)
    for(const item of panel.querySelectorAll('[data-ap-icon]'))item.innerHTML=icon(item.dataset.apIcon,16)
@@ -129,17 +147,16 @@ const Appearance=(()=>{
    })
    render()
  }
- let saved,ui
- try{saved=localStorage.getItem(key);ui=localStorage.getItem(uiKey)}catch{}
+ function restore(raw){
+   root.toggleAttribute('data-custom-accent',customAccent(raw))
+   apply(parse(raw))
+ }
+ let ui
+ try{ui=localStorage.getItem(uiKey)}catch{}
  setInterface(ui)
- root.toggleAttribute('data-custom-accent',customAccent(saved))
- apply(parse(saved))
  window.addEventListener('storage',e=>{
    if(e.key===uiKey||e.key===null)setInterface(e.newValue)
-   if(e.key===key||e.key===null){
-     root.toggleAttribute('data-custom-accent',customAccent(e.newValue))
-     apply(parse(e.newValue))
-   }
+   if(e.key===key||e.key===null)restore(e.newValue)
  })
  system.addEventListener('change',()=>{if(settings.mode==='system')apply(settings)})
  document.addEventListener('DOMContentLoaded',mount)

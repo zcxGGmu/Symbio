@@ -15,6 +15,8 @@ PROJECT_FILTER='sha256-pden4FSyAd0piudGPPnC5bNrjGnJSz2GB2dmQMX0e8s='
 ASSETS={
     '/observation.js':('observation.js','application/javascript'),
     '/home.js':('home.js','application/javascript'),
+    '/orbit.js':('orbit.js','application/javascript'),
+    '/orbit.css':('orbit.css','text/css'),
     '/lanhuan.css':('lanhuan.css','text/css'),
     '/home.css':('home.css','text/css'),
     '/settings.js':('settings.js','application/javascript'),

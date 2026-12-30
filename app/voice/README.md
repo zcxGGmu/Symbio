@@ -2,6 +2,14 @@
 
 这是工作台的可选 Mac 构建。沿用 Symbio.m、桌面本机服务、首页、场景、任务、复盘规则和审批界面，装入独立语音原型的三维粒子模型、WebGL 渲染、中文识别、回声处理和本机模型。常规构建和浏览器保留静默观察。
 
+## 深空外观
+
+首次使用语音工作台默认进入「深空」暗色模式。已有明确界面偏好时会保留原选择，可在「设置 → 外观 → 工作台界面」切换深空、澜环和经典界面。普通工作台也可以选择深空，默认仍为澜环，语音和机器人仅在语音构建中提供。
+
+深空与原界面分开记忆主题、强调色和字号。首页的粒子环、语音状态、共生观察和场景入口与侧栏使用同一套界面。播放时光场和音量条跟随本机声音信号，点「暂停动效」可静止粒子和音量反馈。语音授权、工作记录、提示时机和确认流程仍按下文操作。
+
+初次进入投资体系，深空暗色使用冰蓝，亮色使用雾紫浅色。投资体系中手动选择过的配色优先。阅读原文、行情涨跌和练习区提示保留各自的内容色彩。此版与上一版语音工作台共用本机资料和端口，切换应用前请先退出另一版。
+
 ## 直接体验
 
 1. 打开 Symbio-Voice-Desk.app。在首页右侧选「体验一次主动对话 → 开始语音练习」。首次使用请允许麦克风。也可以选「只听和打字」。
@@ -34,8 +42,9 @@ python3 prototypes/voice-a/deps.py --fetch
 bash app/voice/build.sh release
 (cd app && python3 -B -m unittest voice.test_source)
 python3 -B app/voice/test_ui.py
+python3 -B app/voice/test_ui.py --orbit
 bash app/voice/build.sh qa
 python3 -B app/voice/test_native.py
 ```
 
-仅首次缺少依赖时执行 fetch。构建产物位于 prototypes/voice-a/build/workbench-release/Symbio-Voice-Desk.app。网页回归需要 Playwright，可设 CHROMIUM_PATH。原生验证会打开临时窗口，在测试构建内模拟前台与动画时钟，避免被遮挡时 WebKit 暂停渲染。页面可见性门槛在单独的网页回归中验证。原生验证将五段合成语句直接送入识别器，输出混音静音，使用临时资料，不测试物理扬声器的回声消除效果。QA 入口不会编译进体验构建。
+仅首次缺少依赖时执行 fetch。构建产物位于 prototypes/voice-a/build/workbench-release/Symbio-Voice-Desk.app。网页回归需要 Playwright，可设 CHROMIUM_PATH。加 --orbit 检查两种明暗模式、三套界面、宽窄布局、九个工作场景和样式加载失败的回退。原生验证独立使用 18765 端口，会打开临时窗口，在测试构建内模拟前台与动画时钟，避免被遮挡时 WebKit 暂停渲染。页面可见性门槛在单独的网页回归中验证。原生验证将五段合成语句直接送入识别器，输出混音静音，使用临时资料，不测试物理扬声器的回声消除效果。QA 入口不会编译进体验构建。

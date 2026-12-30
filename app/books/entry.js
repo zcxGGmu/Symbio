@@ -6689,10 +6689,11 @@ const BookReader=(()=>{
      const {theme,ui}=document.documentElement.dataset
      shell.dataset.theme=theme||'light'
      shell.dataset.ui=ui==='lanhuan'?'lanhuan':'classic'
+     shell.dataset.skin=document.documentElement.dataset.skin||''
    }
    const themeObserver=new MutationObserver(syncTheme)
    syncTheme()
-   themeObserver.observe(document.documentElement,{attributes:true,attributeFilter:['data-theme','data-ui']})
+   themeObserver.observe(document.documentElement,{attributes:true,attributeFilter:['data-theme','data-ui','data-skin']})
    const wiring=new ResizeObserver(()=>{
      const atlas=local?local.read?.atlas:s?.atlas
      if(!signal.aborted&&!local?.report&&!local?.listen&&!local?.genre&&!local?.dispatch&&!local?.journal&&!local?.trail&&atlas)connect(root.querySelector('.constellation'),atlas)
@@ -8896,6 +8897,12 @@ const BookReader=(()=>{
  :host([data-ui=lanhuan]) .welcomeActions ::slotted(button){
    font:var(--lh-control)!important;padding:6px 12px!important;min-height:34px!important;border-radius:20px!important
  }
+ :host([data-skin=orbit]) :is(.hero,.seaHero,.libArt,.aiPlate,.atlasBanner){
+   border:1px solid #63dfff54;
+   background:radial-gradient(ellipse at 78% 54%,#0a526a,transparent 55%),linear-gradient(120deg,#0b203b,#030e22)
+ }
+ :host([data-skin=orbit]) .desk>.bar,:host([data-skin=orbit]) .libBar{background:var(--orb-console)}
+ :host([data-skin=orbit]) .desk>.bar button,:host([data-skin=orbit]) .libBar button{border-radius:7px}
  :host([data-ui=lanhuan]) .welcome .foot{font:var(--lh-minor);color:var(--lh-dim)}
  :host([data-ui=lanhuan]) :is(.libBar,.desk>.bar){background:var(--lh-bg);border-color:var(--lh-rule);gap:8px}
  :host([data-ui=lanhuan]) .libBar{min-height:var(--lh-toolbar);padding:8px var(--lh-gutter);flex-wrap:wrap}

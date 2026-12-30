@@ -5,8 +5,13 @@
 // WebKit owns the shared top bar. AppKit keeps the window, menus and saved scene order.
 #ifdef SYMBIO_VOICE
 #import "Voice-Swift.h"
+#ifdef VOICE_QA
+static NSString *const rootURL=@"http://127.0.0.1:18765";
+static const NSInteger deskPort=18765;
+#else
 static NSString *const rootURL=@"http://127.0.0.1:18764";
 static const NSInteger deskPort=18764;
+#endif
 #else
 static NSString *const rootURL=@"http://127.0.0.1:18761";
 static const NSInteger deskPort=18761;
@@ -459,12 +464,16 @@ static NSURL *videoDownloadURL(NSString *path) {
         v.autoresizingMask=NSViewMinXMargin|NSViewMaxXMargin|NSViewMinYMargin|NSViewMaxYMargin;
         [self.cover addSubview:v];
     }
-    [self applyAppearance:[self.preferences dictionaryForKey:@"launchAppearance"]];
+    NSDictionary *launch=[self.preferences dictionaryForKey:@"launchAppearance"];
+#ifdef SYMBIO_VOICE
+    if(!launch)launch=@{@"mode":@"dark",@"dark":@YES,@"size":@14,@"accent":@"#62e6ff"};
+#endif
+    [self applyAppearance:launch];
     [self fit];
 #ifdef VOICE_QA
     w.level=NSFloatingWindowLevel;
-    [w setContentSize:NSMakeSize(900,660)];
-    [w setFrameTopLeftPoint:NSMakePoint(NSMaxX(screen)-912,NSMaxY(screen)-8)];
+    [w setContentSize:NSMakeSize(1280,855)];
+    [w setFrameTopLeftPoint:NSMakePoint(MAX(NSMinX(screen),NSMaxX(screen)-NSWidth(w.frame)-12),NSMaxY(screen)-8)];
     w.collectionBehavior=NSWindowCollectionBehaviorCanJoinAllSpaces|NSWindowCollectionBehaviorFullScreenAuxiliary;
     [w orderFrontRegardless];
 #else

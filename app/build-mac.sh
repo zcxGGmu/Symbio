@@ -32,7 +32,7 @@ cat >"$tmp/icon.m" <<'ICON'
 #import <Cocoa/Cocoa.h>
 int main(int argc,char **argv){
  @autoreleasepool {
-  NSImage *img=[[NSImage alloc] initWithContentsOfFile:@"app/symbio.svg"];
+  NSImage *img=[[NSImage alloc] initWithContentsOfFile:[NSString stringWithUTF8String:argv[2]]];
   if(!img)return 1;
   NSMutableData *icons=[NSMutableData dataWithBytes:"icns0000" length:8];
   const char *kinds[]={"icp4","ic11","icp5","ic12","ic07","ic13","ic08","ic14","ic09","ic10"};
@@ -58,7 +58,7 @@ int main(int argc,char **argv){
 }
 ICON
 /usr/bin/clang -fobjc-arc -framework Cocoa "$tmp/icon.m" -o "$tmp/icon"
-"$tmp/icon" "$dest/Resources/Symbio.icns"
+"$tmp/icon" "$dest/Resources/Symbio.icns" "${SYMBIO_ICON:-app/symbio.svg}"
 /usr/bin/codesign --force -s - "$tmp/$name"
 /usr/bin/ditto --norsrc --noextattr "$tmp/$name" "$output"
 /usr/bin/codesign --verify --strict "$output"

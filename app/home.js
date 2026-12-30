@@ -532,7 +532,7 @@ function historyItem(id,i){
  const n=S.tasks.filter(t=>t.scene===id&&progress(t)).length
  const desc=task?task.step+' · '+(task.blocked||task.state):
    n?n+' 项在办 · '+S.memories.filter(m=>m.scene===id&&m.active).length+' 条生效记忆':sceneArt[id][4]
- const body=poster(id,i)+'<span class="hdesc">'+label(id)+'<strong class="htext">'+html(task?.title||destinations[id])+'</strong>'+
+ const body=poster(id,i)+(window.Orbit?.art(id,X[scenes[id][0]])||'')+'<span class="hdesc">'+label(id)+'<strong class="htext">'+html(task?.title||destinations[id])+'</strong>'+
    cut(desc,'hmuted')+'</span><span class="hgo">'+I('ne')+'</span>'
  return task?act('open',body,'hentry',task.id,'继续任务 · '+task.title,tint(id)):
    jump(id,body,'hentry','进入'+sc(id),tint(id))
@@ -757,7 +757,7 @@ function repaint(){
 }
 function mount(){
  const top=$('hmainbar')
- top.querySelector('.hbrand').innerHTML=logo+'Symbio<span class="hmid">·</span><span class="hzh">共生</span>'
+ top.querySelector('.hbrand').innerHTML=logo+'<span class="hname">Symbio</span><span class="hmid">·</span><span class="hzh">共生</span>'+(window.Orbit?.mark||'')
  top.querySelector('.hfind').innerHTML=I('search')+cut('搜索场景、任务和笔记','')+space+'<span class="hk">⌘ K</span>'
  top.querySelector('.havatar').innerHTML=portrait
  $('hinbox').innerHTML=I('inbox')

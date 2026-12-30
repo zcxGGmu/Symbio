@@ -34,4 +34,6 @@ if __name__ == '__main__':
         pair(root)
         VoiceTest.fixture=Source()
         select(VoiceTest.fixture,root)
-        test_observation_ui.run(handler=VoiceTest,client=HERE/'test_ui.cjs')
+        orbit = sys.argv[1:] == ['--orbit']
+        client = 'test_orbit.cjs' if orbit else 'test_ui.cjs'
+        test_observation_ui.run(handler=VoiceTest, client=HERE/client, scene_reads=orbit)

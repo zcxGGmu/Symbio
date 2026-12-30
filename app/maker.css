@@ -606,3 +606,15 @@ font:var(--fs-14)/1.52 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft
 @media(pointer:coarse){
  :host([data-ui=lanhuan]) #sy-video-desk .base .nav button{min-height:44px}
 }
+
+:host([data-skin=orbit]) #sy-video-desk{
+ background:radial-gradient(ellipse at 55% 0,var(--lh-hover),transparent 72%),var(--lh-bg);
+ & .base :is(.cv-modes,.cv-modes button,.nav,.nav button,button.primary){border-radius:8px}
+ & .base :is(.nav,.panel){border-color:var(--lh-line)}
+ & .panel>.cap{background:var(--orb-sheen)}
+ & .base :is(.welcome,.blank){
+   background:radial-gradient(ellipse 40% 70% at 50% 46%,var(--lh-hover),transparent),
+     radial-gradient(var(--lh-rule) .65px,transparent 1px) 50% 50%/22px 22px;
+ }
+ & .base :is(.welcome,.blank)>.ico{filter:drop-shadow(0 0 12px var(--orb-bright))}
+}

@@ -1,0 +1,231 @@
+/* Deep space. Reuse the responsive workbench geometry, including compact and drawer modes. */
+:root{--orbit-ready:1}
+:root[data-skin=orbit]{
+ --lh-radius:12px;
+ --orb-edge:color-mix(in srgb,var(--lh-ice) 32%,transparent);
+ --orb-sheen:linear-gradient(104deg,color-mix(in srgb,var(--lh-ice) 7%,transparent),transparent 60%);
+ --orb-grid:color-mix(in srgb,var(--lh-ice) 3%,transparent);
+ --orb-bright:color-mix(in srgb,var(--lh-ice) 62%,transparent);
+ --orb-console:linear-gradient(100deg,var(--lh-panel),var(--lh-field));
+ --orb-step:38px;
+}
+:root[data-skin=orbit][data-theme=dark]{
+ --lh-bg:#040c19;--lh-field:#071323;--lh-panel:#0b192c;--lh-layer:#11263e;
+ --lh-rail:#071223;--lh-nav:#b9cfe2;--lh-current:#09304b;--lh-active:#7cf2ff;
+ --lh-text:#edf8ff;--lh-body:#c8ddf0;--lh-dim:#94aec9;--lh-warm:#ffcd85;
+ --lh-line:#83c6ff38;--lh-rule:#83c6ff22;--lh-hover:#6ecfff12;--lh-selected:#12304b;
+ --lh-ice:#62e6ff;--lh-on:#031a2a;--lh-danger:#ff9caa;
+ --lh-surface:linear-gradient(124deg,#102440,#0b192d 50%,#091627);
+ --lh-shadow:0 8px 26px #00081440,inset 0 1px #c4ebff08
+}
+:root[data-skin=orbit][data-theme=light]{
+ --lh-bg:#e7f1fc;--lh-panel:#fbfdff;--lh-layer:#dfecfc;--lh-field:#f1f8ff;--lh-rail:#edf6ff;
+ --lh-active:#005578;--lh-nav:#274869;--lh-current:#c3e6fb;--lh-ice:#006188;--lh-selected:#d2e9ff;
+ --lh-surface:linear-gradient(124deg,#f5fbff,#fff 65%);--lh-rule:#0f568326;--lh-line:#0f56833b
+}
+[data-skin=orbit] #shome{
+ background:
+   radial-gradient(ellipse at 58% 0,color-mix(in srgb,var(--lh-ice) 8%,transparent),transparent 68%),
+   linear-gradient(var(--orb-grid) 1px,transparent 1px) 0 0/var(--orb-step) var(--orb-step),
+   linear-gradient(90deg,var(--orb-grid) 1px,transparent 1px) 0 0/var(--orb-step) var(--orb-step),var(--lh-bg);
+ background-attachment:fixed
+}
+[data-skin=orbit] #shome ::selection{color:var(--lh-text);background:var(--lh-selected)}
+[data-skin=orbit] #shome[data-rail] #topNavigation{background:var(--orb-console);border-color:var(--lh-line)}
+[data-skin=orbit] #shome[data-rail] #hscenes{
+ background:linear-gradient(160deg,color-mix(in srgb,var(--lh-rail),var(--lh-ice) 6%),var(--lh-rail) 36%,var(--lh-bg));
+ border-color:var(--lh-line)
+}
+[data-skin=orbit] #shome[data-rail] #hscenes .hbrand{gap:9px;text-transform:uppercase;font-size:var(--fs-15);font-weight:680;letter-spacing:.145em}
+[data-skin=orbit] #hscenes .hbrand:has(.orb-mark) :is(.sylogo,.hmid,.hzh),[data-skin=orbit] #shome .havatar>svg{display:none}
+[data-skin=orbit] #hscenes .orb-mark{display:block;flex:none;order:-3;width:32px;color:var(--lh-active);filter:drop-shadow(0 0 6px #31bfff55)}
+[data-skin=orbit] #shome[data-rail] #hscenes button svg.ic{color:var(--lh-dim);width:17px;height:17px}
+[data-skin=orbit] #shome[data-rail] #hscenes button:is(:hover,[aria-current=page]) svg.ic{color:var(--lh-active)}
+[data-skin=orbit] #shome[data-rail] #hscenes button[aria-current=page]{
+ background:linear-gradient(105deg,var(--lh-current),var(--lh-hover));border-radius:7px;
+ box-shadow:inset 2px 0 var(--lh-active),inset 0 0 0 1px var(--orb-edge)
+}
+[data-skin=orbit] #shome[data-rail] #hscenes button[aria-current=page] svg.ic{filter:drop-shadow(0 0 5px var(--orb-edge))}
+[data-skin=orbit] #shome[data-rail] #hscenes :is(#sceneGroup,#personalLinks>span){margin-top:5px;letter-spacing:.14em}
+[data-skin=orbit] #shome #hscenes kbd,[data-skin=orbit] #shome #hmainbar .hk{font-family:ui-monospace,monospace;font-size:11px}
+[data-skin=orbit] #shome #hmainbar #stageTitle{letter-spacing:.06em}
+[data-skin=orbit] #shome #hmainbar .havatar{
+ background:radial-gradient(circle at center,#c4fffb 0%,#2ee0ff 7%,#095370 24%,#052341 38%,#0d6587 43%,#07244c 48%,#031120);
+ border:1px solid #4bcfff;box-shadow:0 0 10px #39d4ff30
+}
+[data-skin=orbit] #shome #hmainbar .havatar:before{content:"";width:19px;height:19px;border:1px dashed #74f9ff;border-radius:50%}
+@media(min-width:901px){
+ [data-skin=orbit] #shome[data-rail] #hmainbar .hfind{border-radius:8px;background:var(--lh-field);border-color:var(--lh-line)}
+ [data-skin=orbit] #shome[data-rail] #hmainbar .hfind:hover{border-color:var(--orb-bright)}
+ [data-skin=orbit] #shome[data-rail] #hmainbar .hfind .ic{color:var(--lh-ice)}
+}
+/* Home and scene switcher. */
+[data-skin=orbit] #shome #hcontent :is(.hentry,.hbox,.hsplash){
+ border-radius:var(--lh-radius);border-color:var(--lh-line);box-shadow:var(--lh-shadow)
+}
+[data-skin=orbit] #shome #hcontent .hbox{background:var(--orb-console)}
+[data-skin=orbit] #shome #hcontent .hentry{
+ --beam:var(--lh-ice);
+ background:radial-gradient(ellipse 48% 160% at 9% 70%,color-mix(in srgb,var(--beam) 12%,transparent),transparent),var(--orb-console);
+ gap:10px
+}
+[data-skin=orbit] #shome #hcontent .hentry:has(.orb-read){--beam:#4be9ca}
+[data-skin=orbit] #shome #hcontent .hentry:has(:is(.orb-video,.orb-film,.orb-media)){--beam:#adabff}
+[data-skin=orbit] #shome #hcontent .hentry:has(:is(.orb-inspiration,.orb-career)){--beam:#7fbaff}
+[data-skin=orbit] #shome #hcontent .hentry:hover{border-color:var(--beam);box-shadow:inset 0 0 28px var(--lh-hover)}
+[data-skin=orbit] #shome #hcontent .hentry .hgo{color:var(--lh-dim)}
+[data-skin=orbit][data-theme=dark] #shome #hcontent .hentry :is(.hlabel,.hgo){color:var(--beam)}
+[data-skin=orbit] #shome #hcontent .hentry:has(.orb-art) .hposter{display:none}
+[data-skin=orbit] #hresume .orb-art{display:block;width:clamp(55px,6vw,80px);height:72px;flex:none;color:var(--beam);filter:drop-shadow(0 0 6px color-mix(in srgb,var(--beam) 36%,transparent))}
+[data-skin=orbit][data-theme=light] #hresume .orb-art{color:#13759b}
+[data-skin=orbit] #hresume.hlist .orb-art{width:40px;height:40px}
+[data-skin=orbit] #shome #hcontent .hhead h2{letter-spacing:.045em;font-weight:600}
+[data-skin=orbit] #shome #hcontent .hhead h2 .ic{color:var(--lh-ice)}
+[data-skin=orbit] #shome #hcontent .hsection .hhead .hsp{height:1px;background:linear-gradient(90deg,var(--orb-edge),var(--lh-rule),transparent);margin-inline:9px}
+[data-skin=orbit] #shome #hcontent .hsegment,[data-skin=orbit] #shome .happ .hsegment button{border-radius:7px}
+[data-skin=orbit] #shome #hcontent .hsegment{background:var(--lh-field)}
+[data-skin=orbit] #shome #hcontent .hsegment button[aria-pressed=true]{box-shadow:inset 0 0 0 1px var(--orb-edge)}
+[data-skin=orbit] #shome #hcontent .hfoot{color:var(--lh-dim)}
+@media(max-width:1080px){
+ [data-skin=orbit] #hresume .orb-art{width:46px;height:57px}
+}
+@media(min-width:601px) and (max-width:760px){
+ [data-skin=orbit] #hresume .orb-art{width:100%;height:62px}
+}
+
+/* Dark observation bay. Its palette stays legible over the transparent WebGL canvas
+   in both the day and night workbench. All decoration stays below the live controls. */
+[data-skin=orbit] #shome #vaDesk{
+ --glow:#67ecff;--copy:#a7c7e3;--line:#75d9ff4a;
+ background:radial-gradient(ellipse 33% 60% at 50% 36%,#0c4960 0,#08223e 52%,transparent 91%),
+ radial-gradient(ellipse at 90% 40%,#0b2941 0,transparent 43%),
+ linear-gradient(115deg,#0c2640,#050f21 41%,#061123 75%,#0c2239);
+ border-radius:13px;box-shadow:inset 0 0 0 1px #69dcff57,0 8px 25px #00091b30
+}
+[data-skin=orbit] #shome #vaDesk:before{
+ background:radial-gradient(#a8dfff70 .65px,transparent 1px) 25% 38%/79px 53px,
+ radial-gradient(#70c9ff61 .75px,transparent 1px) 0 0/43px 77px,
+ radial-gradient(#7defff55 .5px,transparent 1px) 0 0/37px 38px;
+ mask-image:linear-gradient(90deg,transparent,#000 36% 64%,transparent)
+}
+[data-skin=orbit] #shome #vaDesk:after{
+ top:36.5%;background:linear-gradient(90deg,transparent 22%,#72eeff55 32%,transparent 41% 59%,#61f8ff6b 68%,transparent 78%)
+}
+[data-skin=orbit] #vaDesk .orb-sky,[data-skin=orbit] #vaDesk .orb-sky svg{
+ display:block;position:absolute;inset:0;width:100%;height:100%;color:var(--glow);z-index:-1;pointer-events:none
+}
+[data-skin=orbit] #vaDesk .orb-sky svg{mask-image:linear-gradient(#000 32%,#0009 60%,#000a 85%,#000)}
+[data-skin=orbit] #shome #vaDesk .va-over{color:var(--glow);letter-spacing:.16em}
+[data-skin=orbit] #shome #vaDesk h1{font-weight:620;font-size:clamp(25px,3.1cqw,44px);letter-spacing:.05em;line-height:1.28}
+[data-skin=orbit] #shome #vaDesk .va-right{
+ padding:17px 18px 12px;background:linear-gradient(120deg,#0b2240db,#061328ca);
+ border:1px solid var(--line);border-radius:10px;width:23%;right:3%;top:39%;
+ box-shadow:inset 0 1px #beffff0a,0 8px 30px #00071c29
+}
+[data-skin=orbit] #shome #vaDesk .va-toolbar{padding-bottom:10px}
+[data-skin=orbit] #shome #vaDesk #hobserve .ic{filter:drop-shadow(0 0 5px #60ecff59)}
+[data-skin=orbit] #shome #vaDesk #vaStandby [data-va=arm]{
+ color:#9cf5ff;border-color:#55ddff85;background:linear-gradient(115deg,#0b4064,#093044);border-radius:7px
+}
+[data-skin=orbit] #shome #vaDesk #vaStandby [data-va=demo]{margin-top:6px;color:#d7edff}
+[data-skin=orbit] #shome #vaDesk #vaStandby [data-va=library]{font-size:11px;color:#aac9df;padding:3px}
+[data-skin=orbit] #shome #vaDesk .va-actions button{border-radius:7px;background-color:#0a243eeb}
+[data-skin=orbit] #shome #vaDesk .va-actions .va-fill,[data-skin=orbit] #shome #vaDesk #vaForm [data-va=mic]{
+ background:linear-gradient(118deg,#8effed,#59dfff);color:#002436;box-shadow:0 0 18px #25ebff33
+}
+[data-skin=orbit] #shome #vaDesk .va-actions button:hover,[data-skin=orbit] #shome #vaDesk #vaForm button:hover{filter:brightness(1.19)}
+[data-skin=orbit] #shome #vaDesk #vaForm{
+ width:min(476px,98%);background:linear-gradient(106deg,#0b2741,#081a31 63%,#0a213a);
+ border-color:color-mix(in srgb,var(--glow) 50%,transparent);box-shadow:0 0 25px #41d9ff15,inset 0 0 14px #2dceff0b
+}
+[data-skin=orbit] #shome #vaDesk #vaForm:focus-within{border-color:var(--glow);box-shadow:0 0 19px #5dedff33}
+[data-skin=orbit] #shome #vaDesk #vaMeter i{background:var(--glow)}
+[data-skin=orbit] #shome #vaDesk[data-phase=speaking]{--glow:#7affde}
+[data-skin=orbit] #shome #vaDesk[data-phase=thinking]{--glow:#c9baff}
+[data-skin=orbit] #shome #vaDesk[data-phase=reply]{--glow:#8de5ff}
+[data-skin=orbit] #shome #vaDesk:not([data-phase=idle]) .orb-sky svg{opacity:.67}
+[data-skin=orbit] #shome #vaDesk .va-foot{color:#97b9d5}
+@container (max-width:1000px){
+ [data-skin=orbit] #shome #vaDesk .va-right{padding:12px 11px 9px;right:2.3%;width:25%}
+}
+@container (max-width:770px){
+ [data-skin=orbit] #shome #vaDesk .va-right{padding:11px 8px;right:1.7%;width:26%}
+}
+@media(prefers-reduced-motion:reduce){
+ [data-skin=orbit] #shome #hcontent .hentry:hover{transform:none}
+}
+[data-skin=orbit].reduce-motion #shome #hcontent .hentry:hover{transform:none}
+
+/* The working surface stays quieter than the listening surface. */
+[data-skin=orbit] #shome.component-board #studio .widget{
+ background:var(--orb-console);border-color:var(--lh-line);transition:border-color var(--lh-speed)
+}
+[data-skin=orbit] #shome.component-board #studio .widget:focus-within{border-color:var(--orb-edge)}
+[data-skin=orbit] #shome.component-board #studio:not(.editing) .widgetHead{
+ background:var(--orb-sheen);border-color:var(--lh-line)
+}
+[data-skin=orbit] #shome.component-board #studio .moveZone svg{color:var(--lh-ice)}
+[data-skin=orbit] #shome.component-board #studio.editing .widget{border-color:var(--lh-primary)}
+[data-skin=orbit] #shome.component-board #boardbar .bc,[data-skin=orbit] #shome .happ button.hbtn{border-radius:7px}
+[data-skin=orbit] #shome .widget .nothing .blankArt{display:none}
+[data-skin=orbit] #shome .widget .nothing:before{
+ content:"";display:block;width:45px;height:45px;transform:rotate(-30deg);margin:5px auto 18px;
+ background:radial-gradient(circle,var(--lh-primary) 0 12%,transparent 14% 40%,var(--orb-bright) 41% 43%,transparent 45%);
+ border:1px dashed var(--lh-ice);border-radius:50%;box-shadow:0 0 18px var(--lh-hover),inset 0 0 20px var(--lh-hover)
+}
+[data-skin=orbit] #shome .cx-empty{
+ background:radial-gradient(ellipse 55% 90% at 50% 45%,var(--lh-hover),transparent 82%)
+}
+[data-skin=orbit] #shome .cx-empty .cx-mark{
+ height:62px;width:62px;border:1px solid var(--orb-edge);border-radius:50%;color:var(--lh-primary);
+ background:var(--lh-field);box-shadow:0 0 32px var(--lh-hover),inset 0 0 20px var(--lh-selected);
+ outline:1px dashed var(--orb-edge);outline-offset:5px;margin-bottom:14px
+}
+[data-skin=orbit] #shome :is(.cx-box,.composeBox){background:var(--orb-console);border:1px solid var(--orb-edge);border-radius:12px}
+[data-skin=orbit] #shome :is(.cx-box,.composeBox):focus-within{border-color:var(--lh-primary);box-shadow:0 0 15px var(--lh-hover)}
+[data-skin=orbit] #shome :is(.cx-top,.chatHead,.hdtop){background:var(--orb-sheen)}
+[data-skin=orbit] #shome :is(#pop,#hmodal){
+ background:var(--orb-console);border-color:var(--orb-edge);
+ box-shadow:0 30px 76px #00061e66,inset 0 1px var(--lh-line)
+}
+[data-skin=orbit] #shome :is(#pop,#hmodal)::backdrop{background:#00071991;backdrop-filter:blur(6px)}
+[data-skin=orbit] #shome :is(#pop,#hmodal) :is(input:not([type=checkbox],[type=radio]),textarea,select):focus{
+ outline:1px solid var(--lh-primary);outline-offset:1px
+}
+[data-skin=orbit] #shome #main:is([data-view=mail],[data-view=rules],[data-view=grow],[data-view=help]) :is(.panel,.paper,.rule){
+ border-color:var(--lh-line);background:var(--orb-console)
+}
+[data-skin=orbit] #shome #appearance .ap-rail{background:var(--lh-rail);border-color:var(--lh-line)}
+[data-skin=orbit] #shome #appearance .ap-scroll{background:var(--orb-sheen),var(--lh-bg)}
+[data-skin=orbit] #shome #appearance .ap-modes{border-radius:9px}
+[data-skin=orbit] #shome #appearance .ap-modes button{border-radius:7px}
+[data-skin=orbit] #shome #appearance :is(.ap-modes button[aria-pressed=true],#settingsCategories button[aria-current]){
+ box-shadow:inset 0 0 0 1px var(--orb-edge)
+}
+[data-skin=orbit] #shome #appearance .ap-row+.ap-row:not(.ap-size){margin-top:10px}
+[data-skin=orbit] #shome #appearance .ap-preview{
+ background:radial-gradient(ellipse at 50% 83%,#106787,transparent 64%),
+ radial-gradient(circle,#75e0ff61 .7px,transparent 1px) 0 0/23px 23px,#07172d;border:1px solid var(--orb-edge)
+}
+[data-skin=orbit] #shome #appearance .ap-sky{display:none}
+[data-skin=orbit] #shome #appearance .ap-preview:before{
+ content:"";position:absolute;width:42%;aspect-ratio:1;top:10%;border-radius:50%;border:1px dashed #65f9ff85;
+ z-index:-1;box-shadow:0 0 0 7px #8ef9ff0d,0 0 0 25px #69f9ff0a,0 0 0 26px #8ef9ff26,inset 0 0 40px #71f5ff33
+}
+[data-skin=orbit] #shome #appearance .ap-sample{border-color:var(--orb-edge)}
+
+/* Reuse native audio levels without starting a second animation loop. */
+[data-skin=orbit] #vaPulse{
+ position:absolute;inset:0;opacity:0;
+ background:radial-gradient(ellipse 28% 48% at 50% 33%,transparent 46%,#16ecff20 65%,transparent 95%),
+   radial-gradient(ellipse 33% 22% at 26% 64%,#1d93ff3b,transparent),
+   radial-gradient(ellipse 33% 22% at 74% 64%,#00ffe93b,transparent)
+}
+[data-skin=orbit] #shome #vaDesk:not([data-phase=idle]) .va-right{top:35%;max-height:62%;overflow:auto}
+[data-skin=orbit] #shome #vaDesk:not([data-phase=idle]) .va-left{top:36%}
+[data-skin=orbit] #shome #vaDesk #vaHeard{max-width:67%;max-height:1.75em;overflow-wrap:anywhere}
+[data-skin=orbit] #shome #vaDesk #vaCaption{max-height:min(4.7em,66px)}
+[data-skin=orbit] #shome #vaDesk #vaChat{pointer-events:none}
+[data-skin=orbit] #shome #vaDesk #vaChat :is(#vaCaption,#vaHeard,#vaForm){pointer-events:auto}
+@media(prefers-reduced-motion:reduce){[data-skin=orbit] #vaPulse{display:none}}
+[data-skin=orbit].reduce-motion #vaPulse{display:none}

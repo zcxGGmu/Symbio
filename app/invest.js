@@ -50,15 +50,21 @@ const Invest=(()=>{
  const source=()=>v.live?(v.cut?'回放 · 日线重建 · ':'行情库 · ')+InvestData.freshness(v.db,stock(),v.cut).provider:v.demo?'模拟数据':'本地 CSV'
  const prefs=()=>['invest',practice?'practice':'main'].join('.')
  function persist(){
-   const {layout,theme,hidden,ma,macd,volume}=v
+   const {layout,hidden,ma,macd,volume}=v
+   const theme=v.followSkin?undefined:v.theme
    try{localStorage.setItem(prefs(),JSON.stringify({layout,theme,hidden:v.demo?hidden:v.demoHidden,liveHidden:v.live?hidden:v.liveHidden,ma,macd,volume}))}
    catch{toast('浏览器未允许保存偏好，本次切换仅在当前窗口生效。')}
+ }
+ function defaultTheme(){
+   const prefs=document.documentElement?.dataset
+   if(prefs?.skin==='orbit')return prefs.theme==='dark'?'冰蓝':'雾紫浅色'
+   return window.matchMedia?.('(prefers-color-scheme: dark)').matches?'雾紫深色':'雾紫浅色'
  }
  function session(){
    let p={}
    try{p=JSON.parse(localStorage.getItem(prefs()))||{}}catch{}
-   return {layout:p.layout==='三栏盘口'?p.layout:'专注布局',theme:themes.includes(p.theme)?p.theme:
-     (window.matchMedia?.('(prefers-color-scheme: dark)').matches?'雾紫深色':'雾紫浅色'),
+   return {layout:p.layout==='三栏盘口'?p.layout:'专注布局',followSkin:!themes.includes(p.theme),
+     theme:themes.includes(p.theme)?p.theme:defaultTheme(),
      liveHidden:Array.isArray(p.liveHidden)?p.liveHidden:[],hidden:Array.isArray(p.hidden)?p.hidden:[],ma:p.ma!==false,macd:!!p.macd,volume:p.volume!==false,
      page:'盯盘',demo:true,pool:M.demo(),code:'00700.HK',market:'全部',sort:false,book:'盘口深度',
      dock:'研判',period:'日K',line:false,offset:0,count:138,cut:'',full:false,work:{}}
@@ -589,6 +595,13 @@ const Invest=(()=>{
    return {v,s:stock(),bars:history(stock()),zone,active:()=>shown&&v===instance&&practice===zone,q,btn,tabs,fmt,signed,compact,colored,tone,badge,quote,spark,dialog,pop,go,render,draft,source,facts,persist,paintQuotes,
      readPosition,applyPosition,checkpoint:()=>remember(),visit:go,alerts:typeof InvestAlerts==='undefined'?null:InvestAlerts,focus:code=>{choose(code);return context()}}
  }
+ // Repaint the shell without rebuilding the active editor on a palette change.
+ function syncPalette(){
+   if(!shown||!v)return
+   if(v.followSkin)v.theme=defaultTheme()
+   host.dataset.theme=v.theme
+ }
+ window.addEventListener('symbio-appearance',syncPalette)
  function render(options){
    if(!shown)return
    // A daily refresh can replace the editor immediately after navigation restored it.
@@ -598,7 +611,7 @@ const Invest=(()=>{
    if(v.page!=='组合')portfolio()?.leave?.(v)
    const current=pages.get(v.page)
    InvestData.bindQuotes(context())
-   host.dataset.theme=v.theme
+   syncPalette()
    v.privateSurface=!!(v.ready&&portfolio()?.privateView?.(v))
    if(v.privateSurface){
      ui.innerHTML=bar()+current.view(context())+'<footer>本机加密账本　·　与模拟组合独立<i></i>无券商连接　/　无交易权限</footer>'
@@ -646,7 +659,7 @@ const Invest=(()=>{
    case 'desktop':if(k==='settings')pop.close();return window.SymbioDesktop.perform(k)
    case 'tasks':return components()
    case 'more':return more()
-   case 'scheme':v.theme=v.theme==='雾紫深色'?'雾紫浅色':'雾紫深色';persist();break
+   case 'scheme':v.followSkin=false;v.theme=v.theme==='雾紫深色'?'雾紫浅色':'雾紫深色';persist();break
    case 'page':
      if(!pageNames().includes(k))return
      return go(k)
@@ -656,6 +669,7 @@ const Invest=(()=>{
    case 'layoutMenu':return layout()
    case 'theme':case 'layout':
      if(!(a==='theme'?themes:layouts).includes(k))return
+     if(a==='theme')v.followSkin=false
      v[a]=k;persist();pop.close();break
    case 'search':return finder()
    case 'researchStart':{

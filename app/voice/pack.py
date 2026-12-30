@@ -21,8 +21,9 @@ def script(qa=False):
 def page(source):
     anchor = '<script src="/home.js" defer></script>'
     assert source.count(anchor) == 1
+    source = source.replace('<script src="/appearance.js">', '<meta name="symbio-voice" content="orbit">\n<script src="/appearance.js">')
     return source.replace(anchor, '<script src="/voice-a.js" defer></script>\n'+anchor).replace(
-        '</head>', '<link rel="stylesheet" href="/voice-a.css">\n</head>')
+        '<link rel="stylesheet" href="/orbit.css">', '<link rel="stylesheet" href="/voice-a.css">\n<link rel="stylesheet" href="/orbit.css">')
 
 
 def pack(dest, mode):
@@ -39,6 +40,7 @@ def pack(dest, mode):
         target.parent.mkdir(parents=True,exist_ok=True)
         shutil.copyfile(src,target)
     assets = payload/'app/voice'
+    shutil.copyfile(HERE/'orbit.svg', payload/'app/symbio.svg')
     index = payload/'app/index.html'
     index.write_text(page(index.read_text()))
     (assets/'workbench.js').write_text(script(mode=='qa'))
@@ -47,7 +49,7 @@ def pack(dest, mode):
         (assets/'synthetic').touch()
     plist = dest/'Info.plist'
     info = plistlib.loads(plist.read_bytes())
-    info.update(CFBundleName='共生语音工作台', CFBundleDisplayName='Symbio · 共生语音工作台',
+    info.update(CFBundleName='共生语音工作台', CFBundleDisplayName='Symbio · 深空工作台',
                 CFBundleIdentifier='local.symbio.voiceworkbench.'+mode, LSMinimumSystemVersion='26.0',
                 NSMicrophoneUsageDescription='仅在本次语音对话中使用麦克风，用于本机普通话识别和打断。结束后关闭，不保存录音。',
                 NSSpeechRecognitionUsageDescription='在本机把语音转换为文字，用于当前对话。')

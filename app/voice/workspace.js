@@ -163,6 +163,7 @@ function markup({day,week,greet,icon}){
  const linked=!practice&&sourceId
  const completed=linked?accepted??'…':S.tasks.filter(t=>t.state==='已验收'&&t.scene==='video'&&!t.blocked).length
  return `<section id="vaDesk" data-phase="idle" aria-label="共生语音中枢">
+   ${window.Orbit?.horizon()||''}
    <div id="vaHost"></div>
    <div class="va-left">
     <div class="va-over"><i></i>SYMBIO <b>/</b> 共生中枢</div>
@@ -259,6 +260,7 @@ function mount(ctx){
    if(op==='end')end('对话已结束 · 麦克风关闭')
    if(op==='motion'){
      still=!still
+     showLevel()
      try{localStorage.setItem('symbio.voice.still',still?'1':'0')}catch{}
      stage?.draw();paint()
    }

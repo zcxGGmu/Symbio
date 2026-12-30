@@ -415,3 +415,6 @@
 #shome #hobs ol{padding:0;margin:0;list-style:none}
 #shome #hobs li{padding:8px 12px;border-left:2px solid var(--tealH);background:var(--panelH);color:var(--copyH);line-height:1.75;margin-top:6px;border-radius:0 7px 7px 0}
 #shome #hobs li strong{color:var(--inkH);margin-right:6px}
+
+/* Decorative layers stay hidden when their optional stylesheet fails to load. */
+.orb-mark,.orb-art,.orb-sky{display:none}

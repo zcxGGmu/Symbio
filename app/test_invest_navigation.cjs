@@ -369,7 +369,20 @@ async function main(){
   system.env.window.matchMedia = ()=>({matches:true})
   await system.open()
   assert.equal(system.host.dataset.theme,'雾紫深色')
-  console.log('OK: four palettes, initial appearance, per-zone preferences and reopen')
+  const orbit=terminal([])
+  orbit.env.document.documentElement={dataset:{skin:'orbit',theme:'dark'}}
+  await orbit.open()
+  assert.equal(orbit.host.dataset.theme,'冰蓝')
+  orbit.env.document.documentElement.dataset.theme='light'
+  orbit.listeners['symbio-appearance']()
+  assert.equal(orbit.host.dataset.theme,'雾紫浅色')
+  orbit.click('demo')
+  orbit.click('layoutMenu')
+  orbit.click('theme','黑金')
+  orbit.env.document.documentElement.dataset.theme='dark'
+  orbit.listeners['symbio-appearance']()
+  assert.equal(orbit.host.dataset.theme,'黑金')
+  console.log('OK: four palettes, initial appearance, Orbit sync, per-zone preferences and reopen')
 
   const empty = terminal([])
   await empty.open()
