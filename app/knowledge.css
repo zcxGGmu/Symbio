@@ -688,6 +688,11 @@ body.kn-mode {--muted:var(--sub);--paper:var(--base);--wash:var(--bg);--tint:var
 #kchPanel pre{max-height:26vh;overflow:auto;padding:12px;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.65;background:var(--muted-bg);border-radius:8px;font:inherit}
 #kchPanel .kch-pair pre+pre{background:var(--pale)}
 #kchPanel summary{padding-block:8px}
+#kchImpact:empty{display:none}
+#kchImpact .krx-files{margin:8px 0 12px}
+#pop #kchImpact .krx-row{border:0;border-top:1px solid var(--line);border-radius:0;padding:8px 4px;background:transparent}
+#pop #kchImpact .krx-row:hover{background:var(--pale)}
+#kchImpact .krx-row span{overflow-wrap:anywhere;min-width:0}
 #kdPlans{font-size:var(--fs-12);white-space:nowrap}
 #kpPanel :is(h2,ol){margin:0}
 #kpPanel progress{width:100%;accent-color:var(--accent)}

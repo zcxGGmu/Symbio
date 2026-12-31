@@ -154,7 +154,7 @@ def review_binding(obj,d,old=None):
         else:
             import knowledge_study
             check(ref['kind']=='knowledge','原文类型无效。')
-            basis=knowledge_study.bind(ref)
+            basis=knowledge_study.bind(ref,strict=True)
         obj.update(basis=basis,scope=basis['scope'])
     else:
         scope=d.get('scope','')
@@ -356,6 +356,7 @@ def propose(d):
             scopes={j.tasks[p['id']].get('scope','') for p in sources}
             check(len(scopes)==1,'请分专题提炼记忆。')
             review_binding(m,dict(scope=scopes.pop()))
+            check(j.source_ok(m),'任务的上游依据有变化或有待核新版，请先核对。')
         else:
             review_binding(m,d)
             if m.get('basis'):m['origin']='笔记摘录' if m['basis']['kind']=='note' else '知识收集'
@@ -397,6 +398,7 @@ def decide(d):
                 t=j.tasks[p['id']]
                 newrefs.append(pointer(accepted(j,t)))
             m.update(sources=newrefs,version=newrefs[0]['rev'])
+            check(j.source_ok(m),'任务的上游依据有变化或有待核新版，请先核对。')
         check(refs(m) or m.get('evidence'),'需要个人依据。')
         unique(j,m)
     m.update(status=status,note=note,event={'候选':'重新提议','有效':'本人批准','停用':'本人停用','驳回':'本人驳回'}[status])

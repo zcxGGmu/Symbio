@@ -477,7 +477,7 @@ const Knowledge=(()=>{
      ${r.displayTitle&&r.displayTitle!==v.title?'<div class="kn-summary">原题　'+html(v.title)+'</div>':''}
      ${readingTools(x,r,v,live)}
      ${!live?'<p class="kn-callout">正在查看历史或待核版本。笔记和研读操作仅对当前版本开放。</p>':''}
-     ${live&&r.pending?'<div class="kn-callout">发现其他版本 '+button('version','核对 v'+r.pending,'',r.pending)+'</div>':''}
+     ${live&&r.pending?'<div class="kn-callout">发现其他版本 '+(!r.trashed&&!['已撤回','已忽略'].includes(r.state)?button('changes','查看变化与影响'):'')+button('version','核对 v'+r.pending,'',r.pending)+'</div>':''}
      ${live&&r.question?'<div class="kn-callout"><small>我在研究</small><h3>'+html(r.question)+'</h3></div>':''}
      ${live&&r.notes?'<h2>我的判断与反例</h2><div class="kn-copy">'+Review.markdown(r.notes)+'</div>':''}
      ${v.sources?.some(r=>r.current===false)?'<p class="kn-callout">原始依据已变化或撤回，旧结论需复核，相关记忆已暂停。</p>':''}
@@ -859,7 +859,8 @@ const Knowledge=(()=>{
    if(a==='sharing')return x.sharing()
    if(a==='changes'){
      const doc=x.doc
-     return KnowledgeChanges.open(x,call,async()=>{
+     return KnowledgeChanges.open(x,call,async patch=>{
+       if(patch&&current===x&&x.doc===doc)return update(x,patch)
        if(current===x&&x.doc===doc)await refresh(x,{id:doc.id,folder:x.folder,archiveVersion:x.v},true)
      })
    }

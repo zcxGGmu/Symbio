@@ -121,18 +121,18 @@ def study(d):
         return dict(run=run)
 
 
-def run_for(item,key):
+def run_for(item,key, *, strict=False):
     run=next((r for r in item.get('runs',[]) if r['id']==ident(key)),None)
     check(run,'找不到研读记录。')
     for ref in run['refs']:
-        excerpt(source(ref),ref['quote'],ref['offset'])
+        excerpt(source(ref,strict=strict),ref['quote'],ref['offset'])
     return run
 
 
 def bind(ref, *, strict=False):
     item=source(ref, strict=strict)
     if ref.get('run'):
-        run=run_for(item,ref['run'])
+        run=run_for(item,ref['run'],strict=strict)
         basis=dict(pointer(item),title=library.version(item)['title'],run=run['id'],
                    quote='\n\n'.join(f"{p['title']} · v{p['version']} · 第 {p['line']} 行\n{p['quote']}"
                                      for p in run['refs']))
@@ -141,8 +141,8 @@ def bind(ref, *, strict=False):
     return dict(basis,kind='knowledge',rev=item['version'],scope='knowledge')
 
 
-def current(ref):
-    return bind(ref)==ref
+def current(ref, *, strict=False):
+    return bind(ref,strict=strict)==ref
 
 
 def notebook(d):

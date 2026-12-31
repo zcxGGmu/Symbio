@@ -54,6 +54,22 @@ class Changes(Store):
             self.call('ChangeGenerate',**self.args,backend='codex')
         with self.assertRaises(ValueError):self.call('ChangeCompare',**self.args)
 
+    def test_pending_impact_is_local_and_distinguishes_numbers_from_spacing(self):
+        url='https://example.org/return'
+        a=self.call('Add',url=url,title='回访',body='8 人独立完成。')
+        self.call('Note',id=a['id'],rev=a['rev'],version=1,quote='8 人',title='个人笔记标题',body='个人判断',topic='reading')
+        b=self.call('Add',url=url,title='勘误',body='5 人独立完成。')
+        args=dict(id=b['id'],rev=b['rev'],before=1,after=2)
+        view=self.call('ChangeCompare',**args)
+        self.assertIn('数字',view['label'])
+        self.assertEqual([n['title'] for n in view['impact']['notes']],['个人笔记标题'])
+        self.assertNotIn('个人判断',str(view))
+        self.assertNotIn('个人笔记标题',changes.model_input(dict(args,backend='dsh'))[0])
+        c=self.call('Add',url=url,title='排版',body='8 人  独立完成。')
+        args['rev']=c['rev']
+        self.assertIsNone(self.call('ChangeCompare',**args)['impact'])
+        self.assertIn('空白',self.call('ChangeCompare',**dict(args,after=3))['label'])
+
     def test_bounded_diff_with_long_paragraphs(self):
         text='甲。'*20000
         self.assertEqual(changes.difference(text,text),[])

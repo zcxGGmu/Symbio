@@ -123,9 +123,9 @@ def bind_note(ref):
     n=load(storage()/(key+'.json'))
     desk.check(n['rev']==ref['rev'], '原笔记已更新，请重新选择。')
     if n.get('evidence'):
-        desk.check(current(n['evidence']), '笔记依据已改变，请重新核对原文。')
+        desk.check(current(n['evidence'],strict=True), '笔记依据已改变，请重新核对原文。')
     if n.get('research'):
-        desk.check(n['topic']=='agents' and current(n['research']),'实测依据已改变，请用现版重新验证。')
+        desk.check(n['topic']=='agents' and current(n['research'],strict=True),'实测依据已改变，请用现版重新验证。')
     quote=desk.clean(ref['quote'],64000)
     text=n['body'] if n['body'].strip() else n['title']
     desk.check(quote and quote in text,'请在编辑模式重新选择连续原文。')
@@ -134,14 +134,14 @@ def bind_note(ref):
                 title=n['title'],date=n['date'],body=n['body'],offset=text.find(quote))
 
 
-def current(ref):
+def current(ref, *, strict=False):
     try:
         if ref['kind']=='knowledge':
             import knowledge_study
-            return knowledge_study.current(ref)
+            return knowledge_study.current(ref,strict=strict)
         n=load(storage()/(desk.ident(ref['id'])+'.json'))
-        if n.get('evidence') and not current(n['evidence']):return False
-        if n.get('research') and not (ref.get('research')==n['research'] and current(n['research'])):return False
+        if n.get('evidence') and not current(n['evidence'],strict=strict):return False
+        if n.get('research') and not (ref.get('research')==n['research'] and current(n['research'],strict=strict)):return False
         if n.get('contentRev',1)!=ref.get('contentRev',1):return False
         return ref['kind']=='note' and n['rev']>=ref['rev'] and ref['scope']==n['topic'] and all(
             ref[k]==n[k] for k in ('title','date','body'))

@@ -45,12 +45,14 @@ class Journal:
             if t:  # Signed feedback survives subsequent edits of the task.
                 self.counts[(v['memory'],v['version'])][v['result']]+=1
 
-    def problem(self,t,seen=None):
+    def problem(self,t,seen=None, *, strict=False):
         # Every derived draft retains its upstream grants. Shares reference the
         # immutable revision of the parent, never its payload.
         if not t:return '来源不存在'
         k=t['id']
-        if k in self._problems:return self._problems[k]
+        # Pending editions suspend memory reuse without freezing readable task history.
+        cache=(k,strict)
+        if cache in self._problems:return self._problems[cache]
         seen=seen or set()
         if k in seen or len(seen)>40:return '依赖过深，请核对'
         seen=seen|{k}
@@ -58,7 +60,7 @@ class Journal:
         reason=''
         if t.get('basis'):
             import review
-            if not review.current(t['basis']):
+            if not review.current(t['basis'],strict=strict):
                 return '原始依据已变化，请从现版重新提炼'
         if t['scene']=='review' and t.get('scope') and not reason:
             for r in t.get('recall',[]):
@@ -68,10 +70,10 @@ class Journal:
                     break
                 if memory.get('basis'):
                     import review
-                    if not review.current(memory['basis']):
+                    if not review.current(memory['basis'],strict=strict):
                         reason='记忆依据已变化'
                         break
-                if any(not same(p,self.tasks.get(p['id'])) or self.problem(self.tasks.get(p['id']),seen)
+                if any(not same(p,self.tasks.get(p['id'])) or self.problem(self.tasks.get(p['id']),seen,strict=strict)
                        for p in refs(memory)):
                     reason='记忆的上游任务已变化'
                     break
@@ -82,24 +84,24 @@ class Journal:
                 reason='授权已到期'
             else:
                 src=self.tasks.get(t['parent'])
-                if not same(h['source'],src) or self.problem(src,seen):
+                if not same(h['source'],src) or self.problem(src,seen,strict=strict):
                     reason='上游已变更或撤回'
         if not reason:
             for grant in t.get('grants',[]):
                 parent=self.tasks.get(grant)
-                if not parent or self.problem(parent,seen):
+                if not parent or self.problem(parent,seen,strict=strict):
                     reason='上游授权已失效'
                     break
-        self._problems[k]=reason
+        self._problems[cache]=reason
         return reason
 
     def source_ok(self,m):
         if m.get('basis'):
             import review
-            if not review.current(m['basis']):return False
+            if not review.current(m['basis'],strict=True):return False
         for p in refs(m):
             t=self.tasks.get(p['id'])
-            if not t or (not same(p,t) and p['rev']!=t['rev']) or t['scene']!=m['scene'] or t['state']!='已验收' or self.problem(t):
+            if not t or (not same(p,t) and p['rev']!=t['rev']) or t['scene']!=m['scene'] or t['state']!='已验收' or self.problem(t,strict=True):
                 return False
         return True
 

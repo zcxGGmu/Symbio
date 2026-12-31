@@ -53,11 +53,22 @@ def valid(v):
     return True
 
 
+def change_label(a,b):
+    if a['body']==b['body']:return '正文相同，请核对标题与来源信息'
+    if ''.join(a['body'].split())==''.join(b['body'].split()):return '仅空白字符变化，请留意分词或缩进'
+    if re.findall(r'\d+',a['body'])!=re.findall(r'\d+',b['body']):return '数字有变化，请核对数值、单位与统计口径'
+    return '正文有变化，请核对原结论的适用条件'
+
+
 def compare(d):
     r,a,b=eligible(d)
     changes=difference(a['body'],b['body'])
     old,new=sources(a),sources(b)
-    return dict(rows=changes[:40],total=len(changes),valid=valid(a) and valid(b),
+    affected=None
+    if {d['before'],d['after']}=={r['version'],r.get('pending')}:
+        import knowledge_impact
+        affected=knowledge_impact.impact(r)
+    return dict(impact=affected,label=change_label(a,b),rows=changes[:40],total=len(changes),valid=valid(a) and valid(b),
                 added=[v for k,v in new.items() if k not in old],removed=[v for k,v in old.items() if k not in new],
                 history=r.get('viewpoints',[])[::-1])
 
