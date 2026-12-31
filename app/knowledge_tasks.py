@@ -246,7 +246,7 @@ def action(d):
         if op=='knowledgeTaskStart':start(d)
         elif op=='knowledgeTaskStop':
             job=next((j for j in QUEUES.get(lib.base(),[]) if j['id']==ident(d.get('id'))),None)
-            check(job,'任务已结束，请刷新。')
+            check(job and job['id'] in active_jobs(lib.base()),'任务已结束，请刷新。')
             for item in job['items']:
                 if item['state'] in ACTIVE:item.update(state='stopped',status='已停止')
             archive(job)

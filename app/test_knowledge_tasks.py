@@ -150,6 +150,7 @@ class TaskTests(Store):
                 self.assertTrue(started.wait(2))
                 self.call('TaskStop',id=job['id'])
                 self.assertFalse(self.call('TaskClear')['jobs'])
+                with self.assertRaises(ValueError):self.call('TaskStop',id=job['id'])
             finally:release.set()
             self.drain()
         self.assertFalse(self.jobs())
