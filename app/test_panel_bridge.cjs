@@ -236,7 +236,8 @@ async function verify(){
  assert.equal(board.knowledgeSession(),'codex-knowledge')
  assert.ok(board.knowledgeLive())
  assert.equal(knowledge.hidden,true)
- assert.match(head(),/知识收集 · AI 会话/)
+ assert.match(head(),/知识收集<\/b><span>AI 会话/)
+ assert.match(head(),/id="kdAccess".*id="kdTarget".*id="kdCompact"/)
  activeDocument.version=2
  panel.onExtract('无效版本',{id:activeDocument.id,version:1,epoch:1})
  assert.equal(organized,'研读记录')

@@ -52,6 +52,7 @@ ASSETS={
     '/knowledge_desk.js':('knowledge_desk.js','application/javascript'),
     **{'/'+file:(file,'application/javascript') for file in (
         'vendor/marked.min.js','vendor/highlight.min.js','knowledge_topics.js','knowledge_media.js','knowledge_increment.js','knowledge_brief.js','knowledge_suggestions.js','knowledge_repository.js','knowledge_editor.js','knowledge_organize.js','knowledge_removal.js','knowledge_reading.js','knowledge_region.js')},
+    '/knowledge_chat.js':('knowledge_chat.js','application/javascript'),
     '/knowledge.js':('knowledge.js','application/javascript'),
     '/knowledge.css':('knowledge.css','text/css'),
     '/review_desk.js':('review_desk.js','application/javascript'),

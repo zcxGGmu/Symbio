@@ -59,6 +59,47 @@ class KnowledgePanel(Store):
         with patch.object(desk, 'DATA', recovered):
             self.assertEqual(self.panel('Open')['turns'], turns)
 
+    def test_explicit_references_span_folders_without_granting_siblings(self):
+        extra=self.call('Add',title='河口',body='盐度上升',subject='调查')
+        self.call('Add',title='另一个专题',body='不应出现在阅读结果',subject='记录')
+        single=self.call('Add',title='降水',body='未见降水',subject='外地')
+        self.call('Add',title='隔壁记录',body='未授权正文',subject='外地')
+        refs=[dict(folder='调查',directory=None),dict(id=single['id'],rev=single['rev'])]
+        def complete(backend,route,prompt,*,timeout):
+            self.assertNotIn('盐度上升',prompt)
+            self.assertNotIn('未授权正文',prompt)
+            tool=backend.knowledge_tool
+            self.assertEqual(tool(dict(action='list',plan='核对'))['total'],3)
+            self.assertEqual(tool.channel.directories,{'调查'})
+            self.assertIn('error',tool(dict(action='read',ids=[self.other['id']],plan='越界')))
+            items=tool(dict(action='read',ids=[self.row['id'],extra['id'],single['id']],plan='跨目录阅读'))['items']
+            self.assertEqual(len(items),3)
+            self.assertIn('盐度上升',[v['text'] for v in items])
+            return '已阅读三篇。'
+        self.transport.side_effect=complete
+        ticket=self.panel('Preview',references=refs)['ticket']
+        with self.assertRaises(ValueError):
+            self.panel('Send',ticket=ticket,references=refs[1:])
+        ticket=self.panel('Preview',references=refs)['ticket']
+        turn=self.panel('Send',ticket=ticket,references=refs)['turns'][0]
+        self.assertEqual(turn['references'][0]['count'],1)
+        self.assertEqual(turn['references'][1]['title'],'降水')
+        self.assertNotIn('未见降水',str(turn))
+
+    def test_reference_is_revision_bound_and_folder_rechecked(self):
+        refs=[dict(id=self.other['id'],rev=self.other['rev'])]
+        self.update(self.other,notes='更新')
+        with self.assertRaisesRegex(ValueError,'引用的文件'):
+            self.panel('Preview',references=refs)
+        self.call('Folder',path='参考')
+        directory=next(r for r in self.call('List')['folders'] if r['path']=='参考')
+        refs=[dict(folder='参考',directory=directory['id'])]
+        ticket=self.panel('Preview',references=refs)['ticket']
+        self.call('Add',subject='参考',body='刚刚添加')
+        with self.assertRaises(ValueError):
+            self.panel('Send',ticket=ticket,references=refs)
+        self.transport.assert_not_called()
+
     def test_preview_bound_to_selection_and_folder_contents(self):
         self.call('Folder',path='单独保存')
         other=self.call('Add',subject='单独保存',body='不自动授权')

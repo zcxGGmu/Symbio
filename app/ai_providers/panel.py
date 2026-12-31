@@ -214,6 +214,9 @@ def dispatch(d):
                                    model=trace['model'], effort=trace.get('reasoningEffort','default')))
             if 'tool' in job and job['tool'].channel.operations:
                 x['turns'][-1]['operations'] = job['tool'].channel.operations
+            refs=context.get('knowledge',{}).get('references')
+            if refs:
+                x['turns'][-1]['references']=refs
             reading=context.get('knowledge',{}).get('current')
             if reading:
                 ref = dict(id=reading['ids'][0], version=reading['version'], epoch=reading['epoch'])

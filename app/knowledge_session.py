@@ -108,6 +108,7 @@ class Channel:
         self.observations={}
         self.progress=None
         self.recent=None
+        self.reference_ids=set()
         self.receipt=None
         self.refused=False
 
@@ -430,7 +431,11 @@ class Channel:
                 target=lib.read(ids[0])
                 check(active(target),'材料已撤回或忽略。')
                 folder=target['subject']
-            p.update(folder=shelf.destination(folder))
+            # An explicit mixed selection can span several folders. No unscoped list
+            # or default folder read may enter this path.
+            mixed=(op=='read' and len(ids)>1 and not args.get('folder') and self.reference_ids
+                   and all(key in self.reference_ids or key in self.filed for key in ids))
+            p.update(folder='' if mixed else shelf.destination(folder))
             if writing or op in ('watch','unwatch'):
                 p['directory']=directory_id(p['folder'])
             if op in ('files','fileText'):
@@ -477,7 +482,7 @@ class Channel:
             elif op not in ('read','vision','report'):
                 raise ValueError('知识工具不支持此操作。')
             if op in ('read','vision'):
-                candidates=[r for r in lib.listing({})['rows'] if active(r) and in_folder(r,p['folder'])]
+                candidates=[r for r in lib.listing({})['rows'] if active(r) and (r['id'] in ids if mixed else in_folder(r,p['folder']))]
                 if ids:
                     candidates=[r for r in candidates if r['id'] in ids]
                     check(len(ids)==len(candidates),'有材料不在此目录或已撤回。')
@@ -535,7 +540,8 @@ class Channel:
         for item in p['items']:
             ref=item['ref']
             row=study.source(ref)
-            check(active(row) and shelf.citation(row)==ref and in_folder(row,p['folder'])
+            check(active(row) and shelf.citation(row)==ref and
+                  (in_folder(row,p['folder']) if p['folder'] else ref['id'] in self.reference_ids or ref['id'] in self.filed)
                   and (not item.get('markdown') or row['rev']==item['rev'])
                   and evidence.validate_text(lib.version(row),item),
                   '原文或目录已改变，请重新读取。')

@@ -177,11 +177,14 @@ const AiPanel=(()=>{
    const backend=t.backend||'codex'
    const tail=pending?'<small class="cx-status">正在生成…</small>':
      '<small title="'+html(t.at)+'">'+html(t.at.slice(11,16))+'</small>'
-   return '<div class="cx-turn"><div class="cx-q">'+html(t.text)+'</div><div class="cx-agent">'+ChatPicker.logo(backend)+
+   return '<div class="cx-turn"><div class="cx-q">'+html(t.text)+'</div>'+
+     (rich&&Array.isArray(t.references)?'<div class="cx-ref-list">'+t.references.map(r=>'@'+html(r?.title||r?.folder)).join(' · ')+'</div>':'')+
+     '<div class="cx-agent">'+ChatPicker.logo(backend)+
      '<b>'+name(backend)+'</b><small class="cx-source" title="'+html(t.model+' · '+t.effort)+'">'+html(t.model)+' · '+html(t.effort)+'</small>'+tail+'</div>'+
      '<div class="cx-answer'+(pending?' cx-live':rich?' cx-reading':'')+'">'+(rich?Review.knowledgeAnswer(t.answer):html(t.answer))+'</div>'+
      (rich?receipts(t.operations):'')+
      (pending?'':'<div class="cx-actions">'+button('extract:'+i,icon('newmem',14)+'摘取')+
+       (rich&&KnowledgeChat.available(t.operations)?button('continue:'+i,'继续研究','引用本轮实际保存的资料'):'')+
        button('reply:'+i,icon('back',14)+'引用回复')+button('copy:'+i,'复制')+'</div>')+'</div>'
  }
  function render(s){
@@ -203,7 +206,7 @@ const AiPanel=(()=>{
      (knowledge?'可以新建文件夹、批量收录链接，或把读到的内容整理成文档。':html(title(s))+' · 切换模型可继续当前对话')+'</small></div>'
    const send=job?button('stop','<i></i>',job.stopping?'正在停止':'停止生成','cx-up',job.stopping):
      button('send',svg('M12 20V4m-7 7 7-7 7 7'),'发送消息','cx-up')
-   const tools=button('attach',icon('plus',19),knowledge?'查看阅读引用':'添加引用','cx-tool',!!job)+
+   const tools=button('attach',icon('plus',19),knowledge?'引用文件或目录（@）':'添加引用','cx-tool',!!job)+
      button('preview',hand,'预览本轮输入','cx-tool',!!job)+'<span class="cx-space"></span>'+
      '<button type="button" data-cx="backend" class="cx-backend" aria-haspopup="dialog" aria-expanded="false"'+(job?' disabled':'')+'></button>'+
      button('scope','','历史范围','cx-tool',!!job)+button('voice',microphone,'使用系统听写','cx-tool cx-voice',!!job)+send
@@ -213,7 +216,7 @@ const AiPanel=(()=>{
      '<div class="cx-bottom cx-inner"><button type="button" data-cx="end" class="cx-end" hidden title="回到最新消息" aria-label="回到最新消息">'+
        svg('M12 4v16m-7-7 7 7 7-7')+'</button>'+(s.error?'<div class="cx-error" role="alert">'+html(s.error)+button('refresh','重新载入')+'</div>':'')+
      '<div class="cx-box"><div class="cx-chips" hidden></div><textarea rows="2" maxlength="19000" aria-label="消息内容" placeholder="'+
-       (job?'正在等待 '+name(job.backend)+' 回复…':knowledge?'告诉我你想收集、整理、创建或研究什么…':'输入消息，或用 + 添加引用')+'"></textarea>'+
+       (job?'正在等待 '+name(job.backend)+' 回复…':knowledge?'收集、整理或提问，输入 @ 引用文件或目录…':'输入消息，或用 + 添加引用')+'"></textarea>'+
        '<div class="cx-tools">'+tools+'</div></div><div class="cx-foot">'+device+'本机'+folder+
        '<span>'+html(title(s))+' · '+(s.practice?'练习区':'正式库')+'</span></div></div>'
    updateTools(s)
@@ -222,9 +225,11 @@ const AiPanel=(()=>{
    input.value=job?'':draft(s)
    input.readOnly=!!job
    if(knowledge)input.onfocus=()=>Review.expandKnowledgeChat?.()
-   input.oninput=()=>{
+   input.oninput=e=>{
      s.drafts.set(v.id,input.value)
      sync(s)
+     if(knowledge&&!e?.isComposing&&e?.data==='@'&&/(^|\s)@$/.test(input.value.slice(0,input.selectionStart)))
+       pickReferences(s,null,input.selectionStart)
    }
    sync(s)
    const area=find(s,'.cx-log')
@@ -256,6 +261,23 @@ const AiPanel=(()=>{
  }
  const references=(s,id=s.view.id)=>s.refs.get(id)||[]
  const message=s=>[draft(s),...references(s).map(r=>r.text)].filter(Boolean).join('\n\n')
+ const linked=s=>references(s).filter(r=>r.reference)
+ async function pickReferences(s,cards=null,at=0){
+   const v=s.view,version=s.version,field=find(s,'textarea')
+   const live=()=>s===visible&&s.view===v&&version===s.version&&!s.job&&!s.confirmation&&field.isConnected
+   try{
+     Review.expandKnowledgeChat?.()
+     await KnowledgeChat.pick(s.practice,linked(s),cards,live,items=>{
+       const all=references(s).filter(r=>!r.reference).concat(items)
+       if(all.length)s.refs.set(v.id,all)
+       else s.refs.delete(v.id)
+       if(at&&field.value[at-1]==='@')field.setRangeText('',at-1,at,'end')
+       if(cards&&!field.value.trim())field.value='请根据刚才保存的资料继续研究，'
+       chips(s);field.oninput()
+       setTimeout(()=>{if(live())field.focus()},0)
+     })
+   }catch(e){if(live())toast(e.message)}
+ }
  function chips(s){
    const row=find(s,'.cx-chips')
    if(!row)return
@@ -319,7 +341,16 @@ const AiPanel=(()=>{
    const version=++s.version,data={...bound(s),backend:s.backend,...pick(s),text:message(s),omit:omitted(s)}
    if(s.backend==='dsh')data.revision=group(s).revision
    const knowledge=s.scene==='knowledge'
-   if(knowledge)Object.assign(data,Knowledge.readingContext())
+   if(knowledge){
+     Object.assign(data,Knowledge.readingContext(),{references:linked(s).map(r=>r.reference)})
+     const prev=s.view.turns.at(-1)
+     if(!data.references.length&&!omitted(s).includes(s.view.turns.length-1)&&
+        /上(?:一轮|次)(?:收录|保存|整理|创建|得到|的资料|的结果)|刚才(?:收录|保存|整理|创建)/.test(data.text)&&
+        KnowledgeChat.available(prev?.operations)&&s.offered!==prev){
+       s.offered=prev
+       return pickReferences(s,prev.operations)
+     }
+   }
    s.preparing=version
    syncSend(s)
    try{
@@ -332,7 +363,7 @@ const AiPanel=(()=>{
      const r=x.runtime
      const cross=s.view.turns.some((t,i)=>!data.omit.includes(i)&&(t.backend||'codex')!==data.backend)
      const note=knowledge?(s.backend==='dsh'?'DSH 可读取本资料区的知识库，读图和复核会调用默认 DSH 模型。':
-       '本轮允许按需读取'+(data.reading?'当前原文':data.folder?'目录「'+html(data.folder)+'」中的材料':'本轮新收录的材料')+'。Codex 仅支持文字研读。'):''
+       '本轮允许按需读取'+(data.reading?'当前原文':data.folder?'目录「'+html(data.folder)+'」中的材料':'本轮新收录的材料')+(data.references.length?'及 '+data.references.length+' 项指定引用':'')+'。Codex 仅支持文字研读。'):''
      s.confirmation=packet
      sheet(s,'预览本轮输入','<strong>'+html([name(data.backend),r.host,r.model,r.reasoningEffort||data.effort].filter(Boolean).join(' · '))+'</strong>'+
        '<p>'+html(title(s))+' · '+(s.practice?'练习区':'正式库')+' · 包含本会话 '+x.prior+' 轮历史。'+
@@ -469,6 +500,7 @@ const AiPanel=(()=>{
        return dismiss(s)
      case 'inspect':{
        const ref=references(s)[id]
+       if(ref.reference)return pickReferences(s)
        return sheet(s,'查看引用','<strong>'+html(ref.label)+'</strong><pre>'+html(ref.text)+'</pre>',
          '<div class="cx-ok">'+button('remove:'+id,'移除')+button('editRef:'+id,'放入正文编辑','','primary')+'</div>')
      }
@@ -498,12 +530,7 @@ const AiPanel=(()=>{
        return read(s,'Select',{...bound(s),target:id})
      case 'new':return read(s,'New',bound(s))
      case 'attach':{
-       if(s.scene==='knowledge'){
-         const {reading,folder}=Knowledge.readingContext()
-         const source=reading?reading.region?'跟随框选图片和整图':reading.quote?'已引用选段':'跟随当前原文':folder?'关联目录「'+html(folder)+'」':'暂无阅读引用'
-         return sheet(s,'阅读引用','<b>'+source+'</b>'+(reading?.quote?'<pre>'+html(reading.quote)+'</pre>':'')+
-           '<p>在知识库中打开材料，选中文字后即可提问。用「暂停跟随」取消当前阅读引用。</p>')
-       }
+       if(s.scene==='knowledge')return pickReferences(s)
        const target=s.el.closest('#p-native')?.querySelector('#investQuote,[data-board="quote"]')
        if(target)target.click()
        else toast('请先结束布局编辑，再添加引用。')
@@ -512,6 +539,7 @@ const AiPanel=(()=>{
    }
    const t=s.view.turns[id]
    if(!t)return
+   if(op==='continue'&&s.scene==='knowledge')return pickReferences(s,t.operations)
    if(op==='extract'){
      const sel=window.getSelection(),el=s.el.querySelectorAll('.cx-answer')[id]
      const part=sel&&!sel.isCollapsed&&el.contains(sel.anchorNode)&&el.contains(sel.focusNode)?sel.toString():''

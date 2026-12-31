@@ -183,3 +183,13 @@
 .cx-model-picker .mp-steps:has(input:focus-visible) .mp-ticks:after{outline:2px solid var(--mp-outline);outline-offset:2px}
 .cx-model-picker .mp-steps:has(input:disabled){opacity:.5}
 .cx-model-picker .mp-empty .mp-fill,.cx-model-picker .mp-empty .mp-ticks{display:none}
+
+/* Knowledge references live in the existing message draft and use the shared dialog. */
+#kcChoices{max-height:42vh;overflow:auto;overscroll-behavior:contain}
+#kcChoices label{display:flex;align-items:flex-start;gap:9px;cursor:pointer;padding:9px 5px;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+#kcChoices label:has(input:checked){background:var(--pale)}
+#kcChoices input{width:16px;height:16px;margin:2px 0 0;accent-color:var(--accent);flex:none}
+#kcChoices small,.cx-ref-list{display:block;font-size:var(--fs-12);color:var(--sub);overflow-wrap:anywhere}
+.cx-ref-list{text-align:right;margin-top:5px}
+.kn-mode #studio:has(#rvBottom.kd-compact) #p-native:has(.cx-chips:not([hidden])){--kd-compact-height:137px}
+.kn-mode #studio:has(#rvBottom.kd-compact) #p-native:has(.cx-chips:not([hidden])):has(#kdReading.has-selection:not([hidden])){--kd-compact-height:173px}

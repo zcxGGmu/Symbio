@@ -4,6 +4,8 @@ from concurrent.futures import ThreadPoolExecutor
 import json
 from pathlib import Path
 import shutil
+import tempfile
+import threading
 import time
 import unittest
 from unittest.mock import patch
@@ -42,6 +44,19 @@ class DshKnowledge(Store):
                 return p['token']
             time.sleep(.01)
         self.fail('没有待确认的知识操作')
+
+    def test_explicit_material_can_be_read_across_folders(self):
+        row=self.call('Add',subject='归档',title='测绘',body='图例')
+        data=dict(self.params,reading=self.reading,references=[dict(id=row['id'],rev=row['rev'])])
+        scope,notice=knowledge.dsh_scope(data)
+        self.assertIn('测绘',notice)
+        self.assertNotIn('图例',notice)
+        tool=knowledge.DshKnowledgeTool(scope,threading.Event(),data)
+        with tempfile.TemporaryDirectory() as tmp:
+            signal=Path(tmp)/'signal'
+            signal.touch()
+            result=tool.channel.request(tool.sid,dict(action='read',plan='核对',ids=[self.row['id'],row['id']]),signal)
+            self.assertEqual({v['text'] for v in result['items']},{'图例','岸边水位变化了两厘米。'})
 
     def test_selection_is_bound_and_cited(self):
         reading = dict(self.reading, quote='水位变化')
