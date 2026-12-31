@@ -29,7 +29,6 @@ const KnowledgePlans=(()=>{
    const request=(op,data={})=>call(x,'Plan'+op,data)
    const here=node=>active()&&$('pop').open&&node===$('kpPanel')
    function show(title,body,act,submit='',save){
-     clearTimeout(timer)
      modal('<div id="kpPanel" class="stack krx"><h2>'+html(title)+'</h2>'+body+'</div>',submit,save)
      const node=$('kpPanel')
      node.onclick=async e=>{
@@ -74,16 +73,33 @@ const KnowledgePlans=(()=>{
    }
    function detail(j){
      const running=j.phase==='running',ended=['complete','stopped'].includes(j.phase)
-     const actions=running?button('Pause','暂停任务',true):ended?button('Forget','清除记录'):
+     const actions=running?button('Pause','暂停任务',true)+button('follow','跟随执行')+button('hide','后台执行'):ended?
+       (j.done.some(s=>s.id)?button('continue','带到会话继续研究',true):'')+button('Forget','清除记录'):
        (j.phase==='review'?button('draft','核订报告',true):j.phase==='choose'?'':button('one','核对下一步')+
        button('all',j.phase==='failed'?'核对并重试':j.phase==='paused'?'核对并继续':'核对连续执行',true))+
        button('edit',j.phase==='choose'?'筛选候选与调整步骤':'调整或跳过步骤',j.phase==='choose')
      const node=show(j.title,'<small>'+html(j.folder)+'</small><span>'+html(j.body)+'</span>'+
        '<div class="krx-actions">'+actions+(!ended?button('Stop','结束任务'):'')+button('list','任务列表')+'</div>'+
        '<div class="stack krx-gap" id="kpProgress">'+steps(j)+'</div>',async(k,root)=>{
+         if(k==='hide'||k==='follow'){
+           $('pop').close()
+           if(k==='follow')return follow(j)
+           unfollow()
+           return
+         }
          if(k==='list')return open()
          if(k==='edit')return edit(j)
          if(k==='draft')return draft(j,root)
+         if(k==='continue'){
+           if(x.doc&&KnowledgeEditor.hasDraft(x.zone,x.doc.id))throw Error('请先保存当前文档草稿。')
+           const scope=await request('Continue',ref(j))
+           if(!here(root))return
+           $('pop').close()
+           await Knowledge.start({folder:scope.folder})
+           if(!active()||x.folder!==scope.folder||x.doc)return
+           Review.expandKnowledgeChat?.()
+           return Board.insertReview('继续研究「'+j.title+'」。目标为'+j.body+'\n请先核对「'+scope.folder+'」及其子目录中的现有成果，指出证据缺口和下一步，暂不联网或写入。')
+         }
          if(k.startsWith('file:')){
            const s=j.done[k.slice(5)]
            if(x.doc&&KnowledgeEditor.hasDraft(x.zone,x.doc.id))throw Error('请先保存当前文档草稿。')
@@ -96,24 +112,16 @@ const KnowledgePlans=(()=>{
            return
          }
          if(k!=='Pause'&&!confirm((k==='Stop'?'结束后无法恢复。':'清除任务进度及其草稿。')+'已保存的资料和报告都会保留，继续吗？'))return
-         const result=await request(k,{...ref(j),confirm:true})
+         const result=await request(k,{...ref(j),runId:running?j.runId:undefined,confirm:true})
+         if(k==='Forget'&&watched?.id===j.id){unfollow();watched=null;badge()}
          if(here(root))return k==='Forget'?open():detail(result)
        })
-     async function poll(){
+     if(running)monitor(j,next=>{
        if(!here(node))return
-       try{
-         const next=await request('Read',{id:j.id})
-         if(!here(node))return
-         if(next.rev!==j.rev||next.phase!==j.phase){
-           if(next.done.length!==j.done.length)refresh(j.folder).catch(e=>toast(e.message))
-           j=next
-           if(j.phase!=='running')return detail(j)
-           $('kpProgress').innerHTML=steps(j)
-         }
-         timer=setTimeout(poll,900)
-       }catch(err){if(here(node))toast(err.message)}
-     }
-     if(running)timer=setTimeout(poll,500)
+       j=next
+       if(j.phase!=='running')return detail(j)
+       $('kpProgress').innerHTML=steps(j)
+     })
    }
    function scope(j,p){
      const search=p.ops.some(s=>s.kind==='search')
@@ -126,6 +134,7 @@ const KnowledgePlans=(()=>{
        ()=>detail(j),p.mode==='one'?'确认执行此步':'授权执行以上步骤',async()=>{
          const result=await request('Run',{token:p.token,approve:true})
          if(here(node))detail(result)
+         else if(active())monitor(result)
        })
    }
    async function draft(j,root){
@@ -172,7 +181,95 @@ const KnowledgePlans=(()=>{
          if(active())await refresh(j.folder)
        })
    }
-   return {open,close(){serial++;clearTimeout(timer)}}
+   let watched,followed,sequence=0
+   function badge(){
+     const el=$('kdPlans')
+     if(!el)return
+     const j=watched
+     const label=j?.phase==='running'?'研究 '+j.done.length+'/'+(j.done.length+j.steps.length+Number(j.report)):
+       j?.phase==='failed'?'研究 · 待重试':j?.phase==='review'?'研究 · 待核订':j?.phase==='choose'?'研究 · 待选':'研究任务'
+     if(el.textContent!==label)el.textContent=label
+     el.title=j?j.title+' · '+j.status:'研究任务'
+   }
+   function unfollow(){
+     if(!followed)return
+     const state=followed
+     followed=null
+     const live=$('kpLive')
+     live.hidden=true;live.replaceChildren()
+     $('knPage').scrollTop=state.pos
+     x.reading.sync()
+   }
+   async function paint(j){
+     if(followed?.id!==j.id)return
+     const live=$('kpLive')
+     const actions=button('return','返回阅读')+button('detail',j.phase==='review'?'核订报告':'查看任务')+
+       (j.phase==='running'?button('pause','暂停任务'):'')
+     const count=j.done.length,total=count+j.steps.length+Number(j.report&&!j.done.some(s=>s.kind==='report'))
+     live.innerHTML='<div class="kn-paper"><div class="kp-actions">'+actions+'</div><h2>'+html(j.title)+'</h2>'+
+       '<p role="status">'+html(j.status)+'</p><progress max="'+total+'" value="'+count+'"></progress>'+
+       '<small>'+count+' / '+total+' 步　·　'+html(j.steps[0]?.folder||j.folder)+'</small><section id="kpSample"></section></div>'
+     live.onclick=async e=>{
+       const k=e.target.closest('[data-kp]')?.dataset.kp
+       if(!k)return
+       if(k==='return')return unfollow()
+       try{
+         if(k==='pause')await request('Pause',{...ref(j),runId:j.runId})
+         else{unfollow();await open(j.id)}
+       }catch(err){toast(err.message)}
+     }
+     const sample=$('kpSample')
+     if(!j.done.some(s=>s.id))return
+     try{
+       const r=await request('Focus',ref(j))
+       if(sample.isConnected&&r.title)sample.innerHTML='<h3>最近保存 · '+html(r.title)+'</h3><small>'+
+         html(r.folder)+'　·　'+html(r.coverage)+'　·　开头节选</small><p>'+html(r.body)+'</p>'
+     }catch{if(sample.isConnected)sample.textContent='材料或进度有变化，请打开任务核对。'}
+   }
+   function follow(j){
+     if(!$('kdPreview').hidden)throw Error('请先返回阅读，关闭当前核对预览。')
+     followed={id:j.id,pos:$('knPage').scrollTop}
+     $('kpLive').hidden=false
+     x.reading.sync()
+     return paint(j)
+   }
+   function monitor(initial,update=()=>{}){
+     clearTimeout(timer)
+     const n=++sequence
+     if(followed)unfollow()
+     let j=watched=initial
+     badge()
+     async function poll(){
+       if(!active()||sequence!==n)return
+       try{
+         const next=await request('Read',{id:j.id})
+         if(!active()||sequence!==n)return
+         if(next.rev!==j.rev||next.phase!==j.phase){
+           const changed=next.done.slice(j.done.length).filter(s=>s.id)
+           j=watched=next
+           badge();update(j);paint(j)
+           if(changed.length)await refresh(j.folder,changed.map(s=>s.folder))
+           if(active()&&j.phase!=='running')toast(j.title+' · '+j.status)
+         }
+       }catch(err){
+         if(!active()||sequence!==n)return
+         toast(err.message)
+         if(err.message.includes('未找到研究任务')){unfollow();watched=null;badge();return}
+       }
+       if(active()&&sequence===n&&j.phase==='running')timer=setTimeout(poll,900)
+     }
+     timer=setTimeout(poll,450)
+   }
+   async function restore(){
+     try{
+       const data=await request('List')
+       const current=data.jobs.find(j=>j.phase==='running')
+       if(!active()||watched||!current)return
+       const j=await request('Read',{id:current.id})
+       if(active()&&!watched){monitor(j);await refresh(j.folder,j.done.map(s=>s.folder))}
+     }catch(err){if(active())toast(err.message)}
+   }
+   return {open,restore,badge,unfollow,following:()=>!!followed,close(){serial++;sequence++;clearTimeout(timer)}}
  }
  return {connect,parse,line,steps}
 })()

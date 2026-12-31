@@ -54,7 +54,7 @@ const Knowledge=(()=>{
    <div class="kn-grid"><aside id="knShelf"><div class="kn-search">${Review.ico('search',16)}<input id="knQuery" type="search" placeholder="搜索标题、原文、标签" aria-label="搜索资料"></div>
    <div id="knTabs"></div><div class="kd-folders" id="knGroupHead"><b>知识目录</b>${button('batchStart','批量')}${button('trash','回收站')}${button('folder','新建目录','plus','','only')}</div><div id="knBatch" hidden></div><div id="knItems"></div><div id="knArtwork" hidden></div><div id="knStatus"></div>
    <div class="kn-grip" title="拖动调整书架宽度"></div></aside>
-   <div id="knPage" tabindex="0"></div><div id="kdPreview" hidden></div><aside id="knSources"></aside></div>
+   <div id="knPage" tabindex="0"></div><div id="kpLive" hidden></div><div id="kdPreview" hidden></div><aside id="knSources"></aside></div>
    <div id="knShelfMenu" role="menu" aria-label="目录操作" hidden></div>
    <button id="kdNotice" data-kn="resume" hidden>知识会话正在等待确认 · 打开会话</button>
    </div>`
@@ -63,6 +63,7 @@ const Knowledge=(()=>{
    x.brief=typeof KnowledgeBrief==='undefined'?null:KnowledgeBrief.connect(x,{call,button,live:()=>current===x,reset:clear,render,list,read,status})
    $('knPage').onscroll=()=>remember(x)
    $('knQuery').oninput=e=>{
+     x.plans?.unfollow()
      if(e.isComposing)return
      x.removal.end();x.removal.header()
      clearTimeout(x.debounce);x.seq++
@@ -89,12 +90,16 @@ const Knowledge=(()=>{
    x.tasks=typeof KnowledgeTasks==='undefined'?null:KnowledgeTasks.connect(x,{call,active:()=>current===x,
      refresh:res=>refresh(x,res,true),locate:(id,path)=>locateResult(x,true,id,path)})
    if(typeof KnowledgePlans!=='undefined')x.plans=KnowledgePlans.connect(x,{call,active:()=>current===x,
-     refresh:folder=>refresh(x,{folder},true),locate:(id,path)=>locateResult(x,true,id,path)})
+     refresh:(folder,paths=[])=>{
+       for(const path of paths)KnowledgeDesk.expand(x,path)
+       return refresh(x,{folder},true)
+     },locate:(id,path)=>locateResult(x,true,id,path)})
    x.targetInfo=(reading,codex)=>{
      x.tasks?.badge()
+     x.plans?.badge()
      const button=$('kdTarget'),access=$('kdAccess')
      if(!button||!access)return
-     const folder=x.doc&&!reading?'':x.folder
+     const folder=x.plans?.following()||x.doc&&!reading?'':x.folder
      const label=codex?(reading?'当前材料':folder?'当前目录':'本轮新增'):'本区知识库'
      access.textContent='可读 · '+label
      access.title=(codex?'Codex 仅按需读取本轮授权的资料和本轮新收录的资料':'DSH 可按需读取当前资料区的知识库')+'。点手掌预览本轮输入。'
@@ -120,6 +125,7 @@ const Knowledge=(()=>{
  async function init(x,saved){
    const entered=await call(x,'Enter')
    if(x!==current)return
+   x.plans?.restore()
    x.status=entered
    await list(x)
    if(current!==x)return
@@ -157,6 +163,7 @@ const Knowledge=(()=>{
    if(current===x)return navigate(x,kind)
  }
  async function navigate(x,target){
+   x.plans?.unfollow()
    if(target==='directory')return action(x,'shelf')
    if(target==='collect')return startCollection(x)
    const {id,folder}=target
@@ -520,6 +527,7 @@ const Knowledge=(()=>{
    remember(x)
  }
  async function read(x,id,resume={}){
+   x.plans?.unfollow()
    const request=++x.request
    const doc=await call(x,'Read',{id})
    if(x!==current||request!==x.request)return
@@ -778,6 +786,7 @@ const Knowledge=(()=>{
    return navigate(x,{folder:path})
  }
  async function action(x,a,k,folder){
+   if(!['plans','tasks','research','approve','reject'].includes(a))x.plans?.unfollow()
    if(a==='resultFile'||a==='resultFolder')return locateResult(x,a==='resultFile',k,folder)
    if(a==='rules')return x.rules(k||x.folder)
    if(a==='research')return x.research.show(k)
@@ -1060,7 +1069,7 @@ const Knowledge=(()=>{
  })
  function readingContext(){
    const reading=current?.reading.snapshot()||null
-   return {folder:current?.doc&&!reading?'':current?.folder||'',reading,saveTo:current?.destination||'',
+   return {folder:current?.plans?.following()||current?.doc&&!reading?'':current?.folder||'',reading,saveTo:current?.destination||'',
      ...(reading?.region?{frames:current.reading.frames()}:{})}
  }
  function resetDestination(){if(current){current.destination='';current.reading.sync()}}

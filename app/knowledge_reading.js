@@ -101,7 +101,8 @@ const KnowledgeReading=(()=>{
        area.clear();section=null
      }
      body=node;identity=key;session=sid;file=current
-     const available=body&&v&&$('kdPreview').hidden&&(!v.origin?.archive||file)
+     const following=x.plans?.following()
+     const available=!following&&body&&v&&$('kdPreview').hidden&&(!v.origin?.archive||file)
      const live=available&&!draft&&x.v===doc.version&&!['已撤回','已忽略'].includes(doc.state)&&!doc.trashed
      const online=Board.knowledgeLive()
      bar.hidden=!available
@@ -139,7 +140,7 @@ const KnowledgeReading=(()=>{
      if(unified(sid)){pending=0;retry=false;return}
      // A directory is also a question target. Never downgrade a paused, draft
      // or obsolete document to a broader directory context.
-     const folder=!doc&&online&&$('kdPreview').hidden?x.folder:''
+     const folder=!following&&!doc&&online&&$('kdPreview').hidden?x.folder:''
      const token=reading||folder?JSON.stringify([sid,reading,folder]):''
      if(retry||token!==last||token&&Date.now()-sent>5500){last=token;publish(reading,folder)}
    }

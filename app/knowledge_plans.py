@@ -300,6 +300,7 @@ def start(d):
     job = get(plan)
     check(scope(job,plan['mode'])==plan,'材料或目录已变化，请重新核对。')
     del PREVIEWS[token]
+    job['runId']=desk.uid()
     put(job,'running','准备执行')
     run = dict(plan,rev=job['rev'],expires=time.monotonic()+LEASE)
     RUNNING[root] = run
@@ -323,7 +324,27 @@ def action(d):
         if op=='Save':return save(d)
         if op=='Preview':return preview(d)
         if op=='Run':return start(d)
-        job = get(d)
+        if op in ('Pause','Stop') and d.get('runId'):
+            # Progress can advance between two screen updates. Stop that run only.
+            job=view(read(d.get('id')))
+            check(job['phase']=='running' and job.get('runId')==d['runId'],'本次执行已结束，请刷新。')
+        else:job = get(d)
+        if op=='Continue':
+            folder=next((r['path'] for r in shelf.folders() if r['id']==job.get('directory')),None)
+            if not folder and job.get('directory','').startswith('implicit:'):
+                if bindings([job['folder']])[job['folder']]==job['directory']:folder=job['folder']
+            check(folder,'原目录已变化，请手动重新选择。')
+            return dict(folder=folder)
+        if op=='Focus':
+            import knowledge_study
+            last=next((s for s in reversed(job['done']) if s.get('id')),None)
+            if not last:return {}
+            row=lib.read(last['id'])
+            if 'key' in last:knowledge_study.source(last,strict=True)
+            check(row['version']==last['version'] and last['folder'] in shelf.paths(row)
+                  and row['state'] not in ('已撤回','已忽略') and not row.get('trashed'),'材料已变化，请重新打开。')
+            v=lib.version(row)
+            return dict(title=v['title'],coverage=v['coverage'],body=v['body'][:1600],folder=last['folder'])
         if op=='Forget':
             check(job['phase']!='running' and d.get('confirm') is True, '请先暂停并确认清除记录。')
             file(job['id']).unlink()
