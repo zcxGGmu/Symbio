@@ -141,7 +141,7 @@ def fetch(item):
     return data
 
 
-def save(job,item,data):
+def save(job,item,data,*,locked=False):
     validate(job)
     proposal=dict(folder=job['folder'],directory=job['directory'])
     if item.get('id'):
@@ -150,7 +150,7 @@ def save(job,item,data):
         raw=data.pop('raw',None)
         proposal.update(action='collect',data=data,raw=raw,
                         id=shelf.key_for(data['url']),rev=0)
-    return session.Channel(SimpleNamespace(backend='后台收录')).execute(proposal)
+    return session.Channel(SimpleNamespace(backend='后台收录')).execute(proposal,locked=locked)
 
 
 def failure(exc):

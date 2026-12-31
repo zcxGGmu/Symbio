@@ -177,7 +177,7 @@ def citation(row):
     return dict(study.pointer(row),title=v['title'],url=v['url'],coverage=v['coverage'],locator=v['locator'])
 
 
-def report(d, session, *, author='DSH', topic=None, increment=None):
+def report(d, session, *, author='DSH', topic=None, increment=None, new_id=None):
     target=destination(d['folder'])
     title=clean(d['title'],250)
     body=clean(d['body'],100000)
@@ -200,7 +200,7 @@ def report(d, session, *, author='DSH', topic=None, increment=None):
         row['versions'].append(snap)
         row.update(version=len(row['versions']),epoch=row.get('epoch',1)+1)
     else:
-        uid=desk.uid()
+        uid=desk.ident(new_id) if new_id else desk.uid()
         check(not (lib.base()/(uid+'.json')).exists(),'报告编号冲突。')
         row=dict(id=uid,rev=0,key='report:'+uid,version=1,pending=0,versions=[snap],
                  via=['知识收集 · '+author],state='研读中',kind='研究报告',star=False,

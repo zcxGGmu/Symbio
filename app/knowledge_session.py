@@ -605,11 +605,11 @@ class Channel:
     def track_write(self, proposal):
         return nullcontext()
 
-    def execute(self,p):
+    def execute(self,p,*,locked=False):
         op=p['action']
         if op=='batch':
             return self.batch_results(p,p['selected'])
-        with lib.writing(), self.track_write(p):
+        with (nullcontext() if locked else lib.writing()), self.track_write(p):
             if op in ('delete','restore'):
                 result=shelf.apply_change(p)
                 for key in result['changed']:

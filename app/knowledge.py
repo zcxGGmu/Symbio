@@ -369,6 +369,9 @@ def action(d):
     if op.startswith('knowledgeResearch'):
         import knowledge_research
         return knowledge_research.action(d)
+    if op.startswith('knowledgePlan'):
+        import knowledge_plans
+        return knowledge_plans.action(d)
     if op.startswith('knowledgeTask'):
         import knowledge_tasks
         return knowledge_tasks.action(d)
