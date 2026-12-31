@@ -476,6 +476,18 @@
    await until(()=>composer()?.value.includes('公开水位'),'research prefill')
    assert(!composer().value.includes('潮位表'),'isolated research')
    const researchDraft=composer().value
+   const field=composer(),heightBefore=chat.offsetHeight
+   await click('#kdCompact')
+   assert(chat.offsetHeight<heightBefore-70&&composer()===field&&composer().value===researchDraft&&
+     !q('.cx-log').offsetHeight&&$('kdTarget').offsetWidth,'compact knowledge chat keeps its real composer and target')
+   await snapshot('compact')
+   await go('home')
+   await go('review')
+   await shared('compact knowledge collection')
+   assert(!q('.cx-log').offsetHeight&&composer().value===researchDraft,'restore compact preference and draft')
+   composer().focus()
+   await until(()=>q('.cx-log').offsetHeight&&$('p-native').offsetHeight===heightBefore,'expand on focus and keep split')
+   assert(composer().value===researchDraft,'expand retained the draft')
    // Only this explicit history action should mount the old Web client.
    await click('.cx [data-cx=history]')
    await click('.cx [data-cx=legacy]')
@@ -651,6 +663,9 @@
    composer().focus()
    for(const key of ['ArrowUp','Escape'])composer().dispatchEvent(new KeyboardEvent('keyup',{key,bubbles:true}))
    assert(Knowledge.readingContext().reading?.quote?.includes('低了两厘米'),'editing the draft keeps reading selection')
+   await click('#kdCompact')
+   hit($('kdClear'),'selection stays visible in the compact composer')
+   await click('#kdCompact')
    composer().value='请核对第二次记录'
    composer().dispatchEvent(new Event('input',{bubbles:true}))
    await click('.cx [data-cx=preview]')
@@ -679,6 +694,12 @@
    assert(q('.cx-turn:last-child .cx-receipt')?.textContent.includes('跳过 1 份'),'batch counts in chat')
    assert(Knowledge.readingContext().reading?.id&&!$('knBody').textContent.includes('记录风向。'),'write does not interrupt reading')
    await snapshot('receipt')
+   await click('#p-native [data-board=expand]')
+   assert($('p-native').classList.contains('enlarged')&&composer().offsetWidth,'full knowledge chat')
+   const latest=q('#nativeBox .cx-end')
+   if(!latest.hidden)await click('#nativeBox .cx-end')
+   await snapshot('results')
+   await click('#p-native [data-board=expand]')
    const plan=files().find(el=>el.textContent.includes('复测计划'))
    const written=await api('knowledgeRead',{scene:'review',id:plan.dataset.value})
    assert(written.markdown&&written.subject==='河岸观察'&&written.version===2&&

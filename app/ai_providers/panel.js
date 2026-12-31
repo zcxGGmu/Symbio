@@ -200,7 +200,7 @@ const AiPanel=(()=>{
      receipts(b.operations)+'</div>').join('')
    const log=v.turns.map((t,i)=>before(i)+turn(t,i,false,knowledge)).join('')+before(v.turns.length)+(job?turn(job,0,true):'')
    const welcome='<div class="cx-empty">'+stamp+'<h2>开始新会话</h2><small>'+
-     (knowledge?'可以就当前材料提问，或查找公开资料。':html(title(s))+' · 切换模型可继续当前对话')+'</small></div>'
+     (knowledge?'可以新建文件夹、批量收录链接，或把读到的内容整理成文档。':html(title(s))+' · 切换模型可继续当前对话')+'</small></div>'
    const send=job?button('stop','<i></i>',job.stopping?'正在停止':'停止生成','cx-up',job.stopping):
      button('send',svg('M12 20V4m-7 7 7-7 7 7'),'发送消息','cx-up')
    const tools=button('attach',icon('plus',19),knowledge?'查看阅读引用':'添加引用','cx-tool',!!job)+
@@ -213,7 +213,7 @@ const AiPanel=(()=>{
      '<div class="cx-bottom cx-inner"><button type="button" data-cx="end" class="cx-end" hidden title="回到最新消息" aria-label="回到最新消息">'+
        svg('M12 4v16m-7-7 7 7 7-7')+'</button>'+(s.error?'<div class="cx-error" role="alert">'+html(s.error)+button('refresh','重新载入')+'</div>':'')+
      '<div class="cx-box"><div class="cx-chips" hidden></div><textarea rows="2" maxlength="19000" aria-label="消息内容" placeholder="'+
-       (job?'正在等待 '+name(job.backend)+' 回复…':knowledge?'向当前材料提问，或查找公开资料':'输入消息，或用 + 添加引用')+'"></textarea>'+
+       (job?'正在等待 '+name(job.backend)+' 回复…':knowledge?'告诉我你想收集、整理、创建或研究什么…':'输入消息，或用 + 添加引用')+'"></textarea>'+
        '<div class="cx-tools">'+tools+'</div></div><div class="cx-foot">'+device+'本机'+folder+
        '<span>'+html(title(s))+' · '+(s.practice?'练习区':'正式库')+'</span></div></div>'
    updateTools(s)
@@ -221,6 +221,7 @@ const AiPanel=(()=>{
    chips(s)
    input.value=job?'':draft(s)
    input.readOnly=!!job
+   if(knowledge)input.onfocus=()=>Review.expandKnowledgeChat?.()
    input.oninput=()=>{
      s.drafts.set(v.id,input.value)
      sync(s)

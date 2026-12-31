@@ -286,3 +286,25 @@
 .rv-workspace .cx-receipt small{color:var(--sub);font-size:var(--fs-12)}
 .rv-workspace .cx-receipt .cx-failed small{color:var(--danger)}
 .rv-workspace .cx-receipt summary{cursor:pointer}
+
+/* Keep the same composer mounted in reading mode, including any unsent draft. */
+#shome.rv-workspace #studio #p-native:not(.enlarged):has(#kdCompact):not(:has(#kdDecision:not([hidden]))){
+ flex-basis:clamp(min(242px,52%),calc(100% - var(--rv-height) - 10px),61%)
+}
+#shome.rv-workspace #studio #rvBottom.kd-compact .rv-grip{visibility:hidden}
+#shome.rv-workspace #studio:has(#rvBottom.kd-compact) #p-native:not(.enlarged):has(#nativeBox .cx textarea):not(:has(.cx-sheet,.cx-live,.cx-error,#kdDecision:not([hidden]))){
+ flex-basis:var(--kd-compact-height,100px);min-height:var(--kd-compact-height,100px)
+}
+#shome.rv-workspace #studio:has(#rvBottom.kd-compact) #p-native:not(.enlarged):not(:has(.cx-sheet,.cx-live,.cx-error,#kdDecision:not([hidden]))) :is(.cx-log,.cx-top,.cx-end,#kdReading:not(.has-selection)){display:none}
+.kn-mode #p-native:has(#kdReading.has-selection:not([hidden])){--kd-compact-height:142px}
+#p-native #kdCompact{font-size:var(--fs-12);white-space:nowrap}
+#kdDecision .kd-head .kd-target{min-width:0;flex:1;margin-inline:6px}
+#kdDecision .kd-head .kd-target>span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#kdDecision .kd-head :is(small,b,svg){flex:none}
+@container rvChat (max-height:90px){
+ #nativeBox .cx .cx-box textarea{line-height:27px;overflow:hidden;min-height:33px;max-height:33px}
+}
+@container rvChat (max-height:220px){
+ #nativeBox .cx-receipt:has(>button:only-of-type){display:flex;flex-wrap:wrap;align-items:center;gap:0 12px;padding-block:3px}
+ #nativeBox .cx-turn .cx-actions{margin-block:0}
+}

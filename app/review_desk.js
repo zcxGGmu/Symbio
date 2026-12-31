@@ -14,7 +14,7 @@ const ReviewDesk=(()=>{
    const p=data||{},recent=Array.isArray(p.recent)?p.recent.filter(valid).slice(0,40):[]
    const positions=Object.fromEntries(Object.entries(p.positions||{}).filter(([id,v])=>valid(id)&&Number.isFinite(v)&&v>=0).slice(-60))
    return {recent,positions,desk:p.desk===true,topic:p.topic,last:p.last,source:p.source===true,peer:p.peer,
-     booksOpen:p.booksOpen!==false,filesOpen:p.filesOpen!==false,chat:p.chat!==false,
+     booksOpen:p.booksOpen!==false,filesOpen:p.filesOpen!==false,chat:p.chat!==false,compact:p.compact===true,
      mode:['focus','pair'].includes(p.mode)?p.mode:'desk',tab:['recent','star'].includes(p.tab)?p.tab:'all',
      ...Object.fromEntries(Object.keys(sizes).map(k=>[k,clamp(k,p[k])]))}
  }
@@ -118,6 +118,14 @@ const ReviewDesk=(()=>{
    }
    function context(){
      if(!here())return
+     const toggle=$('kdCompact')
+     $('rvBottom').classList.toggle('kd-compact',!!(x.knowledge&&toggle&&p.compact))
+     if(x.knowledge&&toggle){
+       toggle.textContent=p.compact?'展开 ↑':'收起 ↓'
+       toggle.title=p.compact?'展开知识会话':'收起为输入栏'
+       toggle.setAttribute('aria-label',toggle.title)
+       toggle.setAttribute('aria-expanded',String(!p.compact))
+     }
      const scope=$('rvFolderContext')
      if(scope){
        scope.hidden=!!fileDoc||!selected
@@ -138,8 +146,9 @@ const ReviewDesk=(()=>{
      el.dataset.mode=p.mode;el.dataset.drawer=drawer
      el.classList.toggle('no-books',!p.booksOpen)
      el.classList.toggle('no-files',!p.filesOpen)
-     $('rvClosed').hidden=p.chat
-     $('rvBottom').querySelector('.rv-grip').hidden=!p.chat
+     const visible=Review.chatOpen()
+     $('rvClosed').hidden=visible
+     $('rvBottom').querySelector('.rv-grip').hidden=!visible
      dimensions();context()
      compare();save()
    }
@@ -381,7 +390,7 @@ const ReviewDesk=(()=>{
        '<div class="rv-search">'+ico('search')+'<input type="search" id="rvFileFind" aria-label="搜索文件" placeholder="文件、作者、标签" value="'+html(filter)+'"></div>'+
        '<div id="rvFileScope" hidden></div><div class="rv-tree" id="rvFileRows"></div>'+btn('directory','知识目录与订阅','rss','','rv-plain')+'</aside></div>'
      $('notebook').insertAdjacentHTML('afterend','<div id="rvBottom">'+separator('height','调整阅读区高度')+
-       '<button data-rv="chat" id="rvClosed">'+ico('chat')+'自我复盘<span class="rv-context"></span><b>展开会话 ↑</b></button></div>')
+       '<button data-rv="chat" id="rvClosed">'+ico('chat')+(x.knowledge?'知识收集':'自我复盘')+'<span class="rv-context"></span><b>展开会话 ↑</b></button></div>')
      $('rvFind').oninput=e=>{query=e.target.value;shelf()}
      $('rvFileFind').oninput=e=>{filter=e.target.value;library()}
      document.querySelectorAll('.rv-grip').forEach(resize)
@@ -414,7 +423,7 @@ const ReviewDesk=(()=>{
        case 'preferences':preferences();break
        case 'reset':
          for(const key of Object.keys(sizes))p[key]=sizes[key][2]
-         p.booksOpen=p.filesOpen=true;p.mode='desk';drawer=''
+         p.booksOpen=p.filesOpen=true;p.compact=false;p.mode='desk';drawer=''
          $('pop').close();layout();toolbar();break
        case 'mode':p.mode=k;drawer='';layout();toolbar();break
        default:return false

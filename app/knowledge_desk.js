@@ -405,8 +405,11 @@ const KnowledgeDesk=(()=>{
      else if(p.warning)detail+='<strong>尚未复核 · '+html(p.warning)+'</strong>'
      else if(p.checks?.length)detail+='<strong>本机复算发现 '+p.checks.length+' 处可疑等式</strong>'
    }else if(p.previous)detail='<strong>'+html(p.previous)+'</strong><small>原目录　'+html(p.origin)+'</small>'
-   return '<div class="kd-head"><b>'+labels[p.action]+'</b><small>等待确认</small></div><div class="kd-scroll"><p>'+html(p.plan)+'</p>'+
-     (p.folder?'<div class="kd-target">'+Review.ico('folder')+html(p.folder)+'</div>':'')+detail+'</div>'+
+   const path=html(p.folder)
+   return '<div class="kd-head"><b>'+labels[p.action]+'</b>'+
+     (path?'<span class="kd-target" title="'+path+'">'+Review.ico('folder')+'<span>'+path+'</span></span>':'')+
+     '<small>等待确认</small></div><div class="kd-scroll"><p>'+html(p.plan)+'</p>'+
+     (p.folder?.length>22?'<p>完整路径　'+path+'</p>':'')+detail+'</div>'+
      '<div class="kd-controls">'+button('reject','拒绝并停止', '',p.token)+
      (!codex&&['report','revise'].includes(p.action)&&!p.warning?(p.audit?button('returnDraft','退回修订','',p.token):button('reviewDraft','先独立复核','',p.token)):'')+button('approve',p.data?.origin?.archive?'确认保存仓库':'确认'+labels[p.action],'',p.token,p.action==='delete'?'kd-remove':'kn-primary')+'</div>'
  }
