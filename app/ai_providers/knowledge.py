@@ -112,14 +112,19 @@ class _TrackedChannel(sessions.Channel):
                 if item.get('id') == key and item.get('rev') == expected:
                     if lib.read(key)['rev'] == expected + 1:
                         self.approved_rev = expected + 1
-                        if proposal['action'] in sessions.NOTE_ACTIONS+('move','link','revise','useVersion'):
+                        if proposal['action'] in sessions.NOTE_ACTIONS+('move','link','revise','useVersion','collect'):
                             sid,_,_,folder=self.turn_source
                             if proposal['action']=='move':folder=proposal['folder']
                             self.turn_source=sid,key,self.approved_rev,folder
                     break
 
     def approved_reading(self):
-        return self.approved_rev is not None and lib.read(self.turn_source[1])['rev']==self.approved_rev
+        expected=self.approved_rev
+        if expected is None and self.turn_source and any(c['action'] in sessions.FOLDER_EDITS for c in self.operations):
+            # A confirmed rename may invalidate the previous saveTo path even when
+            # the document being read was outside that tree. Still check its revision.
+            expected=self.turn_source[2]
+        return expected is not None and lib.read(self.turn_source[1])['rev']==expected
 
 
 class KnowledgeChannel(_TrackedChannel):
@@ -146,8 +151,9 @@ class KnowledgeChannel(_TrackedChannel):
                 row=lib.require(dict(id=key,rev=self.grants[key]))
                 check(sessions.active(row),'资料已撤回或忽略。')
                 if op=='move':
-                    check(row['subject'] in self.directories or self.selected==row['subject'] or
-                          self.filed.get(key)==row['subject'],'请从主目录移动，或使用关联。')
+                    primary=shelf.paths(row)[0]
+                    check(primary in self.directories or self.selected==primary or
+                          self.filed.get(key)==primary,'请从主目录移动，或使用关联。')
             p=super().prepare(sid,args)
             if op=='trash':
                 return dict(action=op,session=sid,plan=args['plan'],folder=path,
@@ -164,6 +170,17 @@ class KnowledgeChannel(_TrackedChannel):
             key=item['id']
             if self.grants.get(key)==item['rev']:
                 self.grants[key]+=1
+
+    @contextmanager
+    def track_write(self, proposal):
+        with super().track_write(proposal):
+            yield
+        # Refiling a source may add a link or pending version. Its current text
+        # stays unchanged. Never infer new grants from a matching public URL.
+        if proposal['action']=='collect' and proposal['rev']:
+            key, rev = proposal['id'], proposal['rev']
+            if self.grants.get(key)==rev and lib.read(key)['rev']==rev+1:
+                self.grants[key]=rev+1
 
     def execute(self, proposal):
         op=proposal['action']

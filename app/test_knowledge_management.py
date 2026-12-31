@@ -8,6 +8,7 @@ import threading
 import time
 import unittest
 
+from unittest.mock import patch
 from ai_providers import knowledge as provider
 import knowledge_library
 from test_knowledge import Store
@@ -44,7 +45,7 @@ class ToolParity(Store):
                     p=self.tool.handle(dict(op='knowledgePoll',session=provider.SESSION))['pending']
                     if p:break
                     time.sleep(.01)
-                self.assertEqual(p['action'],action)
+                self.assertEqual(p['action'],'collect' if action=='inspect' else action)
                 self.tool.handle(dict(op='knowledgeDecide',session=provider.SESSION,token=p['token'],approve=True))
                 return job.result(timeout=3)
             except Exception:
@@ -63,6 +64,23 @@ class ToolParity(Store):
         self.assertIn('error',self.ask('watch',folder='其他',query='科技'))
         self.assertTrue(self.approve('watch',folder='研究',query='Agent')['tracking'])
         self.assertTrue(self.approve('unwatch',folder='研究')['tracking'])
+
+    def test_move_from_manually_entered_compact_path(self):
+        row=self.call('Add',title='观察',body='记录',subject='研究/空')
+        self.tool=provider.KnowledgeTool(provider.scope(dict(folder='研究/空'))[0],self.event)
+        self.approve('move',target=row['id'],folder='其他')
+        self.assertEqual(self.call('Read',id=row['id'])['subject'],'其他')
+
+    def test_reimport_updates_only_the_previously_authorized_revision(self):
+        url='https://example.org/record'
+        row=self.call('Add',subject='研究',title='观察',body='已核对正文',url=url)
+        self.tool=provider.KnowledgeTool(provider.scope(dict(folder='研究'))[0],self.event)
+        page=dict(title='记录',author='站点',kind='文章',coverage='节选',body='新版本',url=url)
+        with patch('knowledge_web.original',return_value=page):
+            self.approve('inspect',url=url,folder='其他')
+        self.assertEqual(self.ask('list')['total'],2)
+        self.assertEqual(self.ask('read',ids=[row['id']])['items'][0]['text'],'已核对正文')
+        self.assertNotIn(self.outside,self.tool.grants)
 
     def test_trash_requires_consent_and_restore_never_grants_old_body(self):
         self.assertIn('error',self.ask('delete',folder='研究',ids=[self.outside]))

@@ -94,6 +94,16 @@ class Batch(SessionBase):
         for row in (old,concurrent):
             self.assertEqual(shelf.paths(lib.read(row['id'])),['另一个目录'])
 
+    def test_recreated_folder_rejects_single_writes_too(self):
+        for op,data in (('createNote',dict(title='计划',body='待核对')),('inspect',dict(url=A))):
+            with self.subTest(op=op),patch.object(web,'original',side_effect=page):
+                token=self.propose(op,**data)
+                lib.write(lib.base()/'folders.json',[])
+                self.call('Folder',path=self.folder)
+                with self.assertRaisesRegex(ValueError,'目标目录已变化'):
+                    self.decide(token)
+                self.assertFalse(self.call('List')['rows'])
+
     def test_recreated_folder_does_not_inherit_approval(self):
         with patch.object(web,'original',side_effect=page):
             token=self.propose('batch',urls=[A,B])

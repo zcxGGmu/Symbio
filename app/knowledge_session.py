@@ -300,7 +300,7 @@ class Channel:
         if op=='createNote':
             check(not args.get('target'),'新建文档时不可指定已有文章。')
             folder,title=lib.markdown_name(dict(parent=folder,title=args['title']))
-            return dict(p,note=True,folder=folder,title=title,body=body)
+            return dict(p,note=True,folder=folder,directory=directory_id(folder),title=title,body=body)
         row=lib.read(args['target'])
         check(row.get('markdown') and active(row) and not row.get('trashed'),'仅可编辑当前可用的普通 Markdown 文档。')
         sid,rev,through=self.note_reads.get(row['id'],(None,None,0))
@@ -367,7 +367,9 @@ class Channel:
             ref=clean(args.get('ref','HEAD'),150)
             only=args.get('readmeOnly',False)
             check(type(only) is bool and (web.project(url) or (not only and ref=='HEAD')),'请使用 GitHub 仓库根地址。')
-            return dict(action=op,session=sid,plan=plan,folder=shelf.destination(folder),url=url,ref=ref,readmeOnly=only)
+            target=shelf.destination(folder)
+            return dict(action=op,session=sid,plan=plan,folder=target,directory=directory_id(target),
+                        url=url,ref=ref,readmeOnly=only)
         if op=='trash':
             scope=shelf.path(folder)
             rows=[r for r in lib.listing({},removed=True)['rows'] if r['folder']==scope]
@@ -429,6 +431,8 @@ class Channel:
                 check(active(target),'材料已撤回或忽略。')
                 folder=target['subject']
             p.update(folder=shelf.destination(folder))
+            if writing or op in ('watch','unwatch'):
+                p['directory']=directory_id(p['folder'])
             if op in ('files','fileText'):
                 check(len(ids)==1,'请指定一份仓库快照。')
                 row=lib.read(ids[0])
@@ -595,6 +599,8 @@ class Channel:
             if op=='folder':
                 return dict(status='目录已创建',folder=shelf.create(p['folder'])['path'])
             folder=shelf.destination(p['folder'])
+            if 'directory' in p:
+                check(folder==p['folder'] and p['directory']==directory_id(folder),'目标目录已变化，请重新核对。')
             if op=='useVersion':
                 row=lib.update(dict(id=p['id'],rev=p['rev'],patch=dict(use=p['version'])))
                 self.read.pop(row['id'],None)
@@ -618,8 +624,6 @@ class Channel:
             if op in ('watch','unwatch'):
                 return feeds.track(folder,p['query'],p['settings'])
             if op=='collect':
-                if 'directory' in p:
-                    check(folder==p['folder'] and p['directory']==directory_id(folder),'目标目录已变化，请重新核对。')
                 if p['rev']:p['sameFolder']=folder in shelf.paths(lib.require(p))
                 else:check(not (lib.base()/(p['id']+'.json')).exists(),'此材料刚刚已被收录。')
                 import knowledge_assets
@@ -638,7 +642,7 @@ class Channel:
                 row=shelf.report(p,p['session'],author=getattr(self.worker,'backend','DSH'))
             else:raise ValueError('不支持的操作。')
             if op=='collect':p['pending']=bool(row['pending'])
-            batch_meta={'pending':row['pending']} if op=='collect' and 'directory' in p else {}
+            batch_meta={'pending':row['pending']} if op=='collect' and p.get('batchEntry') else {}
             if op=='collect' and p['data'].get('origin',{}).get('archive'):
                 origin=p['data']['origin']
                 number=next(i for i,v in enumerate(row['versions'],1) if v.get('origin')==origin)
@@ -842,7 +846,7 @@ class Channel:
                 if previous:
                     row['sameFolder']=p['folder'] in shelf.paths(previous)
                     row['original']=item['original']
-                proposals[i]=dict(item,directory=p['directory'])
+                proposals[i]=dict(item,directory=p['directory'],batchEntry=True)
                 items.append(row)
                 seen.add(item['id'])
                 size=total
