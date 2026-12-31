@@ -282,7 +282,7 @@ def update(d, *, author=None):
     return commit(row)
 
 
-def listing(d,*,research=False,removed=False):
+def listing(d,*,research=False,removed=False,terms=()):
     query=fold(clean(d.get('q',''),300)).split()
     rows=[]
     bad=0
@@ -311,6 +311,10 @@ def listing(d,*,research=False,removed=False):
                     if n and row['versions'][n-1].get('origin',{}).get('archive'):
                         info['repoVersion']=n
                         break
+            if terms:
+                title=fold(info['title'])
+                body=fold(v['body'])
+                info['hits']={t:needle in body for t in terms if (needle:=fold(t)) in title or needle in body}
             if query:
                 if research:
                     # A lookup from DSH must not reveal matches in personal annotations.

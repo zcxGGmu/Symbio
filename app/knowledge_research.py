@@ -109,6 +109,9 @@ def save(d):
 
 
 def action(d):
+    if d['op'] in ('knowledgeResearchInsights','knowledgeResearchLink'):
+        import knowledge_gaps
+        return knowledge_gaps.action(d)
     if d['op']=='knowledgeResearchList':
         with desk.LOCK:
             return dict(topics=topics(),today=date.today().isoformat())

@@ -83,10 +83,7 @@ const Knowledge=(()=>{
      if(e.target.hasAttribute('data-kr-filter'))x.repo.filter(e.target)
    }
    x.rules=folder=>KnowledgeRules.open(x,call,folder,()=>refreshRules(x))
-   if(typeof KnowledgeResearch!=='undefined')x.research=KnowledgeResearch.connect(x,{call,live:()=>current===x,refresh:async()=>{
-     await list(x)
-     if(x===current)await x.actions.refreshFiles?.()
-   }})
+   if(typeof KnowledgeResearch!=='undefined')x.research=KnowledgeResearch.connect(x,{call,live:()=>current===x,refresh:()=>refreshFeed(x)})
    x.tasks=typeof KnowledgeTasks==='undefined'?null:KnowledgeTasks.connect(x,{call,active:()=>current===x,
      refresh:res=>refresh(x,res,true),locate:(id,path)=>locateResult(x,true,id,path)})
    x.targetInfo=(reading,codex)=>{
