@@ -121,6 +121,37 @@ class Outcomes(Store):
         self.assertFalse(edits.SESSIONS)
         self.assertFalse(store.read(desk.root(), False).data['projects'])
 
+    def test_keep_current_after_review_preserves_existing_evidence(self):
+        url = 'https://example.org/station'
+        a = self.call('Add', url=url, title='测站记录', body='第一天。\n低了两厘米')
+        self.call('Note', id=a['id'], rev=a['rev'], version=1, quote=self.quote,
+                  title='读数', topic='reading', body='再测一次。')
+        earlier = self.preview(row=a)
+        b = self.call('Add', url=url, body='简报摘要')
+        with self.assertRaisesRegex(ValueError, '待核新版'):
+            self.preview(row=b)
+        c = self.call('Add', url=url, body='更新摘要')
+        with self.assertRaisesRegex(ValueError, '已更新'):
+            self.update(b, keepCurrent=2)
+        for patch in [dict(keepCurrent=2), dict(keepCurrent=True), dict(keepCurrent=3, use=3)]:
+            with self.assertRaisesRegex(ValueError, '待核版本'):
+                self.update(c, **patch)
+        kept = self.update(c, keepCurrent=3)
+        self.assertEqual((kept['version'], kept['pending'], kept.get('epoch', 1)), (1, 0, 1))
+        self.assertEqual(kept['versions'], c['versions'])
+        self.assertEqual(kept['events'][-1]['before'], dict(pending=3, version=1))
+        with self.assertRaisesRegex(ValueError, '待核版本'):
+            self.update(kept, keepCurrent=3)
+        with self.assertRaisesRegex(ValueError, '已更新'):
+            self.save(earlier)
+        self.assertTrue(desk.action(dict(op='reviewList', scene='review'))['notes'][0]['evidenceCurrent'])
+        task = desk.read('任务', self.save(self.preview(row=kept))['id'])
+        self.assertEqual((task['basis']['quote'], task['basis']['version']), (self.quote, 1))
+        self.assertEqual(self.call('Add', url=url, body='更新摘要')['pending'], 0)
+        new = self.call('Add', url=url, body='第四份记录')
+        self.assertEqual(new['pending'], 4)
+        self.assertEqual(self.update(new, use=4)['epoch'], 2)
+
     def test_pending_material_and_report_cannot_be_converted(self):
         a = self.call('Add', title='测站记录', url='https://example.org/1', body='低了两厘米')
         with knowledge.writing():

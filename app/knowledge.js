@@ -432,7 +432,8 @@ const Knowledge=(()=>{
    const summary=[v.author,r.kind,v.coverage,'本地 v'+x.v].filter(Boolean)
    let main='',more=''
    if(r.trashed)main=button('trash','已删除 · 查看回收站')
-   else if(!live)main=button('use','将此版设为当前','','','kn-primary')
+   else if(!live)main=button('use','将此版设为当前','','','kn-primary')+
+     (r.pending===x.v?button('keepCurrent','保留当前版 v'+r.version):'')
    else{
      main=(research.main||'')+(article?button('notebook','整理成笔记','write'):'')+
        button('star',r.star?'取消收藏':'收藏','star','',r.star?'only on':'only')
@@ -1023,6 +1024,18 @@ const Knowledge=(()=>{
      return
    }
    if(a==='version'){x.v=Number(k);x.repo.select();render(x);return}
+   if(a==='keepCurrent'&&r.pending&&x.v===r.pending&&x.v!==r.version){
+     const n=x.v,old=r.versions[r.version-1]
+     return modal(`<div class="stack"><h2>保留当前版并结束待核？</h2>
+       <p>${html(r.displayTitle||old.title)}</p>
+       <strong>继续使用 v${r.version} · ${html(old.coverage)}</strong>
+       <p>v${n} · ${html(snap(x).coverage)} 仍保存在「资料属性 → 本地快照」，以后可以切换。已绑定当前原文的笔记和记忆不会因本次操作失效。</p></div>`,
+       '确认保留 v'+r.version,async()=>{
+         if(x!==current||x.doc!==r||x.v!==n)throw Error('资料已变化，请重新核对。')
+         await update(x,{keepCurrent:n})
+         toast('已保留 v'+r.version+'，结束本次待核。')
+       })
+   }
    if(a==='use'&&confirm('切换当前版本后，旧依据需要重新核对。继续吗？'))return update(x,{use:x.v})
    if(a==='star')return update(x,{star:!r.star})
    if(a==='edit')return form(x,true)

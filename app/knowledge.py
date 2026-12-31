@@ -221,6 +221,15 @@ def new_markdown(d, *, body='', author=''):
 def update(d, *, author=None):
     row=require(d)
     patch=d['patch']
+    if 'keepCurrent' in patch:
+        # Acknowledge this exact incoming snapshot without invalidating citations.
+        pending=patch['keepCurrent']
+        check(set(patch)=={'keepCurrent'} and type(pending) is int and
+              1<=pending<=len(row['versions']) and pending==row['pending'] and pending!=row['version'],
+              '待核版本已变化，请重新核对。')
+        row['events'].append(dict(at=now(),action='keepCurrent',before=dict(pending=pending,version=row['version'])))
+        row['pending']=0
+        return commit(row)
     if row.get('markdown') and 'body' in patch:
         check(set(patch)=={'body'},'请单独保存 Markdown 正文。')
         text=markdown_body(patch['body'])
