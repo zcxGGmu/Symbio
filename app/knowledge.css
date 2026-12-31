@@ -733,3 +733,6 @@ body.kn-mode {--muted:var(--sub);--paper:var(--base);--wash:var(--bg);--tint:var
 #kjMain .kj-option input{width:auto;flex-shrink:0}
 #kjMain .krx-card span{overflow-wrap:anywhere}
 #kjMain .krx-tags span{font-variant-numeric:tabular-nums}
+#ks [data-snippet] pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:30vh;overflow:auto;line-height:1.65;padding:12px;background:var(--base);border-radius:10px}
+#ks [data-snippet] button{height:auto;font-size:var(--fs-12);padding:3px 8px}
+#ks details summary{cursor:pointer;margin-block:7px}

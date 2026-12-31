@@ -1,4 +1,5 @@
 """On-device discovery. Suggestions and preferences stay outside evidence and chat."""
+from itertools import groupby
 import hashlib
 import json
 import re
@@ -10,6 +11,7 @@ import knowledge_gaps as gaps
 import knowledge_research as research
 import knowledge_study as study
 import knowledge_vectors
+import knowledge_index as index
 from desk import check, clean
 
 # Match alternative formulations across domains. A shared concept is a lead, never entailment.
@@ -71,16 +73,6 @@ def compare(q, target):
     return score, reasons, exact
 
 
-def passages(body):
-    # Bound work on long books without dropping the closing discussion.
-    parts = [(0,body)] if len(body)<=16000 else [(0,body[:8000]),(len(body)-8000,body[-8000:])]
-    for offset, part in parts:
-        for m in re.finditer(r'[^\n]{1,230}',part):
-            line=m.group().strip()
-            if len(line)>=2:
-                yield line,offset+m.start()+m.group().index(line)
-
-
 def validate(obj):
     check(isinstance(obj,dict) and len(obj)<=12000 and all(
         isinstance(k,str) and re.fullmatch('[0-9a-f]{64}',k) and v in ('keep','hide')
@@ -103,8 +95,7 @@ def key(context,row):
 
 
 def usable(r):
-    return not (r.get('pending') or r.get('trashed') or r['state'] in ('已撤回','已忽略')
-                or r.get('repoVersion') or lib.version(r).get('origin',{}).get('archive'))
+    return index.valid(r)
 
 
 def context(d):
@@ -130,27 +121,27 @@ def mixed_terms(text):
     return {a+' '+b for a,b in after+before if a not in STOP and b not in STOP}
 
 
-def candidate(r, body, q, phrases=()):
-    # Keep the exact body substring. The title must not stand in for a matched passage.
-    best=None
-    for quote,offset in passages(body):
-        rank,reasons,exact=compare(q,features(quote))
-        # One broad concept (e.g. backup/restore) alone is a weak signal.
-        # In that case reward coverage of the question's other words, not
-        # the mere fact that a synonym was used. Keep the multi-concept
-        # score for cross-domain analogies that share almost no wording.
-        if len(reasons)<2:
-            rank=3*len(reasons)+.75*min(6,len(exact))
-            if phrases and len(exact)>=2:
-                shared=sorted(phrases & mixed_terms(quote))
-                if shared:
-                    reasons.append(shared[0])
-                    rank+=4
-        if not best or rank>best['rank']:
-            best=dict(rank=rank,reasons=reasons,exact=exact,quote=quote,offset=offset)
-    if not best:return
-    return dict(best,id=r['id'],rev=r['rev'],title=r['title'],folder=r['subject'],
-                version=r['version'],kind=gaps.CATEGORIES[gaps.category(r,True)])
+def lexical(text):
+    concepts,terms=features(text)
+    return index.pack(concepts,terms,mixed_terms(text))
+
+
+def score(q,phrases,target,terms,sim,chinese):
+    rank,reasons,exact=compare(q,target)
+    if len(reasons)<2:
+        rank=3*len(reasons)+.75*min(6,len(exact))
+        if phrases and len(exact)>=2:
+            shared=sorted(phrases&terms)
+            if shared:
+                reasons.append(shared[0])
+                rank+=4
+    strong=sim is not None and sim>=(.965 if chinese else .56)
+    if not (reasons or len(exact)>=2 or any(len(term)>=4 for term in exact) or strong):return
+    if not reasons:reasons.extend(exact[:3])
+    if strong:reasons.append('本机句意相近')
+    if sim is not None:
+        rank+=max(0,min(3,(sim-.935)*60 if chinese else sim*3))
+    return (rank,sim if sim is not None else -1),reasons
 
 
 def search(d):
@@ -158,67 +149,77 @@ def search(d):
     q=features(query)
     phrases=mixed_terms(query)
     saved=prefs()
-    index=lib.listing({})
-    rows=[]
-    long=bad=0
-    for r in index['rows']:
-        if (r['id']==d.get('id') or r.get('pending') or r.get('repoVersion')
-                or r['state'] in ('已忽略','已撤回') or (t and gaps.inside(r,t))):
-            continue
-        try:
-            doc=lib.require(r)
-            if r.get('sources'):study.source(study.pointer(doc),strict=True)
-            if t and t['folder'] in doc.get('removed',{}):continue
-            body=lib.version(doc)['body']
-            long+=len(body)>16000
-            item=candidate(r,body,q,phrases)
-            if item:
-                token=key(ctx,r)
-                rows.append(dict(item,key=token,choice=saved.get(token,''),link=bool(t and gaps.eligible(r))))
-        except (OSError,KeyError,ValueError,TypeError):
-            bad+=1
-    rows.sort(key=lambda s:-s['rank'])
-    sample=rows[:128]
-    snippets=[daily.without_templates(s['quote']).strip() for s in sample]
-    values=knowledge_vectors.similarities(daily.without_templates(query),snippets) if sample else []
-    hits=[]
     chinese=bool(re.search('[一-鿿]',query))
-    for i,item in enumerate(rows):
-        sim=values[i] if i<len(values) else None
-        strong=sim is not None and sim>=(.965 if chinese else .56)
-        reasons=item['reasons']
-        exact=item.pop('exact')
-        distinctive=any(len(term)>=4 for term in exact)
-        if not (item['choice'] or reasons or len(exact)>=2 or distinctive or strong):continue
-        if not reasons and exact:reasons.extend(exact[:3])
-        if strong:reasons.append('本机句意相近')
-        if sim is not None:
-            item['rank']+=max(0,min(3,(sim-.935)*60 if chinese else sim*3))
-        try:
-            doc=lib.require(item)
-            if not usable(doc):continue
-            if lib.version(doc).get('sources'):study.source(study.pointer(doc),strict=True)
-        except (ValueError,KeyError,OSError):
-            bad+=1
-            continue
-        item['rank']=(item['rank'],sim if sim is not None else -1)
-        hits.append(item)
-    check(context(d)[1]==ctx,STALE)
-    hits.sort(key=lambda s:(s['choice']=='keep',s['choice']!='hide',s['rank']),reverse=True)
-    for s in hits:s.pop('rank')
-    return dict(query=query,rows=[s for s in hits if s['choice']!='hide'][:10],
-                hidden=[s for s in hits if s['choice']=='hide'],scanned=len(rows),long=long,
-                compared=sum(v is not None for v in values),bad=index['bad']+bad)
+
+    def ranked(db,bad,state):
+        vector=knowledge_vectors.encode([daily.without_templates(query)])[0] if state['segments'] else None
+        hits=[]
+        scanned=compared=long=0
+        for ident,items in groupby(index.passages(db),key=lambda p:p[0]):
+            if ident==d.get('id'):continue
+            matches=[]
+            for _,rev,pos,size,part,target,terms,vec in items:
+                sim=knowledge_vectors.cosine(vector,vec)
+                compared+=sim is not None
+                scored=score(q,phrases,target,terms,sim,chinese)
+                if scored:matches.append((*scored,pos,size,part))
+            scanned+=1
+            if not matches:continue
+            try:
+                doc=index.current(dict(id=ident,rev=rev))
+                if t and (gaps.inside(doc,t) or t['folder'] in doc.get('removed',{})):continue
+                v=lib.version(doc)
+                body=v['body']
+                long+=len(body)>16000
+                selected=[]
+                seen=set()
+                for rank,reasons,pos,size,part in sorted(matches,key=lambda r:r[0],reverse=True):
+                    if part in seen or any(pos<h['offset']+len(h['quote']) and h['offset']<pos+size for h in selected):
+                        continue
+                    quote=body[pos:pos+size]
+                    check(len(quote)==size and index.digest(quote)==part,STALE)
+                    seen.add(part)
+                    selected.append(dict(quote=quote,offset=pos,line=body.count('\n',0,pos)+1,reasons=reasons))
+                    if len(selected)==3:break
+                token=key(ctx,doc)
+                row=dict(doc,coverage=v['coverage'],sources=v.get('sources'))
+                hits.append(dict(selected[0],passages=selected,id=ident,rev=rev,version=doc['version'],
+                    title=doc.get('displayTitle') or v['title'],folder=doc['subject'],
+                    kind=gaps.CATEGORIES[gaps.category(row,True)],rank=max(m[0] for m in matches),
+                    key=token,choice=saved.get(token,''),link=bool(t and gaps.eligible(row))))
+            except (ValueError,KeyError,IndexError,TypeError,OSError):bad+=1
+        check(context(d)[1]==ctx,STALE)
+        hits.sort(key=lambda s:(s['choice']=='keep',s['choice']!='hide',s['rank']),reverse=True)
+        for hit in hits:hit.pop('rank')
+        state['compared']=compared
+        return dict(query=query,rows=[s for s in hits if s['choice']!='hide'][:10],
+                    hidden=[s for s in hits if s['choice']=='hide'],scanned=scanned,long=long,
+                    compared=compared,bad=bad,index=state)
+    return index.run(lexical,ranked)
+
+
+def verify(d):
+    _,ctx,t=context(d)
+    row=index.current(d['target'])
+    check(row['id']!=d.get('id') and (not t or (not gaps.inside(row,t) and t['folder'] not in row.get('removed',{})))
+          and d.get('key')==key(ctx,row),STALE)
+    return row
 
 
 def action(d):
     if d['op']=='knowledgeSemantic':return search(d)
+    if d['op']=='knowledgeSemanticProgress':return index.progress()
+    if d['op']=='knowledgeSemanticClear':return index.clear(d)
+    if d['op']=='knowledgeSemanticVerify':
+        row=verify(d)
+        pos=d.get('offset')
+        quote=clean(d.get('quote'),260)
+        body=lib.version(row)['body']
+        check(type(pos) is int and pos>=0 and quote and body[pos:pos+len(quote)]==quote,STALE)
+        end=pos+len(quote)
+        return dict(id=row['id'],rev=row['rev'],before=body[max(0,pos-220):pos],after=body[end:end+220])
     with lib.writing():
-        _,ctx,t=context(d)
-        row=lib.require(d['target'])
-        check(usable(row) and row['id']!=d.get('id') and (not t or (not gaps.inside(row,t) and t['folder'] not in row.get('removed',{})))
-              and d.get('key')==key(ctx,row),STALE)
-        study.source(study.pointer(row),strict=True)
+        verify(d)
         choice=d.get('choice')
         saved=prefs()
         check(d.get('confirm') is True and choice in ('keep','hide','reset')

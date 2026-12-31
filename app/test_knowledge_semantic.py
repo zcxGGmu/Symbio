@@ -27,7 +27,13 @@ class Semantic(Store):
                       patch('news_sources.download', side_effect=AssertionError('offline'))):
             guard.start()
             self.addCleanup(guard.stop)
-        fake = patch.object(knowledge_vectors, 'similarities', side_effect=lambda q, rows: [None]*len(rows))
+        model = patch.object(knowledge_vectors, 'model_key', return_value='offline')
+        model.start()
+        self.addCleanup(model.stop)
+        cosine = patch.object(knowledge_vectors, 'cosine', return_value=None)
+        self.cosine = cosine.start()
+        self.addCleanup(cosine.stop)
+        fake = patch.object(knowledge_vectors, 'encode', side_effect=lambda rows: [s.encode() for s in rows])
         self.vectors = fake.start()
         self.addCleanup(fake.stop)
 
@@ -81,7 +87,7 @@ class Semantic(Store):
         other = '恢复工具将备份内容放在新的目录。'
         source = self.call('Add', title='设置', body=other+'\n'+answer)
         self.call('Add', title='使用手册', body='恢复备份需要核对清单。')
-        self.vectors.side_effect = lambda q, rows: [.936 if s == answer else .96 for s in rows]
+        self.cosine.side_effect = lambda q, s: .936 if s == answer.encode() else .96
         result = self.search(query='只开启提醒，会悄悄自动创建备份吗？')
         first = result['rows'][0]
         self.assertEqual((first['id'], first['quote']), (source['id'], answer))
@@ -92,7 +98,7 @@ class Semantic(Store):
         self.call('Add', body='完成项目后，可以暂停或归档项目。')
         self.call('Add', body='书库阅读需要额外安装依赖。')
         self.call('Add', body=match)
-        self.vectors.side_effect = lambda q, rows: [.93 if s == match else .97 for s in rows]
+        self.cosine.side_effect = lambda q, s: .93 if s == match.encode() else .97
         result = self.search(query='我只想跟踪关键词先收候选，怎么暂停自动归档？')
         self.assertEqual(result['rows'][0]['quote'], match)
 
@@ -112,7 +118,7 @@ class Semantic(Store):
         match = '镜头淋湿前套上防水罩。'
         self.call('Add', body=match)
         self.call('Add', body='一年四季的作物。')
-        self.vectors.side_effect = lambda q, rows: [.99 if s == match else .1 for s in rows]
+        self.cosine.side_effect = lambda q, s: .99 if s == match.encode() else .1
         result = self.search(query='雨天怎么保护相机？')
         row, = result['rows']
         self.assertEqual((row['quote'], result['compared']), (match, 2))
@@ -158,7 +164,9 @@ class Semantic(Store):
         self.assertEqual(json.loads(path.read_text()), {row['key']: 'hide'})
         restored = restore_backup.restore(Path(desk.backup()['path']), desk.DATA.parent/'restored')
         with patch.object(desk, 'DATA', restored):
-            self.assertEqual(self.search(), result)
+            rebuilt = self.search()
+            self.assertEqual(rebuilt['index']['created'], 1)
+            self.assertEqual(rebuilt['hidden'], result['hidden'])
             self.decide(hidden, 'reset')
             self.assertEqual(self.search()['rows'], [row])
         for obj in ([], {'bad': 'keep'}, {row['key']: 'reset'}, {row['key']: {'quote': row['quote']}}):

@@ -407,7 +407,7 @@ def action(d):
     if op in ('knowledgeRadar','knowledgeRadarSet','knowledgeRadarDetail'):
         import knowledge_radar
         return knowledge_radar.action(d)
-    if op in ('knowledgeSemantic','knowledgeSemanticSet'):
+    if op in ('knowledgeSemantic','knowledgeSemanticSet','knowledgeSemanticProgress','knowledgeSemanticClear','knowledgeSemanticVerify'):
         import knowledge_semantic
         return knowledge_semantic.action(d)
     if op in ('knowledgeOutcomePreview','knowledgeOutcomeSave','knowledgeOutcomeDiscard'):
