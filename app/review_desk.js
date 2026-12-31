@@ -22,7 +22,7 @@ const ReviewDesk=(()=>{
    const p=settings(x.zone)
    let files=[],error='',query='',filter='',drawer='',fileDoc=null,seq=0,request=0
    const open=new Set(),closed=new Set(),branches=new Set()
-   let catalog=[],selected=''
+   let catalog=[],selected='',researchPath=''
    const here=()=>active()&&!!$('rvDesk')
    const current=()=>x.knowledge?fileDoc:x.doc
    const notes=()=>x.notes.filter(n=>!n.archived)
@@ -114,7 +114,7 @@ const ReviewDesk=(()=>{
      const rail=$('rvRows')
      const el=path?[...rail.querySelectorAll('[data-rv=knowledgeFolder]')].find(b=>b.dataset.value===path):
        rail.querySelector('.rv-leaf.chosen')||rail.querySelector('.chosen')
-     el?.scrollIntoView({block:'nearest'})
+     el?.scrollIntoView({block:researchPath?'center':'nearest'})
    }
    function context(){
      if(!here())return
@@ -128,9 +128,9 @@ const ReviewDesk=(()=>{
      }
      const scope=$('rvFolderContext')
      if(scope){
-       scope.hidden=!!fileDoc||!selected
-       scope.textContent=scope.hidden?'':'目录 · '+selected
-       scope.title=scope.hidden?'':selected+'（含子目录）'
+       scope.hidden=!researchPath&&(!!fileDoc||!selected)
+       scope.textContent=researchPath?'跟随执行':scope.hidden?'':'目录 · '+selected
+       scope.title=researchPath||(!scope.hidden?selected+'（含子目录）':'')
      }
      for(const el of document.querySelectorAll('#rvContext,#rvClosed span.rv-context')){
        if(el.id==='rvContext'){
@@ -161,7 +161,7 @@ const ReviewDesk=(()=>{
    const material=(f,chosen=f.id===fileDoc?.id)=>btn('material',f.title,f.repoVersion?'archive':isArticle(f)?'help':'file',
      f.id,'rv-leaf'+(chosen?' chosen':''))
    function knowledgeNode(path,name,count,expanded,expandable){
-     const active=x.knowledge&&selected===path
+     const active=x.knowledge&&(researchPath||selected)===path
      const toggle=expandable?'<button data-rv="'+(path?'toggleFolder':'group')+'" data-value="'+html(path||'knowledge')+
        '" aria-expanded="'+expanded+'" aria-label="'+(expanded?'收起':'展开')+html(name)+'" class="rv-disclosure">'+ico('next',13)+'</button>':''
      return '<div class="rv-node">'+toggle+'<button data-rv="knowledgeFolder" data-value="'+html(path)+
@@ -218,6 +218,19 @@ const ReviewDesk=(()=>{
      open.add('knowledge')
      if(path)KnowledgeDesk.expand({tree:branches},path)
    }
+   // Following a plan changes the visible rails, never the reader or the AI grant.
+   function researchView(path,paths=[]){
+     if(!here()||!x.knowledge)return
+     const change=researchPath!==path
+     researchPath=path
+     if(path){
+       open.add('knowledge')
+       for(const name of [path,...paths])KnowledgeDesk.expand({tree:branches},name)
+     }
+     if(change||paths.length){
+       shelf();library();reveal(path||selected)
+     }
+   }
    function filed(path){
      if(!here()||!x.knowledge)return
      showFolder(path)
@@ -233,16 +246,17 @@ const ReviewDesk=(()=>{
    }
    function library(){
      if(!here())return
-     const list=files.filter(f=>KnowledgeDesk.contains(f,selected)&&match(filter,f.title,f.author,f.tags,f.subject,f.also,f.question,f.kind))
+     const target=researchPath||selected
+     const list=files.filter(f=>KnowledgeDesk.contains(f,target)&&match(filter,f.title,f.author,f.tags,f.subject,f.also,f.question,f.kind))
      const item=f=>material(f)
      const scope=$('rvFileScope')
-     scope.hidden=!selected
-     if(selected){
-       scope.innerHTML=btn('allFiles','全部文件','back')+'<span title="'+html(selected)+'">'+html(selected.split(' / ').pop())+'</span><small>'+list.length+'</small>'
+     scope.hidden=!target
+     if(target){
+       scope.innerHTML=btn('allFiles','全部文件','back')+'<span title="'+html(target)+'">'+html(target.split(' / ').pop())+'</span><small>'+list.length+'</small>'
      }
      if(error){$('rvFileRows').innerHTML=none(html(error)+btn('reloadFiles','重试','refresh'));return}
-     if(selected){
-       const related=fileDoc?notes().filter(n=>reference(n)?.id===fileDoc.id&&match(filter,label(n))):[]
+     if(target){
+       const related=fileDoc&&!researchPath?notes().filter(n=>reference(n)?.id===fileDoc.id&&match(filter,label(n))):[]
        $('rvFileRows').innerHTML=(list.map(item).join('')||none(filter?'没有匹配的资料':'这个目录还没有资料。可以在下方会话中说明想收集什么。'))+
          (related.length?'<div class="rv-related">关联笔记</div>'+related.map(n=>row('open',n.id,label(n),'write')).join(''):'')
        return
@@ -273,7 +287,7 @@ const ReviewDesk=(()=>{
      seq++;files=rows.filter(available);error=''
      catalog=KnowledgeDesk.catalog(folders,files,order)
      if(x.doc?.evidence)evidenceStatus(files.find(f=>f.id===x.doc.evidence.id))
-     shelf();library();compare();reveal()
+     shelf();library();compare();reveal(researchPath)
    }
    async function refresh(){
      const token=++seq
@@ -378,6 +392,7 @@ const ReviewDesk=(()=>{
      })
    }
    function mount(content){
+     researchPath=''
      document.body.classList.add('rv-workspace')
      open.add(x.knowledge?'knowledge':x.topic)
      $('notebook').innerHTML='<div id="rvDesk">'+
@@ -434,7 +449,7 @@ const ReviewDesk=(()=>{
      if(drawer){drawer='';layout()}
      else if(p.mode!=='desk')action('mode','desk')
    }
-   return {p,landing,showNote,filed,refresh,mount,resume,snapshot,detach,remember,action,escape,shelf,layout,follow,receive,context}
+   return {p,landing,showNote,researchView,filed,refresh,mount,resume,snapshot,detach,remember,action,escape,shelf,layout,follow,receive,context}
  }
  const available=r=>!r.trashed&&!['已忽略','已撤回'].includes(r.state)
  return {create,available}

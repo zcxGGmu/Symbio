@@ -19,7 +19,7 @@ const j={title:goal,body:'核对',folder:'研究',steps:[{source,sub:'检索',fo
  id:'123',rev:1,done:[],attempts:0,calls:0,phase:'ready',report:true}
 const pending={...j,rev:2,phase:'running'}
 let saved,grant
-const events=[],job=api.connect({reading:{sync(){}}},{
+const rails=[],events=[],job=api.connect({reading:{sync(){}},actions:{researchView:path=>rails.push(path)}},{
  active:()=>true,refresh:async folder=>events.push(folder),
  call:async(x,k,d)=>{
    events.push(k)
@@ -57,6 +57,7 @@ const hit=k=>nodes.kpPanel.onclick({target:{closest:()=>({dataset:{kp:k}})}})
  job.unfollow()
  assert.equal(nodes.knPage.scrollTop,143)
  assert.ok(nodes.kpLive.hidden)
+ assert.deepEqual(rails,['研究','研究',''])
  job.close()
  console.log('Research plan approval and progress OK')
 })()

@@ -195,6 +195,7 @@ const KnowledgePlans=(()=>{
      if(!followed)return
      const state=followed
      followed=null
+     x.actions?.researchView?.('')
      const live=$('kpLive')
      live.hidden=true;live.replaceChildren()
      $('knPage').scrollTop=state.pos
@@ -202,6 +203,9 @@ const KnowledgePlans=(()=>{
    }
    async function paint(j){
      if(followed?.id!==j.id)return
+     const paths=j.done.slice(followed.count).filter(s=>s.id).map(s=>s.folder)
+     followed.count=j.done.length
+     x.actions?.researchView?.(j.folder,paths)
      const live=$('kpLive')
      const actions=button('return','返回阅读')+button('detail',j.phase==='review'?'核订报告':'查看任务')+
        (j.phase==='running'?button('pause','暂停任务'):'')
@@ -228,7 +232,7 @@ const KnowledgePlans=(()=>{
    }
    function follow(j){
      if(!$('kdPreview').hidden)throw Error('请先返回阅读，关闭当前核对预览。')
-     followed={id:j.id,pos:$('knPage').scrollTop}
+     followed={id:j.id,count:0,pos:$('knPage').scrollTop}
      $('kpLive').hidden=false
      x.reading.sync()
      return paint(j)
@@ -269,7 +273,7 @@ const KnowledgePlans=(()=>{
        if(active()&&!watched){monitor(j);await refresh(j.folder,j.done.map(s=>s.folder))}
      }catch(err){if(active())toast(err.message)}
    }
-   return {open,restore,badge,unfollow,following:()=>!!followed,close(){serial++;sequence++;clearTimeout(timer)}}
+   return {open,restore,badge,unfollow,following:()=>!!followed,close(){serial++;sequence++;clearTimeout(timer);if(followed)x.actions?.researchView?.('')}}
  }
  return {connect,parse,line,steps}
 })()

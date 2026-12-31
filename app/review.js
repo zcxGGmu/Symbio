@@ -146,7 +146,7 @@ const Review=(()=>{
      x.material='';x.anchor=null;x.start=''
      Knowledge.open(x.zone,{host:$('rvCenter'),source,anchor,start,organize,
        returnNote:id=>{if(shown&&space===x)action('open',id).catch(e=>toast(e.message))},
-       follow:x.desk.follow,receive:x.desk.receive,filed:x.desk.filed,refreshFiles:x.desk.refresh,note:n=>{
+       follow:x.desk.follow,researchView:x.desk.researchView,receive:x.desk.receive,filed:x.desk.filed,refreshFiles:x.desk.refresh,note:n=>{
        if(!n||space!==x)return
        const old=x.notes.find(t=>t.id===n.id)
        const doc=old?.rev>n.rev?old:n
