@@ -325,7 +325,7 @@ const KnowledgeDesk=(()=>{
    return '<div class="kn-paper"><div class="kn-caption">'+(p.action==='audit'?'复核预览 · v'+p.version:'未保存草稿')+'　/　'+html(p.folder)+'<span class="kn-spacer"></span>'+button('dismiss','返回阅读','back')+'</div><h1>'+html(p.title)+'</h1>'+reviews(p,button)+diff+observations(p,button)+'<div class="kn-copy">'+markdown(p.body,p.title)+'</div>'+sources(refs,button)+'</div>'
  }
  const labels={trash:'发送回收站标题',useVersion:'切换当前版本',batch:'批量收录',createNote:'新建 Markdown 文档',appendNote:'追加正文',editNote:'改写正文',
-   renameFolder:'重命名文件夹',moveFolder:'移动文件夹',delete:'从目录删除',restore:'恢复到原目录',audit:'保存复核记录',watch:'跟踪目录',unwatch:'停止跟踪',folder:'新建目录',collect:'收录这一篇',report:'保存研究报告',revise:'保存为新版本',move:'移动这篇材料',link:'添加目录引用'}
+   renameFolder:'重命名文件夹',moveFolder:'移动文件夹',delete:'从目录删除',restore:'恢复到原目录',audit:'保存复核记录',research:'创建研究专题',watch:'跟踪目录',unwatch:'停止跟踪',folder:'新建目录',collect:'收录这一篇',report:'保存研究报告',revise:'保存为新版本',move:'移动这篇材料',link:'添加目录引用'}
  function batchItems(items){
    return items.map(item=>{
      const prefix='<div class="kd-batch-row"><label><input type="checkbox" data-kd-pick="'+item.index+'" '+
@@ -373,6 +373,8 @@ const KnowledgeDesk=(()=>{
        '<div class="kd-change"><b>'+html(c.title)+'</b><small>'+html(c.kind+' · v'+c.version+' · '+
        (!remove?'恢复到此目录':c.remaining.length?'仍保留在 '+c.remaining.join('、'):'移入回收站'))+'</small></div>').join('')+
        (remove?'<small>不影响子目录。进入回收站的资料会暂停相关记忆，恢复后需重新核对引用。</small>':'')
+   }else if(p.action==='research'){
+     detail='<strong>'+html(p.title)+'</strong><p>'+html(p.question)+'</p><small>关联现有目录及其子目录。仅保存研究问题，不开启订阅或授权。</small>'
    }else if(p.settings){
      const s=p.settings
      detail='<strong>'+html(p.query||'停止收集该目录的新候选')+'</strong>'+

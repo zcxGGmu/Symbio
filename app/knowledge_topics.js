@@ -13,7 +13,7 @@ const KnowledgeTopics=(()=>{
    const included=(v,r)=>v?.sources?.some(s=>s.id===r.id&&s.version===r.version&&s.epoch===(r.epoch||1))
    let draft,busy=false
    const guard=()=>{if(!live())throw Error('资料区已变化，请重新打开。')}
-   const resume=()=>draft?button('ktResume','继续核订 · '+draft.d.topic,'write','','on'):''
+   const resume=()=>draft?button('ktResume','继续核订 · '+(draft.p.name||draft.d.topic),'write','','on'):''
    const canFetch=(r,v)=>v.url&&!v.origin&&!r.pending&&!v.url.startsWith('https://github.com/')
    function tools(r,v){
      if(!available(r))return ''
@@ -27,6 +27,7 @@ const KnowledgeTopics=(()=>{
      guard()
      const other=rows.filter(r=>available(r)&&r.kind==='研究报告'&&r.sources?.length&&!r.topicSeries)
      modal(`<div class="stack kb-dialog kt-overview"><h2>专题长文</h2>
+       <div class="kb-row">${button('research','自定义研究专题','write')}</div>
        <small>每个方向保留一篇持续修订的长文。选感兴趣的材料，核对研读结果后保存下一版。同一材料可以用于多个专题。</small>
        ${resume()}
        ${other.length?'<details><summary>独立长文 · '+other.length+' 篇，可继续补充视频与博客</summary>'+other.map(r=>
@@ -62,14 +63,21 @@ const KnowledgeTopics=(()=>{
      if(busy)throw Error('本轮研读还在进行，请稍候。')
      const {rows}=await call(x,'List')
      guard()
+     const {topics:custom}=await call(x,'ResearchList')
+     guard()
+     const studies=custom.filter(t=>t.folder&&!t.archived)
+     const study=key=>studies.find(t=>t.series===key)
+     const matchesTopic=(r,t)=>study(t)?KnowledgeDesk.paths(r).some(p=>p===study(t).folder||p.startsWith(study(t).folder+' / ')):related(r,t)
+     if(preferred&&preferred.startsWith('custom-')&&!study(preferred))throw Error('请在研究专题中检查关联目录和归档状态。')
      const optionsById=rows.filter(source)
      const selected=optionsById.find(r=>r.id===id)
      if(id&&!selected)throw Error('请先核对当前资料。')
-     const start=preferred||topics().find(t=>selected&&related(selected,t))||topics()[0]
+     const keys=[...studies.map(t=>t.series),...topics()]
+     const start=preferred||keys.find(t=>selected&&matchesTopic(selected,t))||topics()[0]
      const checked=new Set(id?[id]:[])
      modal(`<div class="stack kb-dialog kt-plan"><h2>深读并更新长文</h2>
-       ${select('ktTopic','专题',topics(),start)}
-       ${field('ktQuestion','这次重点研究什么',settings(start).question,2,'','text',300)}
+       ${'<label>专题<select id="ktTopic">'+keys.map(k=>'<option value="'+html(k)+'" '+(k===start?'selected':'')+'>'+html(study(k)?'我的专题 · '+study(k).title:k)+'</option>').join('')+'</select></label>'}
+       ${field('ktQuestion','这次重点研究什么',(study(start)||settings(start)).question,2,'','text',300)}
        <div id="ktPrior"></div>
        <div class="kb-row"><b id="ktCount"></b><input id="ktSearch" type="search" placeholder="查找书架材料" aria-label="搜索书架材料"></div>
        <div id="ktMaterials"></div>
@@ -91,7 +99,7 @@ const KnowledgeTopics=(()=>{
      function count(){$('ktCount').textContent='已选 '+checked.size+' / 4 份'}
      function filter(){
        const t=val('ktTopic'),old=edition(rows,t),q=val('ktSearch').trim().toLowerCase()
-       const weight=r=>checked.has(r.id)?0:related(r,t)?included(old,r)?2:1:3
+       const weight=r=>checked.has(r.id)?0:matchesTopic(r,t)?included(old,r)?2:1:3
        const matches=optionsById.filter(r=>!q||[r.title,r.subject,r.author].join(' ').toLowerCase().includes(q))
        matches.sort((a,b)=>weight(a)-weight(b))
        $('ktMaterials').innerHTML=matches.map(r=>`<label><input type="checkbox" value="${html(r.id)}" ${checked.has(r.id)?'checked':''}>
@@ -101,7 +109,7 @@ const KnowledgeTopics=(()=>{
      }
      function change(){
        const t=val('ktTopic'),old=edition(rows,t)
-       $('ktQuestion').value=settings(t).question
+       $('ktQuestion').value=(study(t)||settings(t)).question
        $('ktPrior').innerHTML=old?`<small>在 v${old.version} 上修订，已有 ${old.sources.length} 份依据。旧稿和引用默认保留。</small>
        <label><input id="ktRestart" type="checkbox">仅用本次材料重写，新版本不沿用旧稿与旧依据</label>`:'<small>首次保存时创建这个专题的长文。</small>'
        filter()
@@ -122,7 +130,7 @@ const KnowledgeTopics=(()=>{
        <span>${html(s.title)}<small>${s.selected?'本次选读':'上版沿用'} · ${html(s.coverage)}${s.partial?' · 仅部分段落':''} · v${s.version}</small></span></div>`).join('')
    }
    function scope(d,p){
-     return `<small>${html(d.topic)} · ${p.baseVersion?'v'+p.baseVersion+' → ':''}v${p.edition}${d.restart?' · 重新编写':''} · ${html(d.question)}</small>`
+     return `<small>${html(p.name||d.topic)+(p.folder?" · "+html(p.folder):"")} · ${p.baseVersion?'v'+p.baseVersion+' → ':''}v${p.edition}${d.restart?' · 重新编写':''} · ${html(d.question)}</small>`
    }
    function preview(d,p){
      const manual=d.backend==='local',enabled=!!p.ticket,backend=d.backend==='codex'?'Codex':'DSH'
@@ -155,7 +163,7 @@ const KnowledgeTopics=(()=>{
        ${p.previous?'<details><summary>对照上一版 · v'+p.baseVersion+'</summary><pre>'+html(p.previous)+'</pre></details>':''}
        <details><summary>研读原文与可用引用</summary><pre>${html(p.prompt)}</pre></details>
        ${field('ktBody','本版完整正文 · Markdown',draft.body,15,'在判断后引用下方标记。','text',36000)}
-       <small>每份依据至少引用一次。保存时核对版本和引用位置，事实仍需人工核实。旧版保留，可在依据栏回看。草稿仅在本次打开的知识收集中暂存。</small>
+       <small>每份依据至少引用一次。保存时核对版本和引用位置，事实仍需人工核实。旧版保留，可在资料属性回看。草稿仅在本次打开的知识收集中暂存。</small>
        <div>${refs(p)}</div></div>`,'确认保存 v'+p.edition,async()=>{
        guard()
        const body=val('ktBody').trim()
@@ -169,7 +177,7 @@ const KnowledgeTopics=(()=>{
        if(!live())return
        await read(x,res.id)
        x.actions.filed?.(x.folder)
-       toast('长文已更新至 v'+res.version+'，可在依据栏核对。')
+       toast('长文已更新至 v'+res.version+'，可在资料属性核对。')
      })
      $('ktBody').oninput=e=>{current.body=e.target.value}
    }

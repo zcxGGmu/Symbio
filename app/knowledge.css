@@ -655,3 +655,17 @@ body.kn-mode {--muted:var(--sub);--paper:var(--base);--wash:var(--bg);--tint:var
 #kqFeed .kq-row div{min-width:0;font-size:var(--fs-14)}
 #kqFeed button{flex:none;font-size:var(--fs-13);padding:5px 9px}
 #kqFeed progress{display:block;width:100%;height:6px;margin:3px 0 9px;accent-color:var(--accent)}
+
+/* The research dialog spans the folder, question and current edition. */
+#pop:has(.krx){width:min(700px,94vw)}
+#pop .krx{overflow-wrap:anywhere;gap:14px}
+#pop .krx small{color:var(--sub);font-size:var(--fs-13);line-height:1.6;display:block}
+#pop .krx :is(.krx-due,summary){color:var(--accent)}
+#pop .krx :is(.krx-actions,.krx-tags){display:flex;flex-wrap:wrap;gap:8px}
+#pop .krx .krx-tags span{padding:4px 10px;color:var(--accent);background:var(--pale);border-radius:12px;font-size:var(--fs-13)}
+#pop .krx-card,#pop .krx-row{display:flex;width:100%;text-align:left;justify-content:space-between;white-space:normal;height:auto;gap:6px;padding:12px 14px}
+#pop .krx-card{flex-direction:column;align-items:flex-start;border:1px solid var(--line)}
+#pop .krx-card strong{font-size:var(--fs-16)}
+#pop .krx-row small{flex:none}
+#pop .krx-files{max-height:30vh;overflow:auto}
+#kdResearch{font-size:var(--fs-12);white-space:nowrap}

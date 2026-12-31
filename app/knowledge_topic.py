@@ -7,6 +7,7 @@ import desk
 import engine
 import knowledge as lib
 import knowledge_daily as daily
+import knowledge_research as research
 import knowledge_evidence as evidence
 import knowledge_library as shelf
 import knowledge_study as study
@@ -94,7 +95,8 @@ def series(topic):
 
 def prepare(d):
     topic=d.get('topic')
-    check(topic in daily.TOPICS,'请选择知识专题。')
+    custom=research.resolve(topic) if isinstance(topic,str) and topic.startswith(research.PREFIX) else None
+    check(custom or topic in daily.TOPICS,'请选择知识专题。')
     selected=d.get('materials')
     question=clean(d.get('question',''),300)
     check(question and isinstance(selected,list) and 1<=len(selected)<=4,'请填写研究问题，并选择 1 至 4 份资料。')
@@ -126,10 +128,11 @@ def prepare(d):
     check(len(rows)<=80,'单版最多引用 80 份来源，请精选核心证据后重写。')
     titles=[dict(index=i,title=lib.version(r)['title'],coverage=lib.version(r)['coverage'],
                  dateOrLocator=lib.version(r)['locator'],**chunks.get(i,{})) for i,r in enumerate(rows,1)]
-    payload=dict(topic=topic,question=question,previous=body,materials=titles)
+    payload=dict(topic=custom["title"] if custom else topic,question=question,previous=body,materials=titles)
     prompt=PROMPT+json.dumps(payload,ensure_ascii=False,indent=1)
     binding=dict(previous=(old['id'],old['rev']) if old else None,
                  sources=[shelf.citation(r) for r in rows],restart=restart,practice=desk.ZONE.practice)
+    if custom:binding["research"]=[custom["id"],custom["rev"],custom["folder"]]
     signature=hashlib.sha256((prompt+json.dumps(binding,sort_keys=True)).encode()).hexdigest()
     backend=d.get('backend','dsh')
     check(backend in ('dsh','codex','local'),'请选择研读方式。')
@@ -138,13 +141,15 @@ def prepare(d):
     if backend=='codex':
         from ai_providers.codex import MODELS
         context.update(model=d.get('model',MODELS[0]),effort=d.get('effort','medium'))
-    plan=dict(signature=signature,title=lib.version(old)['title'] if old else topic+' · 专题研究',
+    plan=dict(signature=signature,title=lib.version(old)['title'] if old else payload['topic']+' · 专题研究',
               previous=body,edition=len(old['versions'])+1 if old else 1,
               baseVersion=old['version'] if old else 0,
               sources=[dict(ref,index=i,selected=i in chunks,partial=chunks.get(i,{}).get('partial',False),
                       marker=chunks[i]['parts'][0]['marker'] if i in chunks else
                           next((m[0] for m in evidence.MARKER.finditer(body) if int(m[1])==i),''))
                       for i,ref in enumerate(binding['sources'],1)])
+    if custom:
+        plan.update(name=custom['title'],folder=shelf.paths(old)[0] if old else custom['folder'])
     return plan,old,rows,allowed,prompt,context
 
 
@@ -159,7 +164,7 @@ def publish(d):
     check(body and body!=plan['previous'],'请填写本次修订内容。')
     anchors=evidence.resolve(body,rows,allowed)
     topic=d['topic']
-    folder=shelf.paths(old)[0] if old else topic
+    folder=shelf.paths(old)[0] if old else plan.get('folder',topic)
     if lib.fold(folder) not in shelf.catalog(lib.listing({})['rows']):shelf.create(folder)
     req=dict(folder=folder,title=plan['title'],body=body,sources=[shelf.citation(r) for r in rows],anchors=anchors)
     if old:req.update(id=old['id'],rev=old['rev'])

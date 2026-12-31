@@ -82,6 +82,10 @@ const Knowledge=(()=>{
    $('knItems').oninput=e=>{
      if(e.target.hasAttribute('data-kr-filter'))x.repo.filter(e.target)
    }
+   if(typeof KnowledgeResearch!=='undefined')x.research=KnowledgeResearch.connect(x,{call,live:()=>current===x,refresh:async()=>{
+     await list(x)
+     if(x===current)await x.actions.refreshFiles?.()
+   }})
    x.tasks=typeof KnowledgeTasks==='undefined'?null:KnowledgeTasks.connect(x,{call,active:()=>current===x,
      refresh:res=>refresh(x,res,true),locate:(id,path)=>locateResult(x,true,id,path)})
    x.targetInfo=(reading,codex)=>{
@@ -751,6 +755,7 @@ const Knowledge=(()=>{
  }
  async function action(x,a,k,folder){
    if(a==='resultFile'||a==='resultFolder')return locateResult(x,a==='resultFile',k,folder)
+   if(a==='research')return x.research.show(k)
    if(a==='tasks')return x.tasks.open(k)
    if(a==='target')return chooseTarget(x)
    if(a.startsWith('kv'))return x.media.action(a,k)

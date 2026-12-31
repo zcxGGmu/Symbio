@@ -1,0 +1,111 @@
+'use strict'
+// Local topic navigation never sends a question or grants library-wide access.
+const KnowledgeResearch=(()=>{
+ const button=(op,label,key='',style='')=>'<button type="button" class="'+style+'" data-krx="'+op+'" data-key="'+html(key)+'">'+html(label)+'</button>'
+ const inFolder=(r,folder)=>folder&&KnowledgeDesk.paths(r).some(p=>p===folder||p.startsWith(folder+' / '))
+ const active=r=>!['已忽略','已撤回'].includes(r.state)
+ function connect(x,{call,live,refresh}){
+   const guard=()=>{if(!live())throw Error('资料区已切换，请重新打开。')}
+   async function show(current=''){
+     const [{topics,today},shelf]=await Promise.all([call(x,'ResearchList'),call(x,'List',{q:''})])
+     guard()
+     const items=shelf.rows.filter(active)
+     const entries=topics.map(t=>{
+       const report=items.find(r=>r.topicSeries===t.series)
+       const sources=items.filter(r=>inFolder(r,t.folder)&&!r.sources&&!r.repoVersion&&r.kind!=='研究报告')
+       const pending=sources.filter(r=>!report?.sources?.some(s=>s.id===r.id&&s.version===r.version&&(r.epoch||1)===s.epoch))
+       return {...t,report,sources,pending}
+     })
+     const entry=entries.find(t=>t.id===current)
+     if(current&&!entry)throw Error('没有找到这个专题，请重新选择。')
+     const due=t=>t.due?'<small class="'+(!t.archived&&t.due<=today?'krx-due':'')+'">'+html(t.due)+(t.due<=today?' · 到期复查':' · 复查')+'</small>':''
+     const card=t=>'<button class="krx-card" data-krx="open" data-key="'+t.id+'" type="button">'+
+       '<strong>'+html(t.title)+'</strong><span>'+html(t.question)+'</span><small>'+html(t.folder||'目录已移除 · 请重新关联')+
+       '　·　'+t.sources.length+' 份材料　·　'+(t.report?'长文 v'+t.report.version:'尚未成文')+'</small>'+due(t)+'</button>'
+     const archived=entries.filter(t=>t.archived)
+     const open=entries.filter(t=>!t.archived).sort((a,b)=>(a.due||'9999').localeCompare(b.due||'9999'))
+     const summary='<h2>研究专题</h2><small>让一个问题跟随一个目录。持续补充材料、记录判断，下一次复查时继续写同一篇长文。</small>'+
+       '<div class="krx-actions">'+button('new','＋ 新建专题','','primary')+button('preset','预设专题长文')+'</div>'+
+       (open.map(card).join('')||'<p>还没有进行中的专题。也可以在底部会话中说「请在当前目录创建长期研究专题」，并写下你的问题。</p>')+
+       (archived.length?'<details><summary>已归档 · '+archived.length+'</summary>'+archived.map(card).join('')+'</details>':'')
+     const material=r=>'<button type="button" class="krx-row" data-krx="read" data-key="'+r.id+'"><span>'+html(r.title)+'</span><small>v'+r.version+(r.pending?' · 新版待核':'')+'</small></button>'
+     function detail(t){
+       const enabled=t.folder&&!t.archived
+       return '<div class="krx-actions">'+button('back','‹ 研究专题')+button('edit','编辑专题')+button('toggle',t.archived?'恢复专题':'归档专题')+'</div>'+
+         '<h2>'+html(t.title)+'</h2><strong>'+html(t.question)+'</strong><small>'+html(t.folder||'原目录已移除，请编辑专题重新关联')+
+         (t.archived?'　·　已归档':'')+'</small>'+due(t)+
+         (t.facets.length?'<div class="krx-tags">'+t.facets.map(f=>'<span>'+html(f)+'</span>').join('')+'</div>':'')+
+         '<div class="krx-actions">'+(enabled?button('chat','在会话中研究','','primary')+button('write',t.report?'更新专题长文':'撰写第一版')+button('folder','打开目录'):'')+'</div>'+
+         (enabled?'<small>在会话中研究会打开该目录（含子目录）并填入问题，核对范围后再发送。撰写时可自行选材。</small>':'')+
+         (t.report?'<b>专题长文</b>'+material(t.report):'')+
+         '<b>目录材料 · '+t.sources.length+' 份</b><small>其中 '+t.pending.length+' 份尚未在长文中引用当前版本。仅统计可用于长文的原始材料。</small>'+
+         '<div class="krx-files">'+t.pending.concat(t.sources.filter(r=>!t.pending.includes(r))).map(material).join('')+'</div>'
+     }
+     modal('<div class="stack krx" id="krxMain">'+(entry?detail(entry):summary)+'</div>')
+     const main=$('krxMain')
+     main.onclick=async e=>{
+       const b=e.target.closest('[data-krx]')
+       if(!b||b.disabled)return
+       const op=b.dataset.krx,key=b.dataset.key
+       b.disabled=true
+       try{
+         guard()
+         if(op==='open')await show(key)
+         if(op==='new'||op==='edit')edit(shelf,entry)
+         if(op==='preset')await x.topics.overview()
+         if(op==='back')await show()
+         if(op==='write')await x.topics.choose('',entry.series)
+         if(op==='toggle'&&confirm(entry.archived?'恢复此专题？':'归档后仍保留目录、长文和历史，不会停止独立设置的跟踪。')){
+           await call(x,'ResearchSave',{id:entry.id,rev:entry.rev,toggle:true,confirm:true})
+           await show()
+         }
+         if(['chat','folder','read'].includes(op)){
+           $('pop').close()
+           const target=key&&items.find(r=>r.id===key)
+           await Knowledge.start({folder:target&&!inFolder(target,entry.folder)?KnowledgeDesk.paths(target)[0]:entry.folder,id:key})
+           guard()
+           if(op==='chat'){
+             Review.expandKnowledgeChat?.()
+             await Board.insertReview('围绕研究专题「'+entry.title+'」，只在「'+entry.folder+'」及其子目录中检索已有资料。研究问题：'+entry.question+
+               (entry.facets.length?'\n重点核对：'+entry.facets.join('、'):'')+'\n请标出来源、版本、分歧和尚缺的证据，先不要改动资料。')
+           }
+         }
+       }catch(err){toast(err.message)}finally{b.disabled=false}
+     }
+   }
+   function edit(shelf,t){
+     const dirs=new Map(shelf.folders.map(f=>[f.path,f.id]))
+     const paths=new Set()
+     for(const p of [...dirs.keys(),...shelf.rows.flatMap(KnowledgeDesk.paths)])KnowledgeDesk.expand({tree:paths},p)
+     const dest=t?t.folder:x.folder
+     modal('<div class="stack krx"><h2>'+(t?'编辑':'新建')+'研究专题</h2>'+
+       field('krxTitle','专题名称',t?.title||'',0,'如 城市水位变化','text',80)+
+       field('krxQuestion','长期研究问题',t?.question||'',2,'什么因素会影响不同测站的读数？','text',300)+
+       '<label>研究目录<select id="krxFolder"><option value="">选择已有目录</option>'+
+       [...paths].sort().map(p=>'<option '+(dest===p?'selected':'')+'>'+html(p)+'</option>').join('')+
+       '<option value="+" '+(!paths.size?'selected':'')+'>＋ 创建新目录</option></select></label>'+
+       field('krxNew','新目录路径','',0,'可用 / 分层','text',80)+
+       field('krxFacets','研究方向或关键词 · 选填，每行一个，最多 12 个',(t?.facets||[]).join('\n'),3,'风速\n测量误差','text',1211)+
+       field('krxDue','下次复查 · 选填',t?.due||'',0,'','date')+
+       '<small>专题按目录及子目录汇集资料。修改关联不会移动已有长文或开启自动收集。复查日期仅在专题列表提示。'+(t?.archived?'保存编辑会恢复本专题。':'')+'</small></div>',
+       '确认保存专题',async()=>{
+         guard()
+         const createFolder=$('krxFolder').selectedIndex===$('krxFolder').options.length-1
+         const folder=createFolder?val('krxNew'):val('krxFolder')
+         if(!folder)throw Error('请选择或填写目录。')
+         const member=[...shelf.rows,...shelf.folders].filter(r=>r.path?r.path.startsWith(folder+' / '):inFolder(r,folder)).map(r=>r.id).sort()[0]
+         const data={id:t?.id,rev:t?.rev,title:val('krxTitle'),question:val('krxQuestion'),due:val('krxDue'),folder,
+           directory:dirs.get(folder)||null,member,createFolder,confirm:true,facets:val('krxFacets').split(/\n/).map(v=>v.trim()).filter(Boolean)}
+         const result=await call(x,'ResearchSave',data)
+         guard()
+         await refresh()
+         await show(result.id)
+       })
+     const f=$('krxFolder')
+     f.onchange=()=>$('krxNew').parentElement.hidden=f.selectedIndex!==f.options.length-1
+     f.onchange()
+   }
+   return {show}
+ }
+ return {connect}
+})()

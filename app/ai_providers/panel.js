@@ -170,6 +170,7 @@ const AiPanel=(()=>{
          '<span'+(r.failed?' class="cx-failed"':'')+'>'+label+detail+'</span>'
      }).join('')
      return '<section class="cx-receipt"><div><strong>'+html(c.status)+'</strong>'+folder+
+       (c.research?'<button type="button" data-kn="research" data-value="'+html(c.research)+'">'+html(c.title)+'</button>':'')+
        (c.retry?'<button type="button" data-kn="tasks" data-value="'+html(c.retry)+'">重试失败项</button>':'')+'</div>'+
        (c.items.length>4?'<details><summary>查看 '+c.items.length+' 份明细</summary>'+rows+'</details>':rows)+'</section>'
    }).join('')

@@ -828,6 +828,20 @@
    await until(()=>q('.cx-turn:last-child .cx-receipt')?.textContent.includes('测站资料核对笔记'),'archive result in chat')
    const archive=(await api('knowledgeList',{scene:'review'})).rows.find(r=>r.title==='测站资料核对笔记')
    assert(archive?.markdown&&archive.subject==='潮汐复测'&&Knowledge.readingContext().reading?.id===beforeMove,'archive target and preserve reader')
+   await click('#kdResearch')
+   await click('#krxMain [data-krx=new]')
+   $('krxTitle').value='河口测站长期观察'
+   $('krxQuestion').value='风力变化是否影响水位测量？'
+   $('krxFolder').value='潮汐复测'
+   $('krxFacets').value='风力\n测量误差'
+   await click('#ok')
+   await until(()=>q('#krxMain [data-krx=write]'),'custom research persisted')
+   assert($('krxMain').textContent.includes('气象记录1')&&!$('krxMain').textContent.includes('气象记录3'),'folder scoped research')
+   await snapshot('research')
+   await click('#krxMain [data-krx=write]')
+   await until(()=>$('ktQuestion')?.value.includes('风力变化'),'custom report question')
+   assert($('ktTopic').selectedOptions[0].text.includes('河口测站长期观察'),'custom topic selected')
+   await click('#cancel')
    await click('.cx [data-cx="extract:1"]')
    assert($('rvAI')?.value.includes('仍需复测')&&!$('rvJudgment').value,'Codex answer separate from judgment')
    assert($('rvQuote').value.includes('低了两厘米'),'verified excerpt')
