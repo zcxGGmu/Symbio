@@ -149,6 +149,56 @@ class KnowledgePanel(Store):
         self.assertEqual(len(saved), 1)
         self.assertIn('Codex · example.org', saved[0]['via'])
 
+    def test_codex_directory_scope_is_independent_of_write_target(self):
+        self.call('Folder',path='记录/子/空')
+        self.call('Folder',path='记录/归档')
+        self.call('Folder',path='目录外/未授权')
+        outside=self.call('Add',subject='目录外',title='私人笔记',body='无关')
+        row=self.call('Add',subject='记录 / 子',title='参考',body='水位')
+        self.call('Add',subject='目录外',title='参考',body='水位')
+
+        def complete(backend, route, prompt, *, timeout):
+            def ask(action,**params):
+                return backend.knowledge_tool(dict(action=action,plan='整理',**params))
+            visible=ask('list')
+            self.assertIn('记录 / 子 / 空',visible['folders'])
+            self.assertNotIn('目录外',str(visible))
+            self.assertIn('error',ask('moveFolder',folder='记录/子',destination='目录外'))
+            self.assertIn('error',ask('renameFolder',folder='目录外',name='不能'))
+            rename=ask('renameFolder',folder='记录/子',name='实测')
+            self.assertEqual(rename['folder'],'记录 / 实测')
+            self.assertNotIn('changed',rename)
+            moved=ask('moveFolder',folder='记录/实测',destination='记录/归档')
+            self.assertEqual(moved['folder'],'记录 / 归档 / 实测')
+            self.assertIn('记录 / 归档 / 实测 / 空',ask('list')['folders'])
+            self.assertEqual(ask('read',ids=[row['id']])['items'][0]['text'],'水位')
+            self.assertIn('error',ask('read',ids=[outside['id']]))
+            return '已归档'
+
+        self.transport.side_effect=complete
+        self.params.update(reading=None)
+        ticket=self.panel('Preview')['ticket']
+        with ThreadPoolExecutor(1) as pool:
+            job=pool.submit(self.panel,'Send',ticket=ticket)
+            try:
+                for action in ('renameFolder','moveFolder'):
+                    p=self.pending()
+                    self.assertEqual(p['action'],action)
+                    self.call('Decide',**self.channel,approve=True,token=p['token'])
+                self.assertEqual(job.result(timeout=3)['turns'][0]['answer'],'已归档')
+            finally:
+                self.panel('Cancel',ticket=ticket)
+
+    def test_codex_single_file_never_grants_directory_management(self):
+        def complete(backend,route,prompt,*,timeout):
+            tool=backend.knowledge_tool
+            self.assertFalse(tool(dict(action='list',plan='资料')).get('folders'))
+            self.assertIn('error',tool(dict(action='renameFolder',folder='记录',name='新',plan='整理')))
+            return '请先选择目录'
+        self.transport.side_effect=complete
+        self.panel('Send',ticket=self.panel('Preview')['ticket'])
+        self.assertEqual(self.call('Read',id=self.row['id'])['subject'],'记录')
+
     def test_cancel_during_confirmation(self):
         def complete(backend, route, prompt, *, timeout):
             backend.knowledge_tool(dict(action='folder', plan='待确认', folder='未授权'))

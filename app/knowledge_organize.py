@@ -154,6 +154,13 @@ def rebase(folder,moves):
     return folder
 
 
+def rebase_context(folder,moves):
+    # Ephemeral selections may refer to folders that no longer exist. These
+    # must not turn a committed, validated move into a failed confirmation.
+    try:return rebase(folder,moves)
+    except ValueError:return ''
+
+
 def remap(values,moves):
     updated={rebase(p,moves):v for p,v in values.items()}
     check(len(updated)==len(values),'目标位置已有同名记录，未覆盖。请更换名称或位置。')
@@ -185,15 +192,18 @@ def sidecars(moves,files):
     if changed:files['candidates.json']=candidates
 
 
-def apply(d):
-    preview,selection,index=prepare(d)
-    check(d['token']==preview['token'],'资料或目录已变化，本次未执行。请重新选择。')
+def new_name(d):
+    name=clean(d['name'],250)
+    check(name and not re.search(r'[\x00-\x1f\x7f]',name),'请填写单行名称。')
+    return name
+
+
+def placements(d,preview):
+    """Validate new paths before showing a proposal and again under the write lock."""
     items=preview['entries']
     rename=preview['operation']=='rename'
     if rename:
-        name=clean(d['name'],250)
-        check(name and not re.search(r'[\x00-\x1f\x7f]',name),'请填写单行名称。')
-        if items[0].get('id'):return title_change(items[0],name)
+        name=new_name(d)
         check('/' not in name,'文件夹名称不能含有 /，调整层级请使用移动。')
         dest=parent(items[0]['folder'])
     else:
@@ -223,6 +233,46 @@ def apply(d):
     # Validate every path before touching disk, including descendants of implicit folders.
     relocated=[rebase(p,moves) for p in preview['destinations']]
     check(len(set(map(lib.fold,relocated)))==len(relocated),'目标位置存在同名目录。')
+    return dest,moves,direct,preserve
+
+
+def recycle_scope(root):
+    deleted=lib.listing({},removed=True)
+    check(not deleted['bad'],'有已删除的资料无法读取，请先核对回收站。')
+    rows=sorted((r for r in deleted['rows'] if removal.under(r['folder'],root)),
+                key=lambda r:(r['id'],r['folder']))
+    groups=[g for g in removal.recycle() if removal.under(g['folder'],root)]
+    return removal.fingerprint([groups,rows]),len(rows)
+
+
+def folder_proposal(args):
+    source=shelf.path(args.get('folder'))
+    rename=args['action']=='renameFolder'
+    req=dict(targets=[dict(folder=source)],operation='rename' if rename else 'move')
+    if rename:
+        req['name']=args.get('name')
+    else:
+        # The top level must be requested explicitly, never inferred from missing arguments.
+        dest=args.get('destination')
+        req['destination']='' if dest=='' else shelf.path(dest)
+    preview,selection,_=prepare(req)
+    _,moves,_,_=placements(req,preview)
+    req['token']=preview['token']
+    req['recycleToken'],removed=recycle_scope(source)
+    return dict(folder=moves[source],origin=source,raw=req,tracks=preview['tracks'],removed=removed,
+                subfolders=len(selection['groups'][0]['paths'])-1,
+                changes=[dict(id=c['id'],rev=c['rev']) for c in selection['changes']])
+
+
+def apply(d):
+    preview,selection,index=prepare(d)
+    check(d['token']==preview['token'],'资料或目录已变化，本次未执行。请重新选择。')
+    items=preview['entries']
+    rename=preview['operation']=='rename'
+    if rename and items[0].get('id'):return title_change(items[0],new_name(d))
+    dest,moves,direct,preserve=placements(d,preview)
+    if 'recycleToken' in d:
+        check(d['recycleToken']==recycle_scope(items[0]['folder'])[0],'回收站内容已变化，请重新确认。')
     files={}
     if moves:sidecars(moves,files)
     relocate_orders(moves,direct,files)

@@ -308,10 +308,14 @@ const KnowledgeDesk=(()=>{
    const diff=old.length?'<details class="kd-diff"><summary>与当前版本对照 · 按段落查看增删</summary>'+changed(old,new Set(now),'del')+changed(now,new Set(old),'ins')+'</details>':''
    return '<div class="kn-paper"><div class="kn-caption">'+(p.action==='audit'?'复核预览 · v'+p.version:'未保存草稿')+'　/　'+html(p.folder)+'<span class="kn-spacer"></span>'+button('dismiss','返回阅读','back')+'</div><h1>'+html(p.title)+'</h1>'+reviews(p,button)+diff+observations(p,button)+'<div class="kn-copy">'+markdown(p.body,p.title)+'</div>'+sources(refs,button)+'</div>'
  }
- const labels={delete:'从目录删除',restore:'恢复到原目录',audit:'保存复核记录',watch:'跟踪目录',unwatch:'停止跟踪',folder:'新建目录',collect:'收录这一篇',report:'保存研究报告',revise:'保存为新版本',move:'移动这篇材料',link:'添加目录引用'}
+ const labels={renameFolder:'重命名文件夹',moveFolder:'移动文件夹',delete:'从目录删除',restore:'恢复到原目录',audit:'保存复核记录',watch:'跟踪目录',unwatch:'停止跟踪',folder:'新建目录',collect:'收录这一篇',report:'保存研究报告',revise:'保存为新版本',move:'移动这篇材料',link:'添加目录引用'}
  function approval(p,button,codex){
    let detail=''
-   if(p.changes){
+   if(p.action==='renameFolder'||p.action==='moveFolder'){
+     detail='<small>原位置　'+html(p.origin)+'</small><strong>包含 '+p.subfolders+' 个子目录、'+p.changes.length+
+       ' 份资料、'+p.tracks+' 条跟踪规则</strong><small>包括空目录和当前筛选隐藏的资料。回收站中 '+p.removed+
+       ' 条恢复路径也将更新。其他目录引用和原文版本保留。</small>'
+   }else if(p.changes){
      const remove=p.action==='delete'
      detail='<strong>共 '+p.changes.length+' 篇</strong>'+p.changes.map(c=>
        '<div class="kd-change"><b>'+html(c.title)+'</b><small>'+html(c.kind+' · v'+c.version+' · '+
@@ -379,7 +383,7 @@ const KnowledgeDesk=(()=>{
        if(!active())return
        const previewed=!$('kdPreview').hidden
        hide()
-       if(approve&&res.tracking){await refresh(res,true);toast(res.status)}
+       if(approve&&res.tracking&&!res.organized){await refresh(res,true);toast(res.status)}
        else if(approve&&(res.id||res.changed||res.status==='目录已创建')){
          x.received=token
          await refresh({...res,previewed})

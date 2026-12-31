@@ -416,6 +416,13 @@ async function verify(){
  await poll()
  assert.match($('kdDecision').innerHTML,/74 个文件.*确认保存仓库/)
  assert.doesNotMatch($('kdDecision').innerHTML,/<script>|生成报告/)
+ for(const action of ['renameFolder','moveFolder']){
+   channel={pending:{action,token:action,plan:'整理文件夹',folder:'新目录',origin:'<旧目录>',changes:[{id:'123',rev:2}],
+     tracks:1,removed:2,subfolders:3}}
+   await poll()
+   assert.match($('kdDecision').innerHTML,/新目录.*&lt;旧目录&gt;.*3 个子目录、1 份资料、1 条跟踪规则.*2 条恢复路径/)
+   assert.match($('kdDecision').innerHTML,action==='renameFolder'?/确认重命名文件夹/:/确认移动文件夹/)
+ }
  env.html=String
  channel={pending:{action:'delete',token:'batch',plan:'按目录删除',folder:'课程',changes:[
    {title:'私有',kind:'文章',version:1,remaining:[]},{title:'共用',kind:'文章',version:2,remaining:['其他']}]}}

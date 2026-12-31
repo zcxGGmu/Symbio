@@ -108,6 +108,13 @@ class DshKnowledge(Store):
             finally:
                 self.panel('Cancel', ticket=ticket)
 
+    def test_confirmed_folder_operations_keep_pinned_reply(self):
+        self.call('Folder',path='归档')
+        result=self.approved_turn(dict(action='renameFolder',folder='记录',name='样本'),
+                                  dict(action='moveFolder',folder='样本',destination='归档'))
+        self.assertEqual(self.call('Read',id=self.row['id'])['subject'],'归档 / 样本')
+        self.assertEqual(result['turns'][0]['reading']['id'],self.row['id'])
+
     def test_confirmed_move_keeps_reply_and_original_citation(self):
         self.call('Folder', path='归档')
         result = self.approved_turn(dict(action='move', target=self.row['id'], folder='归档'))
