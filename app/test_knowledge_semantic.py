@@ -75,6 +75,39 @@ class Semantic(Store):
         self.assertFalse(self.search()['rows'])
         self.vectors.assert_not_called()
 
+    def test_specific_action_beats_a_generic_synonym_in_the_same_or_another_manual(self):
+        # Two related guide topics. Restoration alone does not answer a reminder question.
+        answer = '提醒不会自动创建或删除备份。'
+        other = '恢复工具将备份内容放在新的目录。'
+        source = self.call('Add', title='设置', body=other+'\n'+answer)
+        self.call('Add', title='使用手册', body='恢复备份需要核对清单。')
+        self.vectors.side_effect = lambda q, rows: [.936 if s == answer else .96 for s in rows]
+        result = self.search(query='只开启提醒，会悄悄自动创建备份吗？')
+        first = result['rows'][0]
+        self.assertEqual((first['id'], first['quote']), (source['id'], answer))
+        self.assertEqual(first['offset'], len(other)+1)
+
+    def test_several_matching_actions_outrank_an_unrelated_sentence_similarity(self):
+        match = '在目录点持续跟踪，设置关键词。仅收候选，也可以暂停自动归档。'
+        self.call('Add', body='完成项目后，可以暂停或归档项目。')
+        self.call('Add', body='书库阅读需要额外安装依赖。')
+        self.call('Add', body=match)
+        self.vectors.side_effect = lambda q, rows: [.93 if s == match else .97 for s in rows]
+        result = self.search(query='我只想跟踪关键词先收候选，怎么暂停自动归档？')
+        self.assertEqual(result['rows'][0]['quote'], match)
+
+    def test_mixed_script_phrase_keeps_the_technical_context_of_a_snapshot(self):
+        self.call('Add', body='查看历史和本地快照，点恢复。')
+        self.call('Add', body='编辑 Git 仓库的不同文章。')
+        self.call('Add', body='旧版快照保留在备份内。')
+        source = self.call('Add', body='没有 Git 历史、其他分支或发行附件。')
+        result = self.search(query='仓库快照里会存下ＧＩＴ历史和不同分支吗？')
+        first = result['rows'][0]
+        self.assertEqual(first['id'], source['id'])
+        self.assertIn('git 历史', first['reasons'])
+        self.call('Add', body='使用 DigitalGit 历史。')
+        self.assertNotIn('DigitalGit', str(self.search(query='Git 历史')['rows']))
+
     def test_vector_only_hit_and_long_document_tail(self):
         match = '镜头淋湿前套上防水罩。'
         self.call('Add', body=match)

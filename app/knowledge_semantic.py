@@ -122,11 +122,30 @@ def context(d):
     return q,('query',lib.fold(q)),None
 
 
-def candidate(r, body, q):
+def mixed_terms(text):
+    # Keep the boundary in technical names like "Git 历史" and "论文 PDF".
+    s=daily.without_templates(lib.fold(text))
+    after=re.findall(r'(?<![a-z0-9_-])([a-z][a-z0-9-]{2,})\s*([一-鿿]{2})',s)
+    before=re.findall(r'([一-鿿]{2})\s*([a-z][a-z0-9-]{2,})(?![a-z0-9_-])',s)
+    return {a+' '+b for a,b in after+before if a not in STOP and b not in STOP}
+
+
+def candidate(r, body, q, phrases=()):
     # Keep the exact body substring. The title must not stand in for a matched passage.
     best=None
     for quote,offset in passages(body):
         rank,reasons,exact=compare(q,features(quote))
+        # One broad concept (e.g. backup/restore) alone is a weak signal.
+        # In that case reward coverage of the question's other words, not
+        # the mere fact that a synonym was used. Keep the multi-concept
+        # score for cross-domain analogies that share almost no wording.
+        if len(reasons)<2:
+            rank=3*len(reasons)+.75*min(6,len(exact))
+            if phrases and len(exact)>=2:
+                shared=sorted(phrases & mixed_terms(quote))
+                if shared:
+                    reasons.append(shared[0])
+                    rank+=4
         if not best or rank>best['rank']:
             best=dict(rank=rank,reasons=reasons,exact=exact,quote=quote,offset=offset)
     if not best:return
@@ -137,6 +156,7 @@ def candidate(r, body, q):
 def search(d):
     query,ctx,t=context(d)
     q=features(query)
+    phrases=mixed_terms(query)
     saved=prefs()
     index=lib.listing({})
     rows=[]
@@ -151,7 +171,7 @@ def search(d):
             if t and t['folder'] in doc.get('removed',{}):continue
             body=lib.version(doc)['body']
             long+=len(body)>16000
-            item=candidate(r,body,q)
+            item=candidate(r,body,q,phrases)
             if item:
                 token=key(ctx,r)
                 rows.append(dict(item,key=token,choice=saved.get(token,''),link=bool(t and gaps.eligible(r))))
@@ -181,9 +201,10 @@ def search(d):
         except (ValueError,KeyError,OSError):
             bad+=1
             continue
+        item['rank']=(item['rank'],sim if sim is not None else -1)
         hits.append(item)
     check(context(d)[1]==ctx,STALE)
-    hits.sort(key=lambda s:(s['choice']=='hide',s['choice']!='keep',-s['rank']))
+    hits.sort(key=lambda s:(s['choice']=='keep',s['choice']!='hide',s['rank']),reverse=True)
     for s in hits:s.pop('rank')
     return dict(query=query,rows=[s for s in hits if s['choice']!='hide'][:10],
                 hidden=[s for s in hits if s['choice']=='hide'],scanned=len(rows),long=long,
