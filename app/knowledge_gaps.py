@@ -86,7 +86,7 @@ def insights(t,index=None):
         if not reasons:continue
         score=10*bool(cited(k))+5*bool(linked)+2*len(r['hits'])+bool(shared)
         related.append(dict(id=k,rev=r['rev'],reasons=reasons,score=score,
-                            link=eligible(r) and t['folder'] not in r.get('removed',{})))
+                            link=eligible(r) and not r.get('pending') and t['folder'] not in lib.require(r).get('removed',{})))
     related.sort(key=lambda r:-r['score'])
     return dict(facets=facets,related=related[:15],total=len(related),bad=index['bad'],
                 stale=sum(not current(s) for s in refs.values()),report=bool(report))
@@ -101,7 +101,7 @@ def action(d):
         check(d.get('confirm') is True,'请确认关联目录。')
         r=lib.require(d)
         snap=lib.version(r)
-        check(not inside(r,t) and t['folder'] not in r.get('removed',{}) and
+        check(not r.get('pending') and not inside(r,t) and t['folder'] not in r.get('removed',{}) and
               eligible(dict(snap,kind=r['kind'])) and not snap.get('origin',{}).get('archive'),
               '材料已关联、被移除或不适合直接关联。')
         out=shelf.relocate(d,t['folder'],True)

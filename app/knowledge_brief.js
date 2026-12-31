@@ -68,6 +68,7 @@ const KnowledgeBrief=(()=>{
        <small>${s.running?'检查中':!s.enabled?'自动收集已暂停':s.config.hours===24?'每天 08:00':'每 '+s.config.hours+' 小时'}　${data.at?'本期更新于 '+html(data.at.slice(11,16)):''}</small>
        ${button('kbDetails',err?err+' 个来源异常 · 明细':'收集明细','','',err?'on':'')}
        ${button('feeds','公开订阅','rss')}</div>
+       <div class="kb-row ks-tools">${button('semantic','语义关联','search')}</div>
        <div id="kbReminders">${followup.section()}</div>
        ${review?.banner()||''}
        <div class="kb-picks">${topics().map(t=>`<button data-kn="kbTopic" data-value="${html(t)}" class="${tone(t)} ${topic===t?'chosen':''}">

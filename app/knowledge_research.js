@@ -35,7 +35,7 @@ const KnowledgeResearch=(()=>{
          '<h2>'+html(t.title)+'</h2><strong>'+html(t.question)+'</strong><small>'+html(t.folder||'原目录已移除，请编辑专题重新关联')+
          (t.archived?'　·　已归档':'')+'</small>'+due(t)+
          (t.facets.length?'<div class="krx-tags">'+t.facets.map(f=>'<span>'+html(f)+'</span>').join('')+'</div>':'')+
-         '<div class="krx-actions">'+(enabled?button('chat','在会话中研究','','primary')+button('progress','研究进度与续研')+button('write',t.report?'更新专题长文':'撰写第一版')+button('coverage','关联与盲区')+button('folder','打开目录')+button('rules','持续关注'):'')+'</div>'+
+         '<div class="krx-actions">'+(enabled?button('chat','在会话中研究','','primary')+button('progress','研究进度与续研')+button('write',t.report?'更新专题长文':'撰写第一版')+button('coverage','关联与盲区')+button('semantic','语义关联')+button('folder','打开目录')+button('rules','持续关注'):'')+'</div>'+
          (enabled?'<small>在会话中研究会打开该目录（含子目录）并填入问题，核对范围后再发送。撰写时可自行选材。</small>':'')+
          (t.report?'<b>专题长文</b>'+material(t.report):'')+
          '<b>目录材料 · '+t.sources.length+' 份</b><small>其中 '+t.pending.length+' 份尚未在长文中引用当前版本。包含讨论、摘要和笔记。原文命中数请看「关联与盲区」。</small>'+
@@ -57,7 +57,7 @@ const KnowledgeResearch=(()=>{
          return '<section class="krx-gap">'+material(r)+'<small>'+html(KnowledgeDesk.paths(r)[0])+' · '+html(s.reasons.join('　'))+'</small>'+
            (s.link?button('link','保留原处并关联',r.id):'')+'</section>'
        }
-       return '<div class="krx-actions">'+button('open','‹ 返回专题',t.id)+button('edit','调整方向')+'</div>'+
+       return '<div class="krx-actions">'+button('open','‹ 返回专题',t.id)+button('edit','调整方向')+button('semantic','语义关联')+'</div>'+
          '<h2>关联与盲区 · '+html(t.title)+'</h2><small>在本机按方向匹配目录及子目录的当前标题和正文。仅原文正文命中计入原文数。同一份资料只算一次，来源是否独立仍需核实。未命中可能是用词不同。</small>'+
          (result.bad?'<b>有 '+result.bad+' 份资料无法读取，统计可能不全。</b>':'')+
          (result.stale?'<b>长文有 '+result.stale+' 条引用已变化或不可用，请核对原文。</b>':'')+
@@ -74,6 +74,7 @@ const KnowledgeResearch=(()=>{
        b.disabled=true
        try{
          guard()
+         if(op==='semantic')await KnowledgeSemantic.open(x,call,scope,()=>show(entry.id,coverage),async()=>{await refresh();guard();await show(entry.id)})
          if(op==='progress')await progress(entry,scope)
          if(op==='coverage')await show(entry.id,true)
          if(op==='link'){

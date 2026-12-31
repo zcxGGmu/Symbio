@@ -78,7 +78,12 @@ def title_key(title):
     return re.sub(r'[\W_]+','',lib.fold(title))
 
 
+def without_templates(text):
+    return re.sub('年度工作总结|年度报告|研究进展|工作汇报',' ',text)
+
+
 def terms(title):
+    title=without_templates(title)
     words=re.findall(r'[a-z][a-z0-9-]{2,}',lib.fold(title))
     words.extend(s[i:i+2] for s in re.findall(r'[\u4e00-\u9fff]+',title) for i in range(len(s)-1))
     return set(words)-set('the and for with from through are how can using based into via new model models language large'.split())

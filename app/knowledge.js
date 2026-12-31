@@ -440,6 +440,7 @@ const Knowledge=(()=>{
        button('star',r.star?'取消收藏':'收藏','star','',r.star?'only on':'only')
      more=button('edit','整理','write')+button('state',r.state)+button('rules','持续关注','rss')+
        (article&&!v.origin?.archive?button('outcomes','转化成果'):'')+
+       (article&&!r.pending&&!v.origin?.archive?button('semantic','语义关联','search'):'')+
        button('sharing','跨场景授权')+
        (r.state==='收件箱'?button('keep','开始研读')+button('later','稍后')+button('ignore','忽略'):'')+
        (active&&r.versions.length>1?button('changes','新旧对比'):'')+
@@ -812,6 +813,7 @@ const Knowledge=(()=>{
    if(!['plans','tasks','research','approve','reject'].includes(a))x.plans?.unfollow()
    if(a==='resultFile'||a==='resultFolder')return locateResult(x,a==='resultFile',k,folder)
    if(a==='rules')return x.rules(k||x.folder)
+   if(a==='semantic')return KnowledgeSemantic.open(x,call,x.doc?ptr(x.doc):{})
    if(a==='research')return x.research.show(k)
    if(a==='plans')return x.plans.open(k)
    if(a==='tasks')return x.tasks.open(k)

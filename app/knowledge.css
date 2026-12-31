@@ -715,3 +715,8 @@ body.kn-mode {--muted:var(--sub);--paper:var(--base);--wash:var(--bg);--tint:var
 #kpLive progress{display:block;width:100%;accent-color:var(--accent)}
 #kpLive small{color:var(--sub)}
 #kpSample p{white-space:pre-wrap;line-height:1.8}
+#kn .ks-tools{margin:14px 0 8px}
+#pop #ksHits{gap:10px}
+#ksHits blockquote{border-left:3px solid var(--accent);padding:6px 12px;white-space:pre-wrap;margin:8px 0;font-size:var(--fs-14);line-height:1.6}
+#ksHits .krx-actions{margin-top:10px}
+#ksHits strong{display:block;margin-top:4px}

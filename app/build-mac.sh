@@ -27,6 +27,8 @@ mkdir -p "$dest/Helpers"
 /usr/bin/codesign --force -s - "$dest/Helpers/StudioArt"
 /usr/bin/clang -O2 -fobjc-arc -framework Cocoa -framework PDFKit -framework Vision -fmodules-cache-path="$tmp/cache" app/KnowledgePDF.m -o "$dest/Helpers/KnowledgePDF"
 /usr/bin/codesign --force -s - "$dest/Helpers/KnowledgePDF"
+/usr/bin/clang -Os -fobjc-arc -framework Foundation -framework NaturalLanguage -fmodules-cache-path="$tmp/cache" app/KnowledgeSimilarity.m -o "$dest/Helpers/KnowledgeSimilarity"
+/usr/bin/codesign --force -s - "$dest/Helpers/KnowledgeSimilarity"
 # Package the same vector mark used in the workbench as a native app icon.
 cat >"$tmp/icon.m" <<'ICON'
 #import <Cocoa/Cocoa.h>

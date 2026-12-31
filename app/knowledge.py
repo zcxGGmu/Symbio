@@ -19,7 +19,7 @@ IMPORTED = ('网页正文','项目说明','仓库快照','PDF 全文','PDF 逐�
 COVERAGE = ('仅标题', '摘要', '节选', '本人提供全文', '实测记录', '日报转述', '综合分析')
 MARKDOWN_LIMIT = 16000000  # Includes immutable snapshots across explicit saves.
 PAPER = re.compile(r'review/knowledge/papers/[0-9a-f]{64}\.pdf')
-ARCHIVE = re.compile(r'review/knowledge/(?:[a-f0-9]{16}|subscriptions|folders|recycle|order|research|progress|followup)\.json')
+ARCHIVE = re.compile(r'review/knowledge/(?:[a-f0-9]{16}|subscriptions|folders|recycle|order|research|progress|followup|affinity)\.json')
 
 
 def now():
@@ -81,6 +81,9 @@ def write(path, obj):
 
 
 def validate(obj, name):
+    if name=='affinity':
+        import knowledge_semantic
+        return knowledge_semantic.validate(obj)
     if name=='followup':
         import knowledge_followup
         return knowledge_followup.validate(obj)
@@ -317,6 +320,9 @@ def update(d, *, author=None):
 
 
 def listing(d,*,research=False,removed=False,terms=()):
+    if terms:
+        import knowledge_daily
+        patterns={t:knowledge_daily.pattern(fold(t)) for t in terms}
     query=fold(clean(d.get('q',''),300)).split()
     rows=[]
     bad=0
@@ -348,7 +354,7 @@ def listing(d,*,research=False,removed=False,terms=()):
             if terms:
                 title=fold(info['title'])
                 body=fold(v['body'])
-                info['hits']={t:needle in body for t in terms if (needle:=fold(t)) in title or needle in body}
+                info['hits']={t:bool(hit) for t,patt in patterns.items() if (hit:=patt.search(body)) or patt.search(title)}
             if query:
                 if research:
                     # A lookup from DSH must not reveal matches in personal annotations.
@@ -391,6 +397,9 @@ def from_daily(d):
 def action(d):
     check(d['scene']=='review','请进入个人复盘。')
     op=d['op']
+    if op in ('knowledgeSemantic','knowledgeSemanticSet'):
+        import knowledge_semantic
+        return knowledge_semantic.action(d)
     if op in ('knowledgeOutcomePreview','knowledgeOutcomeSave','knowledgeOutcomeDiscard'):
         import knowledge_outcomes
         return knowledge_outcomes.action(d)
