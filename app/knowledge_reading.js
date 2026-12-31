@@ -52,6 +52,10 @@ const KnowledgeReading=(()=>{
      '<div id="kdReading" hidden><span id="kdScope"></span><strong id="kdFilename"></strong>'+
      '<button id="kdThumb" title="定位到框选区域" aria-label="定位到框选区域" hidden><img id="kdCrop" alt=""></button>'+
      '<button id="kdClear" aria-label="清除选区" title="清除选区，只跟随当前文件" hidden>×</button>'+
+     '<div id="kdSelected" role="group" aria-label="选段操作" hidden>'+
+       '<button type="button" data-kn="askSelected" title="把问题填入草稿，发送前可编辑">问 AI</button>'+
+       '<button type="button" data-kn="studySelected" title="用选段开始研读">研读</button>'+
+       '<button type="button" data-kn="noteSelected" title="将选段整理成复盘笔记">摘录</button></div>'+
      '<button id="kdFollow"></button></div>')
    const bar=$('kdReading'),scope=$('kdScope'),title=$('kdFilename'),clear=$('kdClear'),toggle=$('kdFollow')
    const area=KnowledgeRegion.create({
@@ -123,6 +127,14 @@ const KnowledgeReading=(()=>{
        file:file?.file,region,page:Number(node.dataset?.page)||undefined,quote:section?.quote,offset:section?.offset,unit:section?.unit,truncated:section?.truncated}:null
      // Each shared turn binds the reading directly to its preview and send.
      snapshot=reading
+     const selected=$('kdSelected')
+     selected.hidden=!reading?.quote
+     if(!selected.hidden){
+       // Repository selections and rendered Markdown can differ from the source.
+       const exact=!reading.file&&v.body?.includes(reading.quote)
+       selected.querySelector('[data-kn=studySelected]').hidden=!exact
+       selected.querySelector('[data-kn=noteSelected]').hidden=!exact
+     }
      x.targetInfo?.(reading,codex)
      if(unified(sid)){pending=0;retry=false;return}
      // A directory is also a question target. Never downgrade a paused, draft

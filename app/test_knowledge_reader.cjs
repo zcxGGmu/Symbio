@@ -203,11 +203,15 @@ async function follow(){
  events.pointerup()
  assert.equal(latest().offset,10)
  assert.equal($('kdScope').textContent,'已选 · 第 3 行')
+ assert.equal($('kdSelected').hidden,false)
+ assert.equal($('kdSelected').querySelector('[data-kn=studySelected]').hidden,true)
+ assert.equal($('kdSelected').querySelector('[data-kn=noteSelected]').hidden,true)
  sel.isCollapsed=true
  events.selectionchange()
  link.sync()
  assert.equal(latest().quote,'call(x)')
  $('kdClear').onclick()
+ assert.equal($('kdSelected').hidden,true)
  assert.equal(latest().quote,undefined)
  sel.isCollapsed=false
  events.selectionchange()
@@ -246,6 +250,7 @@ async function follow(){
  assert.equal(sent.length,calls)
  $('kdFollow').onclick()
  assert.equal(link.snapshot(),null)
+ assert.equal($('kdSelected').hidden,true)
  $('kdFollow').onclick()
  assert.equal(link.snapshot().quote,undefined)
  sid='third'
@@ -264,6 +269,7 @@ async function follow(){
  link.sync();events.selectionchange()
  assert.equal(latest(),null)
  assert.equal($('kdScope').textContent,'草稿未关联')
+ assert.equal($('kdSelected').hidden,true)
  assert.doesNotMatch(JSON.stringify(sent),/不应发送/)
  body.dataset.draft='no';link.sync()
  assert.equal(latest().id,'handwritten')

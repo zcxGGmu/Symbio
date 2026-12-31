@@ -8,8 +8,11 @@ const Research=(()=>{
  const currentRun=(r,id)=>(r.runs||[]).find(run=>run.id===id&&run.current)
  const safe=r=>!['已撤回','已忽略'].includes(r.state)&&!!version(r).body
  function tools(r,b){
-   if(!safe(r))return ''
-   return b('discuss','向助手提问','chat','','kn-primary')+b('study','选段研读')+b('compare','对照')+b('lab','实测')+b('remember','提炼记忆')
+   if(!safe(r))return {}
+   return {
+     main:b('discuss','向助手提问','chat','','kn-primary')+b('study','选段研读'),
+     more:b('compare','对照')+b('lab','实测')+b('remember','提炼记忆')
+   }
  }
  function runView(r,run,b){
    const valid=run.current
@@ -76,15 +79,15 @@ const Research=(()=>{
      raw:run?run.refs.map(p=>p.quote).join('\n\n'):text,rule:text.slice(0,250),except:run?.counter.slice(0,170)||'',
      evidence:('知识收集 · '+v.title+' · v'+r.version+' · '+v.coverage+(run?' · 研读 '+run.at:'')).slice(0,320)},'note')
  }
- async function picker(x,call,compare,done){
+ async function picker(x,call,compare,done,quote){
    const r=x.doc
    const all=await call(x,'List')
-   if(!$('kn')||x.doc!==r)return
+   if(!$('kn')||x.doc!==r||x.v!==r.version)return
    const others=all.rows.filter(p=>p.id!==r.id&&p.coverage!=='仅标题'&&!['已忽略','已撤回'].includes(p.state))
    const parts=[]
    let seq=0
    const selection=getSelection()
-   const selected=($('knBody').contains(selection.anchorNode)?selection.toString().trim():'')||x.reading.snapshot()?.quote||''
+   const selected=quote||($('knBody').contains(selection.anchorNode)?selection.toString().trim():'')||x.reading.snapshot()?.quote||''
    const add=(item,initial='')=>{
      const id=++seq,v=version(item)
      const one={id,item}
@@ -175,14 +178,14 @@ const Research=(()=>{
        }catch(e){if(progress.isConnected)progress.textContent=e.message;throw e}
      })
  }
- function action(x,a,k,call,done,update){
+ function action(x,a,k,call,done,update,quote){
    const r=x.doc,run=k?currentRun(r,k):null
    if(a==='experiment')return x.actions.note(r.experiments.find(n=>n.id===k))
    if(a==='cite')return cite(r,k)
    if(x.v!==r.version||!safe(r))return
    if(a==='remember')return memory(r,run)
    if(a==='lab')return exercise(x,run,call)
-   if(a==='study'||a==='compare')return picker(x,call,a==='compare',done)
+   if(a==='study'||a==='compare')return picker(x,call,a==='compare',done,quote)
    if(a==='method')return modal('<div class="stack"><h2>整理可复用方法</h2><small>仅保存为个人研究笔记，不会自动执行或加入记忆。</small>'+
      steps.map((s,i)=>field('ksStep'+i,s,r.method?.[i]||'',3,'','text',3000)).join('')+'</div>','保存方法',
      ()=>update(x,{method:steps.map((_,i)=>val('ksStep'+i))}))

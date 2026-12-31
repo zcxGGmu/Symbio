@@ -48,7 +48,7 @@ const Knowledge=(()=>{
    host.innerHTML=`<div id="kn"><div class="kn-bar">
    ${button('kbHome','今日收集','rss','','on')}${button('shelf','知识目录','hide')}<b id="kdCurrent">知识书架</b><div class="kn-spacer"></div>
    ${button('theme','全局外观设置','sun','','only')}${button('font','字号','','','kn-font')}
-   ${button('focus','专注')}${button('side','依据','board')}${button('feeds','订阅','rss')}
+   ${button('focus','专注')}${button('side','资料属性','board')}${button('feeds','订阅','rss')}
    ${button('kvOpen','视频 / 博客')}${button('add','收集','plus','','kn-primary')}</div>
    <div class="kn-grid"><aside id="knShelf"><div class="kn-search">${Review.ico('search',16)}<input id="knQuery" type="search" placeholder="搜索标题、原文、标签" aria-label="搜索资料"></div>
    <div id="knTabs"></div><div class="kd-folders" id="knGroupHead"><b>知识目录</b>${button('batchStart','批量')}${button('trash','回收站')}${button('folder','新建目录','plus','','only')}</div><div id="knBatch" hidden></div><div id="knItems"></div><div id="knArtwork" hidden></div><div id="knStatus"></div>
@@ -411,6 +411,30 @@ const Knowledge=(()=>{
      }
    })
  }
+ function readingTools(x,r,v,live){
+   const active=live&&!r.trashed&&r.state!=='已撤回'
+   const research=active?Research.tools(r,button):{}
+   const article=active&&v.body&&r.state!=='已忽略'
+   const links=v.url?'<a href="'+html(v.url)+'" rel="noopener noreferrer">原始链接 ↗</a>':''
+   const summary=[v.author,r.kind,v.coverage,'本地 v'+x.v].filter(Boolean)
+   let main='',more=''
+   if(r.trashed)main=button('trash','已删除 · 查看回收站')
+   else if(!live)main=button('use','将此版设为当前','','','kn-primary')
+   else{
+     main=(research.main||'')+(article?button('notebook','整理成笔记','write'):'')+
+       button('star',r.star?'取消收藏':'收藏','star','',r.star?'only on':'only')
+     more=button('edit','整理','write')+button('state',r.state)+
+       (r.state==='收件箱'?button('keep','开始研读')+button('later','稍后')+button('ignore','忽略'):'')+
+       (article&&!v.sources?button('illustrate','写图文笔记','write'):'')+
+       (active&&v.sources&&!v.sources.some(s=>s.current===false)?button('audit','独立复核','search'):'')+
+       (research.more||'')+(active&&x.media?x.media.tools(v):'')+(active&&x.topics?x.topics.tools(r,v):'')
+   }
+   if(v.increment)main+=button('kvCompare','对比 v'+v.increment.base+' → v'+x.v+' · '+v.increment.changes.length+' 处改动','','','on')
+   const extra=more?'<button type="button" data-kn="moreTools" aria-controls="knMoreTools" aria-expanded="false">'+
+     Review.ico('dots',16)+'更多操作</button><div id="knMoreTools" hidden>'+more+'</div>':''
+   return '<div class="kn-summary kn-facts">'+summary.map(s=>'<span title="'+html(s)+'">'+html(s)+'</span>').join('')+
+     button('side','资料属性')+links+'</div><div class="kn-tools">'+main+extra+'</div>'
+ }
  function page(x,mode){
    x.editor=null
    x.actions.follow?.(x.doc,x.folder)
@@ -426,7 +450,7 @@ const Knowledge=(()=>{
        <p>${x.folder?'在下方告诉助手你想找什么。可一次勾选多份资料，确认后会出现在这里。':x.rows.length||x.q?'调整目录筛选，或添加一份新材料。':'在下方说「帮我建一个世界模型目录，收集最近值得关注的论文和行业资讯」。助手会先列计划，自动查找公开来源。可批量勾选确认收录。'}</p><div>${x.folder?'':x.rows.length||x.q?button('clear','查看全部'):button('example','填入示例','chat')}${button('add','手动收集','plus','','kn-primary')}</div></div>`}</div>`
      return
    }
-   const v=snap(x),live=x.v===r.version,active=live&&r.state!=='已撤回',archive=v.origin?.archive
+   const v=snap(x),live=x.v===r.version,archive=v.origin?.archive
    const writing=r.markdown&&live&&!r.trashed
    $('knPage').innerHTML=`<div class="kn-paper ${writing?'kw-paper':''}">
      <div class="kn-caption">${x.returnTo?button('returnReport','返回报告','back'):button('index',x.folder||r.subject,'back')}</div>
@@ -434,16 +458,7 @@ const Knowledge=(()=>{
      <h1>${html(r.displayTitle||v.title)}</h1>
      ${writing?'<details class="kw-meta"><summary>Markdown　·　v'+x.v+'　·　整理与研读</summary>':''}
      ${r.displayTitle&&r.displayTitle!==v.title?'<div class="kn-summary">原题　'+html(v.title)+'</div>':''}
-     <div class="kn-summary">${[v.author,r.kind,v.coverage,v.publication&&'arXiv '+v.publication,'本地 v'+x.v,v.locator||v.at.slice(0,10)].filter(Boolean).map(s=>'<span>'+html(s)+'</span>').join('')}</div>
-     <div class="kn-tools">${r.trashed?button('trash','已删除 · 查看回收站'):live?button('edit','整理','write')+button('star',r.star?'取消收藏':'收藏','star','',r.star?'on':'')+button('state',r.state)+
-     (r.state==='收件箱'?button('keep','开始研读','','','kn-primary')+button('later','稍后')+button('ignore','忽略'):''):button('use','将此版设为当前','','','kn-primary')}
-     ${active&&v.sources&&!v.sources.some(s=>s.current===false)?button('audit','独立复核','search','','on'):''}
-     ${active&&!r.trashed&&v.body&&r.state!=='已忽略'?(v.sources?'':button('illustrate','写图文笔记','write','','on'))+button('notebook','整理成笔记','write') :''}
-     ${active&&x.media?x.media.tools(v):''}
-     ${v.increment?button('kvCompare','对比 v'+v.increment.base+' → v'+x.v+' · '+v.increment.changes.length+' 处改动','','','on'):''}
-     ${active&&x.topics?x.topics.tools(r,v):''}
-     ${active?Research.tools(r,button):''}
-     ${v.url?'<a href="'+html(v.url)+'" rel="noopener noreferrer">原始链接 ↗</a>':''}</div>
+     ${readingTools(x,r,v,live)}
      ${!live?'<p class="kn-callout">正在查看历史或待核版本。笔记和研读操作仅对当前版本开放。</p>':''}
      ${live&&r.pending?'<div class="kn-callout">发现其他版本 '+button('version','核对 v'+r.pending,'',r.pending)+'</div>':''}
      ${live&&r.question?'<div class="kn-callout"><small>我在研究</small><h3>'+html(r.question)+'</h3></div>':''}
@@ -472,8 +487,14 @@ const Knowledge=(()=>{
      KnowledgeRegion.illustrations($('knBody'),v,params=>call(x,'Artwork',{id:r.id,version,...params}))
    }
    KnowledgeDesk.citations($('knBody'),v.sources,v.anchors,x)
-   $('knSources').innerHTML=`<div class="kn-linehead"><b>依据与版本</b>${button('side','收起依据','close','','only')}</div>
-     <small>资料范围</small><p>${html(v.coverage)}　·　${v.body.length} 字</p>
+   $('knSources').innerHTML=`<div class="kn-linehead"><b>属性与依据</b>${button('side','收起资料属性','close','','only')}</div>
+     <h3>${html(r.displayTitle||v.title)}</h3>
+     <small>资料属性</small><p>${html(r.kind)}　·　${html(r.state)}　·　${html(v.coverage)}　·　${v.body.length} 字</p>
+     <p>${html(v.at.slice(0,10))}　·　本地 v${x.v}${live?'　当前':'　非当前版本'}</p>
+     <small>所在目录</small>${KnowledgeDesk.paths(r).map(path=>'<p>'+html(path)+'</p>').join('')}
+     ${v.author?'<small>作者或机构</small><p>'+html(v.author)+'</p>':''}
+     ${v.locator||v.publication?'<small>出处</small><p>'+html([v.publication&&'arXiv '+v.publication,v.locator].filter(Boolean).join(' · '))+'</p>':''}
+     ${v.url?'<a href="'+html(v.url)+'" rel="noopener noreferrer">原始链接 ↗</a>':''}
      <small>收集入口</small>${r.via.map(i=>'<p>'+html(i)+'</p>').join('')}
      ${r.reason?'<small>命中</small><p>'+html(r.reason)+'</p>':''}
      <small>标签</small><p>${html(r.tags||'尚未添加')}</p>
@@ -793,6 +814,27 @@ const Knowledge=(()=>{
      await Board.insertReview('请完整保存原文提到的公开仓库 '+k+'，将指定提交的源码 ZIP 和许可信息收录至「'+(x.folder||x.doc.subject)+'」。只保存，不总结，不执行代码。')
      return
    }
+   if(a==='moreTools'){
+     const tools=$('knMoreTools')
+     tools.hidden=!tools.hidden
+     $('knPage').querySelector('[data-kn=moreTools]').setAttribute('aria-expanded',String(!tools.hidden))
+     return
+   }
+   let quote
+   if(['askSelected','studySelected','noteSelected'].includes(a)){
+     const reading=x.reading.snapshot()
+     quote=reading?.quote
+     if(!quote)throw Error('选段已变化，请重新选择。')
+     if(a==='askSelected'){
+       Review.expandKnowledgeChat?.()
+       await Board.insertReview('请解释当前选段，区分原文中的事实和推断，并说明还需要哪些证据。')
+       toast('发送时会使用当前选段，请在切换资料前核对。')
+       return
+     }
+     if(reading.file||!canOrganize(x.doc)||!snap(x).body.includes(quote))throw Error('选段与原文不连续，请在同一段内重新选择。')
+     if(a==='noteSelected')return x.actions.organize(x.doc,quote)
+     a='study'
+   }
    if(a==='notebook')return organize()
    if(a==='back')return x.actions.back()
    if(a==='reviewDraft'||a==='returnDraft')return x.decide(k,false,{review:a==='reviewDraft',returnDraft:a==='returnDraft'})
@@ -907,7 +949,9 @@ const Knowledge=(()=>{
    }
    if(a==='side'){
      if(!x.doc){toast('先选择一份材料查看依据。');return}
-     x.side=!x.side
+     if(x.focus){x.focus=false;x.side=true;if(x.restoreChat)x.actions.chat(true)}
+     else x.side=!x.side
+     if(x.side)$('knSources').scrollTop=0
    }
    layout(x);remember(x)
    const r=x.doc
@@ -918,7 +962,7 @@ const Knowledge=(()=>{
          await read(x,r.id);await list(x)
          $('ksRuns')?.scrollIntoView({block:'start'})
        }
-     },update)
+     },update,quote)
    }
    if(a==='original'){
      const [id,v,line]=k.split(':')
