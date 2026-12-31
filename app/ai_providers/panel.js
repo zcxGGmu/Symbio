@@ -6,7 +6,8 @@ const AiPanel=(()=>{
  let visible=null
  const name=id=>id==='dsh'?'DSH':'Codex'
  const title=s=>s.scene==='knowledge'?'知识收集':sc(s.scene)
- const omitted=s=>s.exclusions.get(s.view.id)||[]
+ const omitted=s=>[...new Set([...(s.exclusions.get(s.view.id)||[]),
+   ...s.view.turns.flatMap((t,i)=>t.share?[i]:[])])]
  const pick=s=>s.picks[s.backend]||{}
  const group=(s,id=s.backend)=>s.groups?.find(g=>g.id===id)
  function state(scene,practice){
@@ -180,12 +181,13 @@ const AiPanel=(()=>{
    const tail=pending?'<small class="cx-status">正在生成…</small>':
      '<small title="'+html(t.at)+'">'+html(t.at.slice(11,16))+'</small>'
    return '<div class="cx-turn"><div class="cx-q">'+html(t.text)+'</div>'+
+     (t.share?'<small>本轮授权 · '+html(shareLabel(t.share))+' · 不随历史发送</small>':'')+
      (rich&&Array.isArray(t.references)?'<div class="cx-ref-list">'+t.references.map(r=>'@'+html(r?.title||r?.folder)).join(' · ')+'</div>':'')+
      '<div class="cx-agent">'+ChatPicker.logo(backend)+
      '<b>'+name(backend)+'</b><small class="cx-source" title="'+html(t.model+' · '+t.effort)+'">'+html(t.model)+' · '+html(t.effort)+'</small>'+tail+'</div>'+
      '<div class="cx-answer'+(pending?' cx-live':rich?' cx-reading':'')+'">'+(rich?Review.knowledgeAnswer(t.answer):html(t.answer))+'</div>'+
      (rich?receipts(t.operations):'')+
-     (pending?'':'<div class="cx-actions">'+button('extract:'+i,icon('newmem',14)+'摘取')+
+     (pending?'':t.share?'<div class="cx-actions">'+button('copy:'+i,'复制')+'</div>':'<div class="cx-actions">'+button('extract:'+i,icon('newmem',14)+'摘取')+
        (rich?button('archive:'+i,'存为文档','将回复、选段或多轮对话存为 Markdown'):'')+
        (rich&&KnowledgeChat.available(t.operations)?button('continue:'+i,'继续研究','引用本轮实际保存的资料'):'')+
        button('reply:'+i,icon('back',14)+'引用回复')+button('copy:'+i,'复制')+'</div>')+'</div>'
@@ -333,10 +335,43 @@ const AiPanel=(()=>{
      title+'</b>'+button('close','关闭')+'</div><div class="cx-paper">'+content+'</div>'+footer+'</div>')
    find(s,'.cx-sheet button').focus({preventScroll:true})
  }
+ function shareLabel(r){
+   return r.title+' · v'+r.version+' · '+(r.full?'全文':'第 '+(r.start+1)+'–'+(r.start+r.size)+' 字')
+ }
+ async function shared(s,key=''){
+   const version=s.version,view=s.view
+   const active=()=>s===visible&&s.version===version&&s.view===view&&!s.job
+   const local=s.el.closest('#p-native')?.querySelector('#investQuote,[data-board="quote"]')?
+     button('localQuote','引用当前场景','','cx-item'):''
+   try{
+     const result=await call(s,'Shares',{...bound(s),...(key?{share:key}:{})})
+     if(!active())return
+     const due=r=>' · '+new Date(r.expires*1000).toLocaleString('zh-CN',{hour12:false})+' 到期'
+     const current=references(s).findIndex(r=>r.share===key)
+     if(key){
+       dismiss(s)
+       return sheet(s,'核对授权范围','<strong>'+html(shareLabel(result))+'</strong><small>'+
+         html(title(s)+due(result))+'</small><pre>'+html(result.quote)+'</pre>'+
+         '<p>仅用于本轮，发送前需核对模型和正文。会话保留问答，不自动带入之后的对话。</p>',
+         '<div class="cx-ok">'+(current>=0?button('remove:'+current,'移除引用'):
+         button('useShare:'+key,'加入本轮','','primary'))+'</div>')
+     }
+     sheet(s,'添加引用',local+
+       '<p>已授权知识 · '+html(title(s))+' · '+(s.practice?'练习区':'正式库')+'</p>'+
+       (result.map(r=>button('share:'+r.key,'<span>'+html(shareLabel(r))+'<small>'+html(r.size+' 字'+due(r))+
+         '</small></span>','','cx-item')).join('')||'<small>没有有效授权。请在「知识收集」打开资料，授权给这个场景。</small>')+
+       '<p>一次可选一份，选择后可查看授权文字。再次选择会替换原有知识引用。</p>')
+   }catch(e){
+     if(!active())return
+     if(!key&&local)sheet(s,'添加引用',local+'<p>'+html(e.message)+'</p>')
+     else toast(e.message)
+   }
+ }
  function historyRange(s){
    const omit=omitted(s)
    const rows=s.view.turns.map((t,i)=>'<label class="cx-range"><input type="checkbox" value="'+i+'"'+
-     (omit.includes(i)?'':' checked')+'><span><small>第 '+(i+1)+' 轮 · '+name(t.backend)+'</small>'+
+     (t.share?' disabled':omit.includes(i)?'':' checked')+'><span><small>第 '+(i+1)+' 轮 · '+name(t.backend)+
+     (t.share?' · 跨场景授权仅限当轮':'')+'</small>'+
      html(t.text.slice(0,120))+'<small>'+html(t.answer.slice(0,140))+'</small></span></label>').join('')
    sheet(s,'历史范围','<p>选中的问答会随新消息发送给 '+name(s.backend)+'。取消勾选不会删除历史。</p>'+
      (rows||'<small>新会话暂无历史。</small>'),
@@ -347,6 +382,8 @@ const AiPanel=(()=>{
    if(message(s).length>19000)return toast('消息和引用总长超过 19000 字，请先缩短。')
    if(!pick(s).model)return toast(group(s)?.error||'请先选择模型。')
    const version=++s.version,data={...bound(s),backend:s.backend,...pick(s),text:message(s),omit:omitted(s)}
+   const share=references(s).find(r=>r.share)
+   if(share)data.share=share.share
    if(s.backend==='dsh')data.revision=group(s).revision
    const knowledge=s.scene==='knowledge'
    if(knowledge){
@@ -362,12 +399,12 @@ const AiPanel=(()=>{
    s.preparing=version
    syncSend(s)
    try{
-     // Both paths use the same local validation and one-use ticket. Only the hand opens a sheet.
+     // Shared excerpts always require a visible, route-bound confirmation.
      const x=await call(s,'Preview',data)
      if(s!==visible||s.version!==version||s.job||find(s,'.cx-sheet')||data.text!==message(s))return
      if(!x.ticket)throw Error(x.runtime.error||'请检查模型配置。')
      const packet={...data,ticket:x.ticket}
-     if(!showPreview)return send(s,packet)
+     if(!showPreview&&!data.share)return send(s,packet)
      const r=x.runtime
      const cross=s.view.turns.some((t,i)=>!data.omit.includes(i)&&(t.backend||'codex')!==data.backend)
      const note=knowledge?(s.backend==='dsh'?'DSH 可读取本资料区的知识库，读图和复核会调用默认 DSH 模型。':
@@ -376,6 +413,7 @@ const AiPanel=(()=>{
      sheet(s,'预览本轮输入','<strong>'+html([name(data.backend),r.host,r.model,r.reasoningEffort||data.effort].filter(Boolean).join(' · '))+'</strong>'+
        '<p>'+html(title(s))+' · '+(s.practice?'练习区':'正式库')+' · 包含本会话 '+x.prior+' 轮历史。'+
        (cross?'其中包含其他后端的回复。':'')+'确认后发给 '+name(data.backend)+'，回复保存在本机。</p>'+
+       (data.share?'<p>本轮含已授权知识。请核对下方标题和文字。已发送的内容无法收回，本轮问答不会进入后续历史范围。</p>':'')+
        (note?'<p>'+note+'可检索公开资料，写入前确认，多份资料可批量勾选。</p>':'')+
        '<details><summary>查看场景指令</summary><pre>'+html(x.instructions)+'</pre></details><b>发送正文</b><pre>'+html(x.prompt)+'</pre>',
        '<div class="cx-ok">'+button('close','返回编辑')+button('confirm','确认发送','','primary')+'</div>')
@@ -503,7 +541,7 @@ const AiPanel=(()=>{
          '请检查本轮可读资料中的同名和正文重复项，给出分类目录、理由和需要我核对的地方。只给建议，不修改资料。')
      case 'scope':return historyRange(s)
      case 'toggleAll':{
-       const items=[...s.el.querySelectorAll('.cx-range input')]
+       const items=[...s.el.querySelectorAll('.cx-range input:not(:disabled)')]
        const checked=items.some(el=>!el.checked)
        items.forEach(el=>el.checked=checked)
        return
@@ -514,6 +552,7 @@ const AiPanel=(()=>{
        return dismiss(s)
      case 'inspect':{
        const ref=references(s)[id]
+       if(ref.share)return shared(s,ref.share)
        if(ref.reference)return pickReferences(s)
        return sheet(s,'查看引用','<strong>'+html(ref.label)+'</strong><pre>'+html(ref.text)+'</pre>',
          '<div class="cx-ok">'+button('remove:'+id,'移除')+button('editRef:'+id,'放入正文编辑','','primary')+'</div>')
@@ -522,6 +561,7 @@ const AiPanel=(()=>{
      case 'remove':{
        const refs=references(s),ref=refs[id]
        if(!ref)return
+       if(op==='editRef'&&ref.share)return
        if(op==='editRef'&&message(s).length>19000)return toast('请先缩短消息。')
        refs.splice(Number(id),1)
        if(!refs.length)s.refs.delete(s.view.id)
@@ -565,8 +605,20 @@ const AiPanel=(()=>{
        if(id===s.view.id)return dismiss(s)
        return read(s,'Select',{...bound(s),target:id})
      case 'new':return read(s,'New',bound(s))
-     case 'attach':{
+     case 'attach':
        if(s.scene==='knowledge')return pickReferences(s)
+       return shared(s)
+     case 'share':return shared(s,id)
+     case 'useShare':{
+       const label=find(s,'.cx-sheet strong')?.textContent
+       if(!label)return
+       s.refs.set(s.view.id,references(s).filter(r=>!r.share).concat({share:id,label}))
+       dismiss(s)
+       chips(s)
+       return sync(s)
+     }
+     case 'localQuote':{
+       dismiss(s)
        const target=s.el.closest('#p-native')?.querySelector('#investQuote,[data-board="quote"]')
        if(target)target.click()
        else toast('请先结束布局编辑，再添加引用。')
@@ -574,7 +626,7 @@ const AiPanel=(()=>{
      }
    }
    const t=s.view.turns[id]
-   if(!t)return
+   if(!t||t.share&&op!=='copy')return
    if(op==='continue'&&s.scene==='knowledge')return pickReferences(s,t.operations)
    if(op==='archive'||op==='extract'){
      const sel=window.getSelection(),el=s.el.querySelectorAll('.cx-answer')[id]

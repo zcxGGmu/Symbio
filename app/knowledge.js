@@ -82,6 +82,7 @@ const Knowledge=(()=>{
    $('knItems').oninput=e=>{
      if(e.target.hasAttribute('data-kr-filter'))x.repo.filter(e.target)
    }
+   x.sharing=()=>KnowledgeSharing.open(x,call)
    x.rules=folder=>KnowledgeRules.open(x,call,folder,()=>refreshRules(x))
    if(typeof KnowledgeResearch!=='undefined')x.research=KnowledgeResearch.connect(x,{call,live:()=>current===x,refresh:()=>refreshFeed(x)})
    x.tasks=typeof KnowledgeTasks==='undefined'?null:KnowledgeTasks.connect(x,{call,active:()=>current===x,
@@ -426,6 +427,7 @@ const Knowledge=(()=>{
      main=(research.main||'')+(article?button('notebook','整理成笔记','write'):'')+
        button('star',r.star?'取消收藏':'收藏','star','',r.star?'only on':'only')
      more=button('edit','整理','write')+button('state',r.state)+button('rules','持续关注','rss')+
+       button('sharing','跨场景授权')+
        (r.state==='收件箱'?button('keep','开始研读')+button('later','稍后')+button('ignore','忽略'):'')+
        (active&&r.versions.length>1?button('changes','新旧对比'):'')+
        (article&&!v.sources?button('illustrate','写图文笔记','write'):'')+
@@ -838,6 +840,7 @@ const Knowledge=(()=>{
      await Board.insertReview('请完整保存原文提到的公开仓库 '+k+'，将指定提交的源码 ZIP 和许可信息收录至「'+(x.folder||x.doc.subject)+'」。只保存，不总结，不执行代码。')
      return
    }
+   if(a==='sharing')return x.sharing()
    if(a==='changes'){
      const doc=x.doc
      return KnowledgeChanges.open(x,call,async()=>{

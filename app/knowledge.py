@@ -357,6 +357,9 @@ def from_daily(d):
 def action(d):
     check(d['scene']=='review','请进入个人复盘。')
     op=d['op']
+    if op in ('knowledgeShareList','knowledgeShareGrant','knowledgeShareRevoke'):
+        import knowledge_sharing
+        return knowledge_sharing.action(d)
     if op.startswith('knowledgeChange'):
         import knowledge_changes
         return knowledge_changes.action(d)

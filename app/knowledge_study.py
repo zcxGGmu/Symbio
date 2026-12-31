@@ -23,15 +23,18 @@ def pointer(item):
     return dict(id=item['id'],version=item['version'],epoch=item.get('epoch',1))
 
 
-def source(ref, chain=(), checked=None):
+def source(ref, chain=(), checked=None, *, strict=False):
     item=library.read(ref['id'])
     check(item['state']!='已撤回' and all(ref.get(k)==v for k,v in pointer(item).items()),
           '材料已撤回或版本有变化，请重新选择原文。')
+    if strict:
+        check(item['state']!='已忽略' and not item.get('trashed') and not item.get('pending'),
+              '材料或上游依据已移除、忽略或有待核新版，请先核对。')
     check(item['id'] not in chain and len(chain)<24,'报告依据存在循环或嵌套过深。')
     if checked is None:checked=set()
     if item['id'] not in checked:
         for parent in library.version(item).get('sources',[]):
-            source(parent,chain+(item['id'],),checked)
+            source(parent,chain+(item['id'],),checked,strict=strict)
         checked.add(item['id'])
     return item
 

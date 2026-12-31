@@ -25,7 +25,7 @@ const KnowledgeResearch=(()=>{
      const archived=entries.filter(t=>t.archived)
      const open=entries.filter(t=>!t.archived).sort((a,b)=>(a.due||'9999').localeCompare(b.due||'9999'))
      const summary='<h2>研究专题</h2><small>让一个问题跟随一个目录。持续补充材料、记录判断，下一次复查时继续写同一篇长文。</small>'+
-       '<div class="krx-actions">'+button('new','＋ 新建专题','','primary')+button('rules','持续关注')+button('preset','预设专题长文')+'</div>'+
+       '<div class="krx-actions">'+button('new','＋ 新建专题','','primary')+button('rules','持续关注')+button('preset','预设专题长文')+button('sharing','跨场景授权')+'</div>'+
        (open.map(card).join('')||'<p>还没有进行中的专题。也可以在底部会话中说「请在当前目录创建长期研究专题」，并写下你的问题。</p>')+
        (archived.length?'<details><summary>已归档 · '+archived.length+'</summary>'+archived.map(card).join('')+'</details>':'')
      const material=r=>'<button type="button" class="krx-row" data-krx="read" data-key="'+r.id+'"><span>'+html(r.title)+'</span><small>v'+r.version+(r.pending?' · 新版待核':'')+'</small></button>'
@@ -86,6 +86,7 @@ const KnowledgeResearch=(()=>{
          }
          if(op==='open')await show(key)
          if(op==='new'||op==='edit')edit(shelf,entry)
+         if(op==='sharing')await x.sharing()
          if(op==='rules')await x.rules(entry?.folder||x.folder)
          if(op==='preset')await x.topics.overview()
          if(op==='back')await show()
