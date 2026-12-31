@@ -58,6 +58,7 @@ ASSETS={
     '/knowledge_rules.js':('knowledge_rules.js','application/javascript'),
     '/knowledge_changes.js':('knowledge_changes.js','application/javascript'),
     '/knowledge_sharing.js':('knowledge_sharing.js','application/javascript'),
+    '/knowledge_outcomes.js':('knowledge_outcomes.js','application/javascript'),
     '/knowledge.js':('knowledge.js','application/javascript'),
     '/knowledge.css':('knowledge.css','text/css'),
     '/review_desk.js':('review_desk.js','application/javascript'),

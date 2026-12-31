@@ -129,8 +129,8 @@ def run_for(item,key):
     return run
 
 
-def bind(ref):
-    item=source(ref)
+def bind(ref, *, strict=False):
+    item=source(ref, strict=strict)
     if ref.get('run'):
         run=run_for(item,ref['run'])
         basis=dict(pointer(item),title=library.version(item)['title'],run=run['id'],

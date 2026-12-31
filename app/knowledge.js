@@ -427,6 +427,7 @@ const Knowledge=(()=>{
      main=(research.main||'')+(article?button('notebook','整理成笔记','write'):'')+
        button('star',r.star?'取消收藏':'收藏','star','',r.star?'only on':'only')
      more=button('edit','整理','write')+button('state',r.state)+button('rules','持续关注','rss')+
+       (article&&!v.origin?.archive?button('outcomes','转化成果'):'')+
        button('sharing','跨场景授权')+
        (r.state==='收件箱'?button('keep','开始研读')+button('later','稍后')+button('ignore','忽略'):'')+
        (active&&r.versions.length>1?button('changes','新旧对比'):'')+
@@ -840,6 +841,7 @@ const Knowledge=(()=>{
      await Board.insertReview('请完整保存原文提到的公开仓库 '+k+'，将指定提交的源码 ZIP 和许可信息收录至「'+(x.folder||x.doc.subject)+'」。只保存，不总结，不执行代码。')
      return
    }
+   if(a==='outcomes')return KnowledgeOutcomes.open(x,call)
    if(a==='sharing')return x.sharing()
    if(a==='changes'){
      const doc=x.doc

@@ -887,6 +887,32 @@
    await click('#knPage [data-kn=sharing]')
    await until(()=>q('#kgHistory [data-revoke]'),'manage grants')
    await click('#cancel')
+   await click('#knPage [data-kn=outcomes]')
+   await until(()=>$('koKind'),'choose knowledge outcome')
+   $('koQuote').value='低了两厘米'
+   $('koTitle').value='核对河口测站读数'
+   $('koNext').value='在同一时间、同一测点连续复测三天，同时记录风速。'
+   await click('#ok')
+   await until(()=>$('koReview'),'review knowledge outcome')
+   assert($('koReview').textContent.includes('第 2 行')&&$('koReview').textContent.includes('低了两厘米'),'review only selected passage')
+   await snapshot('outcomes')
+   await click('#ok')
+   await until(()=>q('#koSaved [data-act=open]'),'saved review task and refresh')
+   await click('#ok')
+   await click('#knPage [data-kn=outcomes]')
+   $('koKind').value='memory'
+   $('koKind').dispatchEvent(new Event('change'))
+   $('koQuote').value='低了两厘米'
+   $('koRule').value='对比测站数据前先核对观测时间。'
+   $('koExcept').value='站点使用不同时区时先换算。'
+   await click('#ok')
+   await until(()=>$('koReview')?.textContent.includes('待本人批准'),'memory approval boundary')
+   await click('#ok')
+   await until(()=>q('#koSaved [data-act=history]'),'memory candidate created')
+   await click('#koSaved [data-act=history]')
+   await until(()=>$('content').textContent.includes('记忆依据与版本'),'inspect candidate')
+   assert($('content').textContent.includes('低了两厘米')&&$('content').textContent.includes('候选'),'memory evidence and status')
+   await click('#cancel')
    await click('.cx [data-cx="extract:1"]')
    assert($('rvAI')?.value.includes('仍需复测')&&!$('rvJudgment').value,'Codex answer separate from judgment')
    assert($('rvQuote').value.includes('低了两厘米'),'verified excerpt')
