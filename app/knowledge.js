@@ -610,7 +610,7 @@ const Knowledge=(()=>{
    modal(`<div class="stack"><h2>公开订阅</h2><p>选择 24 小时时每天本地时间 08:00 检查，离线后下次启动补查。最多 16 个来源，每源每轮最多 30 条。独立于日报，不调用模型。</p>
    <div class="checks"><label><input id="knEnabled" type="checkbox" ${s.enabled?'checked':''}>自动收集候选</label></div>
    ${clock.available?`<p>退出客户端后检查　${clock.registered?(clock.failed?'上次启动异常，请检查外接盘与后台权限':'已启用'):'未启用'}　${button('clock',clock.installed?'移除后台计划':'启用后台计划','rss',clock.installed?'off':'on')}</p><small>此按钮单独生效。电脑登录后、外接盘可用时运行。取消自动收集也会停止抓取。</small>`:''}
-   ${Object.keys(c.tracks||{}).length?'<b>目录跟踪</b><small>取消勾选并保存即可停止该目录的跟踪。修改跟踪词请使用 DSH。</small>'+Object.entries(c.tracks).map(([name,q])=>'<label><input name="knTrack" type="checkbox" checked value="'+html(name)+'">'+html(name+' · '+q)+'</label>').join(''):''}
+   ${Object.keys(c.tracks||{}).length?'<b>目录跟踪</b><small>取消勾选并保存即可停止该目录的跟踪。修改跟踪词请使用知识会话。</small>'+Object.entries(c.tracks).map(([name,q])=>'<label><input name="knTrack" type="checkbox" checked value="'+html(name)+'">'+html(name+' · '+q)+'</label>').join(''):''}
    ${select('knHours','检查间隔（小时）',['6','12','24','48','168'],String(c.hours))}
    ${field('knInclude','命中任意词 · 逗号分隔',c.include,2,'留空收集全部','text',500)}
    ${field('knExclude','排除词',c.exclude,0,'','text',500)}
@@ -749,8 +749,8 @@ const Knowledge=(()=>{
      x.reading.locate()
      return
    }
-   if(['vision','audit','watch','reviewDraft'].includes(a)&&Board.knowledgeCodex())
-     throw Error('读图、独立复核与目录跟踪请先在会话右下角切换到 DSH。')
+   if(['vision','audit','reviewDraft'].includes(a)&&Board.knowledgeCodex())
+     throw Error('读图与独立复核请先在会话右下角切换到 DSH。')
    if(a==='vision'){
      const [id,v,n]=k.split(':')
      const doc=x.doc?.id===id?x.doc:await call(x,'Read',{id})

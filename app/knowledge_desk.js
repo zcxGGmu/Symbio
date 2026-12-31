@@ -324,7 +324,7 @@ const KnowledgeDesk=(()=>{
    const diff=old.length?'<details class="kd-diff"><summary>与当前版本对照 · 按段落查看增删</summary>'+changed(old,new Set(now),'del')+changed(now,new Set(old),'ins')+'</details>':''
    return '<div class="kn-paper"><div class="kn-caption">'+(p.action==='audit'?'复核预览 · v'+p.version:'未保存草稿')+'　/　'+html(p.folder)+'<span class="kn-spacer"></span>'+button('dismiss','返回阅读','back')+'</div><h1>'+html(p.title)+'</h1>'+reviews(p,button)+diff+observations(p,button)+'<div class="kn-copy">'+markdown(p.body,p.title)+'</div>'+sources(refs,button)+'</div>'
  }
- const labels={batch:'批量收录',createNote:'新建 Markdown 文档',appendNote:'追加正文',editNote:'改写正文',
+ const labels={trash:'发送回收站标题',useVersion:'切换当前版本',batch:'批量收录',createNote:'新建 Markdown 文档',appendNote:'追加正文',editNote:'改写正文',
    renameFolder:'重命名文件夹',moveFolder:'移动文件夹',delete:'从目录删除',restore:'恢复到原目录',audit:'保存复核记录',watch:'跟踪目录',unwatch:'停止跟踪',folder:'新建目录',collect:'收录这一篇',report:'保存研究报告',revise:'保存为新版本',move:'移动这篇材料',link:'添加目录引用'}
  function batchItems(items){
    return items.map(item=>{
@@ -355,7 +355,13 @@ const KnowledgeDesk=(()=>{
  }
  function approval(p,button,codex){
    let detail=''
-   if(p.action==='renameFolder'||p.action==='moveFolder'){
+   if(p.action==='trash'){
+     detail='<strong>仅把以下 '+p.titles.length+' 个标题和编号发给 Codex</strong><small>不含正文。恢复资料还需要再次确认。</small>'+
+       p.titles.map(title=>'<div class="kd-change">'+html(title)+'</div>').join('')
+   }else if(p.action==='useVersion'){
+     detail='<strong>'+html(p.title)+' · v'+p.prior+' → v'+p.version+'</strong><small>'+html(p.date+' · '+p.coverage)+
+       '</small><small>切换后，相关记忆和引用需要重新核对。影响所有位置　'+html(p.locations.join('、'))+'</small>'
+   }else if(p.action==='renameFolder'||p.action==='moveFolder'){
      detail='<small>原位置　'+html(p.origin)+'</small><strong>包含 '+p.subfolders+' 个子目录、'+p.changes.length+
        ' 份资料、'+p.tracks+' 条跟踪规则</strong><small>包括空目录和当前筛选隐藏的资料。回收站中 '+p.removed+
        ' 条恢复路径也将更新。其他目录引用和原文版本保留。</small>'
@@ -417,7 +423,7 @@ const KnowledgeDesk=(()=>{
      const session=Board.knowledgeSession()
      return Board.knowledgeCodex()?{session,backend:'codex'}:{session}
    }
-   const hasDraft=p=>p.note&&p.id&&KnowledgeEditor.hasDraft(x.zone,p.id)
+   const hasDraft=p=>(p.note||p.action==='useVersion')&&p.id&&KnowledgeEditor.hasDraft(x.zone,p.id)
    function show(p,session){
      x.proposal=p;x.proposalSession=session
      $('kdDecision').innerHTML=approval(p,button,Board.knowledgeCodex())

@@ -24,7 +24,10 @@ INSTRUCTIONS = """只使用 symbio_knowledge，按顺序进行。每一步用 pl
 检索词及地址只使用公开信息，绝不夹带私密材料、选区、个人信息、凭据或本机路径。不要将本地材料拼入链接。GitHub 项目默认收录指定提交的仓库，只有用户明确要求时才仅取 README。
 阅读时只用本轮允许的材料。先用 list 查看可读编号，指定文章传 ids，续读传 nextOffset 对应的 offset。仓库文件使用 files 及 fileText，传单个 ids 和文件编号。仅读取文字，不声称看到图像。
 用户要求写报告或图文笔记时才用 report。先在本轮读取依据，ids 按引用顺序列出。正文用中文 Markdown，按工具返回的位置引用，例如 [1:s2]、[1:p3]、[1:r12.1]。没有定位符的材料引用 [1]。说明局限与反例，不编造。"""+sessions.ILLUSTRATED+sessions.NOTE_PROMPT+sessions.BATCH_PROMPT
-ACTIONS = ['folder',*sessions.FOLDER_EDITS,'search','inspect','discover','collect','batch','list','read','files','fileText','report']+list(sessions.NOTE_ACTIONS)
+INSTRUCTIONS += sessions.MANAGE_PROMPT
+ACTIONS = ['folder',*sessions.FOLDER_EDITS,'search','inspect','discover','collect','batch','list','read',
+           'files','fileText','report','revise','move','link','watch','unwatch','delete','trash','restore',
+           'versions','useVersion',*sessions.NOTE_ACTIONS]
 FOLDER = '目录路径，分层使用 / 。收录与报告时使用已经确认的目录。'
 
 
@@ -41,13 +44,16 @@ SCHEMA = dict(type='object', additionalProperties=False, required=['action','pla
     candidates=dict(type='array',minItems=1,maxItems=8,items=text('batch 的 discover 候选 key')),
     candidate=text('discover 给出的候选 key'), ids=dict(type='array', items=dict(type='string')),
     pages=dict(type='array', items=dict(type='integer')), offset=dict(type='integer'), skip=dict(type='integer'),
-    file=dict(type='integer'), part=dict(type='integer'), target=text('编辑或追加 Markdown 的文档编号'),
+    file=dict(type='integer'), part=dict(type='integer'), target=text('修改或查询版本的资料编号'),
+    version=dict(type='integer',minimum=1,description='useVersion 要启用的版本号'),
     title=text('报告或新文档标题'), body=text('Markdown 正文，报告须按已读位置引用')))
 DESCRIPTION = ('知识收集。folder 新建目录，search 搜索公开来源，inspect 提取原文并提请确认收录，'
                'renameFolder 重命名整个文件夹，moveFolder 移动整个文件夹，folder 参数为完整原路径。'
                'batch 用 urls 或 candidates 提交同目录多份资料供勾选，discover 检索订阅，collect 提请收录候选，list 列出本轮可读材料，read 读取正文，'
                'files 和 fileText 读取仓库快照，report 提交有出处的报告。'
-               'createNote 创建 Markdown 文档，appendNote 追加，editNote 改写。')
+               'createNote 创建 Markdown 文档，appendNote 追加，editNote 改写。'
+               'link 关联，move 移动主目录，revise 修订报告，versions 版本号，useVersion 切换版本。'
+               '选择目录后可用 watch、unwatch 管理跟踪，delete 删除直属文章，trash 查看回收站标题，restore 恢复。')
 
 
 class _TrackedChannel(sessions.Channel):
@@ -65,8 +71,9 @@ class _TrackedChannel(sessions.Channel):
                 if item.get('id') == key and item.get('rev') == expected:
                     if lib.read(key)['rev'] == expected + 1:
                         self.approved_rev = expected + 1
-                        if proposal['action'] in sessions.NOTE_ACTIONS:
+                        if proposal['action'] in sessions.NOTE_ACTIONS+('move','link','revise','useVersion'):
                             sid,_,_,folder=self.turn_source
+                            if proposal['action']=='move':folder=proposal['folder']
                             self.turn_source=sid,key,self.approved_rev,folder
                     break
 
@@ -75,6 +82,37 @@ class _TrackedChannel(sessions.Channel):
 
 
 class KnowledgeChannel(_TrackedChannel):
+    def prepare(self,sid,args):
+        op=args['action']
+        if op not in ('move','link','revise','versions','useVersion','delete','restore','trash','watch','unwatch'):
+            return super().prepare(sid,args)
+        # Resolve permissions and revisions under the same lock as the proposal,
+        # never holding it while the user reviews a write or discloses trash titles.
+        with desk.LOCK:
+            if op in ('delete','restore','trash','watch','unwatch'):
+                path=shelf.path(args.get('folder') or self.selected)
+                check(path in self.directories,'请先选择包含此位置的目录。')
+                if op in ('delete','restore'):
+                    ids=args.get('ids')
+                    check(isinstance(ids,list) and 1<=len(ids)<=80,'请指定直属资料。')
+                    for key in ids:
+                        desk.ident(key)
+                        rev=self.grants.get(key) if op=='delete' else self.removed.get((path,key))
+                        check(rev and lib.read(key)['rev']==rev,'请重新核对本轮目录或回收站范围。')
+            else:
+                key=desk.ident(args['target'])
+                check(key in self.grants,'本轮没有该资料的读取权限。')
+                row=lib.require(dict(id=key,rev=self.grants[key]))
+                check(sessions.active(row),'资料已撤回或忽略。')
+                if op=='move':
+                    check(row['subject'] in self.directories or self.selected==row['subject'] or
+                          self.filed.get(key)==row['subject'],'请从主目录移动，或使用关联。')
+            p=super().prepare(sid,args)
+            if op=='trash':
+                return dict(action=op,session=sid,plan=args['plan'],folder=path,
+                            titles=[r['title'] for r in p['items']],raw=p)
+            return p
+
     def moved(self,result,proposal):
         super().moved(result,proposal)
         moves=dict(result['moves'])
@@ -87,7 +125,27 @@ class KnowledgeChannel(_TrackedChannel):
                 self.grants[key]+=1
 
     def execute(self, proposal):
+        op=proposal['action']
+        if op=='trash':
+            p=proposal['raw']
+            with desk.LOCK:
+                for row in p['items']:
+                    check(lib.read(row['id'])['rev']==row['rev'],'回收站已变化。')
+                    self.removed[(p['folder'],row['id'])]=row['rev']
+            return dict(status=p['status'],folder=p['folder'],total=p['total'],
+                        items=[dict(id=r['id'],title=r['title']) for r in p['items']])
         receipt = super().execute(proposal)
+        if op in ('delete','restore'):
+            for key in receipt['changed']:
+                self.grants.pop(key,None)
+                self.removed.pop((receipt['folder'],key),None)
+        if op=='useVersion':
+            # Switching to another edition never grants its previously unseen text.
+            self.grants.pop(receipt['id'],None)
+        if op in ('link','move','revise'):
+            self.grants[receipt['id']]=proposal['rev']+1
+        if op=='report':
+            self.grants[receipt['id']]=1
         if proposal['action']=='collect':
             # A duplicate URL may point to an existing, privately edited article.
             # Confirming another import does not authorize reading its old contents.
@@ -263,6 +321,7 @@ class KnowledgeTool:
         self.grants = scope['grants'].copy()
         self.channel.grants = self.grants
         self.channel.directories = set(scope.get('directories',[]))
+        self.channel.removed = {}
         self.calls = 0
         if scope['current']:
             key = scope['current']['ids'][0]
@@ -317,12 +376,13 @@ class KnowledgeTool:
                 with desk.LOCK:
                     rows = [self.allowed(key) for key in self.grants]
                     items = [dict(id=r['id'],title=r.get('displayTitle') or lib.version(r)['title'],
+                                  folders=[p for p in shelf.paths(r) if p in self.channel.directories],
                                   version=r['version'],kind=r['kind'],markdown=bool(r.get('markdown')))
                              for r in rows if lib.fold(args.get('query','')) in lib.fold(
                                  r.get('displayTitle','')+' '+lib.version(r)['title'])]
                     folders=[p for p in sorted(self.channel.directories) if lib.fold(args.get('query','')) in lib.fold(p)]
                     return dict(folder=self.channel.selected,folders=folders[:200],items=items[:100],total=len(items))
-            if op in ('read','fileText','files','report'):
+            if op in ('read','fileText','files','report','revise'):
                 ids=args.get('ids') or (list(self.grants) if op=='read' else [])
                 check(isinstance(ids,list) and 0<len(ids)<=80,'请用 ids 指定本轮可读的材料。')
                 args=dict(args,ids=ids)
@@ -332,11 +392,11 @@ class KnowledgeTool:
             # Keep reads on the approved revisions, without holding the write
             # lock across a public fetch or a wait for user confirmation.
             with tempfile.NamedTemporaryFile(prefix='symbio-knowledge-') as signal:
-                if op in ('read','fileText','files','report'):
+                if op in ('read','fileText','files','report','revise'):
                     with desk.LOCK:
                         for key in ids:
                             self.allowed(key)
-                        if op!='report':
+                        if op not in ('report','revise'):
                             return self.channel.request(self.sid,args,Path(signal.name))
                 result=self.channel.request(self.sid,args,Path(signal.name))
             if op in sessions.NOTE_ACTIONS and result.get('id'):
