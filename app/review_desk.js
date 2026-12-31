@@ -163,7 +163,9 @@ const ReviewDesk=(()=>{
      let out=''
      for(const {name,path,count,children,file} of entries){
        if(file){
-         if(!query&&isArticle(file))out+=material(file,file.id===fileDoc?.id&&prefix===selected)
+         // Keep each leaf under its actual path, including secondary links.
+         // Search results are rendered once per document by shelf().
+         if(!query)out+=material(file,file.id===fileDoc?.id&&prefix===selected)
          continue
        }
        if(query){
@@ -171,7 +173,7 @@ const ReviewDesk=(()=>{
          out+=knowledgeRows(children,path)
          continue
        }
-       const expandable=children.some(e=>!e.file||isArticle(e.file))
+       const expandable=children.length>0
        const expanded=branches.has(path)
        out+=knowledgeNode(path,name,count,expanded,expandable)
        if(expanded&&expandable)out+='<div class="rv-twigs" data-rv-folder="'+html(path)+'">'+knowledgeRows(children,path)+'</div>'

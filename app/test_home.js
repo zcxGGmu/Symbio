@@ -559,6 +559,9 @@
      q('.cx-answer table td strong')?.textContent==='两次潮位对照','knowledge receipt table, link and emphasis')
    await until(()=>files().length===2,'report and source in file library')
    assert(Knowledge.readingContext().reading?.id===original,'report does not take over the source')
+   const branch='#rvRows [data-rv-folder="'+path+'"]'
+   assert(document.querySelectorAll(branch+' .rv-leaf').length===2&&
+     q(branch+' [data-value="'+original+'"]')?.textContent.includes('河口潮位记录'),'shelf shows source alongside report')
    await showFiles()
    await click('#rvFiles [data-rv=allFiles]')
    await until(()=>!Knowledge.readingContext().folder&&files().length===3,'clear filter and show full library')
