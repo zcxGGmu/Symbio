@@ -545,6 +545,14 @@ body.kn-mode {--muted:var(--sub);--paper:var(--base);--wash:var(--bg);--tint:var
 .kb-row{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
 #kn .kb-head{justify-content:space-between;margin-bottom:9px}
 #kn .kb-head h1{font-size:calc(23px + var(--font-delta));margin:0 0 3px;line-height:1.45;font-weight:630}
+#kn .kb-reminders{margin:14px 0 10px;padding:10px 12px 6px;border-radius:10px;background:var(--wash);border:1px solid var(--line)}
+#kn .kb-reminders .kb-row{padding:0 6px 6px;font-size:var(--fs-14)}
+#kn .kb-reminders button[data-kn=kbRead]{display:flex;width:100%;justify-content:space-between;gap:10px;text-align:left;color:var(--ink);padding:7px 6px;border-top:1px solid var(--line);border-radius:0}
+#kn .kb-reminders span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#kn .kb-reminders button small{flex:none;color:var(--accent)}
+@container (max-width:440px){
+ #kn .kb-reminders button[data-kn=kbRead]{flex-direction:column;align-items:stretch;gap:1px}
+}
 #kn .kb-picks{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px;margin:15px 0 10px}
 :is(.kb-board,.kb-dialog) .sky{--kb:#4a9fed}
 :is(.kb-board,.kb-dialog) .sea{--kb:#2db896}
