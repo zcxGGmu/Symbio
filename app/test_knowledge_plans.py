@@ -264,3 +264,91 @@ class Plans(Store):
         j=self.execute(self.save(A,report=True))
         self.update(lib.read(j['done'][0]['id']),state='已撤回')
         with self.assertRaises(ValueError):self.call('PlanDraft',**ref(j))
+
+    def keep_draft(self,j,text):
+        draft=self.call('PlanDraft',**ref(j))
+        return self.call('PlanKeep',**ref(j),signature=draft['signature'],text=text,confirm=True)
+
+    def test_rebind_requires_all_changed_sources_and_valid_new_markers_before_publish(self):
+        with patch.object(web,'search',return_value=[dict(url=A,title='候选')]):
+            j=self.execute(self.save('papers:memory',report=True))
+        j=self.execute(self.save(A,B,C,job=j,report=True))
+        old='原始判断 [1] [2] [3]'
+        j=self.keep_draft(j,old)
+        self.update(lib.read(j['done'][1]['id']),title='补充记录',body='已核对日期',coverage='实测记录')
+        self.original.side_effect=[dict(page(C),title='校正记录',body='方法说明\n\n校正为 5 人',
+                                        coverage='网页正文',origin=dict(illustrations=[],reader='HTML'))]
+        row=lib.read(j['done'][3]['id'])
+        pending=self.call('TopicOriginal',**ref(row))
+        self.update(lib.read(row['id']),use=pending['pending'])
+        with self.assertRaises(ValueError):self.call('PlanDraft',**ref(j))
+        preview=self.call('PlanRecovery',**ref(j))
+        self.assertEqual(preview['text'],old)
+        self.assertTrue(preview['signature'])
+        # Search steps consume no citation number. The unchanged middle source keeps [2].
+        self.assertEqual([c['index'] for c in preview['changes']],[1,3])
+        c=preview['changes'][1]
+        self.assertEqual((c['title'],c['oldVersion'],c['version']),('校正记录',1,2))
+        self.assertIn(('[3:s2]','校正为 5 人'),[(p['marker'],p['text']) for p in c['parts']])
+        text='日期仍需复查 [1] [2]，校正后 5 人 [3:s2]'
+        args=dict(ref(j),signature=preview['signature'],confirmed=[1,3],confirm=True,text=text)
+        for change in (dict(confirm=False),dict(confirmed=[1]),dict(confirmed=[1,2,3]),dict(confirmed=[1,3,3]),
+                       dict(confirmed=[True,3]),dict(signature='wrong'),dict(text=old),
+                       dict(text='漏引 [1] [3:s2]'),dict(text='错段 [1] [2] [3:s9]')):
+            with self.subTest(change=change),self.assertRaises(ValueError):
+                self.call('PlanRebind',**dict(args,**change))
+        self.assertEqual(self.call('PlanRead',id=j['id']),j)
+        updated=self.call('PlanRebind',**args)
+        self.assertEqual((updated['phase'],updated['draft']),('review',text))
+        self.assertEqual(updated['done'][0],j['done'][0])
+        self.assertEqual(updated['done'][2],j['done'][2])
+        self.assertEqual([s['version'] for s in updated['done'] if 'key' in s],[2,1,2])
+        self.assertEqual(len(self.call('List')['rows']),3)
+        with self.assertRaises(ValueError):self.call('PlanRebind',**args)
+        draft=self.call('PlanDraft',**ref(updated))
+        self.assertEqual(draft['text'],text)
+        saved=self.call('PlanPublish',**ref(updated),text=text,signature=draft['signature'],confirm=True)
+        self.assertEqual(saved['phase'],'complete')
+        report=lib.version(lib.read(saved['reportId']))
+        self.assertEqual([s['version'] for s in report['sources']],[2,1,2])
+        self.assertEqual(report['anchors']['3:s2']['excerpt'],'校正为 5 人')
+
+    def test_recovery_is_read_only_for_pending_withdrawn_or_moved_sources(self):
+        text='本人草稿，保留换行。\n\n核实样本 [1]'
+        j=self.keep_draft(self.execute(self.save(A,report=True)),text)
+        row=self.call('Add',url=A,title='改写',body='需要本人确认')
+        def blocked():
+            with self.assertRaises(ValueError):self.call('PlanDraft',**ref(j))
+            result=self.call('PlanRecovery',**ref(j))
+            self.assertEqual(result['text'],text)
+            self.assertTrue(result['reason'])
+            self.assertFalse(result['signature'])
+            with self.assertRaises(ValueError):
+                self.call('PlanRebind',**ref(j),signature=result['signature'],confirmed=[1],confirm=True,text=text)
+            self.assertEqual(self.call('PlanRead',id=j['id']),j)
+        blocked()
+        row=self.update(row,keepCurrent=row['pending'])
+        self.assertEqual(self.call('PlanDraft',**ref(j))['text'],text)
+        row=self.update(row,state='已撤回')
+        blocked()
+        row=self.update(row,state='研读中',subject='移出目录')
+        blocked()
+
+    def test_rebind_rechecks_source_on_save_and_when_returning_to_the_original_version(self):
+        j=self.execute(self.save(A,report=True))
+        row=lib.read(j['done'][0]['id'])
+        row=self.update(row,title='新版',body='第二版',coverage='节选')
+        first=self.call('PlanRecovery',**ref(j))
+        self.assertEqual(first['text'],'')
+        self.assertTrue(first['signature'])
+        args=dict(ref(j),signature=first['signature'],confirmed=[1],confirm=True,text='重新核实 [1]')
+        row=self.update(row,use=1)
+        with self.assertRaises(ValueError):self.call('PlanRebind',**args)
+        with self.assertRaises(ValueError):self.call('PlanDraft',**ref(j))
+        back=self.call('PlanRecovery',**ref(j))
+        self.assertEqual([(c['oldVersion'],c['version']) for c in back['changes']],[(1,1)])
+        self.assertNotEqual(back['signature'],first['signature'])
+        self.assertEqual(self.call('PlanRead',id=j['id']),j)
+        updated=self.call('PlanRebind',**dict(args,signature=back['signature']))
+        self.assertEqual(updated['done'][0]['epoch'],row['epoch'])
+        self.assertEqual(self.call('PlanDraft',**ref(updated))['text'],args['text'])

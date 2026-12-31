@@ -154,8 +154,30 @@ const KnowledgePlans=(()=>{
          else if(active())monitor(result)
        })
    }
+   function recovery(j,p){
+     const old=p.text?'<label>已存草稿 · 只读，可复制<textarea rows="6" id="kpOriginal" readonly>'+html(p.text)+'</textarea></label>':''
+     const body=p.reason?'<p>'+html(p.reason)+'</p><small>可返回计划打开材料。先处理待核版本或恢复原来的资料和目录，再核订报告。</small>':
+       '<p>以下来源的版本或使用记录有变化。请核对新摘录，逐一检查原来的结论与引用标记。</p>'+
+       p.changes.map(s=>'<details class="krx-gap" open><summary>['+s.index+'] '+html(s.title)+' · v'+s.oldVersion+(s.oldVersion===s.version?'（已切回）':' → v'+s.version)+
+         ' · '+html(s.coverage)+'</summary><pre>'+s.parts.map(a=>html(a.marker+' '+a.text)).join('\n\n')+'</pre>'+
+         '<label class="kp-check"><input type="checkbox" data-recheck="'+s.index+'">已核对来源 '+s.index+' 的结论和引用</label></details>').join('')+
+       field('kpRevision','修订稿 · 确认后替换原草稿，仍需单独发布',p.suggested,9,'','text',36000)
+     const node=show('重新核对报告依据',old+body+button('back','返回计划'),()=>detail(j),
+       p.signature?'确认引用并保存修订稿':'',async()=>{
+         const confirmed=[...node.querySelectorAll('[data-recheck]:checked')].map(el=>Number(el.dataset.recheck))
+         const job=await request('Rebind',{...ref(j),signature:p.signature,confirmed,confirm:true,text:val('kpRevision')})
+         if(here(node))detail(job)
+       })
+   }
    async function draft(j,root){
-     const p=await request('Draft',ref(j))
+     let p
+     try{p=await request('Draft',ref(j))}
+     catch{
+       if(!here(root))return
+       const result=await request('Recovery',ref(j))
+       if(here(root))recovery(j,result)
+       return
+     }
      if(!here(root))return
      const args=()=>({...ref(j),signature:p.signature})
      const node=show('核订研究报告','<strong>'+html(j.title)+' → '+html(j.folder)+'</strong>'+

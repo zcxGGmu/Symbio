@@ -330,7 +330,7 @@ def start(d):
 
 def action(d):
     op = d['op'][len('knowledgePlan'):]
-    if op in ('Draft','Generate','Publish','Model','Keep'):
+    if op in ('Draft','Generate','Publish','Model','Keep','Recovery','Rebind'):
         import knowledge_plan_report
         return knowledge_plan_report.action(d,op)
     with lib.writing():

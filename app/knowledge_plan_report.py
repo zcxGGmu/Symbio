@@ -14,7 +14,7 @@ import knowledge_topic as topic
 from desk import check, clean
 
 
-def prepare(job,d):
+def prepare(job,d,*,changes=None):
     root=job['folder']
     check(plans.bindings([root])[root]==job['directory'],'研究目录已变化，请先恢复。')
     refs=[ref for ref in job['done'] if 'key' in ref]
@@ -23,10 +23,19 @@ def prepare(job,d):
         return ' '.join(text.split()).replace('[','［').replace(']','］')
     lines=['## 研究目标',inline(job['body']),'','## 证据摘录']
     for i,ref in enumerate(refs,1):
+        if changes is not None:
+            current=lib.read(ref['id'])
+            pointer=study.pointer(current)
+            if any(ref.get(k)!=value for k,value in pointer.items()):
+                v=lib.version(current)
+                changes.append(dict(index=i,oldVersion=ref['version'],**pointer,title=v['title'],coverage=v['coverage']))
+                ref.update(pointer,title=v['title'],coverage=v['coverage'])
         row=study.source(ref,strict=True)
         check(ref['folder'] in shelf.paths(row),'原文已移出研究范围，请先恢复。')
         v=lib.version(row)
         chunk,allowed[row['id']]=topic.excerpts(row,i,36000//len(refs))
+        if changes and changes[-1]['index']==i:
+            changes[-1]['parts']=chunk['parts']
         rows.append(row)
         materials.append(dict(index=i,title=v['title'],coverage=v['coverage'],dateOrLocator=v['locator'],**chunk))
         first=chunk['parts'][0]
@@ -67,10 +76,34 @@ def publish(job,plan,rows,allowed,text):
     return plans.put(job,'complete','研究报告已保存')
 
 
+def recover(job,d,op):
+    # Rebuild only the pointers for completed sources, preserving identity, folder and citation order.
+    candidate=dict(job,done=[dict(step) for step in job['done']])
+    changes=[]
+    try:
+        plan,rows,allowed,_,_=prepare(candidate,d,changes=changes)
+        check(changes,'当前依据未换版，请重新打开核订报告。')
+    except (ValueError,OSError) as exc:
+        if op=='Rebind':raise
+        reason=str(exc) if isinstance(exc,ValueError) else '暂时无法读取来源，请先恢复原件。'
+        return dict(text=job.get('draft',''),changes=[],signature='',reason=reason)
+    if op=='Recovery':
+        return dict(text=job.get('draft',''),suggested=plan['text'],changes=changes,signature=plan['signature'],reason='')
+    check(d.get('signature')==plan['signature'],'材料已变化，请重新核对。')
+    confirmed=d.get('confirmed')
+    check(d.get('confirm') is True and isinstance(confirmed,list) and all(type(n) is int for n in confirmed)
+          and confirmed==[c['index'] for c in changes],'请逐份确认受影响的引用。')
+    text=clean(d.get('text'),36000)
+    evidence.resolve(text,rows,allowed)
+    candidate['draft']=text
+    return plans.put(candidate,'review','已核对变更并保存草稿，请继续核订报告')
+
+
 def action(d,op):
     with lib.writing():
         job=plans.get(d)
         check(job['phase']=='review','任务未进入报告核订阶段。')
+        if op in ('Recovery','Rebind'):return recover(job,d,op)
         plan,rows,allowed,prompt,context=prepare(job,d)
         if op=='Draft':return plan
         check(d.get('signature')==plan['signature'],'材料已变化，请重新预览。')
