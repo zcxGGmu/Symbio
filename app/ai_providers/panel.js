@@ -169,7 +169,8 @@ const AiPanel=(()=>{
          ' title="打开当前文档 · '+label+'">'+Review.ico('file',14)+label+detail+'</button>':
          '<span'+(r.failed?' class="cx-failed"':'')+'>'+label+detail+'</span>'
      }).join('')
-     return '<section class="cx-receipt"><div><strong>'+html(c.status)+'</strong>'+folder+'</div>'+
+     return '<section class="cx-receipt"><div><strong>'+html(c.status)+'</strong>'+folder+
+       (c.retry?'<button type="button" data-kn="tasks" data-value="'+html(c.retry)+'">重试失败项</button>':'')+'</div>'+
        (c.items.length>4?'<details><summary>查看 '+c.items.length+' 份明细</summary>'+rows+'</details>':rows)+'</section>'
    }).join('')
  }

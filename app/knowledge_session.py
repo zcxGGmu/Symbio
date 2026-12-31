@@ -288,7 +288,7 @@ class Channel:
                 if time.monotonic()>=until:self.recent=None
                 elif self.visible==sid:recent=summary
             return dict(progress=progress,recent=recent,primary=primary,mismatch=bool(self.visible and not ok),
-                        pending={k:v for k,v in self.pending.items() if k!='raw'} if ok and self.pending else None,receipt=self.receipt)
+                        pending={k:v for k,v in self.pending.items() if k not in ('raw','retryUrls')} if ok and self.pending else None,receipt=self.receipt)
 
     def match(self,sid):
         check(dialogue.ID.fullmatch(sid) and sid==self.worker.focus and not self.worker.exit.is_set(),
@@ -860,7 +860,7 @@ class Channel:
                 reason=str(exc)[:180] if isinstance(exc,ValueError) else '无法取得或核对资料。'
                 items.append(dict(index=i,title=label,error=reason))
         self.check_request(sid,signal)
-        packet=dict(p,raw=proposals,items=items)
+        packet=dict(p,raw=proposals,items=items,retryUrls=sources if links else [])
         if not proposals:
             result=self.batch_results(packet,[])
             self.record(packet,result)

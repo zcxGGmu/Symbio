@@ -26,7 +26,7 @@
                 return;
             }
             NSString *name=m.body[@"snapshot"];
-            if(![@[@"home",@"inspiration",@"drawer",@"home-light",@"inspiration-light",@"today",@"due",@"editor",@"daily",@"review-board",@"review",@"review-alt",@"compare",@"material",@"reading",@"evidence",@"codex",@"shelf",@"folder",@"collected",@"illustrated",@"batch",@"receipt",@"compact",@"results",
+            if(![@[@"home",@"inspiration",@"drawer",@"home-light",@"inspiration-light",@"today",@"due",@"editor",@"daily",@"review-board",@"review",@"review-alt",@"compare",@"material",@"reading",@"evidence",@"codex",@"shelf",@"folder",@"collected",@"illustrated",@"batch",@"receipt",@"compact",@"results",@"tasks",
                    @"chat-inspiration",@"chat-read",@"chat-invest",@"chat-video",@"chat-media",@"chat-career",@"chat-film",@"chat-radar",@"chat-review",@"chat-knowledge"] containsObject:name])exit(2);
             NSString *folder=NSProcessInfo.processInfo.environment[@"SYMBIO_TEST_SHOTS"];
             void (^done)(void)=^{

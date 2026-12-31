@@ -20,7 +20,7 @@ PROJECT=re.compile(r'https://github\.com/([a-zA-Z0-9-]{1,39})/([a-zA-Z0-9_.-]{1,
 # Reject common credentials and local identifiers before an unattended lookup.
 PRIVATE=re.compile(
     r'(?:^|[?&;\s])(?:[\w-]+[-_])?(?:token|key|api[-_]?key|access[-_]?key|secret|password|passwd|'
-    r'authorization|auth|signature|sig|session(?:id)?)\s*[:=]|'
+    r'authorization|auth|signature|sig|session(?:id)?|(?:access|auth|refresh|id)token|clientsecret|credential|jwt|ticket|passcode)\s*[:=]|'
     r'\bbearer\s+[\w.-]{10,}|\b(?:sk-|ghp_|github_pat_)[\w-]{16,}|'
     r'[\w.+-]+@[\w-]+\.[\w.-]+|file://|(?:^|[\s?=&])/(?:Users|Volumes|private/var|home)/',
     re.I)

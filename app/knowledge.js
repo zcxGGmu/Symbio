@@ -24,6 +24,7 @@ const Knowledge=(()=>{
  function close(){
    if(!current)return
    remember(current)
+   current.tasks?.close()
    current.reading.close()
    current.removal.close()
    clearTimeout(current.poll);$('kdDecision')?.remove()
@@ -81,7 +82,10 @@ const Knowledge=(()=>{
    $('knItems').oninput=e=>{
      if(e.target.hasAttribute('data-kr-filter'))x.repo.filter(e.target)
    }
+   x.tasks=typeof KnowledgeTasks==='undefined'?null:KnowledgeTasks.connect(x,{call,active:()=>current===x,
+     refresh:res=>refresh(x,res,true),locate:(id,path)=>locateResult(x,true,id,path)})
    x.targetInfo=(reading,codex)=>{
+     x.tasks?.badge()
      const button=$('kdTarget'),access=$('kdAccess')
      if(!button||!access)return
      const folder=x.doc&&!reading?'':x.folder
@@ -726,6 +730,7 @@ const Knowledge=(()=>{
  }
  async function action(x,a,k,folder){
    if(a==='resultFile'||a==='resultFolder')return locateResult(x,a==='resultFile',k,folder)
+   if(a==='tasks')return x.tasks.open(k)
    if(a==='target')return chooseTarget(x)
    if(a.startsWith('kv'))return x.media.action(a,k)
    if(a.startsWith('kt'))return x.topics.action(a,k)

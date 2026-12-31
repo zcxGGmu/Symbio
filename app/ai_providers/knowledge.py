@@ -63,6 +63,19 @@ class _TrackedChannel(sessions.Channel):
         super().__init__(worker)
         self.operations = []
 
+    def inspect(self, p, signal, prefix=''):
+        try:
+            return super().inspect(p, signal, prefix)
+        except (ValueError, OSError):
+            if not prefix and not p['readmeOnly'] and p['ref']=='HEAD':
+                self.check_request(p['session'],signal)
+                import knowledge_tasks
+                token = knowledge_tasks.remember(p['folder'],[p['url']])
+                if token:
+                    self.operations.append(dict(action='collect',folder=p['folder'],items=[],
+                                                directory=p.get('directory'),status='原文提取失败',retry=token))
+            raise
+
     def record(self, p, result):
         # Local UI only. Never persist proposal tokens, prompts, URLs, bodies or raw failures here.
         op = p['action']
@@ -98,6 +111,12 @@ class _TrackedChannel(sessions.Channel):
             elif op in ('report','revise','link','move'):
                 card['status'] = {'report':'已保存报告','revise':'已修订报告','link':'已关联资料','move':'已移动资料'}[op]
             card['items'].append(item)
+        if op=='batch' and p.get('retryUrls'):
+            import knowledge_tasks
+            failed = [p['retryUrls'][r['index']-1] for r in rows if 'error' in r]
+            token = knowledge_tasks.remember(path,failed)
+            if token:
+                card['retry'] = token
         self.operations.append(card)
 
     @contextmanager

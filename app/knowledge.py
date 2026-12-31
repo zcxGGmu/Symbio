@@ -350,6 +350,9 @@ def from_daily(d):
 def action(d):
     check(d['scene']=='review','请进入个人复盘。')
     op=d['op']
+    if op.startswith('knowledgeTask'):
+        import knowledge_tasks
+        return knowledge_tasks.action(d)
     if op.startswith('knowledgeSuggest'):
         import knowledge_suggestions
         return knowledge_suggestions.action(d)

@@ -236,7 +236,17 @@ def run(folder):
                         signal.touch()
                         args = dict(action='folder', folder='潮汐复测', plan='先核对目录，再收集原始记录')
                         proposal = threading.Thread(target=worker.channel.request, args=(http.sid, args, signal), daemon=True)
-                        with patch.dict(native_host.WORKERS, {(False,'knowledge'):worker}):
+                        import knowledge_tasks
+                        attempted=set()
+                        def offline_fetch(item):
+                            url=item['url']
+                            if url.endswith('retry') and url not in attempted:
+                                attempted.add(url)
+                                raise ValueError('限流')
+                            return dict(url=url,title='气象补录 · '+url.rsplit('/',1)[1],kind='文章',body='公开气象补录',
+                                        author='测站',coverage='节选',locator='离线')
+                        with patch.dict(native_host.WORKERS, {(False,'knowledge'):worker}), \
+                             patch.object(knowledge_tasks,'fetch',side_effect=offline_fetch):
                             proposal.start()
                             try:
                                 subprocess.run([exe, str(http.server_port), str(w), str(h)], check=True,

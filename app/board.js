@@ -149,7 +149,7 @@ const Board=(()=>{
    const el=panel(k),wide=full===k
    let extras=''
    if(k==='native'&&research()){
-     const tools=!legacy()?'':returnButton()+control('extract','','整理成笔记')+control('reload','','重新连接 DSH','reload','only')
+     const tools=!legacy()?'<button id="kdTasks" class="bc" data-kn="tasks" type="button">收集任务</button>':returnButton()+control('extract','','整理成笔记')+control('reload','','重新连接 DSH','reload','only')
      const fold=legacy()?'<button class="bc only" title="收起会话" aria-label="收起会话" data-rv="chat">'+glyph('cross')+'</button>':
        wide?'':'<button type="button" id="kdCompact" class="bc" data-rv="chat">收起 ↓</button>'
      el.firstElementChild.innerHTML='<div class="rv-dsh-head">'+glyph('native',17)+'<b>知识收集</b><span>'+(legacy()?'旧版 DSH':'AI 会话')+'</span>'+(!legacy()?'':'<i id="nativeLamp"></i>')+'<span id="rvFolderContext" class="rv-context" hidden></span>'+(legacy()?'':'<span id="kdAccess"></span><button id="kdTarget" data-kn="target" type="button">保存到 ▾</button>')+'<span id="kdLookup" role="status"></span></div><div class="panelTools">'+tools+fold+control('expand',k,wide?'还原会话':'全屏会话',wide?'fold':'expand','only')+'</div>'
