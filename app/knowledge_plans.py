@@ -107,6 +107,12 @@ def save(d):
         check(not file(job['id']).exists(), '任务编号冲突。')
     plan = normalize(d,job['done'])
     check(not job['done'] or plan['folder']==job['folder'], '已有执行记录，不能更换根目录。')
+    if plan['report'] and not job.get('report'):
+        # Adding a report must not silently treat previously collected bookmarks as evidence.
+        for ref in job['done']:
+            if 'key' in ref:
+                snap = lib.read(ref['id'])['versions'][ref['version']-1]
+                check(snap['body'].strip(), '已完成的步骤含仅标题资料。请补全后新建报告任务，或保留原收集计划。')
     if job.get('draft'):
         check(d.get('resetDraft') is True,'调整计划会清除未发布的草稿，请先确认。')
         job.pop('draft')
@@ -159,8 +165,11 @@ def prepare(step):
     row = lib.read(key)
     check(not row.get('pending') and not row.get('trashed') and row['state'] not in ('已撤回','已忽略')
           and step['folder'] not in row.get('removed',{}), '来源已删除、撤回、忽略或有待核新版，请先核对。')
-    kind = 'reuse' if step['folder'] in shelf.paths(row) else 'link'
-    return dict(step,kind=kind,id=key,rev=row['rev'],title=lib.version(row)['title'])
+    paths = shelf.paths(row)
+    v = lib.version(row)
+    kind = 'reuse' if step['folder'] in paths else 'link'
+    return dict(step,kind=kind,id=key,rev=row['rev'],title=v['title'],originFolder=paths[0],
+                version=row['version'],coverage=v['coverage'],hasBody=bool(v['body'].strip()))
 
 
 def scope(job,mode):
@@ -180,7 +189,8 @@ def scope(job,mode):
     pins = bindings(paths)
     if job.get('directory'):
         check(job['directory']==pins[job['folder']], '原任务目录已变化，请恢复目录或创建新任务。')
-    return dict(id=job['id'],rev=job['rev'],mode=mode,ops=operations,pins=pins)
+    blocked = job['report'] and any(op.get('hasBody') is False for op in operations)
+    return dict(id=job['id'],rev=job['rev'],mode=mode,ops=operations,pins=pins,blocked=blocked)
 
 
 def preview(d):
@@ -191,7 +201,7 @@ def preview(d):
         if expiry<=now:del PREVIEWS[key]
     if len(PREVIEWS)>=32:del PREVIEWS[next(iter(PREVIEWS))]
     PREVIEWS[token] = (lib.base(),now+TTL,plan)
-    return dict(token=token,ops=plan['ops'],create=[p for p,v in plan['pins'].items() if not v
+    return dict(token=token,ops=plan['ops'],blocked=plan['blocked'],create=[p for p,v in plan['pins'].items() if not v
                 and any(op['kind']!='search' and (op['folder']+' / ').startswith(p+' / ') for op in plan['ops'])],
                 seconds=LEASE,mode=plan['mode'])
 
@@ -248,6 +258,7 @@ def execute(root,practice,run):
             elif op['kind']=='collect':
                 data = tasks.fetch(op)
                 check(shelf.key_for(data['url'])==op['key'],'来源重定向，请改用最终原始链接。')
+                check(not job['report'] or data['body'].strip(),'未提取到正文。')
             with lib.writing():
                 job = valid(root,run)
                 if not job:return
@@ -266,9 +277,10 @@ def execute(root,practice,run):
                 run['pins']=bindings(run['pins'])
                 job['directory']=run['pins'][job['folder']]
                 row=lib.read(op['key'])
+                v=lib.version(row)
                 job['steps'].pop(0)
-                job['done'].append(dict(step,id=row['id'],kind=op['kind'],title=lib.version(row)['title'],
-                                        version=row['version'],epoch=row.get('epoch',1)))
+                job['done'].append(dict(step,id=row['id'],kind=op['kind'],title=v['title'],
+                                        version=row['version'],epoch=row.get('epoch',1),coverage=v['coverage']))
                 if not job['steps']:finish(job)
                 elif run['mode']=='one':put(job,'paused','本步已完成，请核对下一步')
                 else:put(job,'running','已处理 · '+op['source'])
@@ -282,6 +294,8 @@ def execute(root,practice,run):
             if job:
                 message=tasks.failure(exc)
                 if isinstance(exc,ValueError) and '重定向' in str(exc):message='链接发生跳转，请改用最终原始链接'
+                if isinstance(exc,ValueError) and ('正文' in str(exc) or '无可读文本' in str(exc)):
+                    message='未提取到正文，请重试、手动补充原文或跳过此步'
                 put(job,'failed',message+'，已完成步骤保留')
     finally:
         with desk.LOCK:
@@ -296,6 +310,7 @@ def start(d):
     root = lib.base()
     bound,expiry,plan = PREVIEWS.get(token,(None,0,None))
     check(bound==root and time.monotonic()<expiry and d.get('approve') is True,'授权已失效，请重新核对。')
+    check(not plan['blocked'], '报告需要正文，请先补全仅标题资料并重新核对，或调整计划跳过该步。')
     check(root not in RUNNING, '本区已有研究任务正在执行，请先暂停或稍后再试。')
     job = get(plan)
     check(scope(job,plan['mode'])==plan,'材料或目录已变化，请重新核对。')

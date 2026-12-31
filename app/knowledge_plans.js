@@ -20,7 +20,7 @@ const KnowledgePlans=(()=>{
    return '<strong>'+html(j.status)+'</strong><progress value="'+j.done.length+'" max="'+total+'"></progress>'+
      '<small>'+j.done.length+' / '+total+' 步　·　'+stats.join('　')+'　·　尝试 '+j.attempts+' 次　·　报告生成 '+j.calls+' 次</small>'+
      '<ol class="kp-steps">'+j.done.map((s,i)=>'<li>✓ '+labels[s.kind]+' · '+html(s.title||s.source)+
-       (s.id?' '+button('file:'+i,'打开'):' · '+s.count+' 条候选')+'<small>'+html(s.folder)+'</small></li>').join('')+
+       (s.id?(s.coverage?' · v'+s.version+' · '+html(s.coverage):'')+' '+button('file:'+i,'打开'):' · '+s.count+' 条候选')+'<small>'+html(s.folder)+'</small></li>').join('')+
      j.steps.map((s,i)=>'<li class="'+(!i?'kp-next':'')+'">'+html(s.source)+'<small>→ '+html(s.folder)+'</small></li>').join('')+
      (extra?'<li>核订并保存研究报告</li>':'')+'</ol>'
  }
@@ -126,13 +126,29 @@ const KnowledgePlans=(()=>{
    }
    function scope(j,p){
      const search=p.ops.some(s=>s.kind==='search')
+     const missing=p.ops.some(s=>s.hasBody===false)
+     const preview=(s,i)=>'<li>'+labels[s.kind]+' · '+html(s.source)+
+       (s.id?'<small>'+html(s.title)+' · v'+s.version+' · '+html(s.coverage)+'</small>'+
+         (s.hasBody?'':button('source:'+i,'打开材料补全')):'')+
+       '<small>→ '+html(s.folder)+'</small></li>'
      const node=show('核对本次授权','<strong>'+html(j.title)+'</strong><small>仅限下列 '+p.ops.length+' 步，最多新增 '+
        p.ops.filter(s=>s.kind==='collect').length+' 份原文。授权 '+p.seconds/60+' 分钟，暂停或中断即失效。</small>'+
+       (missing?'<div class="krx-gap"><b>'+(p.blocked?'报告缺少正文，尚不能执行':'部分材料只有链接')+
+         '</b><small>打开材料，从「更多操作」补全原文并核对新版，或用「整理」粘贴正文。回到研究任务重新核对。也可以删去对应步骤。</small>'+
+         button('edit','调整或跳过步骤')+'</div>':'')+
        (p.create.length?'<div class="krx-gap">允许新建目录'+p.create.map(s=>'<small>'+html(s)+'</small>').join('')+'</div>':'')+
-       '<ol class="kp-steps">'+p.ops.map(s=>'<li>'+labels[s.kind]+' · '+html(s.source)+'<small>→ '+html(s.folder)+'</small></li>').join('')+'</ol>'+
+       '<ol class="kp-steps">'+p.ops.map(preview).join('')+'</ol>'+
        '<small>收录会访问公开原文及其附属资源，GitHub 项目默认下载仓库。仅新增、关联或复用，不删除、不改写、不调用报告模型。'+
        (search?'遇到公开检索即停，选定新来源后需重新授权。':'')+'</small>'+button('back','返回计划'),
-       ()=>detail(j),p.mode==='one'?'确认执行此步':'授权执行以上步骤',async()=>{
+       async k=>{
+         if(k==='edit')return edit(j)
+         if(k==='back')return detail(j)
+         if(x.doc&&KnowledgeEditor.hasDraft(x.zone,x.doc.id))throw Error('请先保存当前文档草稿。')
+         const s=p.ops[k.slice(7)]
+         $('pop').close()
+         await locate(s.id,s.originFolder)
+       },p.blocked?'':p.mode==='one'?'确认执行此步':'授权执行以上步骤',async()=>{
+         if(p.blocked)throw Error('请先补全正文或调整计划。')
          const result=await request('Run',{token:p.token,approve:true})
          if(here(node))detail(result)
          else if(active())monitor(result)
