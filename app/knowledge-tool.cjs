@@ -5,7 +5,7 @@ const fs=require('node:fs/promises')
 const path=require('node:path')
 const {randomUUID}=require('node:crypto')
 const string=description=>({type:'string',description})
-const titles={createNote:'新建 Markdown 文档',appendNote:'追加 Markdown 正文',editNote:'改写 Markdown 正文',
+const titles={batch:'批量收录',createNote:'新建 Markdown 文档',appendNote:'追加 Markdown 正文',editNote:'改写 Markdown 正文',
   files:'浏览仓库文件',fileText:'阅读仓库文件',delete:'从目录删除文章',trash:'查看回收站',restore:'恢复文章',search:'搜索公开来源',inspect:'提取公开原文',watch:'跟踪目录',unwatch:'停止跟踪',folder:'新建目录',list:'查看目录与标题',discover:'检索公开论文和资讯',collect:'收录候选',
   renameFolder:'重命名文件夹',moveFolder:'移动文件夹',
   audit:'独立复核报告',vision:'多模态图表研读',read:'读取目录材料',report:'保存研究报告',revise:'修订研究报告',link:'关联到目录',move:'移动材料'}
@@ -40,13 +40,15 @@ module.exports={
  apply(ctx){
    ctx.tools.register({
      name:'symbio_knowledge',host:'independent',timeoutMs:2250000,
-     description:'知识收集工作台。执行前说明计划。每次仅一个操作。检索、访问、列目录、读正文、续读、读图和复核直接执行，无需询问。写入由工作台逐次确认。folder 建目录，renameFolder 重命名整个文件夹，moveFolder 移动整个文件夹。后两者用 folder 指定完整原路径，delete 按 folder 与非空 ids 批量删除直属文章，trash 按 folder 查回收站，restore 按原 folder 和 ids 恢复。仅在用户明确要求时执行删除或恢复。search 联网搜索公开候选，inspect 提交原文确认，GitHub 默认保存整仓 ZIP。单纯收集时不要读后总结或写报告。用户要求分析后可用 files 查仓库目录、fileText 读指定文件，都用单个 ids。discover 检索公开候选，collect 逐篇收录，list 查看目录和标题，read 读取文字，vision 独立看图并读取指定页文字（单篇 PDF 的 ids、pages 必填，1–3 页），report 保存报告，audit 用 target 对已保存的报告独立复核，revise 修订，link 关联，move 移动，watch 设置目录跟踪，unwatch 取消跟踪。createNote 提交普通 Markdown 文档，传 folder、title、body。编辑前用 read 核对文档，appendNote 仅传追加内容，editNote 须完整读取后提交全文。用户拒绝后停止。',
+     description:'知识收集工作台。执行前说明计划。每次仅一个操作。检索、访问、列目录、读正文、续读、读图和复核直接执行，无需询问。写入由工作台确认。folder 建目录，renameFolder 重命名整个文件夹，moveFolder 移动整个文件夹。后两者用 folder 指定完整原路径，delete 按 folder 与非空 ids 批量删除直属文章，trash 按 folder 查回收站，restore 按原 folder 和 ids 恢复。仅在用户明确要求时执行删除或恢复。search 联网搜索公开候选，inspect 提交原文确认，GitHub 默认保存整仓 ZIP。单纯收集时不要读后总结或写报告。用户要求分析后可用 files 查仓库目录、fileText 读指定文件，都用单个 ids。discover 检索公开候选，collect 单篇收录，batch 同一目录批量收录，传 urls 或 candidates 其中一组，最多 8 份，list 查看目录和标题，read 读取文字，vision 独立看图并读取指定页文字（单篇 PDF 的 ids、pages 必填，1–3 页），report 保存报告，audit 用 target 对已保存的报告独立复核，revise 修订，link 关联，move 移动，watch 设置目录跟踪，unwatch 取消跟踪。createNote 提交普通 Markdown 文档，传 folder、title、body。编辑前用 read 核对文档，appendNote 仅传追加内容，editNote 须完整读取后提交全文。用户拒绝后停止。',
      parameters:{type:'object',additionalProperties:false,required:['action','plan'],properties:{
        action:{type:'string',enum:Object.keys(titles)},plan:string('向用户说明整体计划和本步目的'),
        folder:string('目录名，可用 / 分层。读取时默认当前目录，在全部资料中指定单篇 ids 可省略。新建时必填'),
        name:string('renameFolder 新末级名称'),destination:string('moveFolder 目标上级完整路径，移回顶层传空字符串'),
        engine:{type:'string',enum:['web','papers','code'],description:'search 可选，分别为全网、arXiv、GitHub。默认全网'},
        url:string('inspect 必填，一篇原文的公开 HTTPS 地址，项目请提供 GitHub 仓库首页'),
+       urls:{type:'array',minItems:1,maxItems:8,items:string('batch 的公开 HTTPS 原始链接')},
+       candidates:{type:'array',minItems:1,maxItems:8,items:string('batch 的本次 discover 候选 key')},
        ref:string('GitHub 分支、标签或提交，缺省使用默认分支 HEAD'),
        readmeOnly:{type:'boolean',description:'仅用户明确只需 README 时为 true，默认 false'},
        file:{type:'integer',description:'fileText 必填，使用当前阅读快照或 files 返回的文件编号'},

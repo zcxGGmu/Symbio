@@ -198,7 +198,7 @@ const Knowledge=(()=>{
      '<label>知识目录<select id="rvFolder"><option value="">由助手提议目录</option>'+
      [...new Set([x.folder,...x.folders.map(f=>f.path),...x.rows.flatMap(KnowledgeDesk.paths)])].filter(Boolean).map(folder=>
        '<option value="'+html(folder)+'">'+html(folder)+(folder===x.folder?'　· 当前目录':'')+'</option>').join('')+
-     '</select></label><small>回到目录，停止跟随当前文件。问题会追加到所选会话的草稿，发送后才开始研究。新目录、每份资料和报告分别由你确认。</small></div>',
+     '</select></label><small>回到目录，停止跟随当前文件。问题会追加到所选会话的草稿，发送后才开始研究。同一目录的多份资料可勾选后一次确认。新目录和报告单独确认。</small></div>',
      '填入 '+backend,async()=>{
        if(current!==x)throw Error('资料区已变化，请重新打开。')
        const text=val('rvResearch').trim(),folder=val('rvFolder')
@@ -208,7 +208,7 @@ const Knowledge=(()=>{
        if(!await Board.chooseKnowledge(provider.value))throw Error('尚未切换会话，研究问题已保留。')
        if(!provider.isConnected||!$('pop').open||current!==x)return
        await Board.insertReview([text,folder?'收录至「'+folder+'」。':'优先按上面的要求确定目录，未指定时请先提议一个合适的知识目录。',
-         '请先说明范围和计划，逐篇核对公开原始来源，等待我确认后再收录。'].join('\n'))
+         '请先说明范围和计划，逐篇核对公开原始来源，同目录多份资料请批量提交，等待我勾选确认后再收录。'].join('\n'))
        // Detach the previous reading only after a successful handoff to the draft.
        const filtered=!!x.q
        clearTimeout(x.debounce)
@@ -418,7 +418,7 @@ const Knowledge=(()=>{
        ${x.bad?'<p>有 '+x.bad+' 条记录无法读取，原件已保留。</p>':''}
        ${rows.length?`<div class="kn-summary">${x.tab==='最近'?Math.min(30,rows.length):rows.length} 份材料　·　${rows.filter(v=>v.state==='待验证').length} 项待验证</div>${visible(x,rows).map(v=>`<button class="kn-line" data-kn="read" data-value="${v.id}"><small>${html(v.kind)}　·　${html(v.author||v.subject)}　 ${v.at.slice(0,10)}</small><strong>${html(v.title)}</strong><span>${html(v.snippet||v.question||v.reason||v.coverage)}</span></button>`).join('')}${nextPage(x,rows)}`:
        `<div class="kn-start">${ReviewArt.art('knowledge')}<h2>${x.folder?'目录已就绪':x.rows.length||x.q?'这里暂时没有材料':'想研究什么？'}</h2>
-       <p>${x.folder?'在下方告诉助手你想找什么。每篇文章经你确认，才会出现在这里。':x.rows.length||x.q?'调整目录筛选，或添加一份新材料。':'在下方说「帮我建一个世界模型目录，收集最近值得关注的论文和行业资讯」。助手会先列计划，自动查找公开来源。每篇资料由你确认收录。'}</p><div>${x.folder?'':x.rows.length||x.q?button('clear','查看全部'):button('example','填入示例','chat')}${button('add','手动收集','plus','','kn-primary')}</div></div>`}</div>`
+       <p>${x.folder?'在下方告诉助手你想找什么。可一次勾选多份资料，确认后会出现在这里。':x.rows.length||x.q?'调整目录筛选，或添加一份新材料。':'在下方说「帮我建一个世界模型目录，收集最近值得关注的论文和行业资讯」。助手会先列计划，自动查找公开来源。可批量勾选确认收录。'}</p><div>${x.folder?'':x.rows.length||x.q?button('clear','查看全部'):button('example','填入示例','chat')}${button('add','手动收集','plus','','kn-primary')}</div></div>`}</div>`
      return
    }
    const v=snap(x),live=x.v===r.version,active=live&&r.state!=='已撤回',archive=v.origin?.archive

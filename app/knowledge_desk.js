@@ -324,14 +324,43 @@ const KnowledgeDesk=(()=>{
    const diff=old.length?'<details class="kd-diff"><summary>与当前版本对照 · 按段落查看增删</summary>'+changed(old,new Set(now),'del')+changed(now,new Set(old),'ins')+'</details>':''
    return '<div class="kn-paper"><div class="kn-caption">'+(p.action==='audit'?'复核预览 · v'+p.version:'未保存草稿')+'　/　'+html(p.folder)+'<span class="kn-spacer"></span>'+button('dismiss','返回阅读','back')+'</div><h1>'+html(p.title)+'</h1>'+reviews(p,button)+diff+observations(p,button)+'<div class="kn-copy">'+markdown(p.body,p.title)+'</div>'+sources(refs,button)+'</div>'
  }
- const labels={createNote:'新建 Markdown 文档',appendNote:'追加正文',editNote:'改写正文',
+ const labels={batch:'批量收录',createNote:'新建 Markdown 文档',appendNote:'追加正文',editNote:'改写正文',
    renameFolder:'重命名文件夹',moveFolder:'移动文件夹',delete:'从目录删除',restore:'恢复到原目录',audit:'保存复核记录',watch:'跟踪目录',unwatch:'停止跟踪',folder:'新建目录',collect:'收录这一篇',report:'保存研究报告',revise:'保存为新版本',move:'移动这篇材料',link:'添加目录引用'}
+ function batchItems(items){
+   return items.map(item=>{
+     const prefix='<div class="kd-batch-row"><label><input type="checkbox" data-kd-pick="'+item.index+'" '+
+       (item.error?'disabled':item.existing?'':'checked')+'><b>'+item.index+'. '+html(item.title)+'</b></label>'
+     if(item.error)return prefix+'<small>无法选中 · '+html(item.error)+'</small></div>'
+     const o=item.origin
+     const info=[item.author,item.coverage,item.locator,item.length+' 字',o.pages?o.pages+' 页':'',
+       o.sha?'提交 '+o.sha.slice(0,12)+' · '+o.files+' 个文件 · '+(o.bytes/1048576).toFixed(2)+' MiB · '+(o.license||'许可待核对'):'']
+     const note=item.existing?'同源已在库《'+html(item.original)+'》'+
+       (item.sameFolder?'。':'。勾选后会关联到本目录。')+'差异版本留待核对。':''
+     return prefix+'<small>'+html(info.filter(Boolean).join(' · '))+'</small>'+
+       (note?'<small class="kd-batch-note">'+note+'</small>':'')+
+       '<details><summary>核对来源和'+(item.preview.length<item.length?'前 '+item.preview.length+' 字':'内容')+'</summary>'+
+       '<a rel="noreferrer noopener" href="'+html(item.url)+'">'+html(item.url)+'</a>'+
+       (o.sha?'<small>保存仓库 ZIP，不执行代码。子模块与 LFS 文件可能仅含引用。</small>':'')+
+       '<pre>'+html(item.preview)+'</pre></details></div>'
+   }).join('')
+ }
+ function picks(){
+   return [...$('kdDecision').querySelectorAll('[data-kd-pick]:checked:not(:disabled)')].map(el=>Number(el.dataset.kdPick))
+ }
+ function updatePicks(){
+   const n=picks().length,ok=$('kdDecision').querySelector('[data-kn=approve]'),text='确认收录 '+n+' 份'
+   ok.disabled=!n
+   ok.textContent=ok.title=text
+   ok.setAttribute('aria-label',text)
+ }
  function approval(p,button,codex){
    let detail=''
    if(p.action==='renameFolder'||p.action==='moveFolder'){
      detail='<small>原位置　'+html(p.origin)+'</small><strong>包含 '+p.subfolders+' 个子目录、'+p.changes.length+
        ' 份资料、'+p.tracks+' 条跟踪规则</strong><small>包括空目录和当前筛选隐藏的资料。回收站中 '+p.removed+
        ' 条恢复路径也将更新。其他目录引用和原文版本保留。</small>'
+   }else if(p.action==='batch'){
+     detail='<small>共 '+p.items.length+' 份 · 默认选中新资料，未勾选的资料不会保存。</small>'+batchItems(p.items)
    }else if(p.changes){
      const remove=p.action==='delete'
      detail='<strong>共 '+p.changes.length+' 篇</strong>'+p.changes.map(c=>
@@ -379,6 +408,7 @@ const KnowledgeDesk=(()=>{
    $('nativeBox').insertAdjacentHTML('afterend','<div id="kdDecision" aria-live="polite" hidden></div>')
    function hide(){
      x.proposal=null
+     $('kdDecision').onchange=null
      $('kdDecision').hidden=true;$('kdDecision').replaceChildren()
      $('kdPreview').hidden=true;$('kdPreview').replaceChildren();x.reading.sync()
      $('kdNotice').hidden=true
@@ -392,6 +422,10 @@ const KnowledgeDesk=(()=>{
      x.proposal=p;x.proposalSession=session
      $('kdDecision').innerHTML=approval(p,button,Board.knowledgeCodex())
      $('kdDecision').hidden=false
+     if(p.action==='batch'){
+       $('kdDecision').onchange=updatePicks
+       updatePicks()
+     }
      if(hasDraft(p))toast('《'+p.title+'》有本地草稿，请先处理草稿再修改。')
      else if(p.body&&(p.audit||p.checks?.length||!x.doc||x.doc?.id===p.id))x.preview()
    }
@@ -409,6 +443,10 @@ const KnowledgeDesk=(()=>{
        x.reading.sync()
        return toast('《'+x.proposal.title+'》有未保存的修改。请先处理本地草稿，保存后重新发起修改。')
      }
+     if(approve&&x.proposal.action==='batch'){
+       extra={selected:picks()}
+       if(!extra.selected.length)return
+     }
      x.sending=true
      try{
        const res=await call(x,'Decide',{token,...channel(),approve,...extra})
@@ -416,7 +454,7 @@ const KnowledgeDesk=(()=>{
        const previewed=!$('kdPreview').hidden
        hide()
        if(approve&&res.tracking&&!res.organized){await refresh(res,true);toast(res.status)}
-       else if(approve&&(res.id||res.changed||res.status==='目录已创建')){
+       else if(approve&&(res.id||res.changed||res.results?.some(r=>r.id)||res.status==='目录已创建')){
          x.received=token
          await refresh({...res,previewed})
        }else toast(res.status)

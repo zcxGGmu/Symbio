@@ -313,7 +313,7 @@ const AiPanel=(()=>{
      sheet(s,'预览本轮输入','<strong>'+html([name(data.backend),r.host,r.model,r.reasoningEffort||data.effort].filter(Boolean).join(' · '))+'</strong>'+
        '<p>'+html(title(s))+' · '+(s.practice?'练习区':'正式库')+' · 包含本会话 '+x.prior+' 轮历史。'+
        (cross?'其中包含其他后端的回复。':'')+'确认后发给 '+name(data.backend)+'，回复保存在本机。</p>'+
-       (note?'<p>'+note+'可检索公开资料，写入前逐项确认。</p>':'')+
+       (note?'<p>'+note+'可检索公开资料，写入前确认，多份资料可批量勾选。</p>':'')+
        '<details><summary>查看场景指令</summary><pre>'+html(x.instructions)+'</pre></details><b>发送正文</b><pre>'+html(x.prompt)+'</pre>',
        '<div class="cx-ok">'+button('close','返回编辑')+button('confirm','确认发送','','primary')+'</div>')
    }catch(e){

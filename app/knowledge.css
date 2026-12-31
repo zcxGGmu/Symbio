@@ -184,6 +184,13 @@ body.kn-mode {--muted:var(--sub);--paper:var(--base);--wash:var(--bg);--tint:var
 #kdDecision pre{white-space:pre-wrap;font:var(--fs-13)/1.7 -apple-system,sans-serif;background:var(--paper);color:var(--ink);padding:10px;border-radius:8px}
 #kdDecision button{font-size:var(--fs-13);border:1px solid var(--line);background:var(--paper);color:var(--ink);border-radius:8px;padding:7px 12px;box-shadow:none}
 #kdDecision .kd-change{border-top:1px solid var(--line);padding-top:7px}
+#kdDecision .kd-batch-row{display:grid;gap:2px;padding:7px 0;border-top:1px solid var(--line)}
+#kdDecision .kd-batch-row label{display:flex;align-items:baseline;gap:8px;cursor:pointer;text-align:left}
+#kdDecision .kd-batch-row input{flex:none;width:15px;height:15px;accent-color:var(--accent);margin:0;align-self:flex-start;margin-top:3px}
+#kdDecision .kd-batch-row :is(small,details){margin:0 0 0 23px}
+#kdDecision .kd-batch-row summary{margin:0}
+#kdDecision .kd-batch-row .kd-batch-note{color:var(--accent)}
+#kdDecision button:disabled{opacity:.58;cursor:not-allowed}
 #kdDecision button.kd-remove{color:white;background:#b4403c;border-color:transparent}
 #kn .kd-folders b{margin-right:auto}
 #kn .kd-folders button[data-kn=trash]{font-size:var(--fs-12);padding:4px 6px}
