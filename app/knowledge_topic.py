@@ -87,7 +87,13 @@ def excerpts(row,index,budget):
 def series(topic):
     matches=[r for r in lib.listing({})['rows'] if r.get('topicSeries')==topic]
     check(len(matches)<=1,'书架存在多篇同一专题的长文，请整理后再试。')
-    if not matches:return None
+    if not matches:
+        # A trashed report retains its series identity. Do not create a second
+        # first edition that would collide with it on restore.
+        removed={r['id'] for r in lib.listing({},removed=True)['rows'] if not r['shared']}
+        check(not any(lib.read(key).get('topicSeries')==topic for key in removed),
+              '此专题的长文在回收站，请先恢复原长文，再继续更新。')
+        return None
     row=lib.read(matches[0]['id'])
     check(available(row) and row['kind']=='研究报告' and not row['pending'],'请先核对或恢复已有专题长文。')
     return row

@@ -59,6 +59,21 @@ class Research(Store):
         v2=self.call('TopicSave',**args,signature=fresh['signature'],body='两地风速有别 [1] [2]')
         self.assertEqual(v2,dict(id=v1['id'],version=2))
 
+    def test_trashed_series_can_only_be_resumed_after_restore(self):
+        self.create()
+        t=research.topics()[0]
+        a=self.call('Add',subject='河口',title='站点',body='记录')
+        args=dict(topic=t['series'],question=t['question'],backend='local',materials=[dict(id=a['id'],rev=a['rev'])])
+        p=self.call('TopicPreview',**args)
+        saved=self.call('TopicSave',**args,signature=p['signature'],body='记录 [1]')
+        def change(op):
+            with lib.writing():
+                shelf.apply_change(dict(action=op,folder='河口',changes=shelf.change_plan(op,'河口',[saved['id']])))
+        change('delete')
+        with self.assertRaisesRegex(ValueError,'回收站'):self.call('TopicPreview',**args)
+        change('restore')
+        self.assertEqual(self.call('TopicPreview',**args)['edition'],2)
+
     def test_recreated_folder_does_not_inherit_question(self):
         t=self.create()
         with lib.writing():lib.write(lib.base()/'folders.json',[])
