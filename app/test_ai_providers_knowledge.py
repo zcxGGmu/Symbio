@@ -71,6 +71,10 @@ class KnowledgePanel(Store):
             tool=backend.knowledge_tool
             self.assertEqual(tool(dict(action='list',plan='核对'))['total'],3)
             self.assertEqual(tool.channel.directories,{'调查'})
+            hits=tool(dict(action='find',plan='跨目录检索',query='盐度，降水，未授权正文'))
+            self.assertEqual({r['id'] for r in hits['items']},{extra['id'],single['id']})
+            self.assertNotIn('外地',str(hits))
+            self.assertNotIn('未授权正文',str(tool(dict(action='classify',plan='按引用查重'))))
             self.assertIn('error',tool(dict(action='read',ids=[self.other['id']],plan='越界')))
             items=tool(dict(action='read',ids=[self.row['id'],extra['id'],single['id']],plan='跨目录阅读'))['items']
             self.assertEqual(len(items),3)

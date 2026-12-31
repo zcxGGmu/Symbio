@@ -45,6 +45,12 @@ def offline_codex(self, route, prompt, *, timeout):
         assert '每次都使用同一把标尺。' in prompt and prompt.endswith('再补充一个条件。')
         return '还要固定观测点。'
     message = prompt.rsplit('\n本轮用户消息\n', 1)[-1].splitlines()[0]
+    if message == '找出提到风力的记录，再检查引用的资料有没有重复。':
+        hit=tool(dict(action='find',plan='按风力检索',query='风力'))
+        assert {r['title'] for r in hit['items']}=={'气象记录1','气象记录3'}
+        analysis=tool(dict(action='classify',plan='核对重复',ids=[r['id'] for r in hit['items']]))
+        assert all(not r['possibleDuplicates'] for r in analysis['items'])
+        return '有两份风力记录，标题和正文各不相同。'
     if message == '把这篇气象记录移到潮汐复测。':
         items = tool(dict(action='list', plan='核对要移动的资料'))['items']
         assert len(items) == 1 and items[0]['title'] == '气象记录1'

@@ -204,7 +204,9 @@ const AiPanel=(()=>{
      receipts(b.operations)+'</div>').join('')
    const log=v.turns.map((t,i)=>before(i)+turn(t,i,false,knowledge)).join('')+before(v.turns.length)+(job?turn(job,0,true):'')
    const welcome='<div class="cx-empty">'+stamp+'<h2>开始新会话</h2><small>'+
-     (knowledge?'可以新建文件夹、批量收录链接，或把读到的内容整理成文档。':html(title(s))+' · 切换模型可继续当前对话')+'</small></div>'
+     (knowledge?'可以新建文件夹、批量收录链接，或把读到的内容整理成文档。':html(title(s))+' · 切换模型可继续当前对话')+'</small>'+
+     (knowledge?'<div>'+button('find','检索已有资料','填入检索问题')+
+       button('classify','分类与查重','填入整理问题')+'</div>':'')+'</div>'
    const send=job?button('stop','<i></i>',job.stopping?'正在停止':'停止生成','cx-up',job.stopping):
      button('send',svg('M12 20V4m-7 7 7-7 7 7'),'发送消息','cx-up')
    const tools=button('attach',icon('plus',19),knowledge?'引用文件或目录（@）':'添加引用','cx-tool',!!job)+
@@ -491,6 +493,12 @@ const AiPanel=(()=>{
      case 'voice':
        find(s,'textarea').focus()
        return toast('已定位输入框，请使用系统听写快捷键输入。听写结束后可先核对文字。')
+     case 'find':
+     case 'classify':
+       if(s.scene!=='knowledge')return
+       return insert(s.scene,s.practice,op==='find'?
+         '只查本轮可读的已有资料，列出标题、版本和命中段落。帮我找找关于':
+         '请检查本轮可读资料中的同名和正文重复项，给出分类目录、理由和需要我核对的地方。只给建议，不修改资料。')
      case 'scope':return historyRange(s)
      case 'toggleAll':{
        const items=[...s.el.querySelectorAll('.cx-range input')]

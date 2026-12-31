@@ -24,8 +24,8 @@ INSTRUCTIONS = """只使用 symbio_knowledge，按顺序进行。每一步用 pl
 检索词及地址只使用公开信息，绝不夹带私密材料、选区、个人信息、凭据或本机路径。不要将本地材料拼入链接。GitHub 项目默认收录指定提交的仓库，只有用户明确要求时才仅取 README。
 阅读时只用本轮允许的材料。先用 list 查看可读编号，指定文章传 ids，续读传 nextOffset 对应的 offset。仓库文件使用 files 及 fileText，传单个 ids 和文件编号。仅读取文字，不声称看到图像。
 用户要求写报告或图文笔记时才用 report。先在本轮读取依据，ids 按引用顺序列出。正文用中文 Markdown，按工具返回的位置引用，例如 [1:s2]、[1:p3]、[1:r12.1]。没有定位符的材料引用 [1]。说明局限与反例，不编造。"""+sessions.ILLUSTRATED+sessions.NOTE_PROMPT+sessions.BATCH_PROMPT
-INSTRUCTIONS += sessions.MANAGE_PROMPT
-ACTIONS = ['folder',*sessions.FOLDER_EDITS,'search','inspect','discover','collect','batch','list','read',
+INSTRUCTIONS += sessions.MANAGE_PROMPT + sessions.finding.PROMPT
+ACTIONS = ['folder',*sessions.FOLDER_EDITS,'search','inspect','discover','collect','batch','list','find','classify','read',
            'files','fileText','report','revise','move','link','watch','unwatch','delete','trash','restore',
            'versions','useVersion',*sessions.NOTE_ACTIONS]
 FOLDER = '目录路径，分层使用 / 。收录与报告时使用已经确认的目录。'
@@ -38,7 +38,10 @@ def text(description):
 SCHEMA = dict(type='object', additionalProperties=False, required=['action','plan'], properties=dict(
     action=dict(type='string', enum=ACTIONS), plan=text('本步计划与目的'), folder=text(FOLDER),
     name=text('renameFolder 新的末级名称'), destination=text('moveFolder 目标上级完整路径，空字符串移到顶层'),
-    query=text('公开关键词或文件名'), engine=dict(type='string', enum=['web','papers','code']),
+    query=text('find 的本地关键词或短语用逗号分隔。search 仅公开词。'),
+    kind=text('find 资料类型，如论文、文章、项目、研究报告、视频或 Markdown'),
+    source=text('find 本地作者或域名'), since=text('find 首次收录起日 YYYY-MM-DD'),
+    until=text('find 首次收录止日 YYYY-MM-DD'), engine=dict(type='string', enum=['web','papers','code']),
     url=text('inspect 的单个公开 HTTPS 原文地址'), ref=text('GitHub 分支或提交'), readmeOnly=dict(type='boolean'),
     urls=dict(type='array',minItems=1,maxItems=8,items=text('batch 的公开 HTTPS 原始链接')),
     candidates=dict(type='array',minItems=1,maxItems=8,items=text('batch 的 discover 候选 key')),
@@ -50,6 +53,7 @@ SCHEMA = dict(type='object', additionalProperties=False, required=['action','pla
 DESCRIPTION = ('知识收集。folder 新建目录，search 搜索公开来源，inspect 提取原文并提请确认收录，'
                'renameFolder 重命名整个文件夹，moveFolder 移动整个文件夹，folder 参数为完整原路径。'
                'batch 用 urls 或 candidates 提交同目录多份资料供勾选，discover 检索订阅，collect 提请收录候选，list 列出本轮可读材料，read 读取正文，'
+               'find 仅检索本轮授权的本地资料，classify 给分类及查重建议。可传 folder、ids 过滤，skip 分页。'
                'files 和 fileText 读取仓库快照，report 提交有出处的报告。'
                'createNote 创建 Markdown 文档，appendNote 追加，editNote 改写。'
                'link 关联，move 移动主目录，revise 修订报告，versions 版本号，useVersion 切换版本。'
@@ -147,6 +151,10 @@ class _TrackedChannel(sessions.Channel):
 
 
 class KnowledgeChannel(_TrackedChannel):
+    def finding_scope(self,pinned):
+        # Limit both the scan and the placement suggestions, even with no grants.
+        return dict(grants=self.grants.copy(),directories=set(self.directories),default='')
+
     def prepare(self,sid,args):
         op=args['action']
         if op not in ('move','link','revise','versions','useVersion','delete','restore','trash','watch','unwatch'):
