@@ -161,7 +161,7 @@ const AiPanel=(()=>{
    return cards.filter(c=>typeof c?.folder==='string'&&Array.isArray(c.items)).map(c=>{
      const path=' data-folder="'+html(c.folder)+'"'
      const origin=c.origin?html(c.origin)+' → ':''
-     const folder='<button type="button" data-kn="resultFolder" data-value="'+html(c.directory)+'"'+path+
+     const folder=c.planId?'<button type="button" data-kn="plans" data-value="'+html(c.planId)+'">核对计划 · '+html(c.title)+'</button>':'<button type="button" data-kn="resultFolder" data-value="'+html(c.directory)+'"'+path+
        ' title="定位目录 · '+html(c.folder)+'">'+Review.ico('folder',14)+origin+html(c.folder)+'</button>'
      const rows=c.items.filter(Boolean).map(r=>{
        const label=html(r.title||('第 '+r.index+' 份'))+(r.version?' · v'+html(r.version):'')

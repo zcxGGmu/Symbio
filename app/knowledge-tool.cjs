@@ -5,7 +5,7 @@ const fs=require('node:fs/promises')
 const path=require('node:path')
 const {randomUUID}=require('node:crypto')
 const string=description=>({type:'string',description})
-const titles={research:'创建研究专题',find:'检索本地资料',classify:'分类建议与查重',versions:'查看版本号',useVersion:'切换当前版本',batch:'批量收录',createNote:'新建 Markdown 文档',appendNote:'追加 Markdown 正文',editNote:'改写 Markdown 正文',
+const titles={planResearch:'保存研究计划',research:'创建研究专题',find:'检索本地资料',classify:'分类建议与查重',versions:'查看版本号',useVersion:'切换当前版本',batch:'批量收录',createNote:'新建 Markdown 文档',appendNote:'追加 Markdown 正文',editNote:'改写 Markdown 正文',
   files:'浏览仓库文件',fileText:'阅读仓库文件',delete:'从目录删除文章',trash:'查看回收站',restore:'恢复文章',search:'搜索公开来源',inspect:'提取公开原文',watch:'跟踪目录',unwatch:'停止跟踪',folder:'新建目录',list:'查看目录与标题',discover:'检索公开论文和资讯',collect:'收录候选',
   renameFolder:'重命名文件夹',moveFolder:'移动文件夹',
   audit:'独立复核报告',vision:'多模态图表研读',read:'读取目录材料',report:'保存研究报告',revise:'修订研究报告',link:'关联到目录',move:'移动材料'}
@@ -63,6 +63,9 @@ module.exports={
        pages:{type:'array',items:{type:'integer'},description:'read 指定一篇 PDF 的页码，例如 [2,14]。超长时请分批。'},
        skip:{type:'integer',description:'files 或 read 跳过的条数，默认 0，续读使用 nextSkip'},
        offset:{type:'integer',description:'read 正文起点，续读用该文 nextOffset 和单个 ids。已读定位符在同版本内累计'},
+       steps:{type:'array',minItems:1,maxItems:50,items:{type:'object',additionalProperties:false,required:['source'],
+         properties:{source:string('公开链接或 papers:、code:、web: 检索词'),sub:string('相对子目录')}}},
+       report:{type:'boolean',description:'planResearch 是否在收录后核订报告'},
        title:string('报告、文档或专题名称'),body:string('research 的研究问题，或 Markdown 正文。报告按 ids 引用已读页 [1:p2]、网页/项目段落 [2:s5]，仓库文件引用 [1:r12.1]，图表单独一行 [1:f1] 或 [1:t2]，无定位符旧材料用 [3]')
      }},
      output:{schema:{type:'string'},render:(_,value)=>[{type:'text',text:value}]},

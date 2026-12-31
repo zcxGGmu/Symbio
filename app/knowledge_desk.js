@@ -325,7 +325,7 @@ const KnowledgeDesk=(()=>{
    return '<div class="kn-paper"><div class="kn-caption">'+(p.action==='audit'?'复核预览 · v'+p.version:'未保存草稿')+'　/　'+html(p.folder)+'<span class="kn-spacer"></span>'+button('dismiss','返回阅读','back')+'</div><h1>'+html(p.title)+'</h1>'+reviews(p,button)+diff+observations(p,button)+'<div class="kn-copy">'+markdown(p.body,p.title)+'</div>'+sources(refs,button)+'</div>'
  }
  const labels={trash:'发送回收站标题',useVersion:'切换当前版本',batch:'批量收录',createNote:'新建 Markdown 文档',appendNote:'追加正文',editNote:'改写正文',
-   renameFolder:'重命名文件夹',moveFolder:'移动文件夹',delete:'从目录删除',restore:'恢复到原目录',audit:'保存复核记录',research:'创建研究专题',watch:'跟踪目录',unwatch:'停止跟踪',folder:'新建目录',collect:'收录这一篇',report:'保存研究报告',revise:'保存为新版本',move:'移动这篇材料',link:'添加目录引用'}
+   renameFolder:'重命名文件夹',moveFolder:'移动文件夹',delete:'从目录删除',restore:'恢复到原目录',audit:'保存复核记录',planResearch:'保存研究计划',research:'创建研究专题',watch:'跟踪目录',unwatch:'停止跟踪',folder:'新建目录',collect:'收录这一篇',report:'保存研究报告',revise:'保存为新版本',move:'移动这篇材料',link:'添加目录引用'}
  function batchItems(items){
    return items.map(item=>{
      const prefix='<div class="kd-batch-row"><label><input type="checkbox" data-kd-pick="'+item.index+'" '+
@@ -373,6 +373,11 @@ const KnowledgeDesk=(()=>{
        '<div class="kd-change"><b>'+html(c.title)+'</b><small>'+html(c.kind+' · v'+c.version+' · '+
        (!remove?'恢复到此目录':c.remaining.length?'仍保留在 '+c.remaining.join('、'):'移入回收站'))+'</small></div>').join('')+
        (remove?'<small>不影响子目录。进入回收站的资料会暂停相关记忆，恢复后需重新核对引用。</small>':'')
+   }else if(p.action==='planResearch'){
+     const j=p.recipe
+     detail='<strong>'+html(j.title)+'</strong><p>'+html(j.body)+'</p>'+
+       j.steps.map((s,i)=>'<small>'+(i+1)+' · '+html(s.source)+' → '+html(s.folder)+'</small>').join('')+
+       '<small>'+(j.report?'最后核订研究报告。':'')+'本次仅保存计划，调整并授权后才会执行。</small>'
    }else if(p.action==='research'){
      detail='<strong>'+html(p.title)+'</strong><p>'+html(p.question)+'</p><small>关联现有目录及其子目录。仅保存研究问题，不开启订阅或授权。</small>'
    }else if(p.settings){
@@ -476,7 +481,11 @@ const KnowledgeDesk=(()=>{
        const res=await call(x,'Decide',{token,...channel(),approve,...extra})
        if(!active())return
        hide()
-       if(approve&&res.tracking&&!res.organized){await refresh(res,true);toast(res.status)}
+       if(approve&&res.planId){
+         x.received=token
+         if(!$('pop').open)await x.plans.open(res.planId)
+         else toast(res.status)
+       }else if(approve&&res.tracking&&!res.organized){await refresh(res,true);toast(res.status)}
        else if(approve&&(res.id||res.changed||res.results?.some(r=>r.id)||res.status==='目录已创建')){
          x.received=token
          await refresh(res)
@@ -525,7 +534,7 @@ const KnowledgeDesk=(()=>{
        $('kdNotice').hidden=!p||x.actions.chat()
        if(receipt&&x.received!==receipt.token){
          x.received=receipt.token
-         await refresh(receipt,true)
+         if(!receipt.planId)await refresh(receipt,true)
        }
        x.pollError=false
      }catch(err){if(!x.pollError&&active())toast(err.message);x.pollError=true}

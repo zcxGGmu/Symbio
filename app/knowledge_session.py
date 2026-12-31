@@ -28,6 +28,7 @@ FOLDER_EDITS=('renameFolder','moveFolder')
 WAIT=600
 NOTE_ACTIONS=('createNote','appendNote','editNote')
 MANAGE_PROMPT="""
+用户希望开展多步骤、可暂停的研究任务时，用 planResearch 提议可编辑的研究计划。folder 是目标目录（可新建），body 是目标，title 是成果标题，report 表示是否需要研究报告。steps 按顺序列出，每项 source 是一个公开 HTTPS 原文链接，或以 papers:、code:、web: 开头的公开检索词，sub 是可选相对子目录。最多 50 项。未确认原始链接时优先规划检索词，不能猜测网址。检索词步骤只返回候选供本人选择。不要传本地内容或私人信息。工具只提议保存计划，收到回执后告诉用户在研究任务中核对执行，不重复执行计划中的步骤，不宣称已收录或已生成报告。
 用户要求保留原处时用 link 关联，明确移动才用 move 改主目录，都传 target 与目标 folder。
 仅用户明确要求时用 delete 删除直属资料，传 folder 与 ids。恢复先用 trash 列本目录回收站，再用 restore 传相同目录与 ids。
 明确要求跟踪或持续归档时用 watch 提交 folder 和 query（逗号分隔的中英文关键词），取消用 unwatch。默认仅收候选。自动归档仅适用于已配置的公开订阅摘要和节选，须由本人在确认卡勾选，按回执说明生效方式。
@@ -355,7 +356,7 @@ class Channel:
                             for k,r in self.public.items()])
         # Read scope and the task's output directory have independent lifetimes.
         # A write target must never silently authorize reads from that folder.
-        writing=op in ('research','createNote','inspect','collect','batch','report','link','move')
+        writing=op in ('planResearch','research','createNote','inspect','collect','batch','report','link','move')
         folder=args.get('folder') or (self.destination if writing else '') or selected
         if op=='search':
             engine=args.get('engine') or 'web'
@@ -409,6 +410,10 @@ class Channel:
         if op in FOLDER_EDITS:
             with desk.LOCK:
                 return dict(p,**organize.folder_proposal(args))
+        if op=='planResearch':
+            import knowledge_plans
+            recipe=knowledge_plans.normalize(dict(args,folder=folder))
+            return dict(p,folder=recipe['folder'],recipe=recipe)
         if op=='research':
             with desk.LOCK:
                 target=research.destination(folder)
@@ -619,6 +624,10 @@ class Channel:
             if op in FOLDER_EDITS:
                 result=organize.apply(p['raw'])
                 return dict(result,folder=p['folder'],origin=p['origin'])
+            if op=='planResearch':
+                import knowledge_plans
+                job=knowledge_plans.save(dict(p['recipe'],confirm=True))
+                return dict(status='已保存计划，等待核对执行',folder=job['folder'],planId=job['id'],title=job['title'])
             if op=='folder':
                 return dict(status='目录已创建',folder=shelf.create(p['folder'])['path'])
             folder=shelf.destination(p['folder'])
@@ -930,7 +939,7 @@ class Channel:
         return dict(status=status,folder=p['folder'],results=results)
 
     def approve(self,p,signal):
-        check(p['action'] in FOLDER_EDITS+NOTE_ACTIONS+('folder','research','watch','unwatch','collect','batch','link','move','report','revise','audit','delete','restore','useVersion','trash'),
+        check(p['action'] in FOLDER_EDITS+NOTE_ACTIONS+('folder','research','planResearch','watch','unwatch','collect','batch','link','move','report','revise','audit','delete','restore','useVersion','trash'),
               '不支持此确认操作。')
         p=dict(p,token=desk.uid())
         with self.lock:

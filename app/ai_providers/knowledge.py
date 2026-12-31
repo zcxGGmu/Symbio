@@ -25,7 +25,7 @@ INSTRUCTIONS = """只使用 symbio_knowledge，按顺序进行。每一步用 pl
 阅读时只用本轮允许的材料。先用 list 查看可读编号，指定文章传 ids，续读传 nextOffset 对应的 offset。仓库文件使用 files 及 fileText，传单个 ids 和文件编号。仅读取文字，不声称看到图像。
 用户要求写报告或图文笔记时才用 report。先在本轮读取依据，ids 按引用顺序列出。正文用中文 Markdown，按工具返回的位置引用，例如 [1:s2]、[1:p3]、[1:r12.1]。没有定位符的材料引用 [1]。说明局限与反例，不编造。"""+sessions.ILLUSTRATED+sessions.NOTE_PROMPT+sessions.BATCH_PROMPT
 INSTRUCTIONS += sessions.MANAGE_PROMPT + sessions.finding.PROMPT + sessions.research.PROMPT
-ACTIONS = ['folder','research',*sessions.FOLDER_EDITS,'search','inspect','discover','collect','batch','list','find','classify','read',
+ACTIONS = ['folder','planResearch','research',*sessions.FOLDER_EDITS,'search','inspect','discover','collect','batch','list','find','classify','read',
            'files','fileText','report','revise','move','link','watch','unwatch','delete','trash','restore',
            'versions','useVersion',*sessions.NOTE_ACTIONS]
 FOLDER = '目录路径，分层使用 / 。收录与报告时使用已经确认的目录。'
@@ -49,6 +49,9 @@ SCHEMA = dict(type='object', additionalProperties=False, required=['action','pla
     pages=dict(type='array', items=dict(type='integer')), offset=dict(type='integer'), skip=dict(type='integer'),
     file=dict(type='integer'), part=dict(type='integer'), target=text('修改或查询版本的资料编号'),
     version=dict(type='integer',minimum=1,description='useVersion 要启用的版本号'),
+    steps=dict(type='array',minItems=1,maxItems=50,items=dict(type='object',additionalProperties=False,
+               required=['source'],properties=dict(source=text('公开链接或 papers:、code:、web: 检索词'),sub=text('相对子目录')))),
+    report=dict(type='boolean',description='planResearch 是否在收录后核订报告'),
     title=text('报告、文档或专题名称'), body=text('research 的研究问题，或 Markdown 正文，报告须按已读位置引用')))
 DESCRIPTION = ('知识收集。folder 新建目录，search 搜索公开来源，inspect 提取原文并提请确认收录，'
                'renameFolder 重命名整个文件夹，moveFolder 移动整个文件夹，folder 参数为完整原路径。'
@@ -92,6 +95,8 @@ class _TrackedChannel(sessions.Channel):
         except (OSError, ValueError, TypeError, KeyError):
             # A missing index after a successful write must not turn it into a failed write.
             card['directory'] = None
+        if op=='planResearch':
+            card.update(planId=result['planId'],title=result['title'])
         if op=='research':
             card.update(research=result['research'],title=result['title'])
         if op in sessions.FOLDER_EDITS:

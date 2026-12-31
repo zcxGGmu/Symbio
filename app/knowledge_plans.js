@@ -1,0 +1,178 @@
+'use strict'
+// A proposal only persists a recipe. The runner accepts a single-use server preview.
+const KnowledgePlans=(()=>{
+ const labels={search:'检索',collect:'新增',link:'关联',reuse:'复用',report:'报告'}
+ const button=(action,label,primary=false)=>'<button type="button" data-kp="'+html(action)+'" class="'+(primary?'kn-primary':'')+'">'+html(label)+'</button>'
+ const ref=j=>({id:j.id,rev:j.rev})
+ const line=s=>(s.sub?s.sub+' | ':'')+s.source
+ function parse(raw){
+   return raw.split('\n').map(s=>s.trim()).filter(Boolean).map(s=>{
+     const i=s.indexOf(' | ')
+     return i<0?{source:s}:{sub:s.slice(0,i).trim(),source:s.slice(i+3).trim()}
+   })
+ }
+ const card=j=>'<button type="button" class="krx-card" data-kp="'+html(j.id)+'"><strong>'+html(j.title)+'</strong>'+
+   '<span>'+html(j.status)+'</span><small>'+html(j.folder)+'　·　已处理 '+j.completed+' 步　·　剩余 '+j.remaining+' 步</small></button>'
+ function steps(j){
+   const stats=['collect','link','reuse'].map(k=>labels[k]+' '+j.done.filter(s=>s.kind===k).length)
+   const extra=j.report&&!j.done.some(s=>s.kind==='report')?1:0
+   const total=j.done.length+j.steps.length+extra
+   return '<strong>'+html(j.status)+'</strong><progress value="'+j.done.length+'" max="'+total+'"></progress>'+
+     '<small>'+j.done.length+' / '+total+' 步　·　'+stats.join('　')+'　·　尝试 '+j.attempts+' 次　·　报告生成 '+j.calls+' 次</small>'+
+     '<ol class="kp-steps">'+j.done.map((s,i)=>'<li>✓ '+labels[s.kind]+' · '+html(s.title||s.source)+
+       (s.id?' '+button('file:'+i,'打开'):' · '+s.count+' 条候选')+'<small>'+html(s.folder)+'</small></li>').join('')+
+     j.steps.map((s,i)=>'<li class="'+(!i?'kp-next':'')+'">'+html(s.source)+'<small>→ '+html(s.folder)+'</small></li>').join('')+
+     (extra?'<li>核订并保存研究报告</li>':'')+'</ol>'
+ }
+ function connect(x,{call,active,refresh,locate}){
+   let timer,serial=0
+   const request=(op,data={})=>call(x,'Plan'+op,data)
+   const here=node=>active()&&$('pop').open&&node===$('kpPanel')
+   function show(title,body,act,submit='',save){
+     clearTimeout(timer)
+     modal('<div id="kpPanel" class="stack krx"><h2>'+html(title)+'</h2>'+body+'</div>',submit,save)
+     const node=$('kpPanel')
+     node.onclick=async e=>{
+       const b=e.target.closest('[data-kp]')
+       if(!b||b.disabled)return
+       b.disabled=true
+       try{await act(b.dataset.kp,node)}catch(err){if(here(node))alert(err.message)}
+       finally{b.disabled=false}
+     }
+     return node
+   }
+   async function open(id=''){
+     const n=++serial,old=$('content').firstElementChild
+     const data=await request(id?'Read':'List',id?{id}:{})
+     if(!active()||n!==serial||($('pop').open&&old!==$('content').firstElementChild))return
+     if(id)return detail(data)
+     show('研究任务','<small>可在底部 AI 会话中提出研究目标，或从这里直接编排公开来源。长期自动归档仍由持续关注规则管理。</small>'+
+       '<div class="krx-actions">'+button('new','新建计划',true)+'</div>'+
+       (data.bad?'<small>有 '+data.bad+' 条记录无法读取，原件已保留。</small>':'')+data.jobs.map(card).join(''),
+       k=>k==='new'?edit({title:'',folder:x.destination||x.folder,body:'',steps:[],done:[],report:true}):open(k))
+   }
+   function edit(j){
+     const candidates=(j.candidates||[]).map((s,i)=>'<label class="kp-check"><input type="checkbox" data-hit="'+i+'"><span>'+
+       html(s.title)+'<small>'+html(line(s))+'</small></span></label>').join('')
+     const node=show(j.id?'调整未完成步骤':'新建研究计划',
+       field('kpTitle','任务与报告名称',j.title,0,'如 Agent 长期记忆','text',100)+
+       field('kpGoal','研究目标',j.body,2,'需要回答什么问题？','text',600)+
+       field('kpFolder','保存目录',j.folder,0,'人工智能 / Agent / 长期记忆','text',80)+
+       (candidates?'<div class="krx-gap"><b>选择要收录的候选</b><small>所选来源会排在剩余步骤之前。可不选，直接跳过。</small>'+candidates+'</div>':'')+
+       field('kpSteps','剩余步骤 · 每行一项，可增删或调序',j.steps.map(line).join('\n'),6,
+         '记忆检索 | papers:agent memory retrieval\n记忆更新 | code:memory conflict\nweb:agent memory benchmark\nhttps://example.org/article','text',90000)+
+       '<small>公开 HTTPS 链接，或以 papers:、code:、web: 开头的检索词。相对子目录后加空格 | 空格。删除该行即可跳过。最多 50 项，含已处理的资料。</small>'+
+       '<label class="kp-check"><input id="kpReport" type="checkbox" '+(j.report?'checked':'')+'>最后核订研究报告</label>',
+       null,'保存计划',async()=>{
+         if(j.draft&&!confirm('调整计划将清除本任务已存的报告草稿，是否继续？'))throw Error('已保留原计划。')
+         const chosen=[...node.querySelectorAll('[data-hit]:checked')].map(el=>j.candidates[el.dataset.hit])
+         const job=await request('Save',{...ref(j),title:val('kpTitle'),folder:val('kpFolder'),body:val('kpGoal'),
+           report:$('kpReport').checked,steps:[...chosen,...parse(val('kpSteps'))],confirm:true,resetDraft:!!j.draft})
+         if(here(node))detail(job)
+       })
+     $('kpFolder').disabled=!!j.done.length
+   }
+   function detail(j){
+     const running=j.phase==='running',ended=['complete','stopped'].includes(j.phase)
+     const actions=running?button('Pause','暂停任务',true):ended?button('Forget','清除记录'):
+       (j.phase==='review'?button('draft','核订报告',true):j.phase==='choose'?'':button('one','核对下一步')+
+       button('all',j.phase==='failed'?'核对并重试':j.phase==='paused'?'核对并继续':'核对连续执行',true))+
+       button('edit',j.phase==='choose'?'筛选候选与调整步骤':'调整或跳过步骤',j.phase==='choose')
+     const node=show(j.title,'<small>'+html(j.folder)+'</small><span>'+html(j.body)+'</span>'+
+       '<div class="krx-actions">'+actions+(!ended?button('Stop','结束任务'):'')+button('list','任务列表')+'</div>'+
+       '<div class="stack krx-gap" id="kpProgress">'+steps(j)+'</div>',async(k,root)=>{
+         if(k==='list')return open()
+         if(k==='edit')return edit(j)
+         if(k==='draft')return draft(j,root)
+         if(k.startsWith('file:')){
+           const s=j.done[k.slice(5)]
+           if(x.doc&&KnowledgeEditor.hasDraft(x.zone,x.doc.id))throw Error('请先保存当前文档草稿。')
+           $('pop').close()
+           return locate(s.id,s.folder)
+         }
+         if(k==='one'||k==='all'){
+           const p=await request('Preview',{...ref(j),mode:k})
+           if(here(root))scope(j,p)
+           return
+         }
+         if(k!=='Pause'&&!confirm((k==='Stop'?'结束后无法恢复。':'清除任务进度及其草稿。')+'已保存的资料和报告都会保留，继续吗？'))return
+         const result=await request(k,{...ref(j),confirm:true})
+         if(here(root))return k==='Forget'?open():detail(result)
+       })
+     async function poll(){
+       if(!here(node))return
+       try{
+         const next=await request('Read',{id:j.id})
+         if(!here(node))return
+         if(next.rev!==j.rev||next.phase!==j.phase){
+           if(next.done.length!==j.done.length)refresh(j.folder).catch(e=>toast(e.message))
+           j=next
+           if(j.phase!=='running')return detail(j)
+           $('kpProgress').innerHTML=steps(j)
+         }
+         timer=setTimeout(poll,900)
+       }catch(err){if(here(node))toast(err.message)}
+     }
+     if(running)timer=setTimeout(poll,500)
+   }
+   function scope(j,p){
+     const search=p.ops.some(s=>s.kind==='search')
+     const node=show('核对本次授权','<strong>'+html(j.title)+'</strong><small>仅限下列 '+p.ops.length+' 步，最多新增 '+
+       p.ops.filter(s=>s.kind==='collect').length+' 份原文。授权 '+p.seconds/60+' 分钟，暂停或中断即失效。</small>'+
+       (p.create.length?'<div class="krx-gap">允许新建目录'+p.create.map(s=>'<small>'+html(s)+'</small>').join('')+'</div>':'')+
+       '<ol class="kp-steps">'+p.ops.map(s=>'<li>'+labels[s.kind]+' · '+html(s.source)+'<small>→ '+html(s.folder)+'</small></li>').join('')+'</ol>'+
+       '<small>收录会访问公开原文及其附属资源，GitHub 项目默认下载仓库。仅新增、关联或复用，不删除、不改写、不调用报告模型。'+
+       (search?'遇到公开检索即停，选定新来源后需重新授权。':'')+'</small>'+button('back','返回计划'),
+       ()=>detail(j),p.mode==='one'?'确认执行此步':'授权执行以上步骤',async()=>{
+         const result=await request('Run',{token:p.token,approve:true})
+         if(here(node))detail(result)
+       })
+   }
+   async function draft(j,root){
+     const p=await request('Draft',ref(j))
+     if(!here(root))return
+     const args=()=>({...ref(j),signature:p.signature})
+     const node=show('核订研究报告','<strong>'+html(j.title)+' → '+html(j.folder)+'</strong>'+
+       '<small>本地摘录仅供起草。请核对结论，保留每份来源的引用标记。</small><details><summary>'+p.sources.length+' 份依据</summary>'+
+       p.sources.map((s,i)=>'<small>'+(i+1)+' · '+html(s.title)+' · v'+s.version+' · '+html(s.coverage)+'</small>').join('')+'</details>'+
+       field('kpText','报告正文 · Markdown',p.text,12,'','text',36000)+
+       '<div class="krx-actions">'+button('keep','保存草稿')+button('dsh','预览 DSH 输入')+button('codex','预览 Codex 输入')+'</div>'+
+       '<div id="kpModel"></div>',async k=>{
+         if(k==='keep'){
+           const job=await request('Keep',{...args(),text:val('kpText'),confirm:true})
+           if(here(node))detail(job)
+           return
+         }
+         const cfg={...args(),backend:k}
+         const m=await request('Model',cfg)
+         if(!here(node))return
+         const box=$('kpModel')
+         box.innerHTML='<small>'+html(m.runtime?.error||m.runtime?.model||k)+' · 仅发送以下目标和证据，不含手写草稿。</small>'+
+           '<pre>'+html((m.instructions||'')+'\n'+m.prompt)+'</pre>'+(m.ticket?'<button id="kpGenerate" type="button">确认生成候选稿</button>':'')
+         if(!m.ticket)return
+         $('kpGenerate').onclick=async e=>{
+           const b=e.currentTarget,prior=$('kpText').value
+           b.disabled=true
+           try{
+             const r=await request('Generate',{...cfg,ticket:m.ticket,confirm:true})
+             if(!here(node))return
+             j=r.job;p.signature=r.signature
+             box.innerHTML='<small>'+html(r.warning||'引用标记齐全，仍需核对事实和出处。')+'</small>'+
+               field('kpCandidate','候选稿 · 尚未保存',r.text,8,'','text',36000)+'<button type="button" id="kpAdopt">采用候选稿</button>'
+             $('kpAdopt').onclick=()=>{
+               if(($('kpText').value!==prior||prior!==p.text||j.draft)&&!confirm('用候选稿替换编辑框内容？已存草稿暂时不变。'))return
+               $('kpText').value=$('kpCandidate').value;box.replaceChildren()
+             }
+           }catch(err){if(here(node))alert(err.message)}
+         }
+         box.scrollIntoView({block:'nearest'})
+       },'核对并保存新报告',async()=>{
+         const job=await request('Publish',{...args(),text:val('kpText'),confirm:true})
+         if(here(node))detail(job)
+         if(active())await refresh(j.folder)
+       })
+   }
+   return {open,close(){serial++;clearTimeout(timer)}}
+ }
+ return {connect,parse,line,steps}
+})()

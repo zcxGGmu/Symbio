@@ -52,6 +52,16 @@ class ToolParity(Store):
                 self.event.set()
                 raise
 
+    def test_plan_is_only_a_proposal_and_does_not_grant_reads(self):
+        before=self.call('List')['rows']
+        steps=[dict(source='papers:Agent memory',sub='证据')]
+        reply=self.approve('planResearch',title='记忆研究',body='评估',folder='新目录',steps=steps,report=True)
+        self.assertEqual(self.call('PlanRead',id=reply['planId'])['phase'],'ready')
+        self.assertEqual(self.tool.channel.operations[-1]['planId'],reply['planId'])
+        self.assertEqual(before,self.call('List')['rows'])
+        self.assertNotIn('新目录',self.tool.channel.directories)
+        self.assertIn('error',self.ask('planResearch',steps=steps,approve=True))
+
     def test_link_move_and_tracking(self):
         for action in ('move','link','versions','useVersion'):
             self.assertIn('error',self.ask(action,target=self.outside,folder='研究'))

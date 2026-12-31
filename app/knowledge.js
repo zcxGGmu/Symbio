@@ -24,6 +24,7 @@ const Knowledge=(()=>{
  function close(){
    if(!current)return
    remember(current)
+   current.plans?.close()
    current.tasks?.close()
    current.reading.close()
    current.removal.close()
@@ -87,6 +88,8 @@ const Knowledge=(()=>{
    if(typeof KnowledgeResearch!=='undefined')x.research=KnowledgeResearch.connect(x,{call,live:()=>current===x,refresh:()=>refreshFeed(x)})
    x.tasks=typeof KnowledgeTasks==='undefined'?null:KnowledgeTasks.connect(x,{call,active:()=>current===x,
      refresh:res=>refresh(x,res,true),locate:(id,path)=>locateResult(x,true,id,path)})
+   if(typeof KnowledgePlans!=='undefined')x.plans=KnowledgePlans.connect(x,{call,active:()=>current===x,
+     refresh:folder=>refresh(x,{folder},true),locate:(id,path)=>locateResult(x,true,id,path)})
    x.targetInfo=(reading,codex)=>{
      x.tasks?.badge()
      const button=$('kdTarget'),access=$('kdAccess')
@@ -778,6 +781,7 @@ const Knowledge=(()=>{
    if(a==='resultFile'||a==='resultFolder')return locateResult(x,a==='resultFile',k,folder)
    if(a==='rules')return x.rules(k||x.folder)
    if(a==='research')return x.research.show(k)
+   if(a==='plans')return x.plans.open(k)
    if(a==='tasks')return x.tasks.open(k)
    if(a==='target')return chooseTarget(x)
    if(a.startsWith('kv'))return x.media.action(a,k)
