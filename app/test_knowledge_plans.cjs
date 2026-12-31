@@ -27,6 +27,8 @@ const rails=[],events=[],job=api.connect({reading:{sync(){}},actions:{researchVi
    if(k==='PlanSave'){saved=d;return j}
    if(k==='PlanPreview')return {ops:[{...j.steps[0],kind:'collect'}],mode:d.mode,token:'token',create:['研究'],seconds:1800}
    if(k==='PlanRun'){grant=d;return pending}
+   if(k==='PlanDraft')return {text:'报告 [1]',sources:[],signature:'s'}
+   if(k==='PlanPublish')return {...pending,rev:4,phase:'complete',done:[],steps:[]}
    if(k==='PlanFocus')return {title:'<name>',body:'<script>'}
    if(k==='PlanRead')return {...pending,rev:3,steps:[],done:[{kind:'collect',title:'<tag>',id:'234'}],phase:'review'}
    assert.fail(k)
@@ -46,6 +48,8 @@ const hit=k=>nodes.kpPanel.onclick({target:{closest:()=>({dataset:{kp:k}})}})
  await tick()
  assert.ok(markup.includes('核订报告')&&markup.includes('&lt;tag>'))
  assert.equal(events.at(-1),'研究')
+ await hit('draft');await submit()
+ assert.equal(nodes.kdPlans.textContent,'研究任务')
  await job.open();await hit('new');await submit();await hit('all');await submit()
  assert.equal(nodes.kdPlans.textContent,'研究 0/2')
  await hit('follow')

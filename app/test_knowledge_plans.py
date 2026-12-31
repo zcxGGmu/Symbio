@@ -133,6 +133,33 @@ class Plans(Store):
         with self.assertRaises(ValueError):self.preview(j)
         self.assertEqual(self.execute(self.save(A,B,job=j))['phase'],'complete')
 
+    def test_crash_after_material_write_reuses_link_on_restart(self):
+        original=plans.put
+        def interrupt(job,phase,status):
+            if phase=='complete':raise OSError('interrupted')
+            return original(job,phase,status)
+        with patch.object(plans,'put',side_effect=interrupt):
+            j=self.execute(self.save(A))
+        self.assertEqual(j['phase'],'failed')
+        self.assertEqual(self.preview(j)['ops'][0]['kind'],'reuse')
+        j=self.execute(j)
+        self.assertEqual(len(j['done']),1)
+        self.assertEqual(self.original.call_count,1)
+        self.assertEqual(len(self.call('List')['rows']),1)
+
+    def test_timeout_does_not_overwrite_review_and_publication_is_idempotent(self):
+        j=self.execute(self.save(A,report=True))
+        def args():
+            return dict(ref(j),signature=self.call('PlanDraft',**ref(j))['signature'],confirm=True)
+        j=self.call('PlanKeep',text='保留草稿 [1]',**args())
+        with patch('engine.generate',side_effect=ValueError('模型超时')):
+            with self.assertRaises(ValueError):self.call('PlanGenerate',ticket='timeout',**args())
+        self.assertEqual(self.call('PlanDraft',**ref(j))['text'],'保留草稿 [1]')
+        with patch.object(plans,'put',side_effect=OSError('interrupted')):
+            with self.assertRaises(OSError):self.call('PlanPublish',text='核订稿 [1]',**args())
+        self.assertEqual(self.call('PlanPublish',text='核订稿 [1]',**args())['phase'],'complete')
+        self.assertEqual(len(self.call('List')['rows']),2)
+
     def test_report_and_stale_evidence(self):
         j=self.execute(self.save(A,report=True))
         self.assertEqual(j['phase'],'review',j)

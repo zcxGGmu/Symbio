@@ -45,6 +45,17 @@ def offline_codex(self, route, prompt, *, timeout):
         assert '每次都使用同一把标尺。' in prompt and prompt.endswith('再补充一个条件。')
         return '还要固定观测点。'
     message = prompt.rsplit('\n本轮用户消息\n', 1)[-1].splitlines()[0]
+    if message == '规划长期记忆研究，分方向收集并写报告。':
+        result=tool(dict(action='planResearch',plan='分方向核对公开证据',folder='Agent / 长期记忆',
+                         title='长期记忆技术路线',body='如何评估冲突处理对 Symbio 的影响？',report=True,
+                         steps=[dict(source='https://example.org/memory/'+s,sub=folder)
+                                for s,folder in [('storage','存储'),('conflict','冲突'),('obsolete','待删')]]))
+        assert result.get('planId') and not result.get('id')
+        return '已保存研究计划，请核对来源。'
+    if message == '继续上次没有完成的研究。':
+        result=tool(dict(action='resumeResearch',plan='核对上次研究进度'))
+        assert '复核冲突样本' in result['context'] and '私有选择' not in str(result)
+        return '上次计划先复核冲突样本。'
     if message == '持续关注潮汐复测目录的测量误差，想自动归档。':
         saved = tool(dict(action='watch', plan='跟踪测量误差相关公开订阅', folder='潮汐复测', query='测量误差，measurement error'))
         assert saved['tracking'] and '自动归档' in saved['status']
@@ -250,6 +261,11 @@ def run(folder):
                         attempted=set()
                         def offline_fetch(item):
                             url=item['url']
+                            if '/memory/' in url:
+                                if url.endswith('/conflict'):time.sleep(2)
+                                return dict(url=url,title='记忆冲突评估' if url.endswith('/conflict') else '记忆存储对照',
+                                            kind='文章',body='对照实验应区分新增、覆盖和撤回，分别统计陈旧记忆的命中率。',
+                                            author='离线案例',coverage='节选',locator='实验记录')
                             if url.endswith('retry') and url not in attempted:
                                 attempted.add(url)
                                 raise ValueError('限流')

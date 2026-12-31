@@ -72,6 +72,7 @@ const KnowledgePlans=(()=>{
      $('kpFolder').disabled=!!j.done.length
    }
    function detail(j){
+     if(watched?.id===j.id&&j.rev>=watched.rev){watched=j;badge()}
      const running=j.phase==='running',ended=['complete','stopped'].includes(j.phase)
      const actions=running?button('Pause','暂停任务',true)+button('follow','跟随执行')+button('hide','后台执行'):ended?
        (j.done.some(s=>s.id)?button('continue','带到会话继续研究',true):'')+button('Forget','清除记录'):
@@ -177,8 +178,10 @@ const KnowledgePlans=(()=>{
          box.scrollIntoView({block:'nearest'})
        },'核对并保存新报告',async()=>{
          const job=await request('Publish',{...args(),text:val('kpText'),confirm:true})
+         if(!active())return
+         if(watched?.id===job.id){watched=job;badge()}
          if(here(node))detail(job)
-         if(active())await refresh(j.folder)
+         await refresh(j.folder)
        })
    }
    let watched,followed,sequence=0

@@ -928,6 +928,79 @@
    await snapshot('watch')
    await click(approval)
    await until(()=>q('.cx-turn:last-child .cx-answer')?.textContent.includes('跟踪已保存'),'watch receipt')
+
+   {
+   // Phase 4A. Propose via the shared conversation, edit before authorization,
+   // follow without granting the hidden reader, then resume the topic from disk.
+   setDraft('规划长期记忆研究，分方向收集并写报告。')
+   await click('.cx [data-cx=send]')
+   await until(()=>q(approval)?.textContent.includes('保存研究计划'),'research proposal')
+   await click(approval)
+   await click('#kpPanel [data-kp=edit]')
+   $('kpSteps').value=$('kpSteps').value.split('\n').slice(0,2).join('\n')
+   await click('#ok')
+   await click('#kpPanel [data-kp=all]')
+   await until(()=>$('ok').textContent.includes('授权执行'),'review plan grant')
+   assert(!$('kpPanel').textContent.includes('obsolete')&&$('kpPanel').textContent.includes('最多新增 2'),'edited scope')
+   await snapshot('plan-scope')
+   await click('#ok')
+   await click('#kpPanel [data-kp=follow]')
+   await until(()=>$('kpSample')?.textContent.includes('记忆存储对照'),'latest evidence in follow view')
+   assert(!Knowledge.readingContext().folder&&!Knowledge.readingContext().reading,'follow does not authorize sources')
+   await until(()=>$('rvFileRows').textContent.includes('记忆存储对照')&&
+     $('rvRows').textContent.includes('记忆存储对照'),'both rails follow the committed evidence')
+   await snapshot('plan-live')
+   await click('#kpLive [data-kp=return]')
+   assert($('rvFileScope').textContent.includes('潮汐复测'),'restore original rail scope')
+   await Knowledge.start({folder:archive.subject,id:archive.id})
+   await until(()=>$('kwText'),'open editable article')
+   const editor=$('kwText'),initial=editor.value
+   editor.value+='\n仅本机未保存的实验草稿'
+   editor.dispatchEvent(new Event('input',{bubbles:true}))
+   $('knPage').scrollTop=65
+   const readerPosition=$('knPage').scrollTop
+   await until(()=>$('kdPlans').textContent.includes('待核订'),'finish after hiding task')
+   assert($('kwText')===editor&&editor.value.endsWith('实验草稿')&&!Knowledge.readingContext().reading&&
+     $('knPage').scrollTop===readerPosition,'background filing preserves scroll, draft and scope')
+   editor.value=initial;editor.dispatchEvent(new Event('input',{bubbles:true}))
+   await click('#kdPlans')
+   await click('#kpPanel .krx-card')
+   await click('#kpPanel [data-kp=draft]')
+   await until(()=>$('kpText')?.value.includes('[2]'),'report cites two original sources')
+   $('kpText').value='## 研究结论\n\n分别评估存储 [1] 和冲突 [2]，现有节选不足以证明性能改善。\n\n## 下一步\n\n对照过期记忆的命中率。'
+   await snapshot('plan-report')
+   await click('#ok')
+   await until(()=>$('kpProgress')?.textContent.includes('研究报告已保存'),'confirmed report')
+   assert($('kdPlans').textContent==='研究任务','clear review badge after confirmed publication')
+   await click('#cancel')
+   const memoryFolder='Agent / 长期记忆'
+   const library=await api('knowledgeList',{scene:'review'})
+   const directory=library.folders.find(f=>f.path===memoryFolder).id
+   assert(library.rows.filter(r=>r.subject.startsWith(memoryFolder)).length===3,'two materials and one report')
+   const topic=await api('knowledgeResearchSave',{scene:'review',title:'长期记忆研究',folder:memoryFolder,
+     directory,question:'如何核对失效的记忆？',facets:['冲突','遗忘'],confirm:true})
+   await click('#kdResearch')
+   await click('#krxMain [data-key="'+topic.id+'"]')
+   await click('#krxMain [data-krx=progress]')
+   await until(()=>$('kpg-work'),'topic progress')
+   $('kpg-work').value='已比较两份资料'
+   $('kpg-nextStep').value='复核冲突样本'
+   $('kpg-judgment').value='私有选择'
+   await click('#ok')
+   await until(()=>q('#kpg pre')?.textContent.includes('复核冲突样本'),'saved progress appears')
+   assert(!q('#kpg pre').textContent.includes('私有选择'),'local judgment excluded')
+   await snapshot('plan-progress')
+   await click('#kpg [data-krx=resume]')
+   await until(()=>composer()?.value.includes('复核冲突样本'),'preview only, no automatic send')
+   assert(!composer().value.includes('私有选择')&&Knowledge.readingContext().folder===memoryFolder,'resume folder')
+   setDraft('继续上次没有完成的研究。')
+   await click('.cx [data-cx=send]')
+   await until(()=>q(approval)?.textContent.includes('提供专题进度'),'approve context in conversation')
+   assert(!$('kdDecision').textContent.includes('私有选择'),'no judgment in approval')
+   await click(approval)
+   await until(()=>q('.cx-turn:last-child .cx-answer')?.textContent.includes('上次计划先复核'),'resume with saved next step')
+   }
+
    await click(folder('河岸观察'))
    await showFiles()
    await click('#rvFileRows .rv-leaf[data-value="'+beforeMove+'"]')

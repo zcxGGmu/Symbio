@@ -123,6 +123,16 @@ class DshKnowledge(Store):
             finally:
                 self.panel('Cancel', ticket=ticket)
 
+    def test_plan_confirmation_keeps_current_reading_and_never_launches_it(self):
+        result=self.approved_turn(dict(action='planResearch',folder='Agent / 长期记忆',title='记忆机制',
+            body='比较冲突处理',steps=[dict(source='papers:memory',sub='检索'),dict(source='code:memory')]))
+        turn=result['turns'][0]
+        self.assertEqual(turn['reading']['id'],self.row['id'])
+        receipt=turn['operations'][0]
+        self.assertNotIn('steps',receipt)
+        self.assertEqual(self.call('PlanRead',id=receipt['planId'])['phase'],'ready')
+        self.assertEqual(len(self.call('List')['rows']),1)
+
     def test_rename_separate_destination_keeps_reading_and_receipt(self):
         self.call('Folder',path='收录')
         self.params.update(saveTo='收录')
