@@ -11,6 +11,8 @@ import desk
 import knowledge as library
 import knowledge_daily as daily
 import knowledge_clock
+import knowledge_rules as rules
+import knowledge_library as shelf
 import news_sources
 import review
 
@@ -49,7 +51,8 @@ def terms(query):
 def tracking(folder):
     cfg=config()
     return dict(previous=cfg['tracks'].get(folder,''),enabled=load('clock.json',{}).get('enabled',False),
-                hours=cfg['hours'],feeds=cfg['feeds'],customCount=len(cfg['custom']))
+                hours=cfg['hours'],feeds=cfg['feeds'],customCount=len(cfg['custom']),
+                mode=rules.effective(cfg).get(folder,{}).get('mode','candidate'))
 
 
 def track(folder,query,expected):
@@ -58,7 +61,9 @@ def track(folder,query,expected):
     cfg=config()
     if query:cfg['tracks'][folder]=query
     else:cfg['tracks'].pop(folder,None)
-    library.write(library.base()/'subscriptions.json',normalize(cfg))
+    files={'subscriptions.json':normalize(cfg)}
+    rules.retain(cfg,files,drop=folder)
+    shelf.save_changes([],[],files)
     state='下次检查生效' if expected['enabled'] else '自动检查已暂停，可手动刷新'
     return dict(tracking=True,status='已保存跟踪规则，'+state if query else '已停止跟踪，保留已有候选',folder=folder)
 
@@ -187,8 +192,17 @@ def accept(key,subject):
         return item
 
 
+def existing(row):
+    uid=shelf.key_for(row['url'])
+    if not (library.base()/(uid+'.json')).exists():return None,False
+    old=library.read(uid)
+    pub=library.canonical(row['url'])[1]
+    known=any(v['publication']==pub and (pub or not row['body'] or v['body']==row['body'] or v.get('origin'))
+              for v in old['versions'])
+    return old,known
+
+
 def queue(rows):
-    from knowledge_library import key_for
     merged={}
     size=2
     for row in rows+inbox():
@@ -197,13 +211,8 @@ def queue(rows):
             item=merged[key]
             item['watched']=list(dict.fromkeys(item.get('watched',[])+row.get('watched',[])))
             continue
-        uid=key_for(row['url'])
-        if (library.base()/(uid+'.json')).exists():
-            old=library.read(uid)
-            pub=library.canonical(row['url'])[1]
-            if old.get('trashed') or old['state'] in ('已撤回','已忽略') or any(
-                    v['publication']==pub and (pub or not row['body'] or v['body']==row['body'] or v.get('origin'))
-                    for v in old['versions']):continue
+        old,known=existing(row)
+        if old and (old.get('trashed') or old['state'] in ('已撤回','已忽略') or known):continue
         data=dict(row,key=key)
         size+=len(json.dumps(data,ensure_ascii=False).encode())+1
         if size>1800000 or len(merged)>=400:break
@@ -211,7 +220,7 @@ def queue(rows):
     library.write(library.base()/'candidates.json',list(merged.values()))
 
 
-def run(root,practice,cfg,token):
+def run(root,practice,cfg,token,approvals=None,resume=None):
     desk.ZONE.practice=practice
     try:
         results=[]
@@ -226,12 +235,14 @@ def run(root,practice,cfg,token):
         with library.writing():
             state=load('clock.json',{})
             if state.get('token')!=token:return
+            state.pop('filing',None)
             try:
-                current=config()
+                current,active=rules.snapshot(config())
                 for row in batch:
                     text=library.fold(row['title']+' '+row['body'])
                     row['watched']=[k for k,v in current['tracks'].items() if any(w in text for w in terms(v))]
                 day=daily.publish(batch,results,current['focus'])
+                state['filing']=rules.apply(batch,approvals or {},active)
                 if batch:queue(batch)
             except (ValueError,KeyError,OSError,TypeError):
                 results.append(dict(name='本机简报',count=0,error='请检查书架资料和简报存储。'))
@@ -239,8 +250,10 @@ def run(root,practice,cfg,token):
             tries=state.get('tries',0)+1 if failed else 0
             state.update(last=library.now(),results=results,tries=tries%3,started=0,
                          due=knowledge_clock.next_run(cfg['hours'],tries))
+            # A public-only check must not consume a scheduled brief or its retry.
+            if resume is not None:state.update(resume)
             library.write(library.base()/'clock.json',state)
-        if day and not failed and not practice:
+        if day and not failed and not practice and resume is None:
             import knowledge_digest
             try:knowledge_digest.run(day)
             except (OSError,KeyError,ValueError,RuntimeError,TypeError,subprocess.SubprocessError):
@@ -250,7 +263,7 @@ def run(root,practice,cfg,token):
         with GUARD:RUNNING.discard(root)
 
 
-def start(manual=False,*,wait=False):
+def start(manual=False,*,wait=False,public_only=False):
     root=desk.root()
     with GUARD:
         if root in RUNNING:return
@@ -258,11 +271,13 @@ def start(manual=False,*,wait=False):
             cfg=config()
             state=load('clock.json',{})
             if not manual and (not state.get('enabled') or state.get('due',0)>time.time()):return
+            cfg,approvals=rules.snapshot(cfg)
+            resume={k:state.get(k,0) for k in ('tries','due')} if public_only else None
             token=desk.uid()
             state.update(token=token,due=time.time()+900,started=time.time())
             library.write(library.base()/'clock.json',state)
         RUNNING.add(root)
-        job=threading.Thread(target=run,args=(root,getattr(desk.ZONE,'practice',False),cfg,token),
+        job=threading.Thread(target=run,args=(root,getattr(desk.ZONE,'practice',False),cfg,token,approvals,resume),
                              name='knowledge-feeds',daemon=True)
         job.start()
     if wait:job.join()
@@ -270,6 +285,7 @@ def start(manual=False,*,wait=False):
 
 def action(d):
     op=d['op']
+    if op=='knowledgeRules':return rules.action(d)
     if op=='knowledgeClock':return knowledge_clock.action(d)
     if op=='knowledgeBrief':
         import knowledge_digest
@@ -299,8 +315,9 @@ def action(d):
             desk.check(d.get('seenTracks',tracks)==tracks,'目录跟踪有变化，请重新打开订阅设置。')
             cfg=normalize(dict(d['config'],focus=d['config'].get('focus',previous['focus']),
                                tracks={k:v for k,v in tracks.items() if k in keep}))
-            library.write(library.base()/'subscriptions.json',cfg)
-            library.write(library.base()/'clock.json',dict(enabled=d.get('enabled') is True))
+            files={'subscriptions.json':cfg,'clock.json':dict(enabled=d.get('enabled') is True)}
+            rules.retain(cfg,files)
+            shelf.save_changes([],[],files)
         if d.get('enabled') is True:start()
     if op=='knowledgeRefresh':start(True)
     return status()

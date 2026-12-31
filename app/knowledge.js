@@ -82,6 +82,7 @@ const Knowledge=(()=>{
    $('knItems').oninput=e=>{
      if(e.target.hasAttribute('data-kr-filter'))x.repo.filter(e.target)
    }
+   x.rules=folder=>KnowledgeRules.open(x,call,folder,()=>refreshRules(x))
    if(typeof KnowledgeResearch!=='undefined')x.research=KnowledgeResearch.connect(x,{call,live:()=>current===x,refresh:async()=>{
      await list(x)
      if(x===current)await x.actions.refreshFiles?.()
@@ -427,7 +428,7 @@ const Knowledge=(()=>{
    else{
      main=(research.main||'')+(article?button('notebook','整理成笔记','write'):'')+
        button('star',r.star?'取消收藏':'收藏','star','',r.star?'only on':'only')
-     more=button('edit','整理','write')+button('state',r.state)+
+     more=button('edit','整理','write')+button('state',r.state)+button('rules','持续关注','rss')+
        (r.state==='收件箱'?button('keep','开始研读')+button('later','稍后')+button('ignore','忽略'):'')+
        (article&&!v.sources?button('illustrate','写图文笔记','write'):'')+
        (active&&v.sources&&!v.sources.some(s=>s.current===false)?button('audit','独立复核','search'):'')+
@@ -599,6 +600,13 @@ const Knowledge=(()=>{
    resetFilters(x)
    x.folder='';x.doc=null
  }
+ async function refreshRules(x){
+   if(x!==current)return
+   await status(x)
+   if(x!==current)return
+   await list(x)
+   if(x===current)await x.actions.refreshFiles?.()
+ }
  async function status(x){
    const s=await call(x,'Status')
    if(x!==current)return
@@ -640,7 +648,7 @@ const Knowledge=(()=>{
    modal(`<div class="stack"><h2>公开订阅</h2><p>选择 24 小时时每天本地时间 08:00 检查，离线后下次启动补查。最多 16 个来源，每源每轮最多 30 条。独立于日报，不调用模型。</p>
    <div class="checks"><label><input id="knEnabled" type="checkbox" ${s.enabled?'checked':''}>自动收集候选</label></div>
    ${clock.available?`<p>退出客户端后检查　${clock.registered?(clock.failed?'上次启动异常，请检查外接盘与后台权限':'已启用'):'未启用'}　${button('clock',clock.installed?'移除后台计划':'启用后台计划','rss',clock.installed?'off':'on')}</p><small>此按钮单独生效。电脑登录后、外接盘可用时运行。取消自动收集也会停止抓取。</small>`:''}
-   ${Object.keys(c.tracks||{}).length?'<b>目录跟踪</b><small>取消勾选并保存即可停止该目录的跟踪。修改跟踪词请使用知识会话。</small>'+Object.entries(c.tracks).map(([name,q])=>'<label><input name="knTrack" type="checkbox" checked value="'+html(name)+'">'+html(name+' · '+q)+'</label>').join(''):''}
+   ${Object.keys(c.tracks||{}).length?'<b>目录跟踪</b><small>取消勾选并保存即可停止该目录的跟踪。到「持续关注」编辑规则。修改来源或排除词会将自动归档改为仅收候选。</small>'+Object.entries(c.tracks).map(([name,q])=>'<label><input name="knTrack" type="checkbox" checked value="'+html(name)+'">'+html(name+' · '+q)+'</label>').join(''):''}
    ${select('knHours','检查间隔（小时）',['6','12','24','48','168'],String(c.hours))}
    ${field('knInclude','命中任意词 · 逗号分隔',c.include,2,'留空收集全部','text',500)}
    ${field('knExclude','排除词',c.exclude,0,'','text',500)}
@@ -755,6 +763,7 @@ const Knowledge=(()=>{
  }
  async function action(x,a,k,folder){
    if(a==='resultFile'||a==='resultFolder')return locateResult(x,a==='resultFile',k,folder)
+   if(a==='rules')return x.rules(k||x.folder)
    if(a==='research')return x.research.show(k)
    if(a==='tasks')return x.tasks.open(k)
    if(a==='target')return chooseTarget(x)

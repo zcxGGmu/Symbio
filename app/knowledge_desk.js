@@ -379,6 +379,7 @@ const KnowledgeDesk=(()=>{
      const s=p.settings
      detail='<strong>'+html(p.query||'停止收集该目录的新候选')+'</strong>'+
        (s.previous?'<small>原跟踪词　'+html(s.previous)+'</small>':'')+
+       (s.mode==='auto'?'<small>确认后取消原来的自动归档。</small>':s.mode==='paused'&&p.query?'<small>确认后恢复跟踪，仅新增候选。</small>':'')+
        '<small>'+html(s.enabled?'每 '+s.hours+' 小时检查':'目前暂停，可在订阅中开启')+' · 仅缓存候选，不调用模型。保留现有订阅和排除词。</small>'+
        '<details><summary>检查范围</summary>'+html(s.feeds.join('、')+'，自定义来源 '+s.customCount+' 个')+'</details>'
    }else if(p.data){

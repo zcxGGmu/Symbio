@@ -114,7 +114,9 @@ def remove(d):
             group_of.update(dict.fromkeys(g['paths'],g['id']))
             for name in g['tracks']:cfg['tracks'].pop(name)
         files['recycle.json']=validate(deleted)
-        if any(g['tracks'] for g in groups):files['subscriptions.json']=feeds.normalize(cfg)
+        if any(g['tracks'] for g in groups):
+            files['subscriptions.json']=feeds.normalize(cfg)
+            feeds.rules.retain(cfg,files)
     originals=[lib.require(c) for c in changes]
     rows=deepcopy(originals)
     for row,c in zip(rows,changes):

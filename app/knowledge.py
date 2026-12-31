@@ -383,7 +383,7 @@ def action(d):
                 if saved.get('id') and 'title' in saved:
                     knowledge_assets.schedule(saved['id'])
         return result
-    if op in ('knowledgeClock','knowledgeBrief','knowledgeBriefProcess','knowledgeEnter','knowledgeConfigure','knowledgeRefresh','knowledgeStatus','knowledgeInbox','knowledgeAccept'):
+    if op in ('knowledgeRules','knowledgeClock','knowledgeBrief','knowledgeBriefProcess','knowledgeEnter','knowledgeConfigure','knowledgeRefresh','knowledgeStatus','knowledgeInbox','knowledgeAccept'):
         import knowledge_feeds
         result=knowledge_feeds.action(d)
         if op=='knowledgeEnter':
