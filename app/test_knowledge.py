@@ -64,3 +64,75 @@ class Materials(Store):
             with self.assertRaises(ValueError):self.call('Add',url=url)
         with self.assertRaises(ValueError):self.call('Read',id='../other')
         with self.assertRaises(ValueError):self.call('Add',body=' ')
+
+    def test_manual_repeat_reports_unapplied_fields_and_only_new_links(self):
+        data=dict(subject='反馈 / 初访',title='初访',body='用户最怕丢稿。',question='何时丢稿？',
+                  author='甲',locator='第 1 行',kind='文章',coverage='节选',tags='编辑')
+        first=self.call('Add',withReceipt=True,**data)
+        self.assertNotIn('receipt',first)
+        same=self.call('Add',withReceipt=True,**data)
+        self.assertEqual(same['receipt'],dict(status='reused',linked='',ignored=[],version=1))
+        self.assertEqual(same['rev'],first['rev'])
+        changed=dict(title='复访',question='能恢复吗？',author='乙',locator='第二页',
+                     kind='个人笔记',coverage='摘要',tags='恢复')
+        linked=self.call('Add',withReceipt=True,subject='反馈/复访',body=data['body'],**changed)
+        self.assertEqual(linked['id'],first['id'])
+        self.assertEqual(linked['receipt']['linked'],'反馈 / 复访')
+        self.assertCountEqual(linked['receipt']['ignored'],list(changed))
+        again=self.call('Add',withReceipt=True,subject='反馈 / 复访',body=data['body'])
+        self.assertEqual(again['receipt'],same['receipt'])
+        self.assertEqual(again['rev'],linked['rev'])
+        saved=knowledge.read(first['id'])
+        self.assertNotIn('receipt',saved)
+        self.assertEqual(saved['also'],['反馈 / 复访'])
+        self.assertEqual(saved['versions'],first['versions'])
+        for field in ('kind','question','tags'):
+            self.assertEqual(saved[field],first[field])
+
+    def test_manual_receipt_distinguishes_pending_snapshot_from_reused_edition(self):
+        url='https://example.org/report'
+        old=dict(title='初报',body='8 人独立完成。',coverage='节选',question='口径一致吗？')
+        self.call('Add',withReceipt=True,url=url,**old)
+        new=dict(title='勘误',body='5 人独立完成。',author='乙',locator='更正栏',coverage='摘要')
+        revised=self.call('Add',withReceipt=True,url=url,question='是否复测？',**new)
+        self.assertEqual(revised['receipt'],dict(status='pending',linked='',ignored=['question'],version=2))
+        self.assertEqual((revised['version'],revised['pending']),(1,2))
+        for key,value in new.items():
+            self.assertEqual(revised['versions'][1][key],value)
+        repeated=self.call('Add',withReceipt=True,url=url,**old)
+        self.assertEqual(repeated['receipt'],dict(status='reused',linked='',ignored=[],version=1))
+        self.assertEqual(repeated['pending'],2)
+        kept=self.update(repeated,keepCurrent=2)
+        archived=self.call('Add',withReceipt=True,url=url,**new)
+        self.assertEqual(archived['receipt'],dict(status='reused',linked='',ignored=[],version=2))
+        self.assertEqual(archived['rev'],kept['rev'])
+        link=self.call('Add',withReceipt=True,url=url,coverage='本人提供全文')
+        self.assertEqual(link['receipt']['ignored'],[])
+        self.assertNotIn('receipt',knowledge.read(kept['id']))
+
+    def test_manual_paths_follow_folder_validation_before_writing(self):
+        row=self.call('Add',withReceipt=True,subject='甲/乙 /丙/丁/戊/己',body='测站记录')
+        self.assertEqual(row['subject'],'甲 / 乙 / 丙 / 丁 / 戊 / 己')
+        same=self.call('Add',withReceipt=True,subject=row['subject'],body='测站记录')
+        self.assertEqual(same['rev'],row['rev'])
+        self.assertFalse(same.get('also'))
+        for path in ('甲/乙/丙/丁/戊/己/庚','甲//乙','甲/../乙','甲/'+'乙'*78):
+            with self.subTest(path=path):
+                for body in ('新记录','测站记录'):
+                    with self.assertRaises(ValueError):self.call('Add',withReceipt=True,subject=path,body=body)
+                with self.assertRaises(ValueError):self.update(row,subject=path,notes='未写入')
+        self.assertEqual(len(self.call('List')['rows']),1)
+        self.assertEqual(knowledge.read(row['id']),row)
+        self.assertEqual(self.update(row,subject='甲/乙')['subject'],'甲 / 乙')
+
+    def test_legacy_deep_path_allows_annotation_and_repair(self):
+        row=self.call('Add',withReceipt=True,subject='旧目录',body='历史记录')
+        # Simulate a seven-level record saved before manual path validation.
+        with knowledge.writing():
+            row['subject']='甲/乙/丙/丁/戊/己/庚'
+            knowledge.commit(row)
+        saved=self.update(row,subject=row['subject'],notes='保留批注')
+        self.assertEqual((saved['subject'],saved['notes']),(row['subject'],'保留批注'))
+        with self.assertRaises(ValueError):self.update(saved,subject='甲/乙/丙/丁/戊/己/辛')
+        fixed=self.update(saved,subject='新目录/归档')
+        self.assertEqual((fixed['subject'],fixed['notes']),('新目录 / 归档','保留批注'))

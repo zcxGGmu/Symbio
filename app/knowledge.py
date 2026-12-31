@@ -140,7 +140,7 @@ def require(d):
     return item
 
 
-def capture(data, via='手动收集', automatic=False, *, filed=False, original=False):
+def capture(data, via='手动收集', automatic=False, *, filed=False, original=False, receipt=None):
     url=address(clean(data.get('url',''),1500))
     body=clean(data.get('body',''),350000 if original else 100000)
     check(url or body,'请粘贴链接或原文。')
@@ -160,22 +160,38 @@ def capture(data, via='手动收集', automatic=False, *, filed=False, original=
         check(not row.get('trashed'),'此资料已在回收站，请先恢复。')
         check(row['key']==key,'来源编号冲突，请保留原文。')
         changed=False
+        linked=''
         if filed:
+            import knowledge_library as shelf
             check(row['state'] not in ('已撤回','已忽略'),'材料已撤回或忽略，请先手动检查。')
             path=clean(data['subject'],80)
-            if path!=row['subject'] and path not in row.get('also',[]):
+            if path not in shelf.paths(row):
+                linked=path
                 row.setdefault('also',[]).append(path)
                 changed=True
         if via not in row['via']:
             row['via'].append(via)
             changed=True
         # An incoming abstract must never supersede a curated transcription.
-        duplicate=any(v['publication']==publication and (not body or v['body']==body and (not original or v.get('origin')==snap['origin']))
-                      for v in row['versions'])
-        if not duplicate and row['state'] not in ('已撤回','已忽略'):
+        match=next((n for n,v in enumerate(row['versions'],1) if v['publication']==publication and
+                    (not body or v['body']==body and (not original or v.get('origin')==snap['origin']))),None)
+        added=not match and row['state'] not in ('已撤回','已忽略')
+        if added:
             row['versions'].append(snap)
             row['pending']=len(row['versions'])
             changed=True
+        if receipt is not None:
+            check(added or match,'材料已撤回或忽略，请先手动检查。')
+            number=len(row['versions']) if added else match
+            if not body and version(row)['publication']==publication:number=row['version']
+            saved=row['versions'][number-1]
+            fields={'title':250,'author':200,'locator':200,'kind':12,'question':300,'tags':240}
+            if body:fields['coverage']=16
+            ignored=[]
+            for name,limit in fields.items():
+                given=clean(data.get(name,''),limit)
+                if given and given!=saved.get(name,row.get(name)):ignored.append(name)
+            receipt.update(status='pending' if added else 'reused',linked=linked,ignored=ignored,version=number)
         return commit(row) if changed else row
     return create_record(data,uid,key,snap,via,automatic)
 
@@ -246,6 +262,9 @@ def update(d, *, author=None):
                 ('notes',20000),('reviewAt',10)]:
         if k in patch:
             value=clean(patch[k],n)
+            if k=='subject' and row[k]!=value:
+                import knowledge_library as shelf
+                value=shelf.path(value)
             if row[k]!=value:
                 previous[k]=row[k]
                 row[k]=value
@@ -484,7 +503,13 @@ def action(d):
             import knowledge_study
             return knowledge_study.notebook(d)
         if op=='knowledgeNewMarkdown':return new_markdown(d)
-        if op=='knowledgeAdd':return capture(d,filed=bool(d.get('subject','').strip()))
+        if op=='knowledgeAdd':
+            import knowledge_library as shelf
+            subject=clean(d.get('subject',''),80)
+            if subject:d=dict(d,subject=shelf.path(subject))
+            receipt={} if d.get('withReceipt') is True else None
+            row=capture(d,filed=bool(subject),receipt=receipt)
+            return dict(row,receipt=receipt) if receipt else row
         if op=='knowledgeDaily':return from_daily(d)
         if op=='knowledgeUpdate':
             import knowledge_study

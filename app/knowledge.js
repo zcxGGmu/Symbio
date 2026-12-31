@@ -563,6 +563,22 @@ const Knowledge=(()=>{
    if(patch.state&&states.includes(x.filter)&&x.filter!==saved.state)x.filter='全部'
    await list(x);render(x,top)
  }
+ function receipt(x,doc,data){
+   const {status,version,ignored,linked}=doc.receipt
+   const names={title:'标题',author:'作者或机构',locator:'位置或日期',coverage:'原文范围',kind:'类型',question:'研究问题',tags:'标签'}
+   const saved=doc.versions[version-1],pending=status==='pending'
+   const title=pending?'同源材料已保存为待核新版':'已复用书架上的材料'
+   modal('<div class="stack krx" id="knReceipt"><h2>'+title+'</h2><strong>'+html(saved.title)+' · v'+version+'</strong>'+
+     '<small>当前使用 v'+doc.version+(doc.pending?'，v'+doc.pending+' 待核':'')+'。'+
+     (linked?'已新增目录关联「'+html(linked)+'」，各处共享同一份材料。':'没有新增目录关联。')+'</small>'+
+     (ignored.length?'<section class="krx-gap"><b>以下输入未覆盖原有信息</b>'+ignored.map(k=>
+       '<p>'+names[k]+'　'+html(data[k])+'</p><small>原有　'+html(saved[k]||doc[k]||'未填')+'</small>').join('')+
+       '</section><small>可复制需要保留的内容。整理会打开当前版，原始快照的只读字段可记在批注中。</small>':'')+'</div>',
+     '整理当前版',()=>{
+       if(x!==current||x.doc?.id!==doc.id||x.doc.rev!==doc.rev||x.v!==doc.version)throw Error('材料已变化，请重新打开。')
+       form(x,true)
+     })
+ }
  function form(x,editing){
    const r=editing?x.doc:{},v=editing?snap(x):{}
    const values=[...new Set([...subjects,...x.folders.map(f=>f.path),...x.rows.map(t=>t.subject)])]
@@ -588,7 +604,7 @@ const Knowledge=(()=>{
    ${editing?'':field('knURL','原始链接（可选）','',0,'https://…','text',1500)}
    ${field('knTitle','标题',v.title,0,'留空可取首行或链接','text',250)}
    <div class="duo">${select('knType','类型',kinds,r.kind||'文章')}<label>主题<input id="knSubject" list="knSubjects" maxlength="80" value="${html(r.subject||x.folder||'AI 前沿')}"><datalist id="knSubjects">${options(values)}</datalist></label></div>
-   <small>主题可直接输入，用 / 分层。例如　记忆 / 记忆检索</small>
+   <small>主题可直接输入，用 / 分层，最多六层。例如　记忆 / 记忆检索</small>
    ${field('knQuestion','研究问题',r.question,0,'什么证据会改变我的判断？','text',300)}
    <div class="duo">${field('knAuthor','作者或机构',v.author,0,'','text',200)}${field('knTags','标签',r.tags,0,'空格或逗号分隔','text',240)}</div>
    <div class="duo">${select('knCoverage','原文范围',ranges,v.coverage==='仅标题'?'节选':v.coverage||'节选')}${field('knLocator','位置或日期',v.locator,0,'例如第 3 页，第 2 段','text',200)}</div>
@@ -600,9 +616,11 @@ const Knowledge=(()=>{
        if(x.doc!==r)throw Error('当前材料已改变。')
        await update(x,{...data,notes:val('knNotes'),reviewAt:val('knDue')})
      }else{
-       const doc=await call(x,'Add',{...data,url:val('knURL')})
+       const doc=await call(x,'Add',{...data,url:val('knURL'),withReceipt:true})
        clear(x);await list(x);await read(x,doc.id)
-       toast(doc.pending?'同源材料已存在，新版本等待核对。':'已存到本机书架。')
+       if(x!==current||x.doc?.id!==doc.id)return
+       if(doc.receipt)return receipt(x,doc,data)
+       toast('已存到本机书架。')
      }
    })
    if(!editing)$('knURL').oninput=()=>{if(/arxiv\.org|doi\.org/i.test(val('knURL')))$('knType').value='论文'}
