@@ -24,6 +24,30 @@ class Research(Store):
     def create(self):
         return self.call('ResearchSave',**self.info,createFolder=True)
 
+    def test_local_progress_follows_identity_and_detects_material_changes(self):
+        t=self.create()
+        args=dict(series='custom-'+t['id'],topicRev=t['rev'],folder='河口')
+        def read():return self.call('ProgressRead',**args)
+        sig=read()['signature']
+        self.call('ProgressSave',**args,confirm=True,signature=sig,stage='实验验证',questions='潮位变化？',
+                  conclusions='需补证据',nextStep='追加风力',judgment='个人偏好')
+        with self.assertRaises(ValueError):self.call('ProgressSave',**args,confirm=True,signature=sig)
+        with self.assertRaises(ValueError):self.call('ProgressRead',**args,practice=True)
+        old=read()
+        self.call('Add',subject='河口/一组',title='风力',body='潮位与风力')
+        with self.assertRaises(ValueError):self.call('ProgressResume',**args,signature=old['signature'])
+        latest=read()
+        self.assertTrue(latest['stale'])
+        self.assertIn('材料 1 份',latest['text'])
+        self.assertIn('正文仅命中一份',latest['text'])
+        self.assertNotIn('个人偏好',latest['text'])
+        data=restore_backup.restore(Path(desk.backup()['path']),desk.DATA/'restored')
+        with patch.object(desk,'DATA',data):self.assertEqual(read()['entry'],latest['entry'])
+        self.call('ResearchSave',**dict(t,folder='新目录',createFolder=True,confirm=True))
+        args.update(topicRev=2,folder='新目录')
+        self.assertFalse(read()['local'])
+        self.assertNotIn('追加风力',read()['text'])
+
     def test_lifecycle_and_restore(self):
         t=self.create()
         self.assertFalse(self.call('ResearchList',practice=True)['topics'])

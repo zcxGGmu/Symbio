@@ -5,7 +5,7 @@ const fs=require('node:fs/promises')
 const path=require('node:path')
 const {randomUUID}=require('node:crypto')
 const string=description=>({type:'string',description})
-const titles={planResearch:'保存研究计划',research:'创建研究专题',find:'检索本地资料',classify:'分类建议与查重',versions:'查看版本号',useVersion:'切换当前版本',batch:'批量收录',createNote:'新建 Markdown 文档',appendNote:'追加 Markdown 正文',editNote:'改写 Markdown 正文',
+const titles={resumeResearch:'提供专题进度',recordResearch:'追加专题进展',planResearch:'保存研究计划',research:'创建研究专题',find:'检索本地资料',classify:'分类建议与查重',versions:'查看版本号',useVersion:'切换当前版本',batch:'批量收录',createNote:'新建 Markdown 文档',appendNote:'追加 Markdown 正文',editNote:'改写 Markdown 正文',
   files:'浏览仓库文件',fileText:'阅读仓库文件',delete:'从目录删除文章',trash:'查看回收站',restore:'恢复文章',search:'搜索公开来源',inspect:'提取公开原文',watch:'跟踪目录',unwatch:'停止跟踪',folder:'新建目录',list:'查看目录与标题',discover:'检索公开论文和资讯',collect:'收录候选',
   renameFolder:'重命名文件夹',moveFolder:'移动文件夹',
   audit:'独立复核报告',vision:'多模态图表研读',read:'读取目录材料',report:'保存研究报告',revise:'修订研究报告',link:'关联到目录',move:'移动材料'}

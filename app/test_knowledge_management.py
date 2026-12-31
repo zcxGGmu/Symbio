@@ -52,6 +52,23 @@ class ToolParity(Store):
                 self.event.set()
                 raise
 
+    def test_resume_from_new_session_without_private_judgment(self):
+        import knowledge_research as research
+        self.call('ResearchSave',**research.destination('研究'),title='记忆研究',question='如何处理冲突',confirm=True)
+        t=research.topics()[0]
+        scope=dict(series=t['series'],folder=t['folder'],topicRev=t['rev'])
+        s=self.call('ProgressRead',**scope)
+        self.call('ProgressSave',**scope,signature=s['signature'],nextStep='冲突测试',judgment='仅本人',confirm=True)
+        self.approve('recordResearch',body='已完成初筛')
+        self.tool=provider.KnowledgeTool(provider.scope(dict(folder='研究'))[0],self.event)
+        result=self.approve('resumeResearch')
+        self.assertIn('已完成初筛',result['context'])
+        self.assertIn('冲突测试',result['context'])
+        self.assertNotIn('仅本人',str(result))
+        self.assertFalse(self.tool.channel.operations)
+        self.assertEqual(self.call('ProgressRead',**scope)['entry']['judgment'],'仅本人')
+        self.assertIn('error',self.ask('resumeResearch',folder='其他'))
+
     def test_plan_is_only_a_proposal_and_does_not_grant_reads(self):
         before=self.call('List')['rows']
         steps=[dict(source='papers:Agent memory',sub='证据')]

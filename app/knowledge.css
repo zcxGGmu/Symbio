@@ -688,4 +688,4 @@ body.kn-mode {--muted:var(--sub);--paper:var(--base);--wash:var(--bg);--tint:var
 #kpPanel .kp-steps{padding-left:26px;line-height:1.75}
 #kpPanel .kp-steps li+li{margin-top:8px}
 #kpPanel .kp-next{color:var(--accent);font-weight:600}
-#kpModel pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:26vh;overflow:auto;font-size:var(--fs-13)}
+#kpg pre,#kpModel pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:26vh;overflow:auto;font-size:var(--fs-13)}

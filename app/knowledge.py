@@ -19,7 +19,7 @@ IMPORTED = ('网页正文','项目说明','仓库快照','PDF 全文','PDF 逐�
 COVERAGE = ('仅标题', '摘要', '节选', '本人提供全文', '实测记录', '日报转述', '综合分析')
 MARKDOWN_LIMIT = 16000000  # Includes immutable snapshots across explicit saves.
 PAPER = re.compile(r'review/knowledge/papers/[0-9a-f]{64}\.pdf')
-ARCHIVE = re.compile(r'review/knowledge/(?:[a-f0-9]{16}|subscriptions|folders|recycle|order|research)\.json')
+ARCHIVE = re.compile(r'review/knowledge/(?:[a-f0-9]{16}|subscriptions|folders|recycle|order|research|progress)\.json')
 
 
 def now():
@@ -81,6 +81,9 @@ def write(path, obj):
 
 
 def validate(obj, name):
+    if name=='progress':
+        import knowledge_progress
+        return knowledge_progress.validate(obj)
     if name=='research':
         import knowledge_research
         return knowledge_research.validate(obj)
@@ -369,6 +372,9 @@ def action(d):
     if op.startswith('knowledgeResearch'):
         import knowledge_research
         return knowledge_research.action(d)
+    if op.startswith('knowledgeProgress'):
+        import knowledge_progress
+        return knowledge_progress.action(d)
     if op.startswith('knowledgePlan'):
         import knowledge_plans
         return knowledge_plans.action(d)

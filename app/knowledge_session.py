@@ -410,6 +410,10 @@ class Channel:
         if op in FOLDER_EDITS:
             with desk.LOCK:
                 return dict(p,**organize.folder_proposal(args))
+        if op in ('resumeResearch','recordResearch'):
+            import knowledge_progress
+            check(selected and not turn and folder==selected,'请先打开专题对应的目录，再继续研究。')
+            with desk.LOCK:return dict(p,**knowledge_progress.proposal(op,selected,args))
         if op=='planResearch':
             import knowledge_plans
             recipe=knowledge_plans.normalize(dict(args,folder=folder))
@@ -624,6 +628,9 @@ class Channel:
             if op in FOLDER_EDITS:
                 result=organize.apply(p['raw'])
                 return dict(result,folder=p['folder'],origin=p['origin'])
+            if op in ('resumeResearch','recordResearch'):
+                import knowledge_progress
+                return knowledge_progress.execute(p)
             if op=='planResearch':
                 import knowledge_plans
                 job=knowledge_plans.save(dict(p['recipe'],confirm=True))
@@ -939,7 +946,7 @@ class Channel:
         return dict(status=status,folder=p['folder'],results=results)
 
     def approve(self,p,signal):
-        check(p['action'] in FOLDER_EDITS+NOTE_ACTIONS+('folder','research','planResearch','watch','unwatch','collect','batch','link','move','report','revise','audit','delete','restore','useVersion','trash'),
+        check(p['action'] in FOLDER_EDITS+NOTE_ACTIONS+('folder','research','planResearch','resumeResearch','recordResearch','watch','unwatch','collect','batch','link','move','report','revise','audit','delete','restore','useVersion','trash'),
               '不支持此确认操作。')
         p=dict(p,token=desk.uid())
         with self.lock:

@@ -35,7 +35,7 @@ const KnowledgeResearch=(()=>{
          '<h2>'+html(t.title)+'</h2><strong>'+html(t.question)+'</strong><small>'+html(t.folder||'原目录已移除，请编辑专题重新关联')+
          (t.archived?'　·　已归档':'')+'</small>'+due(t)+
          (t.facets.length?'<div class="krx-tags">'+t.facets.map(f=>'<span>'+html(f)+'</span>').join('')+'</div>':'')+
-         '<div class="krx-actions">'+(enabled?button('chat','在会话中研究','','primary')+button('write',t.report?'更新专题长文':'撰写第一版')+button('coverage','关联与盲区')+button('folder','打开目录')+button('rules','持续关注'):'')+'</div>'+
+         '<div class="krx-actions">'+(enabled?button('chat','在会话中研究','','primary')+button('progress','研究进度与续研')+button('write',t.report?'更新专题长文':'撰写第一版')+button('coverage','关联与盲区')+button('folder','打开目录')+button('rules','持续关注'):'')+'</div>'+
          (enabled?'<small>在会话中研究会打开该目录（含子目录）并填入问题，核对范围后再发送。撰写时可自行选材。</small>':'')+
          (t.report?'<b>专题长文</b>'+material(t.report):'')+
          '<b>目录材料 · '+t.sources.length+' 份</b><small>其中 '+t.pending.length+' 份尚未在长文中引用当前版本。仅统计可用于长文的原始材料。</small>'+
@@ -73,6 +73,7 @@ const KnowledgeResearch=(()=>{
        b.disabled=true
        try{
          guard()
+         if(op==='progress')await progress(entry,scope)
          if(op==='coverage')await show(entry.id,true)
          if(op==='link'){
            const match=result.related.find(r=>r.id===key&&r.link)
@@ -112,6 +113,50 @@ const KnowledgeResearch=(()=>{
            }
          }
        }catch(err){toast(err.message)}finally{b.disabled=false}
+     }
+   }
+   async function progress(t,scope){
+     const s=await call(x,'ProgressRead',scope)
+     guard()
+     const args={...scope,signature:s.signature}
+     const e=s.entry
+     const text='请继续上次研究。以下是我核对过的工作记录，仍需以原文为准。\n'+s.text+
+       '\n请先整理进展、冲突和下一步，暂不联网或写入。'
+     const labels={work:'已完成工作',conclusions:'阶段结论与依据',questions:'未解决的问题',gaps:'证据缺口',nextStep:'下次先做什么',judgment:'我的个人判断 · 仅本地和备份，不带入会话'}
+     const body=Object.keys(labels).map(k=>field('kpg-'+k,labels[k],e[k],2,'','text',1400)).join('')
+     modal('<div class="stack krx" id="kpg"><h2>研究进度 · '+html(t.title)+'</h2>'+
+       (s.local?'':'<strong>已重新关联目录。下方原记录仅供本地核对，保存后归入新目录。</strong>')+
+       '<details open><summary>续研输入预览 · 不会自动发送</summary><pre>'+html(text)+'</pre></details>'+
+       '<div class="krx-actions">'+button('resume','填入底部会话','','primary')+button('back','返回专题')+'</div>'+
+       (s.tasks.length?'<details><summary>同目录任务</summary>'+s.tasks.map(j=>button('plan',j.title+' · '+j.status,j.id)).join('')+'</details>':'')+
+       '<small>修改后先保存，再带到会话。进度独立于全局个人记忆。'+(e.at?'上次记录于 '+html(e.at.slice(0,16).replace('T',' ')):'')+'</small>'+
+       select('kpgStage','当前阶段',s.stages,e.stage)+body+'</div>','保存研究进度',async()=>{
+         const values=Object.fromEntries(Object.keys(labels).map(k=>[k,val('kpg-'+k)]))
+         await call(x,'ProgressSave',{...args,...values,stage:val('kpgStage'),confirm:true})
+         if(live()&&$('pop').open&&$('kpg')===root)await progress(t,scope)
+       })
+     const root=$('kpg')
+     let dirty=false
+     root.oninput=()=>{dirty=true}
+     root.onclick=async ev=>{
+       const b=ev.target.closest('[data-krx]')
+       if(!b||b.disabled)return
+       if(dirty)return alert('请先保存进度，以免丢失修改。')
+       b.disabled=true
+       try{
+         if(b.dataset.krx==='back')return await show(t.id)
+         if(b.dataset.krx==='plan')return await x.plans.open(b.dataset.key)
+         const current=await call(x,'ProgressResume',args)
+         guard()
+         if(current.text!==s.text||dirty||!$('pop').open||$('kpg')!==root)return
+         if(x.doc&&KnowledgeEditor.hasDraft(x.zone,x.doc.id))throw Error('请先保存当前文档草稿。')
+         $('pop').close()
+         await Knowledge.start({folder:t.folder})
+         guard()
+         if(x.folder!==t.folder||x.doc)throw Error('目录已切换，请重新核对。')
+         Review.expandKnowledgeChat?.()
+         await Board.insertReview(text)
+       }catch(err){alert(err.message)}finally{b.disabled=false}
      }
    }
    function edit(shelf,t){

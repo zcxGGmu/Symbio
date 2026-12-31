@@ -20,9 +20,9 @@ def tags(r):
     return {lib.fold(s) for s in re.split(r'[,，、;；\s]+',r['tags']) if s}
 
 
-def insights(t):
+def insights(t,index=None):
     terms=t['facets']
-    index=lib.listing({},terms=terms)
+    if index is None:index=lib.listing({},terms=terms)
     rows={r['id']:r for r in index['rows'] if r['state'] not in ('已忽略','已撤回')}
     report=next((r for r in rows.values() if r.get('topicSeries')==t['series']),{})
     refs={s['id']:s for s in report.get('sources',[])}
@@ -55,7 +55,7 @@ def insights(t):
         if cited(k):reasons.append('长文已引用')
         linked=[rows[s['id']]['title'] for s in r.get('sources',[]) if s['id'] in local and current(s)]
         if linked:reasons.append('引用了「'+linked[0]+'」')
-        if r['hits']:reasons.append('命中方向 · '+'、'.join(list(r['hits'])[:3]))
+        if r.get('hits'):reasons.append('命中方向 · '+'、'.join(list(r['hits'])[:3]))
         shared=sorted(tags(r)&common)
         if shared:reasons.append('相同标签 · '+'、'.join(shared[:3]))
         if not reasons:continue

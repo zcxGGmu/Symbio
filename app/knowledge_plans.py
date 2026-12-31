@@ -120,7 +120,7 @@ def save(d):
 def summary(job):
     result = {k:job[k] for k in ('id','title','rev','folder','status','phase','at','attempts','calls','report')}
     saved = [s for s in job['done'] if 'key' in s]
-    return dict(result,count=len(saved),completed=len(job['done']),remaining=len(job['steps']),
+    return dict(result,directory=job.get('directory'),count=len(saved),completed=len(job['done']),remaining=len(job['steps']),
                 last=job['done'][-1] if job['done'] else None)
 
 
