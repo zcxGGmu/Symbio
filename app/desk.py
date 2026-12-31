@@ -332,6 +332,9 @@ def propose(d):
     origin='本人记录'
     sources=[]
     pattern=''
+    if 'decisionReview' in d:
+        import knowledge_decisions
+        decision=knowledge_decisions.verify_memory(j,d)
     if 'observationRevision' in d:
         import observation
         check(type(d.get('practice')) is bool and not d.get('task') and scene=='video'
@@ -367,6 +370,7 @@ def propose(d):
         else:
             review_binding(m,d)
             if m.get('basis'):m['origin']='笔记摘录' if m['basis']['kind']=='note' else '知识收集'
+    if 'decisionReview' in d:m.update(decisionReview=decision,origin='决策复盘')
     if sources:m.update(task=sources[0]['id'],version=sources[0]['rev'])
     unique(j,m)
     return append('经验',m)
@@ -398,6 +402,7 @@ def decide(d):
         # Renew only from still-authorized, rechecked tasks. No relabeling a
         # withdrawn grant as a standalone note by editing its text.
         if not j.source_ok(m):
+            check(not m.get('decisionReview'),'判断或验收依据已变化，请从决策复盘重新提炼。')
             check(not m.get('basis'),'原文已变更，请从当前原文重新提炼候选。')
             check(d.get('rebase') is True,'来源版本已变化，请核对新版本后再绑定。')
             newrefs=[]

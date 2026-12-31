@@ -8,6 +8,9 @@ async function run(){
  const page=await browser.newPage({viewport:{width:Number(process.env.SYMBIO_SCENARIO_WIDTH)||1420,height:940}})
  const errors=[]
  page.setDefaultTimeout(9000)
+ page.on('requestfailed',r=>{
+   if(r.resourceType()==='script')errors.push(new URL(r.url()).pathname+' '+r.failure()?.errorText)
+ })
  page.on('pageerror',e=>{console.error(e);errors.push(e.message)})
  page.on('dialog',async d=>{if(d.type()==='alert')errors.push(d.message());await d.accept()})
  await page.route('**/*',r=>new URL(r.request().url()).origin===origin?r.continue():r.abort())
@@ -98,6 +101,90 @@ async function run(){
    assert.doesNotMatch(await q('#krScan').innerText(),/订阅候选/)
    await close()
    console.log('OK: confirmed topic capture without unrelated candidates or duplicate feed reminders')
+   // Tests of a knowledge judgment use synthetic, explicitly accepted results.
+   const claim='只在检索时核对资料版本，就能拦住所有过期记忆。'
+   const src=await know('Add',{title:'过期记忆过滤实验',question:'检索时检查一次版本够吗？',subject:'检索验证',body:claim})
+   const samples=[
+     ['原文改版后重查旧答案','联网直查当前原文','12 次中没有引用旧结论。'],
+     ['撤回规则后重测同义问法','实时读取规则状态','16 次中没有使用撤回的规则。'],
+     ['跨目录引用','在线重建目录索引','20 次都切换到了新报告。'],
+     ['断网重放近期对话','断网且命中离线缓存','8 条回答中 3 条沿用了旧引文。'],
+     ['断网复查跨会话摘要','断网且命中离线缓存','15 条摘要中 2 条引用了已失效的材料。']
+   ]
+   const jobs=[]
+   for(const [title,condition,text] of samples){
+     const p=await know('OutcomePreview',{...{id:src.id,rev:src.rev,version:1},quote:claim,target:'task',
+        values:{title,next:'按原始引文复核版本'}})
+     const saved=await know('OutcomeSave',{ticket:p.ticket,confirmed:true})
+     const t=await page.evaluate(async id=>{await sync();return getTask(id)},saved.id)
+     const trial=await api('save',{...t,state:'待验收',step:'回看结果',text,proof:'逐条比对样本和原始引文。测试条件为'+condition})
+     jobs.push(await api('save',{...trial,state:'已验收',checks:[0,1,2],audited:true}))
+   }
+   await home()
+   await click('[data-kn=kbFollowOpen]')
+   await click('[data-kn=kbFollowDecision]')
+   await click('[data-kj=create]')
+   await q('#kjTitle').fill('检索时机与过期记忆')
+   await q('#kjClaim').fill(claim)
+   await q('#kjCriterion').fill('重放同一批问题，出现一条旧引文就记为反驳。')
+   await click('#ok')
+   for(let i=0;i<jobs.length;i++){
+     await click('[data-kj=choose]')
+     await click('[data-kj=rate][data-key="'+jobs[i].id+'"]')
+     assert.match(await q('#kjLabel').inputValue(),/不确定/)
+     await q('#kjLabel').selectOption(i<3?'支持':'反驳')
+     await q('#kjCondition').fill(samples[i][1])
+     await click('#ok')
+     await wait('[data-kj=choose]')
+   }
+   await wait('#kjMain .kj-warn')
+   const summary=await q('#kjMain').innerText()
+   assert.match(summary,/支持 3/)
+   assert.match(summary,/反驳 2/)
+   assert.match(summary,/2 次反例有共同条件/)
+   await shot('decision')
+   const reviseMark=async label=>{
+     await click('[data-kj=rate][data-key="'+jobs[4].id+'"]')
+     await q('#kjLabel').selectOption(label)
+     await click('#ok')
+     await wait('[data-kj=choose]')
+   }
+   await reviseMark('不确定')
+   assert.equal(await page.locator('#kjMain .kj-warn').count(),0)
+   assert.match(await q('#kjMain').innerText(),/反驳 1\s*不确定 1/)
+   await reviseMark('反驳')
+   await wait('#kjMain .kj-warn')
+   assert.match(await q('#kjMain').innerText(),/本轮标记更正 · 2/)
+   console.log('OK: corrected marks remove and restore the pattern without adding trials')
+   await click('[data-kj=memory]')
+   await click('[data-kj=draft]')
+   assert.match(await q('#mex').inputValue(),/断网且命中离线缓存/)
+   assert.equal(await q('#mrule').inputValue(),'')
+   await close()
+   assert.equal(await page.evaluate(()=>S.memories.length),0)
+   console.log('OK: five manual assessments → three supporting, two counterexamples → shared offline condition → cancel')
+   await click('#kjBadge');await click('[data-kj=open]')
+   await click('[data-kj=memory]');await click('[data-kj=draft]')
+   await q('#mrule').fill('离线缓存恢复后，在生成回答前重新检查引用。')
+   await click('#ok')
+   await page.waitForFunction(()=>!$('pop').open)
+   const m=await page.evaluate(()=>S.memories[0])
+   assert.equal(m.status,'候选')
+   assert.equal(m.sources.length,5)
+   await click('#kjBadge');await click('[data-kj=open]')
+   await click('[data-kj=revise]')
+   await q('#kjReason').fill('离线重放时有两个反例，必须单独核对缓存。')
+   await q('#kjClaim').fill('断网时对缓存二次检查，应该能拦截旧引文。')
+   await click('#ok')
+   await wait('#kjMain details summary')
+   assert.match(await q('#kjMain').innerText(),/第 2 轮/)
+   assert.match(await q('#kjMain').innerText(),/支持 0/)
+   await click('#kjMain details summary')
+   await click('[data-kj=history]')
+   await wait('#kjMain:has-text("逐条比对样本")')
+   await close()
+   assert.equal(await page.evaluate(async()=>{await sync();return S.memories[0].effective}),'来源待核')
+   console.log('OK: reviewed memory stays a candidate → revised hypothesis resets counts and pauses reuse → history opens')
    assert.deepEqual(errors,[])
  }catch(e){
    await shot('failure')

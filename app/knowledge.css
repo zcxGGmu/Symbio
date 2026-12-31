@@ -725,3 +725,11 @@ body.kn-mode {--muted:var(--sub);--paper:var(--base);--wash:var(--bg);--tint:var
 #krScan p{margin:5px 0 9px;white-space:pre-wrap;font-size:var(--fs-14);line-height:1.6}
 #krScan #krFilter{max-width:100%}
 #kn #krSignal{color:var(--accent);background:var(--tint)}
+#kjMain p{margin:5px 0 0;line-height:1.6;white-space:pre-wrap;max-height:24vh;overflow:auto}
+#kjMain .kj-trial{border-top:1px solid var(--line);padding-top:9px}
+#kjMain .kj-trial button{white-space:normal;text-align:left;height:auto}
+#kjMain .kj-warn{border-color:var(--accent);background:var(--pale)}
+#kjMain .kj-option{display:flex;align-items:center;gap:10px}
+#kjMain .kj-option input{width:auto;flex-shrink:0}
+#kjMain .krx-card span{overflow-wrap:anywhere}
+#kjMain .krx-tags span{font-variant-numeric:tabular-nums}

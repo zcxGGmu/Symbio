@@ -68,7 +68,7 @@ const KnowledgeBrief=(()=>{
        <small>${s.running?'检查中':!s.enabled?'自动收集已暂停':s.config.hours===24?'每天 08:00':'每 '+s.config.hours+' 小时'}　${data.at?'本期更新于 '+html(data.at.slice(11,16)):''}</small>
        ${button('kbDetails',err?err+' 个来源异常 · 明细':'收集明细','','',err?'on':'')}
        ${button('feeds','公开订阅','rss')}</div>
-       <div class="kb-row ks-tools"><button id="krSignal" data-kn="radar" type="button">研究雷达</button>${button('semantic','语义关联','search')}<small id="krLead"></small></div>
+       <div class="kb-row ks-tools"><button id="krSignal" data-kn="radar" type="button">研究雷达</button>${button('semantic','语义关联','search')}<button type="button" data-kn="decisions" id="kjBadge">决策复盘</button><small id="krLead"></small></div>
        <div id="kbReminders">${followup.section()}</div>
        ${review?.banner()||''}
        <div class="kb-picks">${topics().map(t=>`<button data-kn="kbTopic" data-value="${html(t)}" class="${tone(t)} ${topic===t?'chosen':''}">
@@ -79,6 +79,7 @@ const KnowledgeBrief=(()=>{
        <select id="kbState" aria-label="材料状态">${options(['待挑选','稍后','已收录','已略过','全部'],state)}</select></div>
        <div id="kbResults">${results()}</div></section>`
      x.radar?.badge()
+     x.decisions?.badge()
      $('kbDate').onchange=()=>load(val('kbDate')).catch(e=>toast(e.message))
      $('kbState').onchange=()=>{state=val('kbState');limit=0;page()}
      $('kbQuery').oninput=ev=>{query=ev.target.value.trim();limit=0;$('kbResults').innerHTML=results()}

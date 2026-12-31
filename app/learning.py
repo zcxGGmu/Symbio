@@ -68,6 +68,11 @@ class Journal:
                 if not memory or memory['rev']!=r['rev'] or memory.get('scope')!=t['scope'] or memory['status']!='有效':
                     reason='引用的记忆已更正或停用'
                     break
+                if memory.get('decisionReview'):
+                    import knowledge_decisions
+                    if not knowledge_decisions.decision_current(memory['decisionReview']):
+                        reason='引用的判断已调整'
+                        break
                 if memory.get('basis'):
                     import review
                     if not review.current(memory['basis'],strict=strict):
@@ -96,6 +101,9 @@ class Journal:
         return reason
 
     def source_ok(self,m):
+        if 'decisionReview' in m:
+            import knowledge_decisions
+            if not knowledge_decisions.decision_current(m['decisionReview']):return False
         if m.get('basis'):
             import review
             if not review.current(m['basis'],strict=True):return False

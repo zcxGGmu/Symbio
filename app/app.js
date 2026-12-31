@@ -278,12 +278,12 @@ function memoryForm(m={},mode='new',{stay=false}={}){
  <div class="duo">${field('mtags','匹配词',m.tags,0,'用空格或逗号分隔','text',100)}${field('mdate','复查日 · 留空长期有效',m.until===undefined?plusDays(90):m.until,0,'','date')}</div>
  <div class="checks"><label><input id="mpin" type="checkbox" ${m.pin||(!revision&&m.kind==='目标')?'checked':''}>常驻，优先参与适用范围内的匹配</label></div>
  ${revision?field('mnote','本次修订的原因','',2,'记录错误、例外或续期依据','text',260):''}
- ${revision&&m.basis&&m.effective==='来源待核'?'<p>依据已变化，请从现版原文另行提炼。</p>':revision&&m.effective==='来源待核'?'<div class="checks"><label><input type="checkbox" id="rebase">已核对当前来源任务，同意重新绑定它们的已验收版本</label></div>':''}
+ ${revision&&m.decisionReview&&m.effective==='来源待核'?'<p>请从决策复盘重新核对并提炼。</p>':revision&&m.basis&&m.effective==='来源待核'?'<p>依据已变化，请从现版原文另行提炼。</p>':revision&&m.effective==='来源待核'?'<div class="checks"><label><input type="checkbox" id="rebase">已核对当前来源任务，同意重新绑定它们的已验收版本</label></div>':''}
  <small>提交后等待你批准。修订将立即暂停旧版，历史可追溯。</small></div>`,'提交候选',async()=>{
    if(!val('mtopic'))throw Error('请填写主题。')
    const data={basis:m.basis,scope:$('memScope')?.value||m.scope,scene:$('mscene')?val('mscene'):preset,topic:val('mtopic'),rule:val('mrule'),except:val('mex'),tags:val('mtags'),evidence:val('mev'),pin:$('mpin').checked,until:val('mdate'),kind:val('kind')}
    if(revision)await api('decide',{...data,...ptr(m),status:'候选',note:val('mnote'),rebase:$('rebase')?.checked})
-   else await api('propose',{...data,...(mode==='task'?{task:src[0].id,rev:src[0].rev}:{sources:src,pattern:m.pattern,observationRevision:m.observationRevision})})
+   else await api('propose',{...data,...(mode==='task'?{task:src[0].id,rev:src[0].rev}:{sources:src,decisionReview:m.decisionReview,pattern:m.pattern,observationRevision:m.observationRevision})})
    await sync()
    if(!stay&&!BookDesk.active()){dirty=false;scene=data.scene;rules()}
    toast('已保存候选，批准后才会用于起草')

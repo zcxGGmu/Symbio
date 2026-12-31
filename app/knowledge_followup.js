@@ -101,7 +101,7 @@ const KnowledgeFollowup=(()=>{
        '<div class="krx-gap"><b>这次结果改变了原判断吗？</b><small>'+
        html(linked?'同一来源还关联 '+linked+'，请核对是否需要修订。':'若结论仍成立，可以记下适用条件与反例。')+
        ' 提炼只会打开候选表单，提交后仍需本人批准。</small></div><div class="krx-actions">'+
-       btn('Source','回到原文',r.key)+btn('Task','打开任务',r.key)+btn('Memory','提炼记忆候选',r.key)+
+       btn('Source','回到原文',r.key)+btn('Task','打开任务',r.key)+btn('Decision','加入决策复盘',r.key)+btn('Memory','提炼记忆候选',r.key)+
        btn('done','完成回访',r.key,'kn-primary')+'</div></div>')
    }
    async function open(r,op){
@@ -117,6 +117,7 @@ const KnowledgeFollowup=(()=>{
        }
        r=find(r.key)
        if(op==='Open')return result(r,t)
+       if(op==='Decision')return x.decisions.open(t)
        if(op==='Memory')return memoryForm({scene:'review',kind:'经验',sources:[ptr(t)],raw:t.text,rawLabel:'验收结果'},'task',{stay:true})
        if(op==='Task'){
          if(x.topics?.hasDraft())throw Error('请先处理尚未保存的专题长文。')
@@ -143,7 +144,7 @@ const KnowledgeFollowup=(()=>{
      const row=find(key)
      if(!row)throw Error('回访已变化，请刷新。')
      if(op==='Later')return arrange(row)
-     if(['Open','Task','Source','Memory'].includes(op))return open(row,op)
+     if(['Open','Task','Source','Decision','Memory'].includes(op))return open(row,op)
    }
    return {section,action,refresh,reset:()=>{limit=3}}
  }

@@ -19,7 +19,7 @@ IMPORTED = ('网页正文','项目说明','仓库快照','PDF 全文','PDF 逐�
 COVERAGE = ('仅标题', '摘要', '节选', '本人提供全文', '实测记录', '日报转述', '综合分析')
 MARKDOWN_LIMIT = 16000000  # Includes immutable snapshots across explicit saves.
 PAPER = re.compile(r'review/knowledge/papers/[0-9a-f]{64}\.pdf')
-ARCHIVE = re.compile(r'review/knowledge/(?:[a-f0-9]{16}|subscriptions|folders|recycle|order|research|progress|followup|affinity)\.json')
+ARCHIVE = re.compile(r'review/knowledge/(?:[a-f0-9]{16}|subscriptions|folders|recycle|order|research|progress|followup|affinity|decisions)\.json')
 
 
 def now():
@@ -81,6 +81,9 @@ def write(path, obj):
 
 
 def validate(obj, name):
+    if name=='decisions':
+        import knowledge_decisions
+        return knowledge_decisions.validate(obj)
     if name=='affinity':
         import knowledge_semantic
         return knowledge_semantic.validate(obj)
@@ -397,6 +400,10 @@ def from_daily(d):
 def action(d):
     check(d['scene']=='review','请进入个人复盘。')
     op=d['op']
+    if op in ('knowledgeDecisionList','knowledgeDecisionRead','knowledgeDecisionTrial','knowledgeDecisionCreate',
+              'knowledgeDecisionRate','knowledgeDecisionRevise'):
+        import knowledge_decisions
+        return knowledge_decisions.action(d)
     if op in ('knowledgeRadar','knowledgeRadarSet','knowledgeRadarDetail'):
         import knowledge_radar
         return knowledge_radar.action(d)

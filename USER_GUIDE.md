@@ -162,6 +162,8 @@ node app/test_grid.cjs
 
 ### 知识收集
 
+**从问题走到验证。** 在「个人复盘 → 知识收集 → 今日收集」，用[语义关联](docs/review-study/knowledge-guide.md#语义关联)找其他目录里说法不同的原句，用[研究雷达](docs/review-study/knowledge-guide.md#个人研究雷达)检查近七天与专题有关的新材料，再用[决策复盘](docs/review-study/knowledge-guide.md#个人认知与决策复盘)对照已验收的任务，记录什么条件会改变自己的判断。三个入口都可在练习区先试。
+
 **想接着上次的问题做下去**，打开「今日收集 → [个人知识助手](docs/review-study/knowledge-guide.md#个人知识助手)」。有回访时先列三项。点「对照变化」查新版影响了什么，点「核对结果」看已验收的任务，点「安排」延后或忽略本次提醒。助手在本机读取，不自动改写判断或批准记忆。
 
 第一次使用，可按[知识收集使用流程与功能地图](docs/review-study/knowledge-playbook.md)走一遍「收录原句 → 留下判断 → 到期复查」。从「收集资料 → 手动收录」开始，不配置模型也能完成。论文、视频、仓库、备份和底部会话的操作见[知识收集图文指南与七个实测案例](docs/review-study/knowledge-guide.md)。
