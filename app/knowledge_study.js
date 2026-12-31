@@ -3,7 +3,29 @@
 const Research=(()=>{
  const pointer=r=>({kind:'knowledge',id:r.id,version:r.version,epoch:r.epoch||1})
  const version=r=>r.versions[r.version-1]
- const ref=(r,run)=>({...pointer(r),...(run?{run:run.id}:{quote:version(r).body.slice(0,1600).trim(),offset:0})})
+ const clip=(text,n)=>Array.from(text.slice(0,n*2)).slice(0,n).join('')
+ function evidence(x,run){
+   const r=x.doc,body=version(r).body
+   if(run)return {basis:{...pointer(r),run:run.id},label:'研读记录 · '+run.refs.length+' 段'}
+   if(!Knowledge.canOrganize(r))throw Error('请先保存草稿并打开当前有效版本。')
+   const pick=x.reading.snapshot()
+   if(pick?.region||pick?.file&&pick.quote)throw Error('请改选正文中的连续文字，或清除选区后使用材料开头。')
+   if(pick?.truncated)throw Error('请将选段缩短至 6,000 字以内，避免截断依据。')
+   const text=body.trimStart()
+   const quote=pick?.quote||clip(text,1600).trimEnd()
+   let start=body.length-text.length
+   if(pick?.quote){
+     if(pick.offset!==undefined)start=Array.from(body).slice(0,pick.offset).join('').length
+     else{
+       start=body.indexOf(quote)
+       if(start!==body.lastIndexOf(quote))throw Error('有多处相同文字，请多选一行以确定位置。')
+     }
+   }
+   if(!quote||start<0||!body.startsWith(quote,start))throw Error('无法定位选段，请重新选择连续原文。')
+   const head=body.slice(0,start),offset=Array.from(head).length
+   const label=(pick?.quote?'所选原文':'未选段，取开头最多 1,600 字')+' · v'+r.version+' · 第 '+head.split('\n').length+' 行'
+   return {basis:{...pointer(r),quote,offset},label}
+ }
  const steps=['轨迹与案例','提取与归纳','封装为方法','结构与依赖','评测与失败样本','运行与治理']
  const currentRun=(r,id)=>(r.runs||[]).find(run=>run.id===id&&run.current)
  const safe=r=>!['已撤回','已忽略'].includes(r.state)&&!!version(r).body
@@ -59,24 +81,25 @@ const Research=(()=>{
      <p>${run.current?'引文在本次选段内。请核对上下文与模型判断。':'材料发生变化，仅保留当时的选段。'}</p></div>`)
  }
  function exercise(x,run,call){
-   const r=x.doc
+   const r=x.doc,{basis,label}=evidence(x,run)
    modal(`<div class="stack"><h2>记录 Agent 实测</h2>
      <p>将保存到「Agent 项目汇总」，在此处显示同一份结果。可以先写计划，实测后再补结果。</p>
+     <details><summary>核对依据 · ${html(label)}</summary><pre>${html(run?run.refs.map(p=>p.quote).join('\n\n'):basis.quote)}</pre></details>
      ${field('ksQuestion','待验证的问题',run?.question||r.question||version(r).title,0,'','text',300)}
      ${field('ksPlan','步骤与预期',run?.test||'',3,'怎样的结果会改变判断？','text',3000)}
      ${field('ksEnv','仓库、版本与环境','',2,'','text',4000)}
      ${field('ksOutcome','实际结果与失败样本','',3,'未运行时留空','text',4000)}
      ${field('ksVerdict','结论与反例','',2,'','text',4000)}</div>`,'保存到 Agent 项目汇总',async()=>{
-       const note=await call(x,'Experiment',{...ptr(r),basis:ref(r,run),question:val('ksQuestion'),
+       const note=await call(x,'Experiment',{...ptr(r),basis,question:val('ksQuestion'),
          plan:val('ksPlan'),environment:val('ksEnv'),outcome:val('ksOutcome'),verdict:val('ksVerdict')})
        x.actions.note(note)
      })
  }
- function memory(r,run){
-   const v=version(r),basis=ref(r,run)
+ function memory(x,run){
+   const r=x.doc,v=version(r),{basis,label}=evidence(x,run)
    const text=run?run.inference:basis.quote
    memoryForm({scene:'review',scope:'knowledge',kind:'判断',basis,topic:(run?.question||r.question||v.title).slice(0,65),
-     raw:run?run.refs.map(p=>p.quote).join('\n\n'):text,rule:text.slice(0,250),except:run?.counter.slice(0,170)||'',
+     raw:run?run.refs.map(p=>p.quote).join('\n\n'):text,rawLabel:label,rule:clip(text,250),except:run?.counter.slice(0,170)||'',
      evidence:('知识收集 · '+v.title+' · v'+r.version+' · '+v.coverage+(run?' · 研读 '+run.at:'')).slice(0,320)},'note')
  }
  async function picker(x,call,compare,done,quote){
@@ -183,7 +206,8 @@ const Research=(()=>{
    if(a==='experiment')return x.actions.note(r.experiments.find(n=>n.id===k))
    if(a==='cite')return cite(r,k)
    if(x.v!==r.version||!safe(r))return
-   if(a==='remember')return memory(r,run)
+   if(k&&!run&&['remember','lab'].includes(a))throw Error('研读记录已变化，请重新核对。')
+   if(a==='remember')return memory(x,run)
    if(a==='lab')return exercise(x,run,call)
    if(a==='study'||a==='compare')return picker(x,call,a==='compare',done,quote)
    if(a==='method')return modal('<div class="stack"><h2>整理可复用方法</h2><small>仅保存为个人研究笔记，不会自动执行或加入记忆。</small>'+

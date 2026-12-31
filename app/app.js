@@ -267,7 +267,7 @@ function memoryForm(m={},mode='new'){
  const preset=m.scene||scene
  const src=m.sources||[]
  modal(`<div class="stack"><h2>${revision?'修订并重新送审':'记录一条长期记忆'}</h2>
- ${m.raw?`<details><summary>${mode==='chat'?'对话原文':mode==='note'?'笔记原文':'DSH 复盘初稿'} · 核对后再提交</summary><pre>${html(m.raw)}</pre></details>`:''}
+ ${m.raw?`<details><summary>${m.rawLabel?html(m.rawLabel):mode==='chat'?'对话原文':mode==='note'?'笔记原文':'DSH 复盘初稿'} · 核对后再提交</summary><pre>${html(m.raw)}</pre></details>`:''}
  ${src.length?`<div class="tip">依据　${src.map((p,i)=>html(m.sourceTitles?.[i]||getTask(p.id)?.title||p.id)+' v'+p.rev).join('、')}</div>`:''}
  <div class="duo">${revision||src.length||mode==='chat'||mode==='note'||m.basis?`<label>场景<p>${sc(preset)}</p></label>`:sceneInput('mscene',preset)}${select('kind','类别',S.kinds,m.kind||'经验')}</div>
  <div id="scopeSlot" ${preset==='review'?'':'hidden'}>${Review.scopeInput('memScope',m.scope||getTask(src[0]?.id)?.scope,!!(revision||m.basis||src.length))}</div>
