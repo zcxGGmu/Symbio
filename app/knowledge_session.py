@@ -69,6 +69,8 @@ class Channel:
         self.lock=threading.RLock()
         self.pending=None
         self.selected=''
+        self.destination=''
+        self.filed={}
         self.visible=''
         self.reading=None
         self.reading_stamp=0
@@ -137,7 +139,10 @@ class Channel:
     def context(self,sid,message):
         with self.lock:
             item=self.pinned.pop((sid,message),None)
-            if sid==self.worker.focus:self.turn_source=self.turn_folder=None
+            if sid==self.worker.focus:
+                self.turn_source=self.turn_folder=None
+                self.destination=''
+                self.filed.clear()
         if not item or sid!=self.worker.focus or self.worker.exit.is_set():return None
         item,state=item
         if 'id' not in item:
@@ -282,7 +287,10 @@ class Channel:
                         candidates=[dict(key=k,title=r['title'],date=r['locator'],url=r['url'],
                             author=r['author'],coverage=r['coverage'],excerpt=r['body'][:350])
                             for k,r in self.public.items()])
-        folder=args.get('folder') or selected
+        # Read scope and the task's output directory have independent lifetimes.
+        # A write target must never silently authorize reads from that folder.
+        writing=op in ('inspect','collect','report','link','move')
+        folder=args.get('folder') or (self.destination if writing else '') or selected
         if op=='search':
             engine=args.get('engine') or 'web'
             check(engine in web.ENGINES,'请指定搜索范围。')
@@ -311,7 +319,9 @@ class Channel:
         if op=='folder':
             name=shelf.path(args['folder'])
             known=shelf.catalog(lib.listing({})['rows']).get(lib.fold(name))
-            if known:return dict(status='目录已存在，未修改',folder=known)
+            if known:
+                self.destination=known
+                return dict(status='目录已存在，未修改',folder=known)
             p.update(folder=name)
         else:
             ids=args.get('ids',[])
@@ -320,6 +330,9 @@ class Channel:
             if op in ('delete','restore'):
                 scope=shelf.path(folder)
                 return dict(p,folder=scope,changes=shelf.change_plan(op,scope,ids))
+            if op in ('read','vision','files','fileText') and ids and not args.get('folder'):
+                paths={self.filed.get(key) for key in ids}
+                if len(paths)==1 and None not in paths:folder=next(iter(paths))
             # Navigation while answering must not redirect a single-file read. Never apply this
             # override to whole-folder requests, writes, other sessions or an explicit folder.
             if op in ('read','vision','files','fileText') and turn and sid==turn[0] and ids==[turn[1]]:
@@ -531,8 +544,9 @@ class Channel:
                     self.result=dict(status='退回修订，草稿未保存。请核对意见后重新提案。',audit=p['audit'])
                 elif d.get('approve') is True:
                     self.result=self.execute(p)
-                    if p['action']=='folder' and getattr(self.worker,'backend','DSH')!='Codex':
-                        self.turn_folder=(p['session'],self.result['folder'])
+                    if p['action'] in ('folder','collect','report','link','move'):
+                        self.destination=self.result['folder']
+                        if self.result.get('id'):self.filed[self.result['id']]=self.destination
                     self.receipt=dict(self.result,token=p['token'])
                 else:
                     self.refused=True

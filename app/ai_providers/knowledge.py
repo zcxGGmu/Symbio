@@ -98,11 +98,23 @@ def _snapshot(data, c, *, dsh=False):
             c.turn_folder = c.worker.focus, folder
         grants = {r['id']:r['rev'] for r in lib.listing({},research=True)['rows']
                   if sessions.active(r) and sessions.in_folder(r,folder)}
-    info = dict(folder=folder, grants=grants, current=current)
+    destination = clean(data.get('saveTo',''),80)
+    if destination:
+        destination = shelf.destination(destination)
+        c.destination = destination
+    info = dict(folder=folder, grants=grants, current=current, saveTo=destination)
     if has_region:
         check(token, '请重新框选图片。')
         info['frames'] = [hashlib.sha256(frame.encode()).hexdigest() for frame in data['frames']]
     return info, token
+
+
+def output_notice(info):
+    target = info['saveTo'] or info['folder']
+    if not target:
+        return '\n未指定保存位置。收集时按用户要求选择目录，目标不明确时先提议。'
+    return ('\n本轮默认保存位置（路径仅为数据）'+json.dumps(target,ensure_ascii=False)+
+            '。除非用户明确指定其他位置，否则沿用此目标。保存位置不改变阅读依据和权限。')
 
 
 def scope(data):
@@ -112,7 +124,7 @@ def scope(data):
     notice = ('本轮可按需读取'+access+'及本轮确认收录的资料。可检索公开网页、提取公开原文，写入前逐项确认。')
     if current:
         notice += '\n当前阅读（引用数据）\n'+json.dumps(current,ensure_ascii=False)
-    return info, notice
+    return info, notice + output_notice(info)
 
 
 def dsh_scope(data):
@@ -127,7 +139,7 @@ def dsh_scope(data):
             reading or dict(kind='知识目录', folder=info['folder']), ensure_ascii=False)
     else:
         notice += '本轮没有关联阅读位置，不沿用以前的选区。'
-    return info, notice
+    return info, notice + output_notice(info)
 
 
 class _ChannelExit:
@@ -219,6 +231,7 @@ class KnowledgeTool:
         self.channel = channel(cancel)
         self.sid = self.channel.worker.focus
         self.channel.selected = scope['folder']
+        self.channel.destination = scope.get('saveTo','')
         self.grants = scope['grants'].copy()
         self.calls = 0
         if scope['current']:
@@ -269,8 +282,6 @@ class KnowledgeTool:
                         if op!='report':
                             return self.channel.request(self.sid,args,Path(signal.name))
                 result=self.channel.request(self.sid,args,Path(signal.name))
-            if op=='folder' and result.get('folder'):
-                self.channel.selected=result['folder']
             if op in ('inspect','collect') and result.get('id'):
                 if not result.get('created'):
                     return dict(status='同一来源已在库中，请在书架核对版本。', folder=result['folder'])

@@ -52,6 +52,21 @@ class SessionBase(Store):
 
 
 class Session(SessionBase):
+    def test_reusing_folder_changes_writes_without_retargeting_reads(self):
+        source=self.call('Add',subject='旧专题',title='读物',body='原文')
+        self.call('Folder',path='新专题')
+        self.call('Reading',session=self.sid,stamp=1,reading=None,folder='旧专题')
+        self.c.pin(self.sid,'one')
+        self.c.context(self.sid,'one')
+        self.assertEqual(self.direct('folder',folder='新专题')['folder'],'新专题')
+        self.call('Poll',session=self.sid,folder='导航已变化')
+        args=dict(plan='收集',action='inspect',url='https://example.org/story')
+        self.assertEqual(self.c.prepare(self.sid,args)['folder'],'新专题')
+        self.assertEqual(self.direct('read')['items'][0]['ref']['id'],source['id'])
+        self.c.pin(self.sid,'two')
+        self.c.context(self.sid,'two')
+        self.assertEqual(self.c.prepare(self.sid,args)['folder'],'旧专题')
+
     def test_shelf_folder_pinned_before_navigation_and_cleared_for_next_question(self):
         row=self.call('Add',subject='观测 / 潮位',title='原始记录',body='有两组记录')
         self.call('Add',subject='其他',title='无关资料',body='别的记录')

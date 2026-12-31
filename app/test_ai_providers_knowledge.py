@@ -59,6 +59,23 @@ class KnowledgePanel(Store):
             self.assertEqual(self.panel('Open')['turns'], turns)
 
     def test_preview_bound_to_selection_and_folder_contents(self):
+        self.call('Folder',path='单独保存')
+        other=self.call('Add',subject='单独保存',body='不自动授权')
+        preview=self.panel('Preview',saveTo='单独保存')
+        self.assertIn('单独保存',preview['prompt'])
+        self.assertNotIn('不自动授权',preview['prompt'])
+        with self.assertRaisesRegex(ValueError,'预览'):
+            self.panel('Send',ticket=preview['ticket'],saveTo='记录')
+        def check_target(backend,route,prompt,*,timeout):
+            tool=backend.knowledge_tool
+            self.assertNotIn(other['id'],tool.grants)
+            args=dict(action='inspect',plan='查看',url='https://example.org/story')
+            self.assertEqual(tool.channel.prepare(tool.sid,args)['folder'],'单独保存')
+            return '已核对'
+        self.transport.side_effect=check_target
+        self.panel('Send',ticket=self.panel('Preview',saveTo='单独保存')['ticket'],saveTo='单独保存')
+
+    def test_selection_changes_invalidate_ticket(self):
         ticket = self.panel('Preview')['ticket']
         with self.assertRaisesRegex(ValueError, '预览'):
             self.panel('Send', ticket=ticket, reading=dict(self.reading, quote='第一次'))

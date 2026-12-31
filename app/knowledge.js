@@ -35,7 +35,7 @@ const Knowledge=(()=>{
  function open(zone,actions){
    if(current?.zone===zone&&$('kn'))return
    close()
-   const x=current={actions,zone,order:new Map(),orderEpoch:0,folders:[],folder:'',rows:[],q:'',filter:'全部',kind:'全部类型',tree:new Set(),tab:'主题',
+   const x=current={actions,zone,order:new Map(),orderEpoch:0,folders:[],folder:'',destination:'',rows:[],q:'',filter:'全部',kind:'全部类型',tree:new Set(),tab:'主题',
      size:17,width:217,pos:0,focus:false,side:true,drawer:false,seq:0,request:0}
    let saved={}
    try{saved=JSON.parse(localStorage.getItem(key(x)))||{}}catch{}
@@ -80,6 +80,17 @@ const Knowledge=(()=>{
    x.repo=KnowledgeRepo.create(x,{active:()=>x===current,call,read,shelf,render,layout,remember,button})
    $('knItems').oninput=e=>{
      if(e.target.hasAttribute('data-kr-filter'))x.repo.filter(e.target)
+   }
+   x.targetInfo=(reading,codex)=>{
+     const button=$('kdTarget'),access=$('kdAccess')
+     if(!button||!access)return
+     const folder=x.doc&&!reading?'':x.folder
+     const label=codex?(reading?'当前材料':folder?'当前目录':'本轮新增'):'本区知识库'
+     access.textContent='可读 · '+label
+     access.title=(codex?'Codex 仅按需读取本轮授权的资料和本轮新收录的资料':'DSH 可按需读取当前资料区的知识库')+'。点手掌预览本轮输入。'
+     const dest=x.destination||folder
+     button.textContent=(x.destination?'已固定 · ':'保存到 · ')+(dest||'由助手提议')+' ▾'
+     button.title='更改默认保存位置 · '+(dest||'由助手提议')+'。不改变当前阅读范围。'
    }
    x.reading=KnowledgeReading.connect(x,{call,active:()=>x===current,layout})
    KnowledgeDesk.connect(x,{call,button,active:()=>x===current,remember,
@@ -160,6 +171,24 @@ const Knowledge=(()=>{
    render(x)
    x.actions.filed?.(folder)
  }
+ async function chooseTarget(x){
+   const all=await call(x,'List',{q:''})
+   if(current!==x)return
+   const paths=new Set()
+   for(const path of [...all.folders.map(f=>f.path),...all.rows.flatMap(KnowledgeDesk.paths)])
+     KnowledgeDesk.expand({tree:paths},path)
+   const choices=[...paths].sort((a,b)=>a.localeCompare(b,'zh'))
+   modal('<div class="stack"><h2>保存位置</h2>'+
+     '<label>后续收集和新建文档的默认位置<select id="kdSaveTo"><option value="">跟随阅读目录 · 未选择时由助手提议</option>'+
+     choices.map(path=>'<option value="'+html(path)+'"'+(x.destination===path?' selected':'')+'>'+html(path)+'</option>').join('')+
+     '</select></label><small>选择目录后，切换阅读材料仍会保留此位置。离开知识收集或切换话题后解除固定。已发出的任务不受影响。</small>'+
+     '<small>指定保存位置不会授予读取权限。消息中明确指定的目录优先，写入前请核对完整路径。</small></div>',
+     '确定',()=>{
+       if(current!==x)throw Error('请回到原知识会话。')
+       x.destination=val('kdSaveTo')
+       x.reading.sync()
+     })
+ }
  function startCollection(x){
    const backend=Board.knowledgeCodex()?'Codex':'DSH'
    modal('<div class="stack"><h2>收集资料</h2>'+
@@ -184,6 +213,7 @@ const Knowledge=(()=>{
        const filtered=!!x.q
        clearTimeout(x.debounce)
        clear(x);x.request++;x.returnTo=null;x.drawer=false;$('kdPreview').hidden=true
+       x.destination=''
        x.folder=folder
        if(folder)KnowledgeDesk.expand(x,folder)
        render(x)
@@ -606,6 +636,7 @@ const Knowledge=(()=>{
      x.request++
      x.tree=new Set([...x.tree].map(folder=>rebase(folder)))
      x.folder=rebase(x.folder,doc?.id)
+     if(x.destination)x.destination=rebase(x.destination)
      if(x.returnTo?.folder)x.returnTo.folder=rebase(x.returnTo.folder,x.returnTo.id)
      for(const [,to] of res.moves)KnowledgeDesk.expand(x,to)
      if(res.destination)KnowledgeDesk.expand(x,res.destination)
@@ -628,6 +659,7 @@ const Knowledge=(()=>{
        x.request++
        for(const name of x.tree)if(gone(name))x.tree.delete(name)
        if(gone(x.folder))x.folder=''
+       if(gone(x.destination)){x.destination='';toast('固定的保存目录已移除。')}
        if(gone(x.returnTo?.folder||'')||res.changed.includes(x.returnTo?.id))x.returnTo=null
      }
      if(res.changed.includes(x.doc?.id)){
@@ -669,6 +701,7 @@ const Knowledge=(()=>{
    return {id:x.doc.id,version:x.v}
  }
  async function action(x,a,k,folder){
+   if(a==='target')return chooseTarget(x)
    if(a.startsWith('kv'))return x.media.action(a,k)
    if(a.startsWith('kt'))return x.topics.action(a,k)
    if(a.startsWith('kb'))return x.brief.action(a,k)
@@ -914,9 +947,10 @@ const Knowledge=(()=>{
  })
  function readingContext(){
    const reading=current?.reading.snapshot()||null
-   return {folder:current?.doc&&!reading?'':current?.folder||'',reading,
+   return {folder:current?.doc&&!reading?'':current?.folder||'',reading,saveTo:current?.destination||'',
      ...(reading?.region?{frames:current.reading.frames()}:{})}
  }
- return {open,close,organize,canOrganize,readingContext,confirming:()=>!!(current?.sending||current?.proposal),passage,reading:()=>current?.doc,start,
+ function resetDestination(){if(current){current.destination='';current.reading.sync()}}
+ return {resetDestination,open,close,organize,canOrganize,readingContext,confirming:()=>!!(current?.sending||current?.proposal),passage,reading:()=>current?.doc,start,
    select:(id,folder)=>start({id,folder}),saveArticle:()=>current?.editor?.save(),syncReading:()=>current?.reading.sync(),layout:()=>current&&layout(current),focus:()=>!!current?.focus}
 })()

@@ -150,8 +150,8 @@ const Board=(()=>{
    let extras=''
    if(k==='native'&&research()){
      const tools=!legacy()?'':returnButton()+control('extract','','整理成笔记')+control('reload','','重新连接 DSH','reload','only')
-     el.firstElementChild.innerHTML='<div class="rv-dsh-head">'+glyph('native',17)+'<b>自我复盘</b><span>知识收集 · '+(legacy()?'旧版 DSH':'AI 会话')+'</span>'+(!legacy()?'':'<i id="nativeLamp"></i>')+'<span id="rvFolderContext" class="rv-context" hidden></span><span id="kdLookup" role="status"></span></div><div class="panelTools">'+tools+control('expand',k,wide?'还原会话':'展开会话',wide?'fold':'expand','only')+'<button class="bc only" title="收起会话" aria-label="收起会话" data-rv="chat">'+glyph('cross')+'</button></div>'
-     Review.context?.()
+     el.firstElementChild.innerHTML='<div class="rv-dsh-head">'+glyph('native',17)+'<b>知识收集</b><span>'+(legacy()?'旧版 DSH':'AI 会话')+'</span>'+(!legacy()?'':'<i id="nativeLamp"></i>')+'<span id="rvFolderContext" class="rv-context" hidden></span>'+(legacy()?'':'<span id="kdAccess"></span><button id="kdTarget" data-kn="target" type="button">保存到 ▾</button>')+'<span id="kdLookup" role="status"></span></div><div class="panelTools">'+tools+control('expand',k,wide?'还原会话':'展开会话',wide?'fold':'expand','only')+'<button class="bc only" title="收起会话" aria-label="收起会话" data-rv="chat">'+glyph('cross')+'</button></div>'
+     Review.context?.();Knowledge.syncReading()
      return
    }
    const name=k==='native'?(legacy()?'旧版 DSH':'AI 会话'):keyTitle(k)

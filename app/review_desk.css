@@ -263,3 +263,15 @@
  --mp-stop:var(--accent);--mp-track:var(--line);--mp-fill:var(--accent);--mp-thumb:var(--ink);
  --mp-outline:var(--accent);--mp-scroll:var(--soft)
 }
+
+/* The read grant and the proposed write destination remain visible together. */
+.kn-mode #p-native .rv-dsh-head #kdAccess{font-size:var(--fs-12);color:var(--sub)}
+.kn-mode #p-native .rv-dsh-head #kdTarget{
+ flex:0 1 auto;min-width:90px;max-width:32vw;display:block;text-overflow:ellipsis;overflow:hidden;
+ font-size:var(--fs-12);color:var(--accent);background:var(--pale);border:1px solid var(--accent-line);
+ border-radius:8px;box-shadow:none;padding:4px 9px
+}
+.kn-mode #p-native .rv-dsh-head #kdTarget:hover{background:var(--muted-bg)}
+@media(max-width:700px){
+ .kn-mode #p-native .rv-dsh-head:has(#kdTarget)>:is(svg,b,span:first-of-type){display:none}
+}

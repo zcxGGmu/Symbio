@@ -123,6 +123,7 @@ const KnowledgeReading=(()=>{
        file:file?.file,region,page:Number(node.dataset?.page)||undefined,quote:section?.quote,offset:section?.offset,unit:section?.unit,truncated:section?.truncated}:null
      // Each shared turn binds the reading directly to its preview and send.
      snapshot=reading
+     x.targetInfo?.(reading,codex)
      if(unified(sid)){pending=0;retry=false;return}
      // A directory is also a question target. Never downgrade a paused, draft
      // or obsolete document to a broader directory context.

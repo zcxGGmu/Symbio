@@ -576,11 +576,21 @@
    await click('#rvFileRows .rv-leaf[data-value="'+original+'"]')
    await until(()=>Knowledge.readingContext().reading?.id===original&&$('knBody')?.textContent.includes('第二次两厘米'),'read collected source')
    assert(inFolder(path)&&!$('kdReading').hidden,'source remains selected in Codex')
+   await click('#kdTarget')
+   $('kdSaveTo').value='潮汐复测'
+   await click('#ok')
+   assert(Knowledge.readingContext().saveTo==='潮汐复测'&&Knowledge.readingContext().reading.id===original&&
+     $('kdAccess').textContent.includes('当前材料'),'pin a separate write target without expanding access')
    await snapshot('collected')
    const report=files().find(f=>f.textContent.includes('两次潮位对照')).dataset.value
    await showFiles()
    await click('#rvFileRows .rv-leaf[data-value="'+report+'"]')
    await until(()=>Knowledge.readingContext().reading?.id===report,'report open')
+   assert(Knowledge.readingContext().saveTo==='潮汐复测','destination independent of navigation')
+   await click('#kdTarget')
+   $('kdSaveTo').value=''
+   await click('#ok')
+   assert(!Knowledge.readingContext().saveTo&&$('kdTarget').textContent.includes(path),'release target to follow reading')
    checkDiagram($('knPage'))
    q('#knPage '+diagram).scrollIntoView({block:'center'})
    await snapshot('illustrated')

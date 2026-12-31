@@ -118,7 +118,10 @@ const AiPanel=(()=>{
    render(s)
    try{
      const v=await call(s,op,op==='Open'?{catalog:true}:data)
-     if(version===s.version||s.saving)update(s,v)
+     if(version===s.version||s.saving){
+       if(s===visible&&s.scene==='knowledge'&&s.view&&s.view.id!==v.id)Knowledge.resetDestination()
+       update(s,v)
+     }
    }catch(e){
      if(version===s.version||s.saving){s.error=e.message;s.view=null}
    }finally{
@@ -343,9 +346,9 @@ const AiPanel=(()=>{
    if(!data||s.job)return
    if(s.scene==='knowledge'){
      const now=Knowledge.readingContext()
-     if(data.folder!==now.folder||JSON.stringify(data.reading)!==JSON.stringify(now.reading)){
+     if(data.folder!==now.folder||data.saveTo!==now.saveTo||JSON.stringify(data.reading)!==JSON.stringify(now.reading)){
        dismiss(s)
-       toast('当前目录、原文或选段已变化，请核对后重新发送。')
+       toast('阅读范围或保存位置已变化，请核对后重新发送。')
        return
      }
    }
