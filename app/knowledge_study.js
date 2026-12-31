@@ -38,7 +38,7 @@ const Research=(()=>{
  }
  function runView(r,run,b){
    const valid=run.current
-   return `<div class="ks-run"><div class="kn-caption">${valid?'研读记录 · 引文已逐字匹配，结论待核':'历史记录 · 依据已变更，暂停复用'}</div>
+   return `<div class="ks-run"><div class="kn-caption">${valid?(run.bridge?'跨领域推演 · 假设待验证':'研读记录 · 引文已逐字匹配，结论待核'):'历史记录 · 依据已变更，暂停复用'}</div>
    <h2>${html(run.question)}</h2>
    <small>${html(run.model)}　·　${html(run.at.slice(0,16).replace('T',' '))}　·　${run.refs.length} 段材料</small>
    ${run.claims.map(c=>{
@@ -47,7 +47,8 @@ const Research=(()=>{
        <div class="ks-pair"><div><small>作者主张或观察</small><p>${html(c.claim)}</p></div><div><small>证据边界</small><p>${html(c.limit)}</p></div></div>
        <blockquote>${html(c.quote)}</blockquote>${b('cite','原文 v'+p.version+' · 第 '+p.line+' 行 · '+p.coverage,'file',run.id+':'+c.index)}</section>`
    }).join('')}
-   <div class="ks-findings">${[['inference','模型推断'],['counter','反例与变量'],['test','最小实验']].map(([k,title])=>'<div><small>'+title+'</small><p>'+html(run[k])+'</p></div>').join('')}</div>
+   <div class="ks-findings">${[['inference',run.bridge?'迁移假设':'模型推断'],['counter','反例与变量'],['test','最小实验']].map(([k,title])=>'<div><small>'+title+'</small><p>'+html(run[k])+'</p></div>').join('')}</div>
+   ${valid&&run.bridge?b('bridgeTask','转为验证任务','next',run.id,'kn-primary'):''}
    ${valid?b('lab','交给 Agent 实测','next',run.id)+b('remember','提炼记忆候选','rules',run.id):''}</div>`
  }
  function comparisons(r,b){
@@ -180,14 +181,17 @@ const Research=(()=>{
    }
    if(compare&&others.length)$('ksMore').selectedIndex=1
  }
- function confirmRead(x,r,d,p,call,done){
+ function confirmRead(x,r,d,p,call,done,back){
    modal(`<div class="stack"><h2>核对本轮深读</h2>
+     ${back?'<button type="button" id="ksBackDraft">返回本机草稿</button>':''}
      <p>${d.backend==='codex'?'Codex':'DSH'} · ${p.ticket?html(p.runtime.model)+' · '+html(p.runtime.host)+' · 单轮请求 1 次，可能产生费用。':html(p.runtime.error)}</p>
      <p>只发送下方指令与所选材料。模型回答保留为研读记录，不会自动写入记忆。</p>
      <details><summary>系统指令</summary><pre>${html(p.instructions)}</pre></details>
      <pre>${html(p.prompt)}</pre><small id="ksProgress">来源变化后需要重新预览。</small></div>`,
      p.ticket?'确认并深读一次':'',async()=>{
        const progress=$('ksProgress')
+       const previous=$('ksBackDraft')
+       if(previous)previous.disabled=true
        progress.textContent=(d.backend==='codex'?'Codex':'DSH')+' 正在研读，关闭窗口不会取消本次请求。'
        try{
          const result=await call(x,'Study',{...d,ticket:p.ticket})
@@ -199,7 +203,9 @@ const Research=(()=>{
          await done(x,r)
          toast('研读结果已存本机，请核对引文和结论。')
        }catch(e){if(progress.isConnected)progress.textContent=e.message;throw e}
+       finally{if(previous)previous.disabled=false}
      })
+   if(back)$('ksBackDraft').onclick=back
  }
  function action(x,a,k,call,done,update,quote){
    const r=x.doc,run=k?currentRun(r,k):null
@@ -208,11 +214,15 @@ const Research=(()=>{
    if(x.v!==r.version||!safe(r))return
    if(k&&!run&&['remember','lab'].includes(a))throw Error('研读记录已变化，请重新核对。')
    if(a==='remember')return memory(x,run)
+   if(a==='bridgeTask'){
+     if(!run?.bridge)throw Error('请重新核对推演来源。')
+     return KnowledgeBridge.task(x,r,run,call)
+   }
    if(a==='lab')return exercise(x,run,call)
    if(a==='study'||a==='compare')return picker(x,call,a==='compare',done,quote)
    if(a==='method')return modal('<div class="stack"><h2>整理可复用方法</h2><small>仅保存为个人研究笔记，不会自动执行或加入记忆。</small>'+
      steps.map((s,i)=>field('ksStep'+i,s,r.method?.[i]||'',3,'','text',3000)).join('')+'</div>','保存方法',
      ()=>update(x,{method:steps.map((_,i)=>val('ksStep'+i))}))
  }
- return {tools,views,action}
+ return {tools,views,action,confirmRead}
 })()

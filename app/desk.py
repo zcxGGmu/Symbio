@@ -183,7 +183,11 @@ def save(d,restored=None,*,store=None):
         # Keep the question local, separate from the exact evidence pointer and draft prompt.
         if not old and t.get('basis',{}).get('kind')=='knowledge':
             import knowledge
-            t['sourceQuestion']=knowledge.read(t['basis']['id']).get('question','')
+            doc=knowledge.read(t['basis']['id'])
+            t['sourceQuestion']=doc.get('question','')
+            if t['basis'].get('run'):
+                import knowledge_study
+                t['sourceQuestion']=knowledge_study.run_for(doc,t['basis']['run'],strict=True)['question']
         elif 'sourceQuestion' in old:
             t['sourceQuestion']=old['sourceQuestion']
     if scene=='media':

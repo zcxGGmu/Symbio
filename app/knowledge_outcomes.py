@@ -19,6 +19,10 @@ def material(d):
     check(type(d['rev']) is int and type(d['version']) is int and d['version'] == row['version'] and
           row['state'] not in ('已撤回', '已忽略') and not version.get('origin', {}).get('archive'),
           '请打开有效材料的当前版本。')
+    if d.get('run'):
+        run=study.run_for(row,d['run'],strict=True)
+        check(run.get('bridge'),'请从跨领域推演选择验证依据。')
+        return study.bind(dict(study.pointer(row),run=run['id']),strict=True)
     ref = dict(study.pointer(row), kind='knowledge', quote=clean(d['quote'], 3200), offset=d.get('offset'))
     return study.bind(ref, strict=True)
 
@@ -28,6 +32,7 @@ def source_key(basis):
 
 
 def location(basis):
+    if basis.get('run'):return source_key(basis)+'跨领域推演 · '+basis['title'][:160]
     return source_key(basis) + f"第 {basis['line']} 行 · {basis['title'][:160]}"
 
 
@@ -120,6 +125,7 @@ def action(d):
         root = hub.identity()
         if d['op'] == 'knowledgeOutcomePreview':
             basis = material(d)
+            check(not basis.get('run') or d['target']=='task','推演只能转为验证任务。')
             record, lines = prepare(d, basis, zone)
             ticket = secrets.token_hex(16)
             if len(PENDING) >= 32:

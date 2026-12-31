@@ -400,6 +400,9 @@ def from_daily(d):
 def action(d):
     check(d['scene']=='review','请进入个人复盘。')
     op=d['op']
+    if op in ('knowledgeBridge','knowledgeBridgeSave'):
+        import knowledge_bridge
+        return knowledge_bridge.action(d)
     if op in ('knowledgeDecisionList','knowledgeDecisionRead','knowledgeDecisionTrial','knowledgeDecisionCreate',
               'knowledgeDecisionRate','knowledgeDecisionRevise'):
         import knowledge_decisions

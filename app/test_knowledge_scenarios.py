@@ -64,6 +64,7 @@ def run():
          patch.object(native_host,'open_frame',side_effect=ValueError('离线练习')), \
          patch.object(dsh,'catalog',offline_catalog), \
          patch('knowledge_assets.schedule'), patch('news_sources.download',side_effect=AssertionError('offline')), \
+         patch.object(desk.engine,'profile',return_value=(dict(info=dict(model='离线演练',host='本机')), '离线预览')), \
          patch.object(desk.engine,'generate',side_effect=AssertionError('offline')), \
          server.ThreadingHTTPServer(('127.0.0.1',0),server.Local) as http:
         seed_radar()

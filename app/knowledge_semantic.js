@@ -9,13 +9,14 @@ const KnowledgeSemantic=(()=>{
      '<small>仅在本机对照当前正文。相关片段可能持相反观点，不计入原文证据。'+
      (source.series?'只查专题目录以外的材料。':'')+'保留线索不会移动原件或更改会话范围。</small>'+
      '<details><summary>本区全文索引</summary><p>首次查找会在本机分段，以后只更新变动的资料。段落位置、词语和可用的句向量只在本区缓存，不随备份迁移。清除后下次查找会重新建立。</p>'+btn('clear','清除本区索引')+'</details>'+
-     '<div id="ksHits" class="stack" aria-live="polite"></div></div>')
+     '<div id="ksPair"></div><div id="ksHits" class="stack" aria-live="polite"></div></div>')
    const root=$('ks'),out=$('ksHits')
    const alive=()=>$('pop').open&&root===$('ks')&&x.zone===practice&&$('kn')
+   const pair=KnowledgeBridge.connect(x,call,source,alive)
    let scope,rows=[],seq=0
    function snippet(v,j){
      return '<div data-snippet="'+j+'"><blockquote>'+html(v.quote)+'</blockquote>'+
-       '<small>第 '+v.line+' 行 · '+html(v.reasons.join('　·　')||'来自你的选择')+'</small> '+btn('locate','定位原句')+'</div>'
+       '<small>第 '+v.line+' 行 · '+html(v.reasons.join('　·　')||'来自你的选择')+'</small> '+btn('locate','定位原句')+' '+btn('pair','加入推演')+'</div>'
    }
    function card(r,i){
      const kept=r.choice==='keep',hidden=r.choice==='hide'
@@ -76,6 +77,7 @@ const KnowledgeSemantic=(()=>{
        if(!r)return
        const group=b.closest('[data-snippet]')
        const passage=r.passages[Number(group?.dataset.snippet||0)]
+       if(op==='pair')return pair.add(r,passage,scope.query||'')
        if(op==='locate'||op==='read'){
          if(x.doc&&KnowledgeEditor.hasDraft(x.zone,x.doc.id)||x.topics?.hasDraft())throw Error('请先保存当前草稿。')
          const current=await call(x,'SemanticVerify',{...scope,target:ptr(r),key:r.key,offset:passage.offset,quote:passage.quote})

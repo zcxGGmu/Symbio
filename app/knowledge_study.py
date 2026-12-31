@@ -57,6 +57,11 @@ def prepare(d):
     question=clean(d['question'],300)
     parts=d['parts']
     check(question and isinstance(parts,list) and 1<=len(parts)<=4,'请填写问题并选择 1 至 4 段原文。')
+    if d.get('bridge'):
+        import knowledge_bridge
+        bridge=knowledge_bridge.checked(d)
+        check(bridge['refs'][0]['id']==primary['id'],'请核对当前材料。')
+        parts=bridge['refs']
     refs=[]
     inputs=[]
     for i,p in enumerate(parts,1):
@@ -67,9 +72,11 @@ def prepare(d):
         refs.append(ref)
         inputs.append(dict(index=i,title=ref['title'],coverage=ref['coverage'],text=ref['quote']))
     prompt=PROMPT+json.dumps(dict(question=question,materials=inputs),ensure_ascii=False,indent=2)
+    if d.get('bridge'):prompt=knowledge_bridge.PROMPT+prompt
     check(len(prompt)<=12000,'本轮材料过长，请缩短选段。')
     context=dict(op='knowledgeStudy',scene='review',practice=desk.ZONE.practice,
                  rev=primary['rev'],refs=refs,promptRev=1)
+    if d.get('bridge'):context.update(bridge=bridge['signature'],promptRev=2)
     check(d.get('backend','dsh') in ('codex','dsh'),'请选择研读后端。')
     if d.get('backend')=='codex':
         from ai_providers.codex import MODELS
@@ -115,6 +122,7 @@ def study(d):
             return dict(invalid=True,raw=raw[:30000])
         run=dict(id=desk.uid(),at=library.now(),question=question,model=trace.get('model',''),
                  refs=context['refs'],promptRev=context['promptRev'],**result)
+        if d.get('bridge'):run['bridge']=True
         item.setdefault('runs',[]).append(run)
         if item['state'] in ('收件箱','稍后'):item['state']='研读中'
         library.commit(item)
@@ -124,6 +132,7 @@ def study(d):
 def run_for(item,key, *, strict=False):
     run=next((r for r in item.get('runs',[]) if r['id']==ident(key)),None)
     check(run,'找不到研读记录。')
+    if run.get('bridge'):strict=True
     for ref in run['refs']:
         excerpt(source(ref,strict=strict),ref['quote'],ref['offset'])
     return run

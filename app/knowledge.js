@@ -1034,7 +1034,7 @@ const Knowledge=(()=>{
    layout(x);remember(x)
    const r=x.doc
    if(!r)return
-   if(['study','compare','lab','experiment','remember','cite','method'].includes(a)){
+   if(['bridgeTask','study','compare','lab','experiment','remember','cite','method'].includes(a)){
      return Research.action(x,a,k,call,async(x,r)=>{
        if(x===current&&x.doc?.id===r.id){
          await read(x,r.id);await list(x)

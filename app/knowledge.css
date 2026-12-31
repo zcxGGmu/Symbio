@@ -736,3 +736,7 @@ body.kn-mode {--muted:var(--sub);--paper:var(--base);--wash:var(--bg);--tint:var
 #ks [data-snippet] pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:30vh;overflow:auto;line-height:1.65;padding:12px;background:var(--base);border-radius:10px}
 #ks [data-snippet] button{height:auto;font-size:var(--fs-12);padding:3px 8px}
 #ks details summary{cursor:pointer;margin-block:7px}
+#ksPair{background:var(--pale);padding:10px 12px;border-radius:12px;overflow-wrap:anywhere}
+#ksPair div{display:flex;align-items:center;justify-content:space-between;gap:10px}
+#ksPair button{margin:4px 4px 0 0;height:auto;min-height:28px;flex-shrink:0}
+#kbPairEdit p,#kbPairReview blockquote{white-space:pre-wrap;overflow-wrap:anywhere}
