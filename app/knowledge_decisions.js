@@ -8,7 +8,7 @@ const KnowledgeDecisions=(()=>{
  const valid=r=>r.trials.filter(a=>a.valid&&!a.previous)
  const patterns=r=>r.patterns.map(p=>'<section class="krx-gap kj-warn"><b>'+p.count+' 次反例有共同条件</b><p>'+html(p.condition)+'</p><small>'+
    (p.support?'同一条件也有 '+p.support+' 次支持。请检查其他变量。':'可考虑补充适用条件，再做一轮对照。')+'共同出现不能证明因果。</small></section>').join('')
- function connect(x,{call,live}){
+ function connect(x,{call,live,reflection}){
    const request=(name,d)=>call(x,'Decision'+name,d)
    let ticket=0
    async function badge(){
@@ -143,6 +143,8 @@ const KnowledgeDecisions=(()=>{
      }
      async function reflect(unit='month',month){
        const n=++requestId
+       await reflection()
+       if(!here()||n!==requestId)return
        const result=await call(x,'Reflection',{unit,month})
        if(!here()||n!==requestId)return
        report=result

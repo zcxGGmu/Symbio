@@ -75,7 +75,7 @@ const KnowledgeResearch=(()=>{
        try{
          guard()
          if(op==='radar')await x.radar.show(entry.series)
-         if(op==='semantic')await KnowledgeSemantic.open(x,call,scope,()=>show(entry.id,coverage),async()=>{await refresh();guard();await show(entry.id)})
+         if(op==='semantic')await x.semantic(scope,()=>show(entry.id,coverage),async()=>{await refresh();guard();await show(entry.id)})
          if(op==='progress')await progress(entry,scope)
          if(op==='coverage')await show(entry.id,true)
          if(op==='link'){

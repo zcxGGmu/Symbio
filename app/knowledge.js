@@ -13,6 +13,35 @@ const Knowledge=(()=>{
  const snap=x=>x.doc.versions[x.v-1]
  const key=x=>'symbio.research.v1.'+x.zone
  let current
+ // A lost local script during startup should not force a reload of unsaved work.
+ // Only retry the packaged files requested by the current action. Never replay an API call.
+ const components=new Map([
+   ['/knowledge_semantic.js',()=>typeof KnowledgeSemantic!=='undefined'],
+   ['/knowledge_bridge.js',()=>typeof KnowledgeBridge!=='undefined'],
+   ['/knowledge_decisions.js',()=>typeof KnowledgeDecisions!=='undefined'],
+   ['/knowledge_reflection.js',()=>typeof KnowledgeReflection!=='undefined']
+ ])
+ const loading=new Map()
+ function ensure(src){
+   const ready=components.get(src)
+   if(ready())return
+   if(!loading.has(src))loading.set(src,new Promise((resolve,reject)=>{
+     const script=document.createElement('script')
+     script.src=src
+     script.onload=script.onerror=()=>{
+       script.remove()
+       if(ready())resolve()
+       else reject(Error('本机知识组件加载中断，请再点一次。'))
+     }
+     document.head.append(script)
+   }).finally(()=>loading.delete(src)))
+   return loading.get(src)
+ }
+ async function recover(x,...files){
+   const panel=$('pop').open&&$('content').firstElementChild,request=x.request
+   await Promise.all(files.map(ensure))
+   return current===x&&request===x.request&&panel===($('pop').open&&$('content').firstElementChild)
+ }
  function remember(x){
    if(current!==x)return
    const page=$('knPage')
@@ -86,7 +115,19 @@ const Knowledge=(()=>{
    }
    x.sharing=()=>KnowledgeSharing.open(x,call)
    x.rules=folder=>KnowledgeRules.open(x,call,folder,()=>refreshRules(x))
-   if(typeof KnowledgeDecisions!=='undefined')x.decisions=KnowledgeDecisions.connect(x,{call,live:()=>current===x})
+   x.semantic=async(...args)=>{
+     if(await recover(x,'/knowledge_semantic.js','/knowledge_bridge.js'))return KnowledgeSemantic.open(x,call,...args)
+   }
+   const decisions=()=>KnowledgeDecisions.connect(x,{call,live:()=>current===x,
+     reflection:()=>ensure('/knowledge_reflection.js')})
+   x.decisions=typeof KnowledgeDecisions!=='undefined'?decisions():{
+     badge(){if($('kjBadge'))$('kjBadge').textContent='决策复盘 · 重试'},
+     async open(focus){
+       if(!await recover(x,'/knowledge_decisions.js'))return
+       x.decisions=decisions()
+       return x.decisions.open(focus)
+     }
+   }
    if(typeof KnowledgeRadar!=='undefined')x.radar=KnowledgeRadar.connect(x,{call,live:()=>current===x,refresh:()=>refreshFeed(x)})
    if(typeof KnowledgeResearch!=='undefined')x.research=KnowledgeResearch.connect(x,{call,live:()=>current===x,refresh:()=>refreshFeed(x)})
    x.tasks=typeof KnowledgeTasks==='undefined'?null:KnowledgeTasks.connect(x,{call,active:()=>current===x,
@@ -817,7 +858,7 @@ const Knowledge=(()=>{
    if(a==='rules')return x.rules(k||x.folder)
    if(a==='decisions')return x.decisions.open()
    if(a==='radar')return x.radar.show()
-   if(a==='semantic')return KnowledgeSemantic.open(x,call,x.doc?ptr(x.doc):{})
+   if(a==='semantic')return x.semantic(x.doc?ptr(x.doc):{})
    if(a==='research')return x.research.show(k)
    if(a==='plans')return x.plans.open(k)
    if(a==='tasks')return x.tasks.open(k)
@@ -1035,6 +1076,7 @@ const Knowledge=(()=>{
    const r=x.doc
    if(!r)return
    if(['bridgeTask','study','compare','lab','experiment','remember','cite','method'].includes(a)){
+     if(a==='bridgeTask'&&(!await recover(x,'/knowledge_bridge.js')||x.doc!==r))return
      return Research.action(x,a,k,call,async(x,r)=>{
        if(x===current&&x.doc?.id===r.id){
          await read(x,r.id);await list(x)

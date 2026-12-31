@@ -7,13 +7,29 @@ async function run(){
  const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||undefined})
  const page=await browser.newPage({viewport:{width:Number(process.env.SYMBIO_SCENARIO_WIDTH)||1420,height:940}})
  const errors=[]
+ const simulateDrop=process.env.SYMBIO_TEST_DROP_SCRIPTS==='1'
+ const dropped=new Set(),expectedFailures=new Set(),attempts=new Map()
+ const paths=['/knowledge_bridge.js','/knowledge_semantic.js','/knowledge_decisions.js','/knowledge_reflection.js']
  page.setDefaultTimeout(9000)
  page.on('requestfailed',r=>{
+   if(expectedFailures.delete(r))return
    if(r.resourceType()==='script')errors.push(new URL(r.url()).pathname+' '+r.failure()?.errorText)
  })
  page.on('pageerror',e=>{console.error(e);errors.push(e.message)})
  page.on('dialog',async d=>{if(d.type()==='alert')errors.push(d.message());await d.accept()})
- await page.route('**/*',r=>new URL(r.request().url()).origin===origin?r.continue():r.abort())
+ await page.route('**/*',r=>{
+   const request=r.request(),url=new URL(request.url())
+   if(url.origin!==origin)return r.abort()
+   if(paths.includes(url.pathname)){
+     attempts.set(url.pathname,(attempts.get(url.pathname)||0)+1)
+     if(simulateDrop&&!dropped.has(url.pathname)){
+       dropped.add(url.pathname)
+       expectedFailures.add(request)
+       return r.abort('connectionreset')
+     }
+   }
+   return r.continue()
+ })
  const q=s=>page.locator(s).first(),click=s=>q(s).click(),wait=s=>q(s).waitFor()
  const shot=async name=>{if(process.env.SYMBIO_TEST_SHOTS)await page.screenshot({path:path.join(process.env.SYMBIO_TEST_SHOTS,name+'.png')})}
  const api=(op,data={})=>page.evaluate(([op,data])=>api(op,{scene:'review',...data},true),[op,data])
@@ -294,6 +310,9 @@ async function run(){
    await wait('#kjMain:has-text("从验收回访带入")')
    await close()
    console.log('OK: monthly summary → previous and current quarters → proof → judgment → bring a trial into review')
+   for(const src of paths)assert.equal(attempts.get(src),simulateDrop?2:1,src)
+   assert.equal(expectedFailures.size,0)
+   if(simulateDrop)console.log('OK: recovered each interrupted local script exactly once')
    assert.deepEqual(errors,[])
  }catch(e){
    await shot('failure')
