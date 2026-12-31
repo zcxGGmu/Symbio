@@ -262,7 +262,7 @@ function handleMail(a,k){
    await sync();if(a==='accept')edit(getTask(h.id));else mail()
  })
 }
-function memoryForm(m={},mode='new'){
+function memoryForm(m={},mode='new',{stay=false}={}){
  const revision=mode==='revise'
  const preset=m.scene||scene
  const src=m.sources||[]
@@ -285,7 +285,7 @@ function memoryForm(m={},mode='new'){
    if(revision)await api('decide',{...data,...ptr(m),status:'候选',note:val('mnote'),rebase:$('rebase')?.checked})
    else await api('propose',{...data,...(mode==='task'?{task:src[0].id,rev:src[0].rev}:{sources:src,pattern:m.pattern,observationRevision:m.observationRevision})})
    await sync()
-   if(!BookDesk.active()){dirty=false;scene=data.scene;rules()}
+   if(!stay&&!BookDesk.active()){dirty=false;scene=data.scene;rules()}
    toast('已保存候选，批准后才会用于起草')
  })
  if($('mscene'))$('mscene').onchange=()=>$('scopeSlot').hidden=val('mscene')!=='review'

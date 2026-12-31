@@ -95,6 +95,8 @@ const KnowledgeResearch=(()=>{
          if(op==='write')await x.topics.choose('',entry.series)
          if(op==='toggle'&&confirm(entry.archived?'恢复此专题？':'归档后仍保留目录、长文和历史，不会停止独立设置的跟踪。')){
            await call(x,'ResearchSave',{id:entry.id,rev:entry.rev,toggle:true,confirm:true})
+           guard()
+           await x.brief?.checkFollowups(true)
            await show()
          }
          if(['chat','folder','read','follow'].includes(op)){
@@ -174,7 +176,7 @@ const KnowledgeResearch=(()=>{
        field('krxNew','新目录路径','',0,'可用 / 分层','text',80)+
        field('krxFacets','研究方向或关键词 · 选填，每行一个，最多 12 个',(t?.facets||[]).join('\n'),3,'风速\n测量误差','text',1211)+
        field('krxDue','下次复查 · 选填',t?.due||'',0,'','date')+
-       '<small>专题按目录及子目录汇集资料。修改关联不会移动已有长文或开启自动收集。复查日期仅在专题列表提示。'+(t?.archived?'保存编辑会恢复本专题。':'')+'</small></div>',
+       '<small>专题按目录及子目录汇集资料。修改关联不会移动已有长文或开启自动收集。到期后，专题列表和今日收集的个人知识助手都会提示。'+(t?.archived?'保存编辑会恢复本专题。':'')+'</small></div>',
        '确认保存专题',async()=>{
          guard()
          const createFolder=$('krxFolder').selectedIndex===$('krxFolder').options.length-1
@@ -185,7 +187,7 @@ const KnowledgeResearch=(()=>{
            directory:dirs.get(folder)||null,member,createFolder,confirm:true,facets:val('krxFacets').split(/\n/).map(v=>v.trim()).filter(Boolean)}
          const result=await call(x,'ResearchSave',data)
          guard()
-         await refresh()
+         await Promise.all([refresh(),x.brief?.checkFollowups(true)])
          await show(result.id)
        })
      const f=$('krxFolder')

@@ -4,23 +4,11 @@ const KnowledgeBrief=(()=>{
  const themes=['sky','sea','iris','sand']
  const text=(s,n)=>s.length>n?s.slice(0,n)+'…':s
  const chip=(str,style='')=>'<span class="kb-chip '+style+'">'+html(str)+'</span>'
- // Review the live shelf even when the most recent feed issue is from yesterday.
- function reminders(rows,today){
-   const items=[]
-   for(const r of rows){
-     if(r.trashed||['已撤回','已忽略'].includes(r.state))continue
-     const due=r.reviewAt&&r.reviewAt<=today?r.reviewAt:''
-     if(!r.pending&&!due)continue
-     const reason=[r.pending&&'v'+r.pending+' 待核',due&&(due===today?'今天复查':due+' 到期')].filter(Boolean).join(' · ')
-     items.push({id:r.id,title:r.title,reason,pending:!!r.pending,due})
-   }
-   return items.sort((a,b)=>Number(b.pending)-Number(a.pending)||
-     Number(!a.due)-Number(!b.due)||a.due.localeCompare(b.due))
- }
- function connect(x,{call,button,live,reset,render,list,read,status}){
+ function connect(x,{call,button,live,reset,render,list,read,status,compare}){
    const review=typeof KnowledgeSuggestions==='undefined'?null:KnowledgeSuggestions.connect(x,{call,button,ready:()=>ready(),issue:()=>data,load,list})
-   let data,seq=0,topic='',state='待挑选',limit=0,query='',reviewLimit=3
+   let data,seq=0,topic='',state='待挑选',limit=0,query=''
    const ready=()=>live()&&x.briefHome&&!x.doc&&!x.folder&&!x.q
+   const followup=KnowledgeFollowup.connect(x,{call,button,live,ready,read,compare})
    const topics=()=>Object.keys(x.status.config.focus.topics)
    const tone=t=>themes[topics().indexOf(t)]||themes[0]
    const tag=t=>chip(t,tone(t))
@@ -63,16 +51,6 @@ const KnowledgeBrief=(()=>{
      return all.slice(0,n).map(card).join('')+(n<all.length?button('kbMore','再看 '+Math.min(12,all.length-n)+' 份 · 剩余 '+(all.length-n),'','', 'kb-more'):'')+
      (all.length?'':`<p class="kb-empty">${x.status.running?'正在检查公开来源，完成后会更新本页。':data.items.length?'此筛选下没有材料，试试其他专题或状态。':!x.status.enabled?'自动收集已暂停。可立即检查一次，或在订阅中启用。':'本期暂无新增匹配。可查看收集明细和订阅设置。'}</p>`)
    }
-   function reminderList(){
-     const items=reminders(x.rows,Review.stamp())
-     if(!items.length)return ''
-     const more=items.length-reviewLimit
-     return '<section class="kb-reminders" aria-label="今天要复查"><div class="kb-row"><strong>今天要复查 · '+items.length+
-       ' 份</strong><small>打开原文核对新版，或在「整理」中调整复查日</small></div>'+
-       items.slice(0,reviewLimit).map(i=>'<button type="button" data-kn="kbRead" data-value="'+html(i.id)+'" title="'+html(i.title)+'">'+
-         '<span>'+html(i.title)+'</span><small>'+html(i.reason)+'　›</small></button>').join('')+
-       (more>0?button('kbMoreReviews','再看 '+Math.min(more,20)+' 份 · 还剩 '+more):'')+'</section>'
-   }
    function page(){
      if(!ready())return
      const host=$('knPage')
@@ -90,7 +68,7 @@ const KnowledgeBrief=(()=>{
        <small>${s.running?'检查中':!s.enabled?'自动收集已暂停':s.config.hours===24?'每天 08:00':'每 '+s.config.hours+' 小时'}　${data.at?'本期更新于 '+html(data.at.slice(11,16)):''}</small>
        ${button('kbDetails',err?err+' 个来源异常 · 明细':'收集明细','','',err?'on':'')}
        ${button('feeds','公开订阅','rss')}</div>
-       <div id="kbReminders">${reminderList()}</div>
+       <div id="kbReminders">${followup.section()}</div>
        ${review?.banner()||''}
        <div class="kb-picks">${topics().map(t=>`<button data-kn="kbTopic" data-value="${html(t)}" class="${tone(t)} ${topic===t?'chosen':''}">
        <b>${html(t)}</b><span>${data.items.filter(e=>e.topics[t]).length} 份${c.topics[t].enabled?'':' · 暂停'}</span></button>`).join('')}</div>
@@ -105,7 +83,7 @@ const KnowledgeBrief=(()=>{
    }
    async function load(day='',keep=false){
      const n=++seq
-     const res=await call(x,'Brief',{day})
+     const [res]=await Promise.all([call(x,'Brief',{day}),followup.refresh(true)])
      if(!ready()||seq!==n)return
      data=res
      if(!keep){query='';topic='';state='待挑选';limit=0}
@@ -113,12 +91,12 @@ const KnowledgeBrief=(()=>{
      if(!keep)$('knPage').scrollTop=0
    }
    async function home(){
+     if(x.doc&&KnowledgeEditor.hasDraft(x.zone,x.doc.id))throw Error('请先保存或放弃当前文章的草稿，再回到今日收集。')
      close()
-     reviewLimit=3
-     const filtered=!!x.q
+     followup.reset()
      reset(x);x.request++;x.drawer=false;x.focus=false;x.briefHome=true;x.returnTo=null;$('kdPreview').hidden=true
      data=null
-     if(filtered)await list(x)
+     await list(x)
      if(!ready())return
      render(x)
      await load()
@@ -252,11 +230,7 @@ const KnowledgeBrief=(()=>{
    }
    async function action(a,k){
      if(a==='kbHome')return home()
-     if(a==='kbMoreReviews'&&ready()){
-       reviewLimit+=20
-       $('kbReminders').innerHTML=reminderList()
-       return
-     }
+     if(a.startsWith('kbFollow'))return followup.action(a,k)
      if(a==='kbRead'){close();return read(x,k)}
      if(a==='kbReports')return x.topics.overview()
      if(a==='kbShelf'||a==='kbWaiting'){
@@ -286,7 +260,7 @@ const KnowledgeBrief=(()=>{
      if(a==='kbSave'||a==='kbLater')return collect(e,a==='kbLater')
      if(a==='kbSkip'||a==='kbRestore')return process(e,a==='kbSkip'?'skip':'restore')
    }
-   return {page,action,home,ready,refresh:()=>load('',true)}
+   return {page,action,home,ready,checkFollowups:followup.refresh,refresh:()=>load('',true)}
  }
  return {connect}
 })()

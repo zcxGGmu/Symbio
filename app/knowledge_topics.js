@@ -187,7 +187,7 @@ const KnowledgeTopics=(()=>{
      if(a==='ktStudy')return choose(k)
      if(a==='ktOriginal'&&k===x.doc?.id)return original(x.doc)
    }
-   return {action,choose,overview,tools}
+   return {action,choose,overview,tools,hasDraft:()=>!!draft||busy}
  }
  return {connect}
 })()

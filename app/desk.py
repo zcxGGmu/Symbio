@@ -178,7 +178,14 @@ def save(d,restored=None,*,store=None):
         proof=clean(d.get('proof',''),1200),checks=d.get('checks',[]),platforms=d.get('platforms',[]),
         signal=clean(d.get('signal',''),60),fix=clean(d.get('fix',''),240),parent=old.get('parent',''),event='本人保存',
         used=old.get('used',[]),recall=old.get('recall',[]),grants=old.get('grants',[]))
-    if scene=='review':review_binding(t,d,old)
+    if scene=='review':
+        review_binding(t,d,old)
+        # Keep the question local, separate from the exact evidence pointer and draft prompt.
+        if not old and t.get('basis',{}).get('kind')=='knowledge':
+            import knowledge
+            t['sourceQuestion']=knowledge.read(t['basis']['id']).get('question','')
+        elif 'sourceQuestion' in old:
+            t['sourceQuestion']=old['sourceQuestion']
     if scene=='media':
         import production
         t['identity']=old.get('identity','default') if old else production.load(production.PROFILE).get('current','default')

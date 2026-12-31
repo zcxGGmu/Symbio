@@ -60,7 +60,7 @@ const Knowledge=(()=>{
    </div>`
    x.media=typeof KnowledgeMedia==='undefined'?null:KnowledgeMedia.connect(x,{call,button,live:()=>current===x,list,read,reset:clear})
    x.topics=typeof KnowledgeTopics==='undefined'?null:KnowledgeTopics.connect(x,{call,button,live:()=>current===x,list,read,reset:clear})
-   x.brief=typeof KnowledgeBrief==='undefined'?null:KnowledgeBrief.connect(x,{call,button,live:()=>current===x,reset:clear,render,list,read,status})
+   x.brief=typeof KnowledgeBrief==='undefined'?null:KnowledgeBrief.connect(x,{call,button,live:()=>current===x,reset:clear,render,list,read,status,compare:()=>action(x,'changes')})
    $('knPage').onscroll=()=>remember(x)
    $('knQuery').oninput=e=>{
      x.plans?.unfollow()
@@ -562,6 +562,7 @@ const Knowledge=(()=>{
    KnowledgeDesk.expand(x,x.folder)
    if(patch.state&&states.includes(x.filter)&&x.filter!==saved.state)x.filter='全部'
    await list(x);render(x,top)
+   if(x===current)x.brief?.checkFollowups(true)
  }
  function receipt(x,doc,data){
    const {status,version,ignored,linked}=doc.receipt
@@ -619,6 +620,7 @@ const Knowledge=(()=>{
        const doc=await call(x,'Add',{...data,url:val('knURL'),withReceipt:true})
        clear(x);await list(x);await read(x,doc.id)
        if(x!==current||x.doc?.id!==doc.id)return
+       x.brief?.checkFollowups(true)
        if(doc.receipt)return receipt(x,doc,data)
        toast('已存到本机书架。')
      }
@@ -653,6 +655,7 @@ const Knowledge=(()=>{
  async function status(x){
    const s=await call(x,'Status')
    if(x!==current)return
+   x.brief?.checkFollowups()
    const was=x.status?.running
    x.status=s
    const errors=s.results.filter(i=>i.error).length

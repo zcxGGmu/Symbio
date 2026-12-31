@@ -33,6 +33,17 @@ class Outcomes(Store):
     def save(self, p, **extra):
         return self.call('OutcomeSave', **dict(dict(ticket=p['ticket'], confirmed=True, practice=False), **extra))
 
+    def test_task_keeps_original_question_off_the_model_prompt(self):
+        question='当时的私人问题，不随起草发送'
+        self.row=self.update(self.row,question=question)
+        task=desk.read('任务',self.save(self.preview())['id'])
+        self.assertEqual(task['sourceQuestion'],question)
+        self.update(self.row,question='后来编辑的问题')
+        task=desk.action(dict(task,op='save',sourceQuestion='伪造的问题',state='进行中'))
+        self.assertEqual(task['sourceQuestion'],question)
+        self.assertFalse(desk.journal().problem(task,strict=True))
+        self.assertNotIn(question,desk.pack(task,desk.journal())['prompt'])
+
     def test_task_requires_exact_confirmation_and_rechecks_duplicates(self):
         p = self.preview()
         other = self.preview()
