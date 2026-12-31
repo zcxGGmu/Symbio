@@ -1,6 +1,8 @@
+import desk
 import knowledge as lib
 import knowledge_library as shelf
 import knowledge_research as research
+from ai_providers import panel
 from test_knowledge import Store
 
 
@@ -29,6 +31,50 @@ class Gaps(Store):
         self.assertNotIn('未记录',str(g))
         self.assertNotIn(hidden['id'],str(g))
         with self.assertRaises(ValueError):self.gaps(practice=True)
+
+    def test_archived_conversation_remains_discussion_after_editing(self):
+        thread=panel.blank('knowledge')
+        body='风力可能影响读数，尚未测量。'
+        thread['turns'].append(dict(text='推测原因',answer=body,model='offline',effort='medium',at=panel.now()))
+        panel.save(panel.folder('knowledge'),thread,[])
+        saved=desk.action(dict(op='aiPanelArchive',scene='knowledge',practice=False,
+                               id=thread['id'],rev=thread['rev'],turns=[0],anchor=0,confirm=True,
+                               parent='河口',directory=research.topics()[0]['directory'],title='讨论',body=body))
+        row=lib.read(saved['turns'][0]['operations'][0]['items'][0]['id'])
+        for edited in (False,True):
+            with self.subTest(edited=edited):
+                if edited:
+                    row=self.update(row,body=body+' 下周复查。')
+                    row=self.update(row,notes='温度是私人批注')
+                wind,_,temperature,_=self.gaps()['facets']
+                self.assertEqual(wind['count'],0)
+                self.assertEqual(wind['buckets'],[dict(kind='discussion',label='讨论与笔记',count=1,examples=[row['id']])])
+                self.assertEqual(temperature['buckets'],[])
+                text=self.call('ProgressRead',**self.scope)['text']
+                self.assertIn('原文 0 份',text)
+                self.assertNotIn('正文仅命中一份',text)
+                self.assertNotIn('私人批注',text)
+
+    def test_mixed_evidence_counts_one_original_despite_links_and_report_citations(self):
+        source=self.call('Add',subject='河口/下游',title='观测公报',body='风力四级。',coverage='节选')
+        with lib.writing():source=shelf.relocate(source,'河口',True)
+        experiment=self.call('Add',subject='河口',title='复测',body='实测风力三级。',kind='实测',coverage='实测记录')
+        abstract=self.call('Add',subject='河口',title='摘要',body='风力增大。',coverage='摘要')
+        digest=self.call('Add',subject='河口',title='日报',body='据报道风力有所变化。',coverage='日报转述')
+        title=self.call('Add',subject='河口',title='风力预报',url='https://example.org/forecast')
+        args=dict(topic=self.scope['series'],backend='local',question='趋势？',
+                  materials=[dict(id=source['id'],rev=source['rev'])])
+        preview=self.call('TopicPreview',**args)
+        report=self.call('TopicSave',**args,signature=preview['signature'],body='风力仍须核实 [1]')
+        wind=self.gaps()['facets'][0]
+        self.assertEqual((wind['status'],wind['count'],wind['cited']),('正文仅命中一份',1,1))
+        expected=dict(original=[source],experiment=[experiment],summary=[abstract,digest],title=[title],report=[report])
+        self.assertCountEqual([b['kind'] for b in wind['buckets']],list(expected))
+        for bucket in wind['buckets']:
+            rows=expected[bucket['kind']]
+            self.assertEqual(bucket['count'],len(rows))
+            self.assertCountEqual(bucket['examples'],[r['id'] for r in rows])
+        self.assertIn('原文 1 份',self.call('ProgressRead',**self.scope)['text'])
 
     def test_related_by_tag_confirm_and_share_one_record(self):
         self.call('Add',subject='河口',body='原始观测',tags='水力、测站')

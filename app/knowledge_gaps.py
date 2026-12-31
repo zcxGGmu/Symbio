@@ -20,6 +20,21 @@ def tags(r):
     return {lib.fold(s) for s in re.split(r'[,，、;；\s]+',r['tags']) if s}
 
 
+CATEGORIES={'original':'原文','experiment':'实测','summary':'摘要或转述',
+            'discussion':'讨论与笔记','report':'报告','title':'仅标题'}
+
+
+def category(row,body_hit):
+    if not body_hit:return 'title'
+    if row.get('sources') or row['kind']=='研究报告':return 'report'
+    # Editing an AI transcript changes its coverage label but not its Markdown identity.
+    if row.get('markdown') or row['kind']=='个人笔记' or row['coverage'] in ('综合分析','AI 协作全文'):
+        return 'discussion'
+    if row['coverage'] in ('摘要','日报转述'):return 'summary'
+    if row['kind']=='实测' or row['coverage']=='实测记录':return 'experiment'
+    return 'original'
+
+
 def insights(t,index=None):
     terms=t['facets']
     if index is None:index=lib.listing({},terms=terms)
@@ -37,16 +52,26 @@ def insights(t,index=None):
         return k in refs and current(refs[k])
 
     facets=[]
+    scoped=[r for r in rows.values() if inside(r,t) and not r.get('repoVersion')]
     for term in terms:
-        hits=[k for k,r in local.items() if term in r['hits']]
-        bodies=[k for k in hits if local[k]['hits'][term]]
-        if not hits:status='未找到材料'
-        elif not bodies:status='仅标题命中'
-        elif all(local[k]['coverage'] in ('摘要','日报转述') for k in bodies):status='仅有摘要或转述'
-        elif len(bodies)==1:status='正文仅命中一份'
-        else:status='正文命中多份'
-        facets.append(dict(term=term,status=status,count=len(hits),examples=(bodies+[k for k in hits if not local[k]['hits'][term]])[:5],
-                           pending=sum(bool(local[k]['pending']) for k in hits),cited=sum(bool(cited(k)) for k in hits)))
+        groups={k:[] for k in CATEGORIES}
+        pending=0
+        for row in scoped:
+            if term not in row['hits']:continue
+            groups[category(row,row['hits'][term])].append(row['id'])
+            pending+=bool(row['pending'])
+        originals=groups['original']
+        buckets=[dict(kind=k,label=CATEGORIES[k],count=len(ids),examples=ids[:5])
+                 for k,ids in groups.items() if ids]
+        if not buckets:status='未找到材料'
+        elif len(originals)>1:status='正文命中多份'
+        elif originals:status='正文仅命中一份'
+        elif groups['experiment']:status='有实测，未命中原文'
+        elif groups['discussion'] or groups['report']:status='有研究线索，未命中原文'
+        elif groups['summary']:status='仅有摘要或转述'
+        else:status='仅标题命中'
+        facets.append(dict(term=term,status=status,count=len(originals),examples=originals[:5],buckets=buckets,
+                           pending=pending,cited=sum(bool(cited(k)) for k in originals)))
 
     related=[]
     for k,r in rows.items():

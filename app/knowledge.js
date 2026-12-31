@@ -173,7 +173,8 @@ const Knowledge=(()=>{
    resetFilters(x)
    x.focus=false;x.drawer=false
    x.actions.chat(true)
-   if(filtered)await list(x)
+   // A topic or impact dialog can see newer materials than the reader's cached shelf.
+   if(filtered||(id?!x.rows.some(row=>row.id===id):folder&&!hasFolder(x,folder)))await list(x)
    if(current!==x||request!==x.request)return
    if(id){
      // Leave the existing document and its narrow scope in place until the

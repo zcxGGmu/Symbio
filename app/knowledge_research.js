@@ -38,7 +38,7 @@ const KnowledgeResearch=(()=>{
          '<div class="krx-actions">'+(enabled?button('chat','在会话中研究','','primary')+button('progress','研究进度与续研')+button('write',t.report?'更新专题长文':'撰写第一版')+button('coverage','关联与盲区')+button('folder','打开目录')+button('rules','持续关注'):'')+'</div>'+
          (enabled?'<small>在会话中研究会打开该目录（含子目录）并填入问题，核对范围后再发送。撰写时可自行选材。</small>':'')+
          (t.report?'<b>专题长文</b>'+material(t.report):'')+
-         '<b>目录材料 · '+t.sources.length+' 份</b><small>其中 '+t.pending.length+' 份尚未在长文中引用当前版本。仅统计可用于长文的原始材料。</small>'+
+         '<b>目录材料 · '+t.sources.length+' 份</b><small>其中 '+t.pending.length+' 份尚未在长文中引用当前版本。包含讨论、摘要和笔记。原文命中数请看「关联与盲区」。</small>'+
          '<div class="krx-files">'+t.pending.concat(t.sources.filter(r=>!t.pending.includes(r))).map(material).join('')+'</div>'
      }
      const scope=entry&&{series:entry.series,topicRev:entry.rev,folder:entry.folder}
@@ -47,8 +47,9 @@ const KnowledgeResearch=(()=>{
      function insights(t){
        const files=new Map(items.map(r=>[r.id,r]))
        const facet=(f,i)=>'<section class="krx-gap"><b>'+html(f.term)+'</b> · '+html(f.status)+
-         '<small>共 '+f.count+' 份'+(result.report?' · 长文已引用当前版 '+f.cited+' 份':'')+(f.pending?' · 有新版待核 '+f.pending+' 份':'')+'</small>'+
-         (f.examples.length?'<details><summary>查看匹配材料'+(f.count>5?'（前 5 份）':'')+'</summary>'+f.examples.map(k=>files.has(k)?material(files.get(k)):'').join('')+'</details>':'')+
+         '<small>原文 '+f.count+' 份'+(result.report?' · 其中长文已引用 '+f.cited+' 份':'')+(f.pending?' · 全部匹配中有新版待核 '+f.pending+' 份':'')+'</small>'+
+         f.buckets.map(b=>'<details><summary>'+(b.kind==='original'?'查看匹配原文':html(b.label)+' · '+b.count+' 份')+(b.count>5?'（前 5 份）':'')+'</summary>'+
+           b.examples.map(k=>files.has(k)?material(files.get(k)):'').join('')+'</details>').join('')+
          button('follow','带到会话补查',i)+'</section>'
        const related=s=>{
          const r=files.get(s.id)
@@ -57,7 +58,7 @@ const KnowledgeResearch=(()=>{
            (s.link?button('link','保留原处并关联',r.id):'')+'</section>'
        }
        return '<div class="krx-actions">'+button('open','‹ 返回专题',t.id)+button('edit','调整方向')+'</div>'+
-         '<h2>关联与盲区 · '+html(t.title)+'</h2><small>在本机按方向匹配目录及子目录的当前标题和正文。同一篇只算一次，份数不代表独立来源，未命中也可能是用词不同。</small>'+
+         '<h2>关联与盲区 · '+html(t.title)+'</h2><small>在本机按方向匹配目录及子目录的当前标题和正文。仅原文正文命中计入原文数。同一份资料只算一次，来源是否独立仍需核实。未命中可能是用词不同。</small>'+
          (result.bad?'<b>有 '+result.bad+' 份资料无法读取，统计可能不全。</b>':'')+
          (result.stale?'<b>长文有 '+result.stale+' 条引用已变化或不可用，请核对原文。</b>':'')+
          (result.facets.map(facet).join('')||'<p>请先在「调整方向」里添加关键词，每行一个。</p>')+
@@ -104,7 +105,7 @@ const KnowledgeResearch=(()=>{
            guard()
            if(op==='follow'){
              Review.expandKnowledgeChat?.()
-             await Board.insertReview('研究问题：'+entry.question+'\n请在「'+entry.folder+'」及子目录中补查「'+entry.facets[Number(key)]+'」，用近义词交叉检索，列出依据、版本和证据缺口，再建议下一步应收集什么。暂不联网或写入。')
+             await Board.insertReview('研究问题：'+entry.question+'\n请在「'+entry.folder+'」及子目录中补查「'+entry.facets[Number(key)]+'」，用近义词交叉检索，区分原文、实测和讨论，列出依据、版本和证据缺口，再建议下一步应收集什么。暂不联网或写入。')
            }
            if(op==='chat'){
              Review.expandKnowledgeChat?.()

@@ -64,7 +64,10 @@ def snapshot(t):
     if info['stale']:lines.append('长文有 '+str(info['stale'])+' 处引用需复核。')
     for s in jobs[:3]:
         lines.append('同目录任务　'+s['title']+' · 已处理 '+str(s['completed'])+' 步，剩余 '+str(s['remaining'])+' 步')
-    if info['facets']:lines.append('方向线索（关键词匹配）　'+'，'.join(f['term']+' · '+f['status'] for f in info['facets']))
+    for facet in info['facets']:
+        counts=['原文 '+str(facet['count'])+' 份']
+        counts.extend(b['label']+' '+str(b['count'])+' 份' for b in facet['buckets'] if b['kind']!='original')
+        lines.append('方向线索（关键词匹配）　'+facet['term']+' · '+facet['status']+' · '+'，'.join(counts))
     if stale:lines.append('研究范围或材料有变化，请先复核上次记录。')
     if local:
         lines.append('研究阶段　'+entry['stage'])
