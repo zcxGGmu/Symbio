@@ -214,17 +214,35 @@ class Rules(Store):
         self.check()  # A duplicate cached candidate cannot bring back the auto target.
         self.assertEqual(self.call('Status')['counts'],{'备选':1,'待研读':1})
         entry,=self.call('Inbox')
-        item=self.call('Accept',key=entry['key'],subject='备选')
+        item=self.call('Accept',key=entry['key'],previewId=entry['previewId'],subject='备选')
         self.assertEqual(shelf.paths(item),[self.folder,'备选'])
         self.assertEqual(self.call('Inbox')[0]['watched'],['待研读'])
         targets=[dict(id=item['id'],rev=item['rev'],folder='备选')]
         self.call('Delete',targets=targets,token=self.call('DeletePlan',targets=targets)['token'])
         self.check()
         self.assertEqual(self.call('Status')['counts'],{'待研读':1})
-        with self.assertRaises(ValueError):self.call('Accept',key=entry['key'],subject='备选')
-        item=self.call('Accept',key=entry['key'],subject='待研读')
+        with self.assertRaisesRegex(ValueError,'已移除'):
+            self.call('Accept',key=entry['key'],previewId=entry['previewId'],subject='备选')
+        item=self.call('Accept',key=entry['key'],previewId=entry['previewId'],subject='待研读')
         self.assertEqual(shelf.paths(item),[self.folder,'待研读'])
         self.assertEqual(len(item['versions']),1)
+        self.assertFalse(self.call('Inbox'))
+
+    def test_candidate_correction_requires_a_fresh_preview(self):
+        self.save('candidate')
+        self.check()
+        old,=self.call('Inbox')
+        self.check(PAPER.replace(b'retrieval',b'corrected abstract'))
+        new,=self.call('Inbox')
+        self.assertEqual(old['key'],new['key'])
+        self.assertNotEqual(old['previewId'],new['previewId'])
+        for stale in [None,old['previewId']]:
+            with self.assertRaisesRegex(ValueError,'候选内容已变化'):
+                self.call('Accept',key=old['key'],previewId=stale,subject=self.folder)
+        self.assertFalse(self.call('List')['rows'])
+        self.assertEqual(self.call('Inbox'),[new])
+        saved=self.call('Accept',key=new['key'],previewId=new['previewId'],subject=self.folder)
+        self.assertEqual(lib.version(saved)['body'],'corrected abstract')
         self.assertFalse(self.call('Inbox'))
 
     def test_matching_existing_edition_links_without_replacing_pending_text(self):
@@ -234,7 +252,7 @@ class Rules(Store):
         old=self.call('Add',subject='原文',body='手工核对中的原文二',url=url+'v2')
         self.check()
         entry,=self.call('Inbox')
-        saved=self.call('Accept',key=entry['key'],subject=self.folder)
+        saved=self.call('Accept',key=entry['key'],previewId=entry['previewId'],subject=self.folder)
         self.assertEqual((saved['version'],saved['pending'],saved['versions']),(1,2,old['versions']))
         self.assertEqual(shelf.paths(saved),['原文',self.folder])
         self.assertFalse(self.call('Inbox'))
@@ -269,7 +287,7 @@ class Rules(Store):
         self.check()
         entry,=self.call('Inbox')
         self.assertEqual(entry['watched'],[self.folder])
-        item=self.call('Accept',key=entry['key'],subject=self.folder)
+        item=self.call('Accept',key=entry['key'],previewId=entry['previewId'],subject=self.folder)
         self.assertEqual((item['id'],item['version'],item['pending']),(old['id'],1,2))
         self.assertEqual(lib.version(item)['body'],'已读原文')
         self.assertFalse(self.call('Inbox'))

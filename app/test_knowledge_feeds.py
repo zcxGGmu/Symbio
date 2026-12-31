@@ -29,7 +29,7 @@ class Discovery(Store):
             self.assertFalse(self.call('List')['rows'])
             row,=self.call('Inbox')
             self.assertFalse(self.call('Inbox',practice=True))
-            self.assertEqual(self.call('Accept',key=row['key'],subject='前沿')['subject'],'前沿')
+            self.assertEqual(self.call('Accept',key=row['key'],previewId=row['previewId'],subject='前沿')['subject'],'前沿')
             with self.assertRaises(ValueError):self.call('Accept',key=row['key'])
             self.call('Refresh')
             wait()

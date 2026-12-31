@@ -1,6 +1,7 @@
 """Independent public discovery with optional, separately authorized brief interpretation."""
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
+import hashlib
 import json
 import re
 import subprocess
@@ -181,11 +182,19 @@ def inbox():
     return load('candidates.json',[])
 
 
-def accept(key,subject):
+def preview_id(row):
+    # The stable feed key deduplicates URLs. A confirmation also binds the
+    # content on screen, independently of which folders are still watching it.
+    values=[row.get(k) for k in ('url','title','author','locator','kind','coverage','body','subject')]
+    return hashlib.sha256(json.dumps(values,ensure_ascii=False).encode()).hexdigest()
+
+
+def accept(key,subject,seen):
     with library.writing():
         rows=inbox()
         data=next((r for r in rows if r['key']==key),None)
         desk.check(data,'候选已过期，请重新打开。')
+        desk.check(seen==preview_id(data),'候选内容已变化，请关闭后重新打开，核对最新内容再收录。')
         target=shelf.path(desk.clean(subject,80) or data['subject'])
         item,known=existing(data)
         if item:
@@ -328,8 +337,8 @@ def action(d):
                         suggestions=knowledge_suggestions.status(report['day']))
     if op=='knowledgeBriefProcess':
         with library.writing():return daily.process(d)
-    if op=='knowledgeInbox':return inbox()
-    if op=='knowledgeAccept':return accept(d['key'],d.get('subject',''))
+    if op=='knowledgeInbox':return [dict(row,previewId=preview_id(row)) for row in inbox()]
+    if op=='knowledgeAccept':return accept(d['key'],d.get('subject',''),d.get('previewId'))
     if op=='knowledgeEnter' and not getattr(desk.ZONE,'practice',False):
         # Only first entry to a fresh, real shelf opts into the public presets.
         # A restored subscription intentionally has no clock and stays paused.

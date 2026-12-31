@@ -659,7 +659,7 @@ const Knowledge=(()=>{
      return
    }
    modal('<div class="stack"><h2>'+html(r.title)+'</h2><small>'+html([r.author,r.locator,r.coverage].join('　·　'))+'</small><a href="'+html(r.url)+'" rel="noreferrer">查看原始链接 ↗</a><pre>'+html(r.body)+'</pre>'+field('knTarget','保存到目录',r.watched?.includes(x.folder)?x.folder:r.watched?.[0]||x.folder||r.subject,0,'','text',80)+'<small>相同来源会沿用已有材料，新版本需另行核对。</small></div>','确认收录这一篇',async()=>{
-     const doc=await call(x,'Accept',{key,subject:val('knTarget')})
+     const doc=await call(x,'Accept',{key,previewId:r.previewId,subject:val('knTarget')})
      if(current!==x)return
      clear(x);await list(x);await read(x,doc.id);await status(x)
    })
