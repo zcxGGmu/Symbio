@@ -154,15 +154,20 @@ def search(d):
     def ranked(db,bad,state):
         vector=knowledge_vectors.encode([daily.without_templates(query)])[0] if state['segments'] else None
         hits=[]
-        scanned=compared=long=0
-        for ident,items in groupby(index.passages(db),key=lambda p:p[0]):
-            if ident==d.get('id'):continue
+        scanned=compared=long=evaluated=0
+        excluded=d['id'] if ctx[0]=='doc' else ''
+        scores={}
+        for part,target,terms,vec in index.unique_passages(db,excluded):
+            evaluated+=1
+            sim=knowledge_vectors.cosine(vector,vec)
+            compared+=sim is not None
+            scored=score(q,phrases,target,terms,sim,chinese)
+            if scored:scores[part]=scored
+        # Positions, versions, user preferences and source checks remain per document.
+        for ident,items in groupby(index.locations(db,excluded),key=lambda p:p[0]):
             matches=[]
-            for _,rev,pos,size,part,target,terms,vec in items:
-                sim=knowledge_vectors.cosine(vector,vec)
-                compared+=sim is not None
-                scored=score(q,phrases,target,terms,sim,chinese)
-                if scored:matches.append((*scored,pos,size,part))
+            for _,rev,pos,size,part in items:
+                if part in scores:matches.append((*scores[part],pos,size,part))
             scanned+=1
             if not matches:continue
             try:
@@ -191,7 +196,7 @@ def search(d):
         check(context(d)[1]==ctx,STALE)
         hits.sort(key=lambda s:(s['choice']=='keep',s['choice']!='hide',s['rank']),reverse=True)
         for hit in hits:hit.pop('rank')
-        state['compared']=compared
+        state.update(compared=compared,evaluated=evaluated)
         return dict(query=query,rows=[s for s in hits if s['choice']!='hide'][:10],
                     hidden=[s for s in hits if s['choice']=='hide'],scanned=scanned,long=long,
                     compared=compared,bad=bad,index=state)

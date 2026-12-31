@@ -86,7 +86,7 @@ def run(phase,store,lib):
         elif mode=='expired':
             assert match is None and needle not in current[title][1],tag
         else:
-            assert match,(tag,query,examples)
+            assert match and match['rank']==1 and match['position']=='primary',(tag,query,match,examples)
         if tag=='changed-v2':
             assert res['index']['created']<=2, res['index']
         elif tag.startswith(('warm','restart')):

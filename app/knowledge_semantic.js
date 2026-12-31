@@ -47,7 +47,8 @@ const KnowledgeSemantic=(()=>{
        rows=result.rows.concat(result.hidden)
        out.innerHTML=(scoped?'<strong>'+html(result.query)+'</strong>':'')+
          '<small id="ksStats">本区索引 '+result.index.segments+' 段 · 新建 '+result.index.created+' · 复用 '+result.index.reused+
-         (result.compared?' · 句向量比较 '+result.compared+' 段':' · 本机概念与原词匹配')+
+         ' · 比对 '+result.index.evaluated+' 段不同原文'+
+         (result.compared?' · 其中 '+result.compared+' 段使用句向量':' · 本机概念与原词匹配')+
          (result.bad?' · '+result.bad+' 份无法核对':'')+' · 最多展示 10 份</small>'+
          (result.index.persistent?'':'<b>无法保存索引，本次临时查找。可清除本区索引后重试。</b>')+(result.rows.map(card).join('')||'<p>暂未发现相关线索。可以换一种说法，或先补全材料正文。</p>')+
          (result.hidden.length?'<details><summary>已标为不相关 · '+result.hidden.length+'</summary>'+

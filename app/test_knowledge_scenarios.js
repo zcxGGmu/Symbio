@@ -217,6 +217,8 @@ async function run(){
    await click('[data-ks=search]')
    await wait(record+'summary')
    assert.match(await q('#ksStats').innerText(),/新建 0 · 复用 16[0-9][0-9]/)
+   const count=await q('#ksStats').innerText()
+   assert.match(count,/比对 8 段不同原文/)
    await shot('segments')
    await click('#ks > details summary')
    await click('[data-ks=clear]')

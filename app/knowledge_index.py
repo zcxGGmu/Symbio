@@ -194,12 +194,20 @@ def pack(concepts,words,phrases):
     return zlib.compress(json.dumps([concepts,sorted(words),sorted(phrases)],ensure_ascii=False).encode(),1)
 
 
-def passages(db):
-    for doc,rev,pos,size,key,data,vector in db.execute(
-        'SELECT f.doc,f.rev,s.pos,s.size,s.part,p.features,p.vector FROM files f '
-        'JOIN active a ON a.doc=f.doc JOIN spans s ON s.doc=f.doc JOIN parts p ON p.part=s.part ORDER BY f.doc,s.pos'):
+def unique_passages(db,excluded):
+    # Only score parts reachable from a live document in this search. IN keeps
+    # each vector and its compressed features out of the per-location join.
+    for key,data,vector in db.execute(
+        'SELECT part,features,vector FROM parts WHERE part IN ('
+        'SELECT s.part FROM spans s JOIN active USING(doc) WHERE s.doc<>?)',(excluded,)):
         concepts,words,phrases=json.loads(zlib.decompress(data))
-        yield doc,rev,pos,size,key,(concepts,set(words)),set(phrases),vector
+        yield key,(concepts,set(words)),set(phrases),vector
+
+
+def locations(db,excluded):
+    return db.execute(
+        'SELECT s.doc,f.rev,s.pos,s.size,s.part FROM spans s JOIN active USING(doc) '
+        'JOIN files f USING(doc) WHERE s.doc<>? ORDER BY s.doc,s.pos',(excluded,))
 
 
 def run(lexical,search):

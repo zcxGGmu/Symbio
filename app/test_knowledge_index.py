@@ -46,6 +46,33 @@ class Index(Store):
         self.assertEqual(self.encoded,[self.query])
         self.assertEqual(again['rows'],res['rows'])
 
+    def test_score_unique_text_once_without_merging_sources_or_context(self):
+        a=self.call('Add',title='手册甲',body=(self.query+'\n')*400+'末行注记')
+        b=self.call('Add',title='手册乙',body='另一份手册\n'+self.query)
+        with patch.object(vectors,'cosine',return_value=.1) as cosine:
+            result=self.search()
+            self.assertEqual(cosine.call_count,3)
+            self.assertEqual(result['index']['evaluated'],3)
+            self.assertEqual(result['index']['segments'],403)
+            self.assertEqual(result['compared'],3)
+        found={r['id']:r for r in result['rows']}
+        self.assertEqual(set(found),{a['id'],b['id']})
+        self.assertEqual((found[a['id']]['line'],found[b['id']]['line']),(1,2))
+        self.assertEqual(len(found[a['id']]['passages']),1)
+        self.assertNotEqual(found[a['id']]['key'],found[b['id']]['key'])
+        row=found[b['id']]
+        ctx=self.call('SemanticVerify',query=self.query,target=dict(id=b['id'],rev=b['rev']),
+                      key=row['key'],quote=row['quote'],offset=row['offset'])
+        self.assertEqual(ctx['before'],'另一份手册\n')
+        scoped=self.call('Semantic',id=a['id'],rev=a['rev'])
+        self.assertEqual(scoped['index']['evaluated'],2)
+        self.assertEqual([r['id'] for r in scoped['rows']],[b['id']])
+        self.update(a,state='已撤回')
+        after=self.search()
+        self.assertEqual(after['index']['created'],0)
+        self.assertEqual(after['index']['evaluated'],2)
+        self.assertEqual(after['rows'],[row])
+
     def test_boundary_overlap_preserves_unicode_coordinates_and_rejects_stale_context(self):
         body='📚'*257+self.query+'字'*1000
         src=self.call('Add',body=body)
