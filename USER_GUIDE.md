@@ -162,7 +162,7 @@ node app/test_grid.cjs
 
 ### 知识收集
 
-第一次使用，建议先看[知识收集图文指南与七个实测案例](docs/review-study/knowledge-guide.md)。从「收集资料 → 手动收录」开始，不配置模型也能完成摘录、对照、记录实测与回看。
+第一次使用，可按[知识收集使用流程与功能地图](docs/review-study/knowledge-playbook.md)走一遍「收录原句 → 留下判断 → 到期复查」。从「收集资料 → 手动收录」开始，不配置模型也能完成。论文、视频、仓库、备份和底部会话的操作见[知识收集图文指南与七个实测案例](docs/review-study/knowledge-guide.md)。
 
 #### 让底部 AI 分步收集，再接着研究
 
