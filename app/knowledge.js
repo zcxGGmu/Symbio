@@ -86,6 +86,7 @@ const Knowledge=(()=>{
    }
    x.sharing=()=>KnowledgeSharing.open(x,call)
    x.rules=folder=>KnowledgeRules.open(x,call,folder,()=>refreshRules(x))
+   if(typeof KnowledgeRadar!=='undefined')x.radar=KnowledgeRadar.connect(x,{call,live:()=>current===x,refresh:()=>refreshFeed(x)})
    if(typeof KnowledgeResearch!=='undefined')x.research=KnowledgeResearch.connect(x,{call,live:()=>current===x,refresh:()=>refreshFeed(x)})
    x.tasks=typeof KnowledgeTasks==='undefined'?null:KnowledgeTasks.connect(x,{call,active:()=>current===x,
      refresh:res=>refresh(x,res,true),locate:(id,path)=>locateResult(x,true,id,path)})
@@ -813,6 +814,7 @@ const Knowledge=(()=>{
    if(!['plans','tasks','research','approve','reject'].includes(a))x.plans?.unfollow()
    if(a==='resultFile'||a==='resultFolder')return locateResult(x,a==='resultFile',k,folder)
    if(a==='rules')return x.rules(k||x.folder)
+   if(a==='radar')return x.radar.show()
    if(a==='semantic')return KnowledgeSemantic.open(x,call,x.doc?ptr(x.doc):{})
    if(a==='research')return x.research.show(k)
    if(a==='plans')return x.plans.open(k)

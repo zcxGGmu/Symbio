@@ -35,7 +35,7 @@ const KnowledgeResearch=(()=>{
          '<h2>'+html(t.title)+'</h2><strong>'+html(t.question)+'</strong><small>'+html(t.folder||'原目录已移除，请编辑专题重新关联')+
          (t.archived?'　·　已归档':'')+'</small>'+due(t)+
          (t.facets.length?'<div class="krx-tags">'+t.facets.map(f=>'<span>'+html(f)+'</span>').join('')+'</div>':'')+
-         '<div class="krx-actions">'+(enabled?button('chat','在会话中研究','','primary')+button('progress','研究进度与续研')+button('write',t.report?'更新专题长文':'撰写第一版')+button('coverage','关联与盲区')+button('semantic','语义关联')+button('folder','打开目录')+button('rules','持续关注'):'')+'</div>'+
+         '<div class="krx-actions">'+(enabled?button('chat','在会话中研究','','primary')+button('progress','研究进度与续研')+button('write',t.report?'更新专题长文':'撰写第一版')+button('coverage','关联与盲区')+button('semantic','语义关联')+button('radar','研究雷达')+button('folder','打开目录')+button('rules','持续关注'):'')+'</div>'+
          (enabled?'<small>在会话中研究会打开该目录（含子目录）并填入问题，核对范围后再发送。撰写时可自行选材。</small>':'')+
          (t.report?'<b>专题长文</b>'+material(t.report):'')+
          '<b>目录材料 · '+t.sources.length+' 份</b><small>其中 '+t.pending.length+' 份尚未在长文中引用当前版本。包含讨论、摘要和笔记。原文命中数请看「关联与盲区」。</small>'+
@@ -74,6 +74,7 @@ const KnowledgeResearch=(()=>{
        b.disabled=true
        try{
          guard()
+         if(op==='radar')await x.radar.show(entry.series)
          if(op==='semantic')await KnowledgeSemantic.open(x,call,scope,()=>show(entry.id,coverage),async()=>{await refresh();guard();await show(entry.id)})
          if(op==='progress')await progress(entry,scope)
          if(op==='coverage')await show(entry.id,true)
@@ -97,7 +98,7 @@ const KnowledgeResearch=(()=>{
          if(op==='toggle'&&confirm(entry.archived?'恢复此专题？':'归档后仍保留目录、长文和历史，不会停止独立设置的跟踪。')){
            await call(x,'ResearchSave',{id:entry.id,rev:entry.rev,toggle:true,confirm:true})
            guard()
-           await x.brief?.checkFollowups(true)
+           await x.brief?.checkFollowups(true);x.radar?.badge()
            await show()
          }
          if(['chat','folder','read','follow'].includes(op)){
@@ -137,7 +138,7 @@ const KnowledgeResearch=(()=>{
        select('kpgStage','当前阶段',s.stages,e.stage)+body+'</div>','保存研究进度',async()=>{
          const values=Object.fromEntries(Object.keys(labels).map(k=>[k,val('kpg-'+k)]))
          await call(x,'ProgressSave',{...args,...values,stage:val('kpgStage'),confirm:true})
-         if(live()&&$('pop').open&&$('kpg')===root)await progress(t,scope)
+         if(live()&&$('pop').open&&$('kpg')===root){x.radar?.badge();await progress(t,scope)}
        })
      const root=$('kpg')
      let dirty=false
@@ -188,7 +189,7 @@ const KnowledgeResearch=(()=>{
            directory:dirs.get(folder)||null,member,createFolder,confirm:true,facets:val('krxFacets').split(/\n/).map(v=>v.trim()).filter(Boolean)}
          const result=await call(x,'ResearchSave',data)
          guard()
-         await Promise.all([refresh(),x.brief?.checkFollowups(true)])
+         await Promise.all([refresh(),x.brief?.checkFollowups(true),x.radar?.badge()])
          await show(result.id)
        })
      const f=$('krxFolder')

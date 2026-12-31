@@ -397,6 +397,9 @@ def from_daily(d):
 def action(d):
     check(d['scene']=='review','请进入个人复盘。')
     op=d['op']
+    if op in ('knowledgeRadar','knowledgeRadarSet','knowledgeRadarDetail'):
+        import knowledge_radar
+        return knowledge_radar.action(d)
     if op in ('knowledgeSemantic','knowledgeSemanticSet'):
         import knowledge_semantic
         return knowledge_semantic.action(d)

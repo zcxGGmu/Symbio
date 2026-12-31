@@ -720,3 +720,8 @@ body.kn-mode {--muted:var(--sub);--paper:var(--base);--wash:var(--bg);--tint:var
 #ksHits blockquote{border-left:3px solid var(--accent);padding:6px 12px;white-space:pre-wrap;margin:8px 0;font-size:var(--fs-14);line-height:1.6}
 #ksHits .krx-actions{margin-top:10px}
 #ksHits strong{display:block;margin-top:4px}
+#krScan .krx-gap>strong{display:block;margin:4px 0}
+#krScan .krx-gap .krx-actions{margin-top:8px}
+#krScan p{margin:5px 0 9px;white-space:pre-wrap;font-size:var(--fs-14);line-height:1.6}
+#krScan #krFilter{max-width:100%}
+#kn #krSignal{color:var(--accent);background:var(--tint)}

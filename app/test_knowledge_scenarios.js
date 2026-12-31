@@ -5,7 +5,7 @@ const {chromium}=require('playwright')
 async function run(){
  const origin='http://127.0.0.1:'+Number(process.argv[2])
  const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||undefined})
- const page=await browser.newPage({viewport:{width:1420,height:940}})
+ const page=await browser.newPage({viewport:{width:Number(process.env.SYMBIO_SCENARIO_WIDTH)||1420,height:940}})
  const errors=[]
  page.setDefaultTimeout(9000)
  page.on('pageerror',e=>{console.error(e);errors.push(e.message)})
@@ -19,9 +19,9 @@ async function run(){
  const home=async()=>{await click('.kn-bar [data-kn=kbHome]');await wait('.ks-tools')}
  try{
    await page.goto(origin)
-   await wait('#sceneRail [data-key=review]')
+   await wait('[data-act=workspace][data-key=review]:visible')
    await page.evaluate(()=>switchZone(true))
-   await click('#sceneRail [data-key=review]')
+   await click('[data-act=workspace][data-key=review]:visible')
    await click('[data-rv=topic][data-value=knowledge]')
    await wait('.ks-tools')
    const question='资料更新后，怎样让助手暂停沿用过时的记忆，直到重新核实？'
@@ -69,6 +69,35 @@ async function run(){
    assert.match(await q('#krxMain').innerText(),/原文 0 份/)
    await close()
    console.log('OK: topic → explicit directory link without evidence inflation')
+   const scope={series:'custom-'+topic.id,folder:topic.folder||'研究 / 记忆',topicRev:topic.rev}
+   const progress=await know('ProgressRead',scope)
+   await know('ProgressSave',{...scope,signature:progress.signature,confirm:true,stage:'实验验证',
+     conclusions:'误用率为 12%。',gaps:'缺少用户改口后的复测',judgment:'私人判断不可带出',nextStep:'复用同一批问题，分组计算误用率。'})
+   await home()
+   await click('#krSignal')
+   const lead='#krScan section:has-text("Agent Memory") '
+   await wait(lead+'[data-radar=inspect]')
+   assert.doesNotMatch(await q('#krScan').innerText(),/机器人视觉|赞助广告/)
+   await click(lead+'[data-radar=hide]')
+   await click('#krScan summary')
+   await click('[data-radar=restore]')
+   await click(lead+'[data-radar=inspect]')
+   await wait('[data-radar=save]')
+   const matchText=await q('#krScan').innerText()
+   assert.match(matchText,/值得复核的差异/)
+   assert.match(matchText,/复用同一批问题/)
+   assert.doesNotMatch(matchText,/私人判断不可带出/)
+   await shot('radar')
+   console.log('OK: offline subscription → topical radar → dismiss and restore → compare 12% with 5%')
+   await click('[data-radar=save]')
+   await page.waitForFunction(()=>Knowledge.reading()?.subject==='研究 / 记忆'&&$('knBody').innerText.includes('误用率'))
+   assert.equal((await know('Inbox')).length,1)
+   await home()
+   await click('#krSignal')
+   await wait('#krFilter')
+   assert.doesNotMatch(await q('#krScan').innerText(),/订阅候选/)
+   await close()
+   console.log('OK: confirmed topic capture without unrelated candidates or duplicate feed reminders')
    assert.deepEqual(errors,[])
  }catch(e){
    await shot('failure')

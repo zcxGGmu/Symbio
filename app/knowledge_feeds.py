@@ -49,6 +49,10 @@ def terms(query):
     return [library.fold(s.strip()) for s in re.split('[，,、\\n]',query) if s.strip()]
 
 
+def hits(words,text):
+    return [w for w in words if daily.pattern(w).search(text)]
+
+
 def tracking(folder):
     cfg=config()
     return dict(previous=cfg['tracks'].get(folder,''),enabled=load('clock.json',{}).get('enabled',False),
@@ -108,6 +112,10 @@ def paper_entry(row):
     return dict(row,url='https://arxiv.org/abs/'+header[1]+header[2],text=row['text'][header.end():])
 
 
+def feed_id(spec):
+    return hashlib.sha256(spec['url'].encode()).hexdigest()
+
+
 def candidates(spec,cfg):
     raw=news_sources.download(spec)
     clock=datetime.now().astimezone()
@@ -120,19 +128,19 @@ def candidates(spec,cfg):
         if spec['mode']=='research':row=paper_entry(row)
         if datetime.fromisoformat(row['at'])>clock:continue
         text=library.fold(row['title']+' '+row['text'])
-        hits=[w for w in rules[0] if w in text]
-        watched=[name for name,words in tracks.items() if any(word in text for word in words)]
+        matches_include=hits(rules[0],text)
+        watched=[name for name,words in tracks.items() if hits(words,text)]
         topics=daily.match(text,focus)
-        if (rules[0] and not hits and not watched and not topics) or any(w in text for w in rules[1]):continue
+        if (rules[0] and not matches_include and not watched and not topics) or hits(rules[1],text):continue
         subject='AI 前沿'
         for pattern,category in [('memory|记忆','记忆 / 记忆架构'),('retrieval|检索','检索 / 检索方法'),
                 ('agent|智能体','Agent'),('benchmark|评测','评测'),('model|模型','模型')]:
-            if re.search(pattern,text):
+            if hits(pattern.split('|'),text):
                 subject=category
                 break
-        matches.append(dict(watched=watched,topics=topics,title=row['title'],url=row['url'],author=row['source'],body=row['text'],
+        matches.append(dict(watched=watched,topics=topics,feedId=feed_id(spec),title=row['title'],url=row['url'],author=row['source'],body=row['text'],
                    coverage='摘要' if spec['mode']=='research' or row['kind']=='摘要' else '节选',
-                   locator=row['at'][:10],subject=subject,reason=', '.join([*topics,*hits])[:200] or '订阅全部',
+                   locator=row['at'][:10],subject=subject,reason=', '.join([*topics,*matches_include])[:200] or '订阅全部',
                    kind={'research':'论文','release':'项目','hub':'项目'}.get(spec['mode'],'文章')))
     matches.sort(key=lambda r:(bool(r['watched']),r['locator']),reverse=True)
     if not focus:
@@ -191,25 +199,30 @@ def preview_id(row):
 
 def accept(key,subject,seen):
     with library.writing():
-        rows=inbox()
-        data=next((r for r in rows if r['key']==key),None)
-        desk.check(data,'候选已过期，请重新打开。')
-        desk.check(seen==preview_id(data),'候选内容已变化，请关闭后重新打开，核对最新内容再收录。')
-        target=shelf.path(desk.clean(subject,80) or data['subject'])
-        item,known=existing(data)
-        if item:
-            desk.check(not item.get('trashed') and item['state'] not in ('已撤回','已忽略')
-                       and target not in item.get('removed',{}),'材料已移除或不可用，请先核对书架。')
-        if known:
-            # The user is approving a link to an existing edition, not another
-            # excerpt that could displace a manually prepared pending version.
-            if target not in shelf.paths(item):
-                item.setdefault('also',[]).append(target)
-                library.commit(item)
-        else:
-            item=library.capture(dict(data,subject=target),data['author'],filed=True)
-        library.write(library.base()/'candidates.json',after_filing(rows,{key}))
-        return item
+        return accept_locked(key,subject,seen)
+
+
+def accept_locked(key,subject,seen):
+    # Caller holds library.writing() through both the topic check and the capture.
+    rows=inbox()
+    data=next((r for r in rows if r['key']==key),None)
+    desk.check(data,'候选已过期，请重新打开。')
+    desk.check(seen==preview_id(data),'候选内容已变化，请关闭后重新打开，核对最新内容再收录。')
+    target=shelf.path(desk.clean(subject,80) or data['subject'])
+    item,known=existing(data)
+    if item:
+        desk.check(not item.get('trashed') and item['state'] not in ('已撤回','已忽略')
+                   and target not in item.get('removed',{}),'材料已移除或不可用，请先核对书架。')
+    if known:
+        # The user is approving a link to an existing edition, not another
+        # excerpt that could displace a manually prepared pending version.
+        if target not in shelf.paths(item):
+            item.setdefault('also',[]).append(target)
+            library.commit(item)
+    else:
+        item=library.capture(dict(data,subject=target),data['author'],filed=True)
+    library.write(library.base()/'candidates.json',after_filing(rows,{key}))
+    return item
 
 
 def existing(row):
@@ -248,7 +261,8 @@ def queue(rows):
         key=fingerprint(row)
         if key in merged:
             item=merged[key]
-            item['watched']=list(dict.fromkeys(item.get('watched',[])+row.get('watched',[])))
+            if preview_id(item)==preview_id(row):
+                item['watched']=list(dict.fromkeys(item.get('watched',[])+row.get('watched',[])))
         else:merged[key]=dict(row,key=key)
     size=2
     waiting=[]
@@ -281,7 +295,7 @@ def run(root,practice,cfg,token,approvals=None,resume=None):
                 current,active=rules.snapshot(config())
                 for row in batch:
                     text=library.fold(row['title']+' '+row['body'])
-                    row['watched']=[k for k,v in current['tracks'].items() if any(w in text for w in terms(v))]
+                    row['watched']=[k for k,v in current['tracks'].items() if hits(terms(v),text)]
                 day=daily.publish(batch,results,current['focus'])
                 state['filing']=rules.apply(batch,approvals or {},active)
                 if batch:queue(batch)
