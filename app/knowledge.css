@@ -740,3 +740,11 @@ body.kn-mode {--muted:var(--sub);--paper:var(--base);--wash:var(--bg);--tint:var
 #ksPair div{display:flex;align-items:center;justify-content:space-between;gap:10px}
 #ksPair button{margin:4px 4px 0 0;height:auto;min-height:28px;flex-shrink:0}
 #kbPairEdit p,#kbPairReview blockquote{white-space:pre-wrap;overflow-wrap:anywhere}
+#kjReport .kj-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+#kjReport .kj-metrics div{padding:10px;background:var(--pale);border-radius:12px}
+#kjReport .kj-metrics strong{display:block;font-size:var(--fs-20);font-variant-numeric:tabular-nums;margin-block:4px}
+#kjReport h3{margin:10px 0 0}
+#kjReport button{white-space:normal;overflow-wrap:anywhere;height:auto;min-height:32px}
+#kjReport summary{cursor:pointer}
+#kjReport #kjMonth{max-width:165px}
+@media(max-width:600px){#kjReport .kj-metrics{grid-template-columns:1fr 1fr}}

@@ -21,7 +21,7 @@ const KnowledgeDecisions=(()=>{
      }catch{if(live()&&el===$('kjBadge'))el.textContent='决策复盘 · 重试'}
    }
    async function open(focus){
-     let data,latest,scope,active,requestId=0
+     let data,latest,scope,active,report,fromReport=false,requestId=0
      const here=()=>live()&&$('pop').open&&active===$('kjMain')
      function screen(body,submit,save){
        if(!live())return
@@ -46,7 +46,7 @@ const KnowledgeDecisions=(()=>{
        if(!here()||requestId!==n)return
        screen('<h2>决策复盘</h2><small>先写下判断和能推翻它的标准，再核对已经验收的知识任务。标记只在本区保存，不写进研究会话。</small>'+
          (focus?'<b>从验收回访带入 · '+html(focus.title)+'</b>':'')+
-         btn('create','＋ 记录一个判断','','primary')+
+         '<div class="krx-actions">'+btn('create','＋ 记录一个判断','','primary')+btn('reflection','认知月报与季报')+'</div>'+
          (result.rows.map(r=>'<button class="krx-card" type="button" data-kj="open" data-key="'+r.id+'"><small>第 '+r.number+' 轮 · '+html(r.at.slice(0,10))+
            (r.patterns.length?' · 反例有共同条件':'')+'</small><strong>'+html(r.title)+'</strong><span>'+html(r.claim)+'</span><div class="krx-tags">'+counts(r)+'</div></button>').join('')||
          '<p>例如，检索前检查资料版本，能否避免回答引用过期记忆？先定下验收标准，再分联网和离线验证。</p>'))
@@ -69,7 +69,7 @@ const KnowledgeDecisions=(()=>{
        const saved=valid(latest),past=data.rounds.slice(0,-1)
        const old=latest.trials.filter(v=>v.previous)
        const selected=focus&&data.available.find(t=>t.id===focus.id&&t.rev===focus.rev)
-       screen('<div class="krx-actions">'+btn('all','‹ 全部判断')+'<small>第 '+data.rounds.length+' 轮 · '+html(latest.choice)+' · '+html(latest.at.slice(0,10))+'</small></div>'+
+       screen('<div class="krx-actions">'+btn('all','‹ 全部判断')+(fromReport?btn('reflectionBack','返回认知复盘'):'')+'<small>第 '+data.rounds.length+' 轮 · '+html(latest.choice)+' · '+html(latest.at.slice(0,10))+'</small></div>'+
          '<h2>'+html(data.title)+'</h2>'+block('当前判断',latest.claim)+block('验证标准',latest.criterion)+block('上次调整的理由',latest.reason)+
          '<div class="krx-tags">'+counts(latest)+'</div>'+patterns(latest)+
          '<div class="krx-actions">'+btn('choose','＋ 加入验收结果','','primary')+
@@ -141,8 +141,40 @@ const KnowledgeDecisions=(()=>{
          rawLabel:'待核对的判断与所选验证',rule:chosen.every(v=>v.label==='支持')?latest.claim:'',
          except:warning.length<=170?warning:''},'decision',{stay:true})
      }
+     async function reflect(unit='month',month){
+       const n=++requestId
+       const result=await call(x,'Reflection',{unit,month})
+       if(!here()||n!==requestId)return
+       report=result
+       fromReport=false
+       screen(KnowledgeReflection.render(result,btn))
+       $('kjMonth').onchange=()=>{if(val('kjMonth'))reflect(unit,val('kjMonth')).catch(e=>{if(here())notice(e)})}
+     }
+     async function evidence(k){
+       const n=++requestId
+       const trial=report.trials.find(v=>v.id===k)
+       const {unit,month}=report.span
+       const t=await call(x,'ReflectionProof',{...ptr(trial),epoch:trial.epoch,date:trial.date,unit,month})
+       if(!here()||n!==requestId)return
+       screen(btn('reflectionBack','‹ 返回认知复盘')+'<h2>'+html(t.title)+'</h2>'+
+         block('原来的问题',t.question)+block(t.source,t.quote)+block('验收结果',t.result)+block('核验依据',t.proof)+btn('useTrial','加入决策复盘',k))
+     }
      async function action(op,k){
-       if(op==='all')return list()
+       if(op==='all'){fromReport=false;return list()}
+       if(op==='reflection')return reflect()
+       if(op==='reflectionMonth'||op==='reflectionQuarter')return reflect(op==='reflectionMonth'?'month':'quarter',val('kjMonth'))
+       if(op==='reflectionToday')return reflect(report.span.unit)
+       if(op==='reflectionNext')return reflect(report.span.unit,report.span.next)
+       if(op==='reflectionPrevious')return reflect(report.span.unit,report.span.previous.slice(0,7))
+       if(op==='reflectionBack')return reflect(report.span.unit,report.span.month)
+       if(op==='reflectionOpen'){fromReport=true;return load(k)}
+       if(op==='reflectionTopic')return x.research.show(k)
+       if(op==='reflectionTrial')return evidence(k)
+       if(op==='useTrial'){focus=report.trials.find(t=>t.id===k);return list()}
+       if(op==='copyReport'){
+         await navigator.clipboard.writeText(KnowledgeReflection.summary(report))
+         return toast('认知复盘摘要已复制。')
+       }
        if(op==='create'||op==='revise')return edit(op==='revise')
        if(op==='open')return load(k)
        if(op==='detail'){requestId++;return detail()}
