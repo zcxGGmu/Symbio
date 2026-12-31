@@ -154,6 +154,25 @@ const AiPanel=(()=>{
      '<circle cx="10" cy="10" r="8" stroke="currentColor" opacity=".2"/><circle cx="10" cy="10" r="8" stroke="currentColor" pathLength="100" transform="rotate(-90 10 10)" stroke-dasharray="'+
      (total?100*count/total:6)+' 100"/></svg>'
  }
+ // Only structured results returned by the local knowledge service become actionable.
+ function receipts(cards){
+   if(!Array.isArray(cards))return ''
+   return cards.filter(c=>typeof c?.folder==='string'&&Array.isArray(c.items)).map(c=>{
+     const path=' data-folder="'+html(c.folder)+'"'
+     const origin=c.origin?html(c.origin)+' → ':''
+     const folder='<button type="button" data-kn="resultFolder" data-value="'+html(c.directory)+'"'+path+
+       ' title="定位目录 · '+html(c.folder)+'">'+Review.ico('folder',14)+origin+html(c.folder)+'</button>'
+     const rows=c.items.filter(Boolean).map(r=>{
+       const label=html(r.title||('第 '+r.index+' 份'))+(r.version?' · v'+html(r.version):'')
+       const detail=r.status?'<small>'+html(r.status)+'</small>':''
+       return r.id?'<button type="button" data-kn="resultFile" data-value="'+html(r.id)+'"'+path+
+         ' title="打开当前文档 · '+label+'">'+Review.ico('file',14)+label+detail+'</button>':
+         '<span'+(r.failed?' class="cx-failed"':'')+'>'+label+detail+'</span>'
+     }).join('')
+     return '<section class="cx-receipt"><div><strong>'+html(c.status)+'</strong>'+folder+'</div>'+
+       (c.items.length>4?'<details><summary>查看 '+c.items.length+' 份明细</summary>'+rows+'</details>':rows)+'</section>'
+   }).join('')
+ }
  function turn(t,i,pending=false,rich=false){
    const backend=t.backend||'codex'
    const tail=pending?'<small class="cx-status">正在生成…</small>':
@@ -161,6 +180,7 @@ const AiPanel=(()=>{
    return '<div class="cx-turn"><div class="cx-q">'+html(t.text)+'</div><div class="cx-agent">'+ChatPicker.logo(backend)+
      '<b>'+name(backend)+'</b><small class="cx-source" title="'+html(t.model+' · '+t.effort)+'">'+html(t.model)+' · '+html(t.effort)+'</small>'+tail+'</div>'+
      '<div class="cx-answer'+(pending?' cx-live':rich?' cx-reading':'')+'">'+(rich?Review.knowledgeAnswer(t.answer):html(t.answer))+'</div>'+
+     (rich?receipts(t.operations):'')+
      (pending?'':'<div class="cx-actions">'+button('extract:'+i,icon('newmem',14)+'摘取')+
        button('reply:'+i,icon('back',14)+'引用回复')+button('copy:'+i,'复制')+'</div>')+'</div>'
  }
@@ -175,7 +195,10 @@ const AiPanel=(()=>{
      return
    }
    const knowledge=s.scene==='knowledge'
-   const log=v.turns.map((t,i)=>turn(t,i,false,knowledge)).join('')+(job?turn(job,0,true):'')
+   const stopped=knowledge&&Array.isArray(v.interruptions)?v.interruptions:[]
+   const before=n=>stopped.filter(b=>b?.after===n).map(b=>'<div class="cx-turn"><small>回复中断 · 以下为已执行的操作</small>'+
+     receipts(b.operations)+'</div>').join('')
+   const log=v.turns.map((t,i)=>before(i)+turn(t,i,false,knowledge)).join('')+before(v.turns.length)+(job?turn(job,0,true):'')
    const welcome='<div class="cx-empty">'+stamp+'<h2>开始新会话</h2><small>'+
      (knowledge?'可以就当前材料提问，或查找公开资料。':html(title(s))+' · 切换模型可继续当前对话')+'</small></div>'
    const send=job?button('stop','<i></i>',job.stopping?'正在停止':'停止生成','cx-up',job.stopping):
@@ -185,7 +208,7 @@ const AiPanel=(()=>{
      '<button type="button" data-cx="backend" class="cx-backend" aria-haspopup="dialog" aria-expanded="false"'+(job?' disabled':'')+'></button>'+
      button('scope','','历史范围','cx-tool',!!job)+button('voice',microphone,'使用系统听写','cx-tool cx-voice',!!job)+send
    s.el.innerHTML='<div class="cx-top">'+icon('due',15)+'<b>'+html(v.title)+'</b>'+
-     button('history','历史','会话历史','',!!job)+button('new',icon('plus',14)+'新会话','新建会话','',!!job||!v.turns.length)+'</div>'+
+     button('history','历史','会话历史','',!!job)+button('new',icon('plus',14)+'新会话','新建会话','',!!job||!v.turns.length&&!stopped.length)+'</div>'+
      '<div class="cx-log" role="log" aria-label="聊天记录">'+(log?'<div class="cx-inner">'+log+'</div>':welcome)+'</div>'+
      '<div class="cx-bottom cx-inner"><button type="button" data-cx="end" class="cx-end" hidden title="回到最新消息" aria-label="回到最新消息">'+
        svg('M12 4v16m-7-7 7 7 7-7')+'</button>'+(s.error?'<div class="cx-error" role="alert">'+html(s.error)+button('refresh','重新载入')+'</div>':'')+
@@ -363,7 +386,20 @@ const AiPanel=(()=>{
      update(s,v)
      s.drafts.delete(data.id)
      s.refs.delete(data.id)
-   }catch(e){s.error=e.message}
+   }catch(e){
+     s.error=e.message
+     if(s.scene==='knowledge'){
+       try{
+         const v=await call(s,'Open')
+         if(v.interruptions?.length&&v.rev===data.rev+1&&(v.id===data.id||!data.id&&v.rev===1)){
+           for(const map of [s.drafts,s.refs])if(data.id!==v.id&&map.has(data.id)){
+             map.set(v.id,map.get(data.id));map.delete(data.id)
+           }
+           update(s,v)
+         }
+       }catch{} // Keep the original error and draft if the transcript cannot be reloaded.
+     }
+   }
    finally{
      s.job=null
      clearTimeout(job.retry)

@@ -162,7 +162,7 @@ def dispatch(d):
         desk.check(not running, '这个场景正在回复，请稍后再试。')
         if op in ('aiPanelNew', 'aiPanelSelect'):
             if op == 'aiPanelNew':
-                desk.check(x['turns'], '已经是空白会话。')
+                desk.check(x['turns'] or x.get('interruptions'), '已经是空白会话。')
                 x = blank(scene)
             else:
                 x = load(key/('codex-'+desk.ident(d.get('target'))+'.json'))
@@ -212,6 +212,8 @@ def dispatch(d):
                 x['title'] = text.splitlines()[0][:32]
             x['turns'].append(dict(text=text, answer=answer, at=now(), backend=context['backend'],
                                    model=trace['model'], effort=trace.get('reasoningEffort','default')))
+            if 'tool' in job and job['tool'].channel.operations:
+                x['turns'][-1]['operations'] = job['tool'].channel.operations
             reading=context.get('knowledge',{}).get('current')
             if reading:
                 ref = dict(id=reading['ids'][0], version=reading['version'], epoch=reading['epoch'])
@@ -220,6 +222,20 @@ def dispatch(d):
                 x['turns'][-1]['reading'] = ref
             save(key, x, rows)
             return view(*current(key))
+    except Exception:
+        # A stopped model cannot undo writes already confirmed in the library.
+        # Save their receipts separately, without admitting a failed turn to the next prompt.
+        with desk.LOCK:
+            if 'tool' in job and job['tool'].channel.operations and key==folder(scene) and not any(
+                    p.is_symlink() for p in (key, key.parent, key.parent.parent)):
+                fresh, rows = current(key)
+                if fresh == x:
+                    if not fresh['turns']:
+                        fresh['title'] = '已执行的知识操作'
+                    fresh.setdefault('interruptions',[]).append(dict(after=len(fresh['turns']),at=now(),
+                                                                    operations=job['tool'].channel.operations))
+                    save(key, fresh, rows)
+        raise
     finally:
         with desk.LOCK:
             RUNNING.pop(key, None)

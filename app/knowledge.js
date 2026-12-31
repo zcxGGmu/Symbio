@@ -667,7 +667,7 @@ const Knowledge=(()=>{
        $('kdPreview').hidden=true
        x.reading.sync()
      }
-     if(!background&&!manual){
+     if(!background&&!manual&&!x.doc){
        clear(x);x.folder=res.folder;KnowledgeDesk.expand(x,res.folder)
        x.reading.sync()
      }
@@ -680,14 +680,19 @@ const Knowledge=(()=>{
      if(!background)toast(res.status)
      return
    }
-   const follow=!background&&!x.q&&(!x.doc||x.doc.id===res.id||res.previewed)
+   // Refresh the selected document if an approved batch touched it. Never replace
+   // a different open reading, even when the user previewed the new material.
+   const touched=x.doc&&res.results?.find(r=>r.id===x.doc.id)
+   const follow=!background&&!x.q&&(!x.doc||x.doc.id===res.id)
    const request=x.request
    KnowledgeDesk.expand(x,res.folder)
    if(follow){clear(x);x.tab='主题';x.folder=res.folder}
    if(res.tracking)await status(x)
    await list(x)
    if(x!==current)return
-   if(!follow&&res.markdown&&request===x.request&&x.doc?.id===res.id&&x.doc.rev!==res.rev){
+   if(touched&&request===x.request&&x.doc?.id===touched.id){
+     await read(x,touched.id,{version:x.v,pos:$('knPage').scrollTop,back:x.returnTo})
+   }else if(!follow&&res.markdown&&request===x.request&&x.doc?.id===res.id&&x.doc.rev!==res.rev){
      await read(x,res.id)
    }else if(follow&&request===x.request){
      if(res.id)await read(x,res.id,{repoVersion:res.archiveVersion})
@@ -702,7 +707,25 @@ const Knowledge=(()=>{
  function repoRef(x){
    return {id:x.doc.id,version:x.v}
  }
+ async function locateResult(x,isFile,key,folder){
+   await x.ready
+   if(current!==x)return
+   const request=++x.request
+   resetFilters(x)
+   await list(x)
+   if(current!==x||request!==x.request)return
+   if(isFile){
+     const row=x.rows.find(r=>r.id===key)
+     if(!row)throw Error('资料已移除，请检查回收站。')
+     const paths=KnowledgeDesk.paths(row)
+     return navigate(x,{id:key,folder:paths.includes(folder)?folder:paths[0]})
+   }
+   const path=key?x.folders.find(f=>f.id===key)?.path:folder
+   if(!path||!hasFolder(x,path))throw Error('原目录已移除或变化，请重新选择。')
+   return navigate(x,{folder:path})
+ }
  async function action(x,a,k,folder){
+   if(a==='resultFile'||a==='resultFolder')return locateResult(x,a==='resultFile',k,folder)
    if(a==='target')return chooseTarget(x)
    if(a.startsWith('kv'))return x.media.action(a,k)
    if(a.startsWith('kt'))return x.topics.action(a,k)

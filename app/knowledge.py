@@ -369,8 +369,10 @@ def action(d):
         if op=='knowledgePoll':
             artwork=knowledge_assets.status()
             if artwork:return dict(result,artwork=artwork)
-        if op=='knowledgeDecide' and d.get('approve') and result.get('id') and 'title' in result:
-            knowledge_assets.schedule(result['id'])
+        if op=='knowledgeDecide' and d.get('approve'):
+            for saved in result.get('results',[result]):
+                if saved.get('id') and 'title' in saved:
+                    knowledge_assets.schedule(saved['id'])
         return result
     if op in ('knowledgeClock','knowledgeBrief','knowledgeBriefProcess','knowledgeEnter','knowledgeConfigure','knowledgeRefresh','knowledgeStatus','knowledgeInbox','knowledgeAccept'):
         import knowledge_feeds

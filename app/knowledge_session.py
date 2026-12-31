@@ -620,7 +620,7 @@ class Channel:
             if op=='collect':
                 if 'directory' in p:
                     check(folder==p['folder'] and p['directory']==directory_id(folder),'目标目录已变化，请重新核对。')
-                if p['rev']:lib.require(p)
+                if p['rev']:p['sameFolder']=folder in shelf.paths(lib.require(p))
                 else:check(not (lib.base()/(p['id']+'.json')).exists(),'此材料刚刚已被收录。')
                 import knowledge_assets
                 origin=p['data'].get('origin',{})
@@ -637,6 +637,7 @@ class Channel:
             elif op in ('report','revise'):
                 row=shelf.report(p,p['session'],author=getattr(self.worker,'backend','DSH'))
             else:raise ValueError('不支持的操作。')
+            if op=='collect':p['pending']=bool(row['pending'])
             batch_meta={'pending':row['pending']} if op=='collect' and 'directory' in p else {}
             if op=='collect' and p['data'].get('origin',{}).get('archive'):
                 origin=p['data']['origin']
@@ -668,6 +669,10 @@ class Channel:
         for key in result['changed']:
             self.read.pop(key,None)
             self.allowed.pop(key,None)
+
+    def record(self,p,result):
+        # Only unified panel channels retain local navigation metadata.
+        pass
 
     def decide(self,d):
         with self.lock:
@@ -702,6 +707,7 @@ class Channel:
                                 self.destination=row['folder']
                                 self.filed[row['id']]=row['folder']
                     self.receipt=dict(self.result,token=p['token'])
+                    self.record(p,self.result)
                 else:
                     self.refused=True
                     self.result=dict(status='已拒绝，本轮操作停止。',stopTurn=True)
@@ -845,7 +851,10 @@ class Channel:
                 items.append(dict(index=i,title=label,error=reason))
         self.check_request(sid,signal)
         packet=dict(p,raw=proposals,items=items)
-        if not proposals:return self.batch_results(packet,[])
+        if not proposals:
+            result=self.batch_results(packet,[])
+            self.record(packet,result)
+            return result
         return self.approve(packet,signal)
 
     def batch_results(self,p,selected):

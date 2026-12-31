@@ -59,6 +59,47 @@ DESCRIPTION = ('知识收集。folder 新建目录，search 搜索公开来源�
 class _TrackedChannel(sessions.Channel):
     approved_rev = None
 
+    def __init__(self, worker):
+        super().__init__(worker)
+        self.operations = []
+
+    def record(self, p, result):
+        # Local UI only. Never persist proposal tokens, prompts, URLs, bodies or raw failures here.
+        op = p['action']
+        if op == 'trash':
+            return
+        path = result['folder']
+        card = dict(action=op, folder=path, status=result['status'], items=[])
+        try:
+            card['directory'] = sessions.directory_id(path)
+        except (OSError, ValueError, TypeError, KeyError):
+            # A missing index after a successful write must not turn it into a failed write.
+            card['directory'] = None
+        if op in sessions.FOLDER_EDITS:
+            card['origin'] = p['origin']
+        if op in ('delete','restore'):
+            rows = p['changes']
+        else:
+            rows = result.get('results', [result] if result.get('id') else [])
+        for row in rows:
+            item = {k:row[k] for k in ('id','title','version','index') if k in row}
+            if op=='audit':
+                item['title'] = p['title']
+            if op=='batch':
+                item['status'] = row['status']
+                if 'error' in row:
+                    item['failed'] = True
+            elif op=='delete':
+                item['status'] = '其他目录仍保留' if row['remaining'] else '已移至回收站'
+                item.pop('id',None)
+            elif op=='collect':
+                state = '已有同源资料' if p.get('sameFolder') else '已关联至本目录' if p['rev'] else '已收录资料'
+                card['status'] = state+('，请核对版本' if p.get('pending') else '')
+            elif op in ('report','revise','link','move'):
+                card['status'] = {'report':'已保存报告','revise':'已修订报告','link':'已关联资料','move':'已移动资料'}[op]
+            card['items'].append(item)
+        self.operations.append(card)
+
     @contextmanager
     def track_write(self, proposal):
         # Record only successful user-approved writes, while the shelf is still locked.

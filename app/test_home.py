@@ -44,6 +44,23 @@ def offline_codex(self, route, prompt, *, timeout):
     if tool is None:
         assert '每次都使用同一把标尺。' in prompt and prompt.endswith('再补充一个条件。')
         return '还要固定观测点。'
+    if prompt.rsplit('\n本轮用户消息\n', 1)[-1].splitlines()[0] == '批量收录河岸气象记录，在同目录新建复测计划并追加提醒。':
+        def weather(url):
+            return dict(url=url, author='观测站', kind='文章', title='气象记录'+url[-1],
+                        body='测站'+url[-1]+'的风力记录。', coverage='节选', locator='岸边')
+        with patch('knowledge_web.original', side_effect=weather):
+            batch = tool(dict(action='batch', plan='核对三个测站的记录',
+                              urls=['https://example.org/weather/'+n for n in '123']))
+        assert batch['folder'] == '河岸观察'
+        assert [item['index'] for item in batch['results'] if 'id' in item] == [1, 3]
+        assert batch['results'][1]['skipped']
+        note = tool(dict(action='createNote', plan='新建复测计划', title='复测计划', body='记录风向。'))
+        assert note['folder'] == batch['folder'] and note['version'] == 1
+        first = tool(dict(action='read', plan='核对原文', ids=[note['id']]))
+        assert first['items'][0]['text'] == '记录风向。'
+        saved = tool(dict(action='appendNote', plan='补充提醒', target=note['id'], body='带上标尺。'))
+        assert saved['id'] == note['id'] and saved['version'] == 2
+        return '已收录两份气象记录，复测计划已追加提醒。'
     if '创建水文研究目录' in prompt and '请核对第二次记录' not in prompt:
         result = tool(dict(action='folder', plan='准备按月收集资料', folder='河口实测/潮位'))
         assert result['status'] == '目录已创建'

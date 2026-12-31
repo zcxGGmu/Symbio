@@ -36,9 +36,15 @@
    await until(()=>q(selector)&&!busy&&!pending,selector)
    if(q(selector).closest('#hscenes')&&document.body.dataset.rail==='drawer'&&!$('railDrawer').open)
      await click('#railSwitch')
-   const el=q(selector)
+   let el=q(selector)
    el.scrollIntoView({block:el.closest('#studio')?'center':'nearest',inline:'nearest'})
    await sleep()
+   // Directory refreshes may replace the clicked row between animation frames.
+   if(!el.isConnected){
+     await until(()=>q(selector),selector)
+     el=q(selector)
+     el.scrollIntoView({block:'nearest',inline:'nearest'})
+   }
    hit(el,selector)
    el.click()
    await sleep()
@@ -559,6 +565,8 @@
      q('.cx-answer table td strong')?.textContent==='两次潮位对照','knowledge receipt table, link and emphasis')
    await until(()=>files().length===2,'report and source in file library')
    assert(Knowledge.readingContext().reading?.id===original,'report does not take over the source')
+   assert(document.querySelectorAll('.cx-receipt').length===3&&
+     document.querySelectorAll('.cx-receipt [data-kn=resultFile]').length===2,'approved actions have separate receipts')
    const branch='#rvRows [data-rv-folder="'+path+'"]'
    assert(document.querySelectorAll(branch+' .rv-leaf').length===2&&
      q(branch+' [data-value="'+original+'"]')?.textContent.includes('河口潮位记录'),'shelf shows source alongside report')
@@ -609,6 +617,11 @@
    assert(Board.knowledgeSession()==='dsh-knowledge'&&q('.cx-answer')?.textContent.includes('目录已就绪'),'show Codex history in DSH')
    await chooseModel('Codex')
    assert(Board.knowledgeSession()==='codex-knowledge'&&q('.cx-answer')?.textContent.includes('目录已就绪'),'return to Codex history')
+   await click('.cx-receipt [data-kn=resultFolder]')
+   await until(()=>!Knowledge.readingContext().reading&&inFolder(path),'reopen folder from history receipt')
+   await click('.cx-receipt [data-kn=resultFile][data-value="'+report+'"]')
+   await until(()=>Knowledge.readingContext().reading?.id===report,'open saved report from receipt')
+   assert(composer().value===illustrated,'receipt navigation preserves draft')
    setDraft('')
    await click(control('collect'))
    await click('#content [data-kn=add]')
@@ -647,6 +660,29 @@
    await snapshot('codex')
    await click('#kdClear')
    assert(!Knowledge.readingContext().reading?.quote,'cleared current selection')
+   setDraft('批量收录河岸气象记录，在同目录新建复测计划并追加提醒。')
+   await click('.cx [data-cx=send]')
+   const approval='#kdDecision [data-kn=approve]'
+   await until(()=>q('#kdDecision [data-kd-pick="3"]'),'three batch candidates')
+   assert(files().length===1&&q(approval).textContent.includes('3 份'),'no write before batch approval')
+   await click('#kdDecision [data-kd-pick="2"]')
+   assert(q(approval).textContent.includes('2 份'),'batch count follows selected sources')
+   await snapshot('batch')
+   await click(approval)
+   await until(()=>q(approval)?.textContent.includes('新建 Markdown')&&files().length===3,'batch saved before note')
+   assert(['气象记录1','气象记录3'].every(t=>$('rvFileRows').textContent.includes(t))&&
+     !$('rvFileRows').textContent.includes('气象记录2'),'only selected sources appear')
+   await click(approval)
+   await until(()=>q(approval)?.textContent.includes('追加正文')&&files().length===4,'append after creating document')
+   await click(approval)
+   await until(()=>q('.cx [data-cx="extract:2"]')&&$('kdDecision').hidden,'batch and Markdown completed in same chat')
+   assert(q('.cx-turn:last-child .cx-receipt')?.textContent.includes('跳过 1 份'),'batch counts in chat')
+   assert(Knowledge.readingContext().reading?.id&&!$('knBody').textContent.includes('记录风向。'),'write does not interrupt reading')
+   await snapshot('receipt')
+   const plan=files().find(el=>el.textContent.includes('复测计划'))
+   const written=await api('knowledgeRead',{scene:'review',id:plan.dataset.value})
+   assert(written.markdown&&written.subject==='河岸观察'&&written.version===2&&
+     written.versions[0].body==='记录风向。'&&written.versions[1].body==='记录风向。\n\n带上标尺。','append preserves first version')
    await click('.cx [data-cx="extract:1"]')
    assert($('rvAI')?.value.includes('仍需复测')&&!$('rvJudgment').value,'Codex answer separate from judgment')
    assert($('rvQuote').value.includes('低了两厘米'),'verified excerpt')

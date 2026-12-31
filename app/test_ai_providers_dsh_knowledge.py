@@ -114,6 +114,7 @@ class DshKnowledge(Store):
                                   dict(action='moveFolder',folder='样本',destination='归档'))
         self.assertEqual(self.call('Read',id=self.row['id'])['subject'],'归档 / 样本')
         self.assertEqual(result['turns'][0]['reading']['id'],self.row['id'])
+        self.assertTrue(result['turns'][0]['operations'][0]['origin'])
 
     def test_confirmed_move_keeps_reply_and_original_citation(self):
         self.call('Folder', path='归档')

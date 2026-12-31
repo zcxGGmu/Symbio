@@ -149,6 +149,18 @@ class KnowledgePanel(Store):
         saved = self.call('List', q='八点')['rows']
         self.assertEqual(len(saved), 1)
         self.assertIn('Codex · example.org', saved[0]['via'])
+        opened=self.panel('Open')
+        cards=opened['turns'][0]['operations']
+        self.assertEqual([r['action'] for r in cards],['folder','collect'])
+        self.assertEqual(cards[0]['directory'],cards[1]['directory'])
+        self.assertTrue(cards[0]['directory'])
+        self.assertEqual(cards[1]['items'],[dict(id=saved[0]['id'],title='潮汐表',version=1)])
+        self.assertNotIn(url,str(cards))
+        self.assertNotIn('八点',str(cards))
+        self.assertNotIn('潮汐表',self.panel('Preview',id=opened['id'],rev=opened['rev'])['prompt'])
+        recovered = restore_backup.restore(Path(desk.backup()['path']), desk.DATA/'restore')
+        with patch.object(desk, 'DATA', recovered):
+            self.assertEqual(self.panel('Open')['turns'][0]['operations'], cards)
 
     def test_codex_directory_scope_is_independent_of_write_target(self):
         self.call('Folder',path='记录/子/空')
@@ -304,7 +316,12 @@ class KnowledgePanel(Store):
     def test_unconfirmed_edits_still_block_a_reply(self):
         with self.assertRaises(ValueError):
             self.edit_current(after=True)
-        self.assertFalse(self.panel('Open')['turns'])
+        opened=self.panel('Open')
+        self.assertFalse(opened['turns'])
+        cards=opened['interruptions'][0]['operations']
+        self.assertEqual([row['items'][0]['version'] for row in cards],[3,4])
+        self.assertNotIn('修订后',str(cards))
+        self.assertFalse(self.panel('New',id=opened['id'],rev=opened['rev'])['turns'])
 
     def test_standalone_study_is_text_only(self):
         part = dict(knowledge_study.pointer(self.row), quote='变低了', offset=2)

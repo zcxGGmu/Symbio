@@ -457,12 +457,11 @@ const KnowledgeDesk=(()=>{
      try{
        const res=await call(x,'Decide',{token,...channel(),approve,...extra})
        if(!active())return
-       const previewed=!$('kdPreview').hidden
        hide()
        if(approve&&res.tracking&&!res.organized){await refresh(res,true);toast(res.status)}
        else if(approve&&(res.id||res.changed||res.results?.some(r=>r.id)||res.status==='目录已创建')){
          x.received=token
-         await refresh({...res,previewed})
+         await refresh(res)
        }else toast(res.status)
      }finally{x.sending=false}
    }

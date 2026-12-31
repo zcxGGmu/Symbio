@@ -275,3 +275,14 @@
 @media(max-width:700px){
  .kn-mode #p-native .rv-dsh-head:has(#kdTarget)>:is(svg,b,span:first-of-type){display:none}
 }
+/* Local tool receipts remain separate from rendered assistant prose. */
+.rv-workspace .cx-receipt{margin:6px 0;padding:6px 11px;background:var(--field);border:1px solid var(--line);border-radius:12px;font-size:var(--fs-13);overflow-wrap:anywhere}
+.rv-workspace .cx-receipt>div{display:flex;flex-wrap:wrap;gap:2px 12px;align-items:center}
+.rv-workspace .cx-receipt strong{font-weight:560}
+.rv-workspace .cx-receipt :is(button,span){display:flex;align-items:center;gap:6px;max-width:100%;padding:3px 0;line-height:1.55;text-align:left;white-space:normal;font-size:inherit}
+.rv-workspace .cx-receipt button{color:var(--accent);background:none;border:none;box-shadow:none;min-height:26px}
+.rv-workspace .cx-receipt button:hover{text-decoration:underline}
+.rv-workspace .cx-receipt svg{flex:none}
+.rv-workspace .cx-receipt small{color:var(--sub);font-size:var(--fs-12)}
+.rv-workspace .cx-receipt .cx-failed small{color:var(--danger)}
+.rv-workspace .cx-receipt summary{cursor:pointer}
