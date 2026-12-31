@@ -166,6 +166,10 @@ body.kn-mode {--muted:var(--sub);--paper:var(--base);--wash:var(--bg);--tint:var
 #kn .kd-diff :is(ins,del){display:block;padding:8px 12px;line-height:1.65;font-size:var(--fs-14);margin:5px 0}
 #kn .kd-diff ins{background:var(--tint);text-decoration:none}
 #kn .kd-diff del{background:#d7725924}
+#kn .kd-note :is(ins,del,pre){white-space:pre-wrap;overflow-wrap:anywhere;font:var(--fs-14)/1.7 ui-monospace,monospace}
+#kn .kd-note pre{background:var(--wash);border-radius:8px;padding:12px}
+#kn .kd-note details{margin:12px 0 24px}
+#kn .kd-note summary{cursor:pointer;color:var(--accent)}
 #kn #kdNotice{font-weight:600;background:var(--tint);color:var(--accent);padding:11px}
 #kdDecision:not([hidden]){display:flex;flex-direction:column;flex:none;max-height:49%;padding:13px 17px 14px;gap:10px;color:var(--ink);border-top:1px solid var(--line);background:var(--wash);font-size:var(--fs-13);line-height:1.65;overflow-wrap:anywhere}
 #kdDecision .kd-head,#kdDecision .kd-controls,#kdDecision .kd-target{display:flex;align-items:center;gap:8px}

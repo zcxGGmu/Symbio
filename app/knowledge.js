@@ -687,7 +687,9 @@ const Knowledge=(()=>{
    if(res.tracking)await status(x)
    await list(x)
    if(x!==current)return
-   if(follow&&request===x.request){
+   if(!follow&&res.markdown&&request===x.request&&x.doc?.id===res.id&&x.doc.rev!==res.rev){
+     await read(x,res.id)
+   }else if(follow&&request===x.request){
      if(res.id)await read(x,res.id,{repoVersion:res.archiveVersion})
      else render(x)
    }

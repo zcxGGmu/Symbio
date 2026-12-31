@@ -337,6 +337,8 @@ async function writeArticle(){
  env.localStorage.setItem=()=>{throw Error('缓存已满')}
  change('暂存在内存')
  assert.ok(editor.atRisk())
+ assert.ok(editor.hasDraft('practice','doc'))
+ assert.ok(!editor.hasDraft('formal','doc'))
  mount()
  assert.equal(field.value,'暂存在内存')
  $('kwDiscard').onclick()
@@ -423,6 +425,26 @@ async function verify(){
    assert.match($('kdDecision').innerHTML,/新目录.*&lt;旧目录&gt;.*3 个子目录、1 份资料、1 条跟踪规则.*2 条恢复路径/)
    assert.match($('kdDecision').innerHTML,action==='renameFolder'?/确认重命名文件夹/:/确认移动文件夹/)
  }
+ channel={pending:{action:'editNote',token:'note',note:true,id:'n',title:'修改内容',folder:'目录',version:2,
+   plan:'修改文档',locations:['目录','共享'],before:'前言\n要改的行\n结尾',body:'前言\n<script>改后</script>\n结尾'}}
+ await poll()
+ assert.match($('kdDecision').innerHTML,/修改内容.*保留历史版本.*同步更新到 目录、共享.*核对改动与全文.*确认改写正文/)
+ assert.match($('kdPreview').innerHTML,/第 2 行起.*<del>要改的行<.del>.*&lt;script&gt;改后/)
+ assert.doesNotMatch($('kdPreview').innerHTML,/<script>/)
+ const oldGet=env.localStorage.getItem,warnings=[]
+ env.localStorage.getItem=k=>k==='symbio.markdown.v1.practice.n'?JSON.stringify({text:'尚未保存',base:2}):null
+ env.toast=s=>warnings.push(s)
+ click('approve','note')
+ await new Promise(resolve=>setImmediate(resolve))
+ assert.equal($('kdPreview').hidden,true)
+ assert.match(warnings.pop(),/未保存的修改/)
+ assert.doesNotMatch($('kdDecision').innerHTML,/尚未保存/)
+ env.toast=assert.fail
+ env.localStorage.getItem=oldGet
+ channel={pending:{action:'createNote',token:'newDoc',note:true,title:'新文档',folder:'目录',plan:'建文档',body:'正文'}}
+ await poll()
+ assert.match($('kdDecision').innerHTML,/新建可编辑文档.*确认新建 Markdown 文档/)
+ assert.match($('kdPreview').innerHTML,/新文档.*保存后的 Markdown 全文.*正文/)
  env.html=String
  channel={pending:{action:'delete',token:'batch',plan:'按目录删除',folder:'课程',changes:[
    {title:'私有',kind:'文章',version:1,remaining:[]},{title:'共用',kind:'文章',version:2,remaining:['其他']}]}}

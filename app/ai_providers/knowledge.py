@@ -23,8 +23,8 @@ INSTRUCTIONS = """只使用 symbio_knowledge，按顺序进行。每一步用 pl
 用户明确要求整理文件夹时，用 list 核对本轮可管理目录。renameFolder 传 folder 原路径与 name 新末级名称。moveFolder 传 folder 原路径和 destination 目标上级目录，仅明确移回顶层时传空字符串。需要先选择目录，选中单篇不能整理整个目录。每次一个文件夹，含所有子目录和资料，后续使用确认后的新路径。
 检索词及地址只使用公开信息，绝不夹带私密材料、选区、个人信息、凭据或本机路径。不要将本地材料拼入链接。GitHub 项目默认收录指定提交的仓库，只有用户明确要求时才仅取 README。
 阅读时只用本轮允许的材料。先用 list 查看可读编号，指定文章传 ids，续读传 nextOffset 对应的 offset。仓库文件使用 files 及 fileText，传单个 ids 和文件编号。仅读取文字，不声称看到图像。
-用户要求写报告或图文笔记时才用 report。先在本轮读取依据，ids 按引用顺序列出。正文用中文 Markdown，按工具返回的位置引用，例如 [1:s2]、[1:p3]、[1:r12.1]。没有定位符的材料引用 [1]。说明局限与反例，不编造。"""+sessions.ILLUSTRATED
-ACTIONS = ['folder',*sessions.FOLDER_EDITS,'search','inspect','discover','collect','list','read','files','fileText','report']
+用户要求写报告或图文笔记时才用 report。先在本轮读取依据，ids 按引用顺序列出。正文用中文 Markdown，按工具返回的位置引用，例如 [1:s2]、[1:p3]、[1:r12.1]。没有定位符的材料引用 [1]。说明局限与反例，不编造。"""+sessions.ILLUSTRATED+sessions.NOTE_PROMPT
+ACTIONS = ['folder',*sessions.FOLDER_EDITS,'search','inspect','discover','collect','list','read','files','fileText','report']+list(sessions.NOTE_ACTIONS)
 FOLDER = '目录路径，分层使用 / 。收录与报告时使用已经确认的目录。'
 
 
@@ -39,14 +39,40 @@ SCHEMA = dict(type='object', additionalProperties=False, required=['action','pla
     url=text('inspect 的单个公开 HTTPS 原文地址'), ref=text('GitHub 分支或提交'), readmeOnly=dict(type='boolean'),
     candidate=text('discover 给出的候选 key'), ids=dict(type='array', items=dict(type='string')),
     pages=dict(type='array', items=dict(type='integer')), offset=dict(type='integer'), skip=dict(type='integer'),
-    file=dict(type='integer'), part=dict(type='integer'), title=text('报告标题'), body=text('报告正文，按已读位置引用')))
+    file=dict(type='integer'), part=dict(type='integer'), target=text('编辑或追加 Markdown 的文档编号'),
+    title=text('报告或新文档标题'), body=text('Markdown 正文，报告须按已读位置引用')))
 DESCRIPTION = ('知识收集。folder 新建目录，search 搜索公开来源，inspect 提取原文并提请确认收录，'
                'renameFolder 重命名整个文件夹，moveFolder 移动整个文件夹，folder 参数为完整原路径。'
                'discover 检索订阅，collect 提请收录候选，list 列出本轮可读材料，read 读取正文，'
-               'files 和 fileText 读取仓库快照，report 提交有出处的报告。')
+               'files 和 fileText 读取仓库快照，report 提交有出处的报告。'
+               'createNote 创建 Markdown 文档，appendNote 追加，editNote 改写。')
 
 
-class KnowledgeChannel(sessions.Channel):
+class _TrackedChannel(sessions.Channel):
+    approved_rev = None
+
+    @contextmanager
+    def track_write(self, proposal):
+        # Record only successful user-approved writes, while the shelf is still locked.
+        # A concurrent edit breaks the revision chain, even if a later write succeeds.
+        yield
+        if self.turn_source:
+            _, key, initial, _ = self.turn_source
+            expected = self.approved_rev or initial
+            for item in proposal.get('changes', [proposal]):
+                if item.get('id') == key and item.get('rev') == expected:
+                    if lib.read(key)['rev'] == expected + 1:
+                        self.approved_rev = expected + 1
+                        if proposal['action'] in sessions.NOTE_ACTIONS:
+                            sid,_,_,folder=self.turn_source
+                            self.turn_source=sid,key,self.approved_rev,folder
+                    break
+
+    def approved_reading(self):
+        return self.approved_rev is not None and lib.read(self.turn_source[1])['rev']==self.approved_rev
+
+
+class KnowledgeChannel(_TrackedChannel):
     def moved(self,result,proposal):
         super().moved(result,proposal)
         moves=dict(result['moves'])
@@ -174,38 +200,19 @@ class _ChannelExit:
         return self.closed.wait(timeout) or self.cancel.is_set()
 
 
-class _DshChannel(sessions.Channel):
-    approved_rev = None
-
-    @contextmanager
-    def track_write(self, proposal):
-        # Record only successful user-approved writes, while the shelf is still locked.
-        # A concurrent edit breaks the revision chain, even if a later write succeeds.
-        yield
-        if self.turn_source:
-            _, key, initial, _ = self.turn_source
-            expected = self.approved_rev or initial
-            for item in proposal.get('changes', [proposal]):
-                if item.get('id') == key and item.get('rev') == expected:
-                    if lib.read(key)['rev'] == expected + 1:
-                        self.approved_rev = expected + 1
-                    break
-
-
 class DshKnowledgeTool:
     def __init__(self, scope, cancel, data):
         self.sid = 'session-' + str(uuid.uuid4())
         self.worker = SimpleNamespace(focus=self.sid, exit=_ChannelExit(cancel),
                                       practice=desk.ZONE.practice, backend='DSH')
-        self.channel = _DshChannel(self.worker)
+        self.channel = _TrackedChannel(self.worker)
         info, self.region = _snapshot(data, self.channel, dsh=True)
         check(info == scope, '知识材料或框选已变化，请重新预览。')
         self.channel.selected = info['folder']
         self.thread = None
 
     def approved_reading(self):
-        rev = self.channel.approved_rev
-        return rev is not None and lib.read(self.channel.turn_source[1])['rev'] == rev
+        return self.channel.approved_reading()
 
     def start(self, directory):
         check(self.thread is None and not self.worker.exit.is_set(), '知识请求已结束。')
@@ -259,6 +266,9 @@ class KnowledgeTool:
             key = scope['current']['ids'][0]
             self.channel.turn_source = self.sid,key,self.grants[key],scope['folder']
 
+    def approved_reading(self):
+        return self.channel.approved_reading()
+
     def handle(self,d):
         # Never let navigation or a concurrent DSH poll retarget this approved turn.
         check(d.get('session')==SESSION, '请回到 Codex 知识会话。')
@@ -294,14 +304,19 @@ class KnowledgeTool:
             if op=='list':
                 with desk.LOCK:
                     rows = [self.allowed(key) for key in self.grants]
-                    items = [dict(id=r['id'],title=lib.version(r)['title'],version=r['version'],kind=r['kind'])
-                             for r in rows if lib.fold(args.get('query','')) in lib.fold(lib.version(r)['title'])]
+                    items = [dict(id=r['id'],title=r.get('displayTitle') or lib.version(r)['title'],
+                                  version=r['version'],kind=r['kind'],markdown=bool(r.get('markdown')))
+                             for r in rows if lib.fold(args.get('query','')) in lib.fold(
+                                 r.get('displayTitle','')+' '+lib.version(r)['title'])]
                     folders=[p for p in sorted(self.channel.directories) if lib.fold(args.get('query','')) in lib.fold(p)]
                     return dict(folder=self.channel.selected,folders=folders[:200],items=items[:100],total=len(items))
             if op in ('read','fileText','files','report'):
                 ids=args.get('ids') or (list(self.grants) if op=='read' else [])
                 check(isinstance(ids,list) and 0<len(ids)<=80,'请用 ids 指定本轮可读的材料。')
                 args=dict(args,ids=ids)
+            if op in ('appendNote','editNote'):
+                with desk.LOCK:
+                    self.allowed(args['target'])
             # Keep reads on the approved revisions, without holding the write
             # lock across a public fetch or a wait for user confirmation.
             with tempfile.NamedTemporaryFile(prefix='symbio-knowledge-') as signal:
@@ -312,6 +327,11 @@ class KnowledgeTool:
                         if op!='report':
                             return self.channel.request(self.sid,args,Path(signal.name))
                 result=self.channel.request(self.sid,args,Path(signal.name))
+            if op in sessions.NOTE_ACTIONS and result.get('id'):
+                key=result['id']
+                expected=0 if op=='createNote' else self.grants[key]
+                if result['rev']==expected+1:
+                    self.grants[key]=result['rev']
             if op in ('inspect','collect') and result.get('id'):
                 if not result.get('created'):
                     return dict(status='同一来源已在库中，请在书架核对版本。', folder=result['folder'])

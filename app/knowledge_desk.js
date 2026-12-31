@@ -301,6 +301,22 @@ const KnowledgeDesk=(()=>{
      (r.cautions?.length?'<strong>复核摘要中的等式也需核对</strong>'+issueList(r.cautions,'复核摘要'):'')+issueList(r.issues)+
      '<small>独立上下文审读，仅供核查。请以原始材料为准。</small></details>').join('')
  }
+ // Compare a single changed block, preserving repeated lines, indentation and blank lines.
+ // Keep source text inert so even an AI-proposed Markdown image cannot load before consent.
+ function notePreview(p,button){
+   const lines=text=>text.split('\n')
+   const before=lines(p.before||''),after=lines(p.body)
+   let first=0,last=0
+   while(first<before.length&&before[first]===after[first])first++
+   while(last<Math.min(before.length,after.length)-first&&before.at(-1-last)===after.at(-1-last))last++
+   const block=(rows,tag)=>rows.length>first+last?'<'+tag+'>'+html(rows.slice(first,rows.length-last).join('\n'))+'</'+tag+'>':''
+   const diff=p.id?'<div class="kd-diff"><b>变更范围 · 从第 '+(first+1)+' 行起</b>'+
+     block(before,'del')+block(after,'ins')+'</div>'+
+     '<details><summary>修改前 · v'+p.version+'</summary><pre>'+html(p.before)+'</pre></details>':''
+   return '<div class="kn-paper kd-note"><div class="kn-caption">待确认 · '+html(p.folder)+
+     '<span class="kn-spacer"></span>'+button('dismiss','返回阅读','back')+'</div><h1>'+html(p.title)+'</h1>'+
+     diff+'<b>保存后的 Markdown 全文</b><pre>'+html(p.body)+'</pre></div>'
+ }
  function preview(p,button){
    const refs=p.sources||[]
    const old=p.before?.split('\n')||[],now=p.body?.split('\n')||[]
@@ -308,7 +324,8 @@ const KnowledgeDesk=(()=>{
    const diff=old.length?'<details class="kd-diff"><summary>与当前版本对照 · 按段落查看增删</summary>'+changed(old,new Set(now),'del')+changed(now,new Set(old),'ins')+'</details>':''
    return '<div class="kn-paper"><div class="kn-caption">'+(p.action==='audit'?'复核预览 · v'+p.version:'未保存草稿')+'　/　'+html(p.folder)+'<span class="kn-spacer"></span>'+button('dismiss','返回阅读','back')+'</div><h1>'+html(p.title)+'</h1>'+reviews(p,button)+diff+observations(p,button)+'<div class="kn-copy">'+markdown(p.body,p.title)+'</div>'+sources(refs,button)+'</div>'
  }
- const labels={renameFolder:'重命名文件夹',moveFolder:'移动文件夹',delete:'从目录删除',restore:'恢复到原目录',audit:'保存复核记录',watch:'跟踪目录',unwatch:'停止跟踪',folder:'新建目录',collect:'收录这一篇',report:'保存研究报告',revise:'保存为新版本',move:'移动这篇材料',link:'添加目录引用'}
+ const labels={createNote:'新建 Markdown 文档',appendNote:'追加正文',editNote:'改写正文',
+   renameFolder:'重命名文件夹',moveFolder:'移动文件夹',delete:'从目录删除',restore:'恢复到原目录',audit:'保存复核记录',watch:'跟踪目录',unwatch:'停止跟踪',folder:'新建目录',collect:'收录这一篇',report:'保存研究报告',revise:'保存为新版本',move:'移动这篇材料',link:'添加目录引用'}
  function approval(p,button,codex){
    let detail=''
    if(p.action==='renameFolder'||p.action==='moveFolder'){
@@ -337,6 +354,13 @@ const KnowledgeDesk=(()=>{
          (p.rev?'<small>保留已有版本，内容有变化时作为待核版本保存。</small>':'')+
          '<details><summary>核对来源和首页</summary><a href="'+html(d.url+'/tree/'+o.sha)+'" rel="noreferrer noopener">'+html(d.url)+' ↗</a><pre>'+html(d.body)+'</pre></details>'
      }else detail=(d.origin?'<small>'+html(d.url)+' · '+d.body.length+' 字'+(d.origin.pages?' · 原件 '+(d.origin.bytes/1048576).toFixed(1)+' MB · '+d.origin.ocr.length+' 页 OCR · '+d.origin.empty.length+' 页无文字':'')+'</small>':'')+'<strong>'+html(d.title)+'</strong><small>'+html(d.author+' · '+d.locator+' · '+d.coverage)+'</small><details><summary>核对原文与出处</summary><pre>'+html(d.body)+'</pre><a href="'+html(d.url)+'" rel="noreferrer noopener">'+html(d.url)+' ↗</a></details>'+(p.rev?'<small>同源材料已在书架。沿用《'+html(p.original)+'》，有差异的内容作为待核版本。</small>':'')
+   }else if(p.note){
+     const count=text=>Array.from(text).length
+     const summary=p.id?'v'+p.version+' · '+count(p.before)+' → '+count(p.body)+' 字 · 保留历史版本':
+       '新建可编辑文档 · '+count(p.body)+' 字'
+     const shared=p.locations?.length>1?'<small>同一篇文档将同步更新到 '+html(p.locations.join('、'))+'</small>':''
+     detail='<strong>'+html(p.title)+'</strong><small>'+summary+'</small>'+shared+
+       button('preview',p.id?'核对改动与全文':'核对全文','file')
    }else if(p.body){
      const originals=Object.values(p.anchors||{}).filter(a=>a.figure||a.image).length
      const maps=markdown(p.body,p.title).split('<figure class="kd-map ').length-1
@@ -363,20 +387,28 @@ const KnowledgeDesk=(()=>{
      const session=Board.knowledgeSession()
      return Board.knowledgeCodex()?{session,backend:'codex'}:{session}
    }
+   const hasDraft=p=>p.note&&p.id&&KnowledgeEditor.hasDraft(x.zone,p.id)
    function show(p,session){
      x.proposal=p;x.proposalSession=session
      $('kdDecision').innerHTML=approval(p,button,Board.knowledgeCodex())
      $('kdDecision').hidden=false
-     if(p.body&&(p.audit||p.checks?.length||!x.doc||x.doc?.id===p.id))x.preview()
+     if(hasDraft(p))toast('《'+p.title+'》有本地草稿，请先处理草稿再修改。')
+     else if(p.body&&(p.audit||p.checks?.length||!x.doc||x.doc?.id===p.id))x.preview()
    }
    x.preview=()=>{
      if(!x.proposal?.body)return
-     $('kdPreview').innerHTML=preview(x.proposal,button)
-     citations($('kdPreview').querySelector('.kn-copy'),x.proposal.sources,x.proposal.anchors,x)
+     const p=x.proposal
+     $('kdPreview').innerHTML=p.note?notePreview(p,button):preview(p,button)
+     if(!p.note)citations($('kdPreview').querySelector('.kn-copy'),p.sources,p.anchors,x)
      $('kdPreview').hidden=false;$('kdPreview').scrollTop=0;x.reading.sync()
    }
    x.decide=async(token,approve,extra={})=>{
      if(x.sending||x.proposal?.token!==token||x.proposalSession!==Board.knowledgeSession())return
+     if(approve&&hasDraft(x.proposal)){
+       $('kdPreview').hidden=true
+       x.reading.sync()
+       return toast('《'+x.proposal.title+'》有未保存的修改。请先处理本地草稿，保存后重新发起修改。')
+     }
      x.sending=true
      try{
        const res=await call(x,'Decide',{token,...channel(),approve,...extra})

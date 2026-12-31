@@ -202,10 +202,10 @@ def dispatch(d):
             desk.check(key == folder(scene) and not any(
                 p.is_symlink() for p in (key, key.parent, key.parent.parent)), DAMAGED)
             fresh, rows = current(key)
-            # Keep the original citation when an approved DSH write moved or revised it.
+            # Keep the original citation when an approved write moved or revised it.
             # All other pinned readings and the transcript must still match the preview.
             approved = scene == 'knowledge' and (not d.get('reading') or
-                       context['backend'] == 'dsh' and job['tool'].approved_reading())
+                       job['tool'].approved_reading())
             desk.check(fresh == x and (approved or compose(d, fresh) == (prompt, context, text)),
                        '会话或材料已变化，本轮未保存。')
             if not x['turns']:

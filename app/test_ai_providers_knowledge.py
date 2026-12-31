@@ -8,6 +8,7 @@ from unittest.mock import patch
 
 import desk
 import engine
+import knowledge as lib
 import knowledge_study
 import restore_backup
 from ai_providers import codex
@@ -245,6 +246,65 @@ class KnowledgePanel(Store):
                 self.assertIn('核对版本', job.result(timeout=3)['turns'][0]['answer'])
             finally:
                 self.panel('Cancel', ticket=ticket)
+
+    def confirmed_notes(self,complete,*ops):
+        self.transport.side_effect=complete
+        ticket=self.panel('Preview')['ticket']
+        with ThreadPoolExecutor(1) as pool:
+            job=pool.submit(self.panel,'Send',ticket=ticket)
+            try:
+                for op in ops:
+                    p=self.pending()
+                    self.assertEqual(p['action'],op)
+                    self.call('Decide',**self.channel,token=p['token'],approve=True)
+                return job.result(timeout=3)
+            finally:
+                self.panel('Cancel',ticket=ticket)
+
+    def test_create_does_not_grant_access_to_other_contents(self):
+        self.params.update(reading=None,folder='',saveTo='记录')
+        def complete(backend,route,prompt,*,timeout):
+            tool=backend.knowledge_tool
+            call=lambda op,**kw:tool(dict(action=op,plan='新文档',**kw))
+            saved=call('createNote',title='提要',body='我的观察')
+            self.assertEqual(saved['folder'],'记录')
+            self.assertEqual(saved['version'],1)
+            self.assertIn('error',call('editNote',target=self.row['id'],body='无权操作'))
+            self.assertIn('error',call('read',ids=[self.row['id']]))
+            self.assertEqual(call('list')['total'],1)
+            self.assertEqual(call('read',ids=[saved['id']])['items'][0]['text'],'我的观察')
+            return '已记录。'
+        result=self.confirmed_notes(complete,'createNote')
+        self.assertEqual(result['turns'][0]['answer'],'已记录。')
+
+    def edit_current(self,after=False):
+        article=self.update(self.call('NewMarkdown',parent='记录',title='新文'),body='原有内容')
+        target=article['id']
+        self.params['reading']=dict(id=target,rev=article['rev'],version=article['version'],folder='记录',quote='原有')
+        def complete(backend,route,prompt,*,timeout):
+            tool=backend.knowledge_tool
+            call=lambda op,**kw:tool(dict(action=op,plan='修订文档',**kw))
+            self.assertIn('error',call('appendNote',target=target,body='未读'))
+            self.assertIn('error',call('editNote',target=self.other['id'],body='越权'))
+            self.assertEqual(call('read')['items'][0]['text'],'原有内容')
+            self.assertEqual(call('appendNote',target=target,body='问题')['version'],3)
+            self.assertEqual(call('read')['items'][0]['text'],'原有内容\n\n问题')
+            self.assertEqual(call('editNote',target=target,body='修订后')['version'],4)
+            if after:self.update(lib.read(target),body='其他修改')
+            return '已修订。'
+        return self.confirmed_notes(complete,'appendNote','editNote')
+
+    def test_confirmed_changes_keep_original_citation(self):
+        turn=self.edit_current()['turns'][0]
+        self.assertEqual(turn['reading']['version'],2)
+        current=lib.read(turn['reading']['id'])
+        self.assertEqual(lib.version(current)['author'],'Codex')
+        self.assertEqual(lib.version(current)['body'],'修订后')
+
+    def test_unconfirmed_edits_still_block_a_reply(self):
+        with self.assertRaises(ValueError):
+            self.edit_current(after=True)
+        self.assertFalse(self.panel('Open')['turns'])
 
     def test_standalone_study_is_text_only(self):
         part = dict(knowledge_study.pointer(self.row), quote='变低了', offset=2)

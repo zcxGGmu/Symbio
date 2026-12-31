@@ -101,8 +101,9 @@ def validate(obj, name):
         check(obj['markdown'] is True and obj['key']=='markdown:'+name and
               all(not (v.get('url') or v.get('origin') or v.get('sources')) for v in obj['versions']),
               '手写文章和原始材料不能混用。')
+    allowed=COVERAGE+IMPORTED+(('AI 协作全文',) if obj.get('markdown') else ())
     for v in obj['versions']:
-        check(v['coverage'] in COVERAGE+IMPORTED and clean(v['title'],250) and isinstance(v['body'],str)
+        check(v['coverage'] in allowed and clean(v['title'],250) and isinstance(v['body'],str)
               and address(v['url'])==v['url'],'知识版本损坏。')
     return obj
 
@@ -184,7 +185,7 @@ def create_record(data,uid,key,snap,via,automatic=False):
     return commit(item)
 
 
-def new_markdown(d):
+def markdown_name(d):
     import knowledge_library as shelf
     rows=listing({})['rows']
     parent=shelf.destination(d['parent'],rows)
@@ -192,24 +193,36 @@ def new_markdown(d):
     check(title and not re.search(r'[\x00-\x1f\x7f]',title),'请填写单行文章标题。')
     check(not any(parent in shelf.paths(r) and fold(r['title'])==fold(title)
                   for r in rows),'该文件夹已有同名资料，请更换标题。')
+    return parent,title
+
+
+def markdown_body(text):
+    check(isinstance(text,str) and len(text)<=100000 and '\x00' not in text
+          and not re.search(r'[\ud800-\udfff]',text),'请单独保存 Markdown 正文，最多 10 万字。')
+    return text
+
+
+def new_markdown(d, *, body='', author=''):
+    parent,title=markdown_name(d)
     # Empty or identical handwritten articles are independent, unlike collected sources.
     uid=desk.uid()
     check(not (base()/(uid+'.json')).exists(),'编号冲突，请重新创建。')
-    snap=dict(title=title,body='',url='',publication='',at=now(),author='',locator='',coverage='仅标题')
-    return create_record(dict(subject=parent,kind='文章'),uid,'markdown:'+uid,snap,'本地 Markdown 写作')
+    snap=dict(title=title,body=markdown_body(body),url='',publication='',at=now(),author=author,locator='',
+              coverage='AI 协作全文' if author else '本人提供全文' if body else '仅标题')
+    return create_record(dict(subject=parent,kind='文章'),uid,'markdown:'+uid,snap,author+' · Markdown' if author else '本地 Markdown 写作')
 
 
-def update(d):
+def update(d, *, author=None):
     row=require(d)
     patch=d['patch']
     if row.get('markdown') and 'body' in patch:
-        text=patch['body']
-        check(set(patch)=={'body'} and isinstance(text,str) and len(text)<=100000 and '\x00' not in text,
-              '请单独保存 Markdown 正文，最多 10 万字。')
+        check(set(patch)=={'body'},'请单独保存 Markdown 正文。')
+        text=markdown_body(patch['body'])
         old=version(row)
         if text==old['body']:return row
         # Preserve indentation, Markdown hard breaks and trailing newlines verbatim.
-        row['versions'].append(dict(old,body=text,at=now(),coverage='本人提供全文' if text else '仅标题'))
+        coverage='AI 协作全文' if author else '本人提供全文' if text else '仅标题'
+        row['versions'].append(dict(old,body=text,author=author or '',at=now(),coverage=coverage))
         row['events'].append(dict(at=now(),action='write',before=dict(version=row['version'])))
         row.update(version=len(row['versions']),pending=0,epoch=row.get('epoch',1)+1)
         return commit(row)

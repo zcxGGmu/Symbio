@@ -157,5 +157,6 @@ const KnowledgeEditor=(()=>{
    return {save}
  }
  return {create,tools,mount,preview,link,flush:async()=>(await Promise.all(writes.values())).every(Boolean),
+   hasDraft:(zone,id)=>!!draft(key(zone,id))||writes.has(key(zone,id)),
    atRisk:()=>[...fallback.values()].some(Boolean)}
 })()
