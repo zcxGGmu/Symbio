@@ -88,8 +88,9 @@ const Knowledge=(()=>{
      const label=codex?(reading?'当前材料':folder?'当前目录':'本轮新增'):'本区知识库'
      access.textContent='可读 · '+label
      access.title=(codex?'Codex 仅按需读取本轮授权的资料和本轮新收录的资料':'DSH 可按需读取当前资料区的知识库')+'。点手掌预览本轮输入。'
-     const dest=x.destination||folder
-     button.textContent=(x.destination?'已固定 · ':'保存到 · ')+(dest||'由助手提议')+' ▾'
+     const research=typeof AiPanel!=='undefined'&&AiPanel.research?.()
+     const dest=x.destination||(research?research.path||'关联目录已移除':folder)
+     button.textContent=(x.destination?'已固定 · ':research?'关联保存 · ':'保存到 · ')+(dest||'由助手提议')+' ▾'
      button.title='更改默认保存位置 · '+(dest||'由助手提议')+'。不改变当前阅读范围。'
    }
    x.reading=KnowledgeReading.connect(x,{call,active:()=>x===current,layout})
@@ -179,9 +180,9 @@ const Knowledge=(()=>{
      KnowledgeDesk.expand({tree:paths},path)
    const choices=[...paths].sort((a,b)=>a.localeCompare(b,'zh'))
    modal('<div class="stack"><h2>保存位置</h2>'+
-     '<label>后续收集和新建文档的默认位置<select id="kdSaveTo"><option value="">跟随阅读目录 · 未选择时由助手提议</option>'+
+     '<label>后续收集和新建文档的默认位置<select id="kdSaveTo"><option value="">使用会话关联目录 · 未关联时跟随阅读</option>'+
      choices.map(path=>'<option value="'+html(path)+'"'+(x.destination===path?' selected':'')+'>'+html(path)+'</option>').join('')+
-     '</select></label><small>选择目录后，切换阅读材料仍会保留此位置。离开知识收集或切换话题后解除固定。已发出的任务不受影响。</small>'+
+     '</select></label><small>选择目录后，切换阅读材料仍会保留此位置。离开知识收集或切换话题后解除临时固定。已发出的任务不受影响。</small>'+
      '<small>指定保存位置不会授予读取权限。消息中明确指定的目录优先，写入前请核对完整路径。</small></div>',
      '确定',()=>{
        if(current!==x)throw Error('请回到原知识会话。')

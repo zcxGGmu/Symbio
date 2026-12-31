@@ -211,7 +211,9 @@ const AiPanel=(()=>{
      '<button type="button" data-cx="backend" class="cx-backend" aria-haspopup="dialog" aria-expanded="false"'+(job?' disabled':'')+'></button>'+
      button('scope','','历史范围','cx-tool',!!job)+button('voice',microphone,'使用系统听写','cx-tool cx-voice',!!job)+send
    s.el.innerHTML='<div class="cx-top">'+icon('due',15)+'<b>'+html(v.title)+'</b>'+
-     button('history','历史','会话历史','',!!job)+button('new',icon('plus',14)+'新会话','新建会话','',!!job||!v.turns.length&&!stopped.length)+'</div>'+
+     (knowledge?button('bind',v.research?'关联 · '+html(v.researchFolder||'目录已移除'):'关联目录',
+       v.research?'查看或更改研究目录':'将会话长期关联到研究目录','cx-bind',!!job):'')+
+     button('history','历史','会话历史','',!!job)+button('new',icon('plus',14)+'新会话','新建会话','',!!job||!v.turns.length&&!stopped.length&&!v.research)+'</div>'+
      '<div class="cx-log" role="log" aria-label="聊天记录">'+(log?'<div class="cx-inner">'+log+'</div>':welcome)+'</div>'+
      '<div class="cx-bottom cx-inner"><button type="button" data-cx="end" class="cx-end" hidden title="回到最新消息" aria-label="回到最新消息">'+
        svg('M12 4v16m-7-7 7 7 7-7')+'</button>'+(s.error?'<div class="cx-error" role="alert">'+html(s.error)+button('refresh','重新载入')+'</div>':'')+
@@ -220,6 +222,7 @@ const AiPanel=(()=>{
        '<div class="cx-tools">'+tools+'</div></div><div class="cx-foot">'+device+'本机'+folder+
        '<span>'+html(title(s))+' · '+(s.practice?'练习区':'正式库')+'</span></div></div>'
    updateTools(s)
+   if(knowledge)Knowledge.syncReading()
    const input=find(s,'textarea')
    chips(s)
    input.value=job?'':draft(s)
@@ -342,7 +345,7 @@ const AiPanel=(()=>{
    if(s.backend==='dsh')data.revision=group(s).revision
    const knowledge=s.scene==='knowledge'
    if(knowledge){
-     Object.assign(data,Knowledge.readingContext(),{references:linked(s).map(r=>r.reference)})
+     Object.assign(data,Knowledge.readingContext(),{references:linked(s).map(r=>r.reference),researchFolder:s.view.researchFolder||''})
      const prev=s.view.turns.at(-1)
      if(!data.references.length&&!omitted(s).includes(s.view.turns.length-1)&&
         /上(?:一轮|次)(?:收录|保存|整理|创建|得到|的资料|的结果)|刚才(?:收录|保存|整理|创建)/.test(data.text)&&
@@ -519,6 +522,28 @@ const AiPanel=(()=>{
      case 'legacy':
        dismiss(s)
        return s.onLegacy?.()
+     case 'bind':{
+       if(s.scene!=='knowledge')return
+       const previous=s.view
+       const live=()=>visible===s&&s.view===previous&&!s.saving&&!s.job
+       try{
+         await KnowledgeChat.bind(s.practice,previous,live,async target=>{
+           if(!live())throw Error('请回到原会话。')
+           s.saving=true
+           try{
+             const v=await call(s,'Bind',{...bound(s),...target,confirm:true})
+             if(previous.id!==v.id){
+               for(const map of [s.drafts,s.refs])if(map.has(previous.id)){
+                 map.set(v.id,map.get(previous.id));map.delete(previous.id)
+               }
+             }
+             update(s,v)
+             if(visible===s){Knowledge.resetDestination();render(s)}
+           }finally{s.saving=false}
+         })
+       }catch(e){if(live())toast(e.message)}
+       return
+     }
      case 'history':
        sheet(s,'会话历史',(s.view.history.map(t=>button('thread:'+t.id,
          '<span>'+html(t.title)+'<small>'+html(t.at.slice(0,10))+' · '+t.count+' 轮'+(s.drafts.get(t.id)?.trim()||references(s,t.id).length?' · 有草稿':'')+
@@ -553,6 +578,8 @@ const AiPanel=(()=>{
    }
  }
  return {mount,select,active,hide,insert,hasDraft,running,knowledgeOptions,
+   research:()=>visible?.scene==='knowledge'&&visible.view?.research?
+     {id:visible.view.research,path:visible.view.researchFolder}:null,
    preference(scene,practice){
      const s=state(scene,practice)
      return {backend:s.backend,...pick(s)}

@@ -476,6 +476,11 @@
    await until(()=>composer()?.value.includes('公开水位'),'research prefill')
    assert(!composer().value.includes('潮位表'),'isolated research')
    const researchDraft=composer().value
+   await click('.cx [data-cx=bind]')
+   await until(()=>$('kcBind'),'link knowledge folder')
+   $('kcBind').value=[...$('kcBind').options].find(o=>o.textContent==='自然观察 / 水文').value
+   await click('#ok')
+   assert($('kdTarget').textContent.includes('关联保存')&&composer().value===researchDraft,'bind preserves initial draft')
    const field=composer(),heightBefore=chat.offsetHeight
    await click('#kdCompact')
    assert(chat.offsetHeight<heightBefore-70&&composer()===field&&composer().value===researchDraft&&
@@ -487,7 +492,12 @@
    assert(!q('.cx-log').offsetHeight&&composer().value===researchDraft,'restore compact preference and draft')
    composer().focus()
    await until(()=>q('.cx-log').offsetHeight&&$('p-native').offsetHeight===heightBefore,'expand on focus and keep split')
-   assert(composer().value===researchDraft,'expand retained the draft')
+   assert(composer().value===researchDraft&&$('kdTarget').textContent.includes('自然观察 / 水文'),'restore binding and draft')
+   await click('.cx [data-cx=bind]')
+   await until(()=>$('kcBind'),'unlink folder')
+   $('kcBind').value=''
+   await click('#ok')
+   assert(!$('kdTarget').textContent.includes('关联保存'),'unlink folder')
    // Only this explicit history action should mount the old Web client.
    await click('.cx [data-cx=history]')
    await click('.cx [data-cx=legacy]')

@@ -81,8 +81,48 @@ def save(key, x, rows):
                 os.unlink(tmp)
 
 
+def research_folder(x):
+    """Resolve by stable directory identity, including after a rename or move."""
+    import knowledge_library as shelf
+    key = x.get('research')
+    if not key:
+        return ''
+    return next((f['path'] for f in shelf.folders() if f['id']==key), '')
+
+
+def bind_research(d, key, x, rows):
+    import knowledge as lib
+    import knowledge_library as shelf
+    desk.check(x['scene']=='knowledge' and d.get('confirm') is True, '请确认知识会话与目录。')
+    if d.get('path')=='':
+        desk.check(x.pop('research',None), '没有关联的目录。')
+        save(key,x,rows)
+        return
+    with lib.writing():
+        path=shelf.destination(d.get('path'))
+        dirs=shelf.folders()
+        uid=next((f['id'] for f in dirs if f['path']==path),None)
+        desk.check(uid==d.get('directory'), '目录已变化，请重新选择。')
+        # A topic created by filing a source may not have a directory entry yet.
+        if not uid:
+            x['research']=desk.uid()
+            lib.write(lib.base()/'folders.json',shelf.validate(dirs+[dict(path=path,id=x['research'],at=lib.now())]))
+        else:
+            x['research']=uid
+        if not x['turns']:
+            x['title']='研究 · '+path.split(' / ')[-1][:26]
+        try:
+            save(key,x,rows)
+        except Exception:
+            if not uid:
+                lib.write(lib.base()/'folders.json',dirs)
+            raise
+
+
 def view(x, rows, busy=False, catalog=False):
     result = dict(**x, history=rows, models=codex.MODELS, efforts=codex.EFFORTS, busy=busy)
+    if x['scene']=='knowledge':
+        result['researchFolder']=research_folder(x)
     if catalog:
         result['groups'] = [
             dict(id='codex', name='Codex', model=codex.MODELS[0],
@@ -160,15 +200,23 @@ def dispatch(d):
             return view(x, rows, bool(running), d.get('catalog') is True)
         conversations.bound(d, x)
         desk.check(not running, '这个场景正在回复，请稍后再试。')
+        if op=='aiPanelBind':
+            bind_research(d,key,x,rows)
+            return view(*current(key))
         if op in ('aiPanelNew', 'aiPanelSelect'):
             if op == 'aiPanelNew':
-                desk.check(x['turns'] or x.get('interruptions'), '已经是空白会话。')
+                desk.check(x['turns'] or x.get('interruptions') or x.get('research'), '已经是空白会话。')
                 x = blank(scene)
             else:
                 x = load(key/('codex-'+desk.ident(d.get('target'))+'.json'))
             save(key, x, rows)
             return view(*current(key))
         desk.check(op in ('aiPanelPreview', 'aiPanelSend'), '未知会话操作。')
+        if scene=='knowledge' and x.get('research') and not d.get('saveTo'):
+            path=research_folder(x)
+            desk.check(path,'关联目录已移除，请解除关联或重新选择目录。')
+            desk.check(d.get('researchFolder',path)==path,'关联目录已移动，请重新载入会话。')
+            d=dict(d,saveTo=path)
         prompt, context, text = compose(d, x)
         if op == 'aiPanelPreview':
             return dict(prompt=prompt, prior=len(x['turns'])-len(context['omit']), **engine.preview(prompt, context))

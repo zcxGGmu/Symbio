@@ -100,6 +100,41 @@ class KnowledgePanel(Store):
             self.panel('Send',ticket=ticket,references=refs)
         self.transport.assert_not_called()
 
+    def test_thread_directory_binding_follows_identity_not_access_or_navigation(self):
+        import knowledge_library as shelf
+        import knowledge_organize as organize
+        self.call('Add',title='私人',subject='独立资料',body='不应发出')
+        with self.assertRaises(ValueError):
+            self.panel('Bind',path='独立资料')
+        view=self.panel('Bind',path='独立资料',confirm=True)
+        bound=dict(id=view['id'],rev=view['rev'])
+        self.assertEqual(self.panel('Open')['researchFolder'],'独立资料')
+        self.assertNotIn('research',self.panel('Open',practice=True))
+        prompt=self.panel('Preview',**bound)['prompt']
+        self.assertIn('独立资料',prompt)
+        self.assertNotIn('不应发出',prompt)
+        self.assertNotIn('独立资料',self.panel('Preview',saveTo='记录',**bound)['prompt'])
+        other=self.panel('New',**bound)
+        self.assertFalse(other['researchFolder'])
+        selected=self.panel('Select',target=view['id'],id=other['id'],rev=other['rev'])
+        self.assertEqual(selected['researchFolder'],'独立资料')
+        proposal=organize.folder_proposal(dict(action='renameFolder',folder='独立资料',name='研究记录'))
+        with lib.writing():organize.apply(proposal['raw'])
+        opened=self.panel('Open')
+        self.assertEqual(opened['researchFolder'],'研究记录')
+        self.assertEqual(opened['research'],view['research'])
+        recovered=restore_backup.restore(Path(desk.backup()['path']),desk.DATA/'restore')
+        with patch.object(desk,'DATA',recovered):
+            self.assertEqual(self.panel('Open')['researchFolder'],'研究记录')
+        index=shelf.folders()
+        for f in index:
+            if f['id']==view['research']:f['id']=desk.uid()
+        lib.write(lib.base()/'folders.json',index)
+        new=dict(id=opened['id'],rev=opened['rev'])
+        with self.assertRaisesRegex(ValueError,'关联目录已移除'):
+            self.panel('Preview',**new)
+        self.assertFalse(self.panel('Bind',path='',confirm=True,**new)['researchFolder'])
+
     def test_preview_bound_to_selection_and_folder_contents(self):
         self.call('Folder',path='单独保存')
         other=self.call('Add',subject='单独保存',body='不自动授权')

@@ -283,6 +283,7 @@
 @media(max-width:700px){
  .kn-mode #p-native .rv-dsh-head:has(#kdTarget)>:is(svg,b,span:first-of-type){display:none}
 }
+.kn-mode #nativeBox .cx-top .cx-bind{display:block;min-width:0;max-width:34%;overflow:hidden;text-overflow:ellipsis;color:var(--accent)}
 /* Local tool receipts remain separate from rendered assistant prose. */
 .rv-workspace .cx-receipt{margin:6px 0;padding:6px 11px;background:var(--field);border:1px solid var(--line);border-radius:12px;font-size:var(--fs-13);overflow-wrap:anywhere}
 .rv-workspace .cx-receipt>div{display:flex;flex-wrap:wrap;gap:2px 12px;align-items:center}

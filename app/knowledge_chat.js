@@ -74,5 +74,27 @@ const KnowledgeChat=(()=>{
    $('kcFind').oninput=draw
    draw();$('kcFind').focus()
  }
- return {choices,pick,available,continuation}
+ async function bind(practice,v,live,save){
+   const list=choices(await api('knowledgeList',{scene:'review',q:''},practice)).filter(r=>r.reference.folder)
+   if(!live()||$('pop').open)return
+   const current=list.find(r=>r.reference.directory===v.research)
+   modal('<div class="stack"><h2>会话关联目录</h2>'+
+     '<small>这个会话再次打开时，默认保存到关联目录。绑定不会增加 AI 的读取权限。打开目录或用 @ 引用后可以研读。临时固定位置优先。</small>'+
+     (v.research&&!current?'<small>原目录已移除，可解除关联或重新选择。</small>':'')+
+     '<label>研究目录<select id="kcBind"><option value="">'+(v.research?'解除关联':'请选择已有目录')+'</option>'+
+     list.map((r,i)=>'<option value="'+i+'" '+(r===current?'selected':'')+'>'+html(r.label)+'</option>').join('')+'</select></label>'+
+     '<small>如果目录只由资料主题形成，关联时会为它保留一个独立的文件夹。更改关联会清除临时固定位置。</small>'+
+     (current?'<button type="button" id="kcLocate">打开关联的目录</button>':'')+'</div>','确认',async()=>{
+       const index=$('kcBind').value
+       if(!index&&!v.research)throw Error('请先选择研究目录。')
+       const ref=index?list[index].reference:null
+       await save({path:ref?.folder||'',directory:ref?.directory})
+     })
+   if(current)$('kcLocate').onclick=()=>{
+     if(!live())return
+     $('pop').close()
+     Knowledge.start({folder:current.label}).catch(e=>toast(e.message))
+   }
+ }
+ return {choices,pick,available,continuation,bind}
 })()

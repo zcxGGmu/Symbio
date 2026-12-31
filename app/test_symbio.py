@@ -64,8 +64,9 @@ class SymbioInterface(unittest.TestCase):
         self.assertLess(page.index('/observation.js'),page.index('/home.js'))
         self.assertLess(page.index('/orbit.js'),page.index('/home.js'))
         self.assertEqual(assets,{'/observation.js','/orbit.js','/orbit.css',
-                                 '/home.js','/home.css','/hub.js','/hub.css','/plan.js','/inbox.js','/commitments.js','/commitments.css','/lanhuan.css','/ai_providers/panel.js','/ai_providers/panel.css','/books/entry.js','/settings.js','/settings.css','/appearance.js','/appearance.css','/style.css','/symbio.svg','/visuals.js','/app.js','/chat.js','/chat.css','/grid.js','/board.js','/board.css','/review.js','/review_desk.js','/review_desk.css','/knowledge.js','/knowledge_desk.js','/knowledge_study.js','/knowledge_topics.js','/knowledge_media.js','/knowledge_increment.js','/knowledge_brief.js','/knowledge_suggestions.js','/knowledge_repository.js','/knowledge_editor.js','/knowledge_organize.js','/knowledge_removal.js','/knowledge_reading.js','/knowledge_region.js','/vendor/marked.min.js','/vendor/highlight.min.js','/knowledge.css','/review-art.js','/review.css','/source_manager.js','/daily.js','/daily.css','/maker.js','/invest_brief.js','/invest_filings.js','/invest_ai.js','/invest_data.js','/invest_portfolio.js','/invest_quant.js','/invest_market.js','/invest_chart.js','/invest.js','/invest_research.js'})
-        self.assertLess(page.index('/knowledge_desk.js'),page.index('/knowledge.js'))
+                                 '/home.js','/home.css','/hub.js','/hub.css','/plan.js','/inbox.js','/commitments.js','/commitments.css','/lanhuan.css','/ai_providers/panel.js','/ai_providers/panel.css','/books/entry.js','/settings.js','/settings.css','/appearance.js','/appearance.css','/style.css','/symbio.svg','/visuals.js','/app.js','/chat.js','/chat.css','/grid.js','/board.js','/board.css','/review.js','/review_desk.js','/review_desk.css','/knowledge.js','/knowledge_chat.js','/knowledge_desk.js','/knowledge_study.js','/knowledge_topics.js','/knowledge_media.js','/knowledge_increment.js','/knowledge_brief.js','/knowledge_suggestions.js','/knowledge_repository.js','/knowledge_editor.js','/knowledge_organize.js','/knowledge_removal.js','/knowledge_reading.js','/knowledge_region.js','/vendor/marked.min.js','/vendor/highlight.min.js','/knowledge.css','/review-art.js','/review.css','/source_manager.js','/daily.js','/daily.css','/maker.js','/invest_brief.js','/invest_filings.js','/invest_ai.js','/invest_data.js','/invest_portfolio.js','/invest_quant.js','/invest_market.js','/invest_chart.js','/invest.js','/invest_research.js'})
+        self.assertLess(page.index('/knowledge_desk.js'),page.index('/knowledge_chat.js'))
+        self.assertLess(page.index('/knowledge_chat.js'),page.index('/knowledge.js'))
         self.assertLess(page.index('/appearance.js'),page.index('/style.css'))
         self.assertLess(page.index('/knowledge_editor.js'),page.index('/knowledge.js'))
         self.assertLess(page.index('/knowledge_removal.js'),page.index('/knowledge.js'))
@@ -162,7 +163,11 @@ class SymbioInterface(unittest.TestCase):
             if p.name.startswith('._'):continue
             for target in re.findall(r'\]\(([^)]+)\)',p.read_text()):
                 if not target.startswith('http'):
-                    dest=p.parent/target
+                    path,_,anchor=target.partition('#')
+                    dest=p.parent/path if path else p
+                    if anchor and dest.suffix=='.md':
+                        headings=re.findall(r'^#+ +(.+)$',dest.read_text(),re.MULTILINE)
+                        self.assertIn(anchor,[h.strip().lower().replace(' ','-') for h in headings],target)
                     self.assertTrue(dest.is_dir() if target.endswith('/') else dest.is_file(),f'{p.name} → {target}')
         for url in ('/desk.py','/../desk.py','/server.py','/api'):
             self.assertEqual(self.get(url)[0],404)
