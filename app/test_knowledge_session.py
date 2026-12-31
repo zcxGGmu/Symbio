@@ -261,6 +261,28 @@ class Session(SessionBase):
         self.assertEqual(lib.read(a['id'])['state'],a['state'])
         with self.assertRaises(ValueError):study.source(ref)
 
+    def test_filing_opt_in_only_comes_from_user_for_reviewed_watch(self):
+        import knowledge_feeds as feeds
+        import knowledge_rules as rules
+        self.call('Folder',path='河口')
+        self.call('Configure',config=feeds.DEFAULT,enabled=False)
+        token=self.propose('watch',folder='河口',query='潮位',allowAuto=True,mode='auto')
+        self.decide(token)
+        self.assertEqual(rules.state()['groups'][0]['mode'],'candidate')
+        token=self.propose('watch',folder='河口',query='潮位')
+        p=self.call('Poll',session=self.sid)['pending']
+        self.assertNotIn('raw',p)
+        self.assertEqual(p['sources'],rules.state()['sources'])
+        self.assertEqual(p['exclude'],feeds.config()['exclude'])
+        self.call('Configure',config=dict(feeds.config(),exclude='水库'),enabled=False)
+        with self.assertRaisesRegex(ValueError,'已有变化'):self.decide(token,allowAuto=True)
+        self.assertEqual(rules.state()['groups'][0]['mode'],'candidate')
+        self.decide(self.propose('watch',folder='河口',query='潮位'),allowAuto=True)
+        self.assertFalse(self.call('Status')['enabled'])
+        self.assertEqual(rules.state()['groups'][0]['mode'],'auto')
+        self.decide(self.propose('watch',folder='河口',query='风力'),allowAuto=1)
+        self.assertEqual(rules.state()['groups'][0]['mode'],'candidate')
+
     def test_tracking_requires_consent_and_keeps_the_schedule(self):
         import knowledge_feeds as feeds
         from test_knowledge_feeds import PAPER

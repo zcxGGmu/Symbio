@@ -64,7 +64,7 @@ def track(folder,query,expected):
     files={'subscriptions.json':normalize(cfg)}
     rules.retain(cfg,files,drop=folder)
     shelf.save_changes([],[],files)
-    state='下次检查生效' if expected['enabled'] else '自动检查已暂停，可手动刷新'
+    state='仅收候选，下次检查生效' if expected['enabled'] else '仅收候选，自动检查已暂停，可手动刷新'
     return dict(tracking=True,status='已保存跟踪规则，'+state if query else '已停止跟踪，保留已有候选',folder=folder)
 
 

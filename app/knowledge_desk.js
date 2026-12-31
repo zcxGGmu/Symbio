@@ -379,9 +379,11 @@ const KnowledgeDesk=(()=>{
      const s=p.settings
      detail='<strong>'+html(p.query||'停止收集该目录的新候选')+'</strong>'+
        (s.previous?'<small>原跟踪词　'+html(s.previous)+'</small>':'')+
-       (s.mode==='auto'?'<small>确认后取消原来的自动归档。</small>':s.mode==='paused'&&p.query?'<small>确认后恢复跟踪，仅新增候选。</small>':'')+
-       '<small>'+html(s.enabled?'每 '+s.hours+' 小时检查':'目前暂停，可在订阅中开启')+' · 仅缓存候选，不调用模型。保留现有订阅和排除词。</small>'+
-       '<details><summary>检查范围</summary>'+html(s.feeds.join('、')+'，自定义来源 '+s.customCount+' 个')+'</details>'
+       '<small>'+html(s.enabled?'每 '+s.hours+' 小时检查':'自动检查已暂停，可手动检查')+' · 保留现有订阅、排除词和已收录资料。</small>'+
+       (p.action==='watch'?'<div class="kd-batch-row"><label><input type="checkbox" id="kdAutoFile"><b>允许将命中的公开订阅摘要或节选自动归档到此目录</b></label>'+
+         '<small>不勾选则仅收候选'+(s.mode==='auto'?'，原自动归档会取消':'')+'。勾选后每次检查按任一关键词匹配，新增放入收件箱，同源内容变化留待核对。不会自动抓取全文或调用 AI。</small></div>'+
+         '<details><summary>检查范围 · '+p.sources.length+' 个来源</summary>'+html(p.sources.join('、'))+'<small>排除词　'+html(p.exclude||'无')+'</small></details>':
+         '<small>停止此规则，保留已有候选。</small>')
    }else if(p.data){
      const d=p.data
      if(d.origin?.archive){
@@ -438,6 +440,15 @@ const KnowledgeDesk=(()=>{
        $('kdDecision').onchange=updatePicks
        updatePicks()
      }
+     if(p.action==='watch'){
+       const ok=$('kdDecision').querySelector('[data-kn=approve]')
+       const update=()=>{
+         ok.textContent=ok.title=$('kdAutoFile').checked?'确认自动归档':'确认仅收候选'
+         ok.setAttribute('aria-label',ok.title)
+       }
+       $('kdDecision').onchange=update
+       update()
+     }
      if(hasDraft(p))toast('《'+p.title+'》有本地草稿，请先处理草稿再修改。')
      else if(p.body&&(p.audit||p.checks?.length||!x.doc||x.doc?.id===p.id))x.preview()
    }
@@ -455,6 +466,7 @@ const KnowledgeDesk=(()=>{
        x.reading.sync()
        return toast('《'+x.proposal.title+'》有未保存的修改。请先处理本地草稿，保存后重新发起修改。')
      }
+     if(approve&&x.proposal.action==='watch')extra={allowAuto:$('kdAutoFile')?.checked===true}
      if(approve&&x.proposal.action==='batch'){
        extra={selected:picks()}
        if(!extra.selected.length)return

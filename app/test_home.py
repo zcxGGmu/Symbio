@@ -45,6 +45,10 @@ def offline_codex(self, route, prompt, *, timeout):
         assert '每次都使用同一把标尺。' in prompt and prompt.endswith('再补充一个条件。')
         return '还要固定观测点。'
     message = prompt.rsplit('\n本轮用户消息\n', 1)[-1].splitlines()[0]
+    if message == '持续关注潮汐复测目录的测量误差，想自动归档。':
+        saved = tool(dict(action='watch', plan='跟踪测量误差相关公开订阅', folder='潮汐复测', query='测量误差，measurement error'))
+        assert saved['tracking'] and '自动归档' in saved['status']
+        return '测量误差跟踪已保存。'
     if message == '找出提到风力的记录，再检查引用的资料有没有重复。':
         hit=tool(dict(action='find',plan='按风力检索',query='风力'))
         assert {r['title'] for r in hit['items']}=={'气象记录1','气象记录3'}
