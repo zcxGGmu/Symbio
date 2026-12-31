@@ -669,3 +669,8 @@ body.kn-mode {--muted:var(--sub);--paper:var(--base);--wash:var(--bg);--tint:var
 #pop .krx-row small{flex:none}
 #pop .krx-files{max-height:30vh;overflow:auto}
 #kdResearch{font-size:var(--fs-12);white-space:nowrap}
+#pop:has(#kchPanel){width:min(860px,94vw)}
+#kchPanel .kch-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+#kchPanel pre{max-height:26vh;overflow:auto;padding:12px;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.65;background:var(--muted-bg);border-radius:8px;font:inherit}
+#kchPanel .kch-pair pre+pre{background:var(--pale)}
+#kchPanel summary{padding-block:8px}

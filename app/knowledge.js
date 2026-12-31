@@ -430,6 +430,7 @@ const Knowledge=(()=>{
        button('star',r.star?'取消收藏':'收藏','star','',r.star?'only on':'only')
      more=button('edit','整理','write')+button('state',r.state)+button('rules','持续关注','rss')+
        (r.state==='收件箱'?button('keep','开始研读')+button('later','稍后')+button('ignore','忽略'):'')+
+       (active&&r.versions.length>1?button('changes','新旧对比'):'')+
        (article&&!v.sources?button('illustrate','写图文笔记','write'):'')+
        (active&&v.sources&&!v.sources.some(s=>s.current===false)?button('audit','独立复核','search'):'')+
        (research.more||'')+(active&&x.media?x.media.tools(v):'')+(active&&x.topics?x.topics.tools(r,v):'')
@@ -504,6 +505,7 @@ const Knowledge=(()=>{
      ${r.reason?'<small>命中</small><p>'+html(r.reason)+'</p>':''}
      <small>标签</small><p>${html(r.tags||'尚未添加')}</p>
      <small>复查日期</small><p>${html(r.reviewAt||'未安排')}</p>
+     ${r.versions.length>1&&!r.trashed&&!['已忽略','已撤回'].includes(r.state)?button('changes','新旧对比与观点变化'):''}
      <small>本地快照</small>${r.versions.map((s,i)=>button('version','本地 v'+(i+1)+(s.publication?' · arXiv '+s.publication:'')+' · '+s.at.slice(0,10)+(i+1===r.version?'　当前':''),'',i+1,i+1===x.v?'on':'')).reverse().join('')}
      ${!live?'<details><summary>当前版本对照</summary><p>'+html(r.versions[r.version-1].body)+'</p></details>':''}
      ${button('export',archive?'复制当前文件原文':'复制 Markdown','file')}</div>`
@@ -827,6 +829,12 @@ const Knowledge=(()=>{
      x.actions.chat(true)
      await Board.insertReview('请完整保存原文提到的公开仓库 '+k+'，将指定提交的源码 ZIP 和许可信息收录至「'+(x.folder||x.doc.subject)+'」。只保存，不总结，不执行代码。')
      return
+   }
+   if(a==='changes'){
+     const doc=x.doc
+     return KnowledgeChanges.open(x,call,async()=>{
+       if(current===x&&x.doc===doc)await refresh(x,{id:doc.id,folder:x.folder,archiveVersion:x.v},true)
+     })
    }
    if(a==='moreTools'){
      const tools=$('knMoreTools')

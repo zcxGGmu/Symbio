@@ -749,6 +749,18 @@
    assert(written.markdown&&written.subject==='河岸观察'&&written.version===2&&
      written.versions[0].body==='记录风向。'&&written.versions[1].body==='记录风向。\n\n带上标尺。','append preserves first version')
    const beforeMove=Knowledge.readingContext().reading.id
+   await click('.cx-receipt [data-kn=resultFile][data-value="'+written.id+'"]')
+   await until(()=>Knowledge.readingContext().reading?.id===written.id,'open plan for version comparison')
+   await click('#kn .kn-bar [data-kn=side]')
+   await click('#knSources [data-kn=changes]')
+   await until(()=>$('kchDiff')?.textContent.includes('带上标尺'),'compare v1 and v2')
+   $('kchDecision').value='补充条件'
+   $('kchReason').value='补充了复测所需工具，尚未验证测量误差。'
+   await snapshot('changes')
+   await click('#ok')
+   await until(()=>!$('pop').open&&Knowledge.reading()?.viewpoints?.length===1,'record viewpoint separately')
+   assert(Knowledge.reading().version===2,'comparison never switches versions')
+   if($('knSources').offsetWidth)await click('#knSources [data-kn=side]')
    await click('#kn [data-kn=shelf]')
    $('knQuery').value='气象记录1'
    $('knQuery').dispatchEvent(new Event('input'))

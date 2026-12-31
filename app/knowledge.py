@@ -297,7 +297,7 @@ def listing(d,*,research=False,removed=False):
                 continue
             if row.get('trashed'):continue
             v=version(row)
-            info={k:x for k,x in row.items() if k not in ('versions','events','notes','runs','method','comparisons','removed')}
+            info={k:x for k,x in row.items() if k not in ('versions','events','notes','runs','method','comparisons','viewpoints','removed')}
             info.update({k:x for k,x in v.items() if k not in ('body','at','origin','anchors','observations','audits','increment')})
             if row.get('displayTitle'):
                 info.update(title=row['displayTitle'],originalTitle=v['title'])
@@ -353,6 +353,9 @@ def from_daily(d):
 def action(d):
     check(d['scene']=='review','请进入个人复盘。')
     op=d['op']
+    if op.startswith('knowledgeChange'):
+        import knowledge_changes
+        return knowledge_changes.action(d)
     if op.startswith('knowledgeResearch'):
         import knowledge_research
         return knowledge_research.action(d)

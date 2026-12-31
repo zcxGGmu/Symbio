@@ -68,7 +68,7 @@ books/reports.py books/roundtable.py books/routes.py books/search.py books/shore
 ai_providers/__init__.py ai_providers/codex.py ai_providers/dsh.py ai_providers/knowledge.py ai_providers/panel.py ai_providers/panel.js ai_providers/panel.css
 desk.py dialogue.py engine.py model_selection.py model-catalog.cjs frame-bridge.js grid.js index.html learning.py
 native_host.py restore_backup.py scenes.py server.py observation.py observation.js home.js home.css hub.js hub.css inbox.js commitments.js commitments.css plan.js lanhuan.css orbit.js orbit.css settings.js settings.css appearance.js appearance.css style.css symbio-web.cjs
-symbio.svg verify.py visuals.js knowledge_repository.js knowledge_editor.js knowledge_organize.js knowledge_removal.js knowledge_reading.js knowledge_region.js knowledge_chat.js knowledge_finding.py knowledge_tasks.py knowledge_tasks.js knowledge_rules.py knowledge_rules.js knowledge_research.py knowledge_research.js vendor/marked.min.js vendor/highlight.min.js
+symbio.svg verify.py visuals.js knowledge_repository.js knowledge_editor.js knowledge_organize.js knowledge_removal.js knowledge_reading.js knowledge_region.js knowledge_chat.js knowledge_finding.py knowledge_tasks.py knowledge_tasks.js knowledge_changes.py knowledge_changes.js knowledge_rules.py knowledge_rules.js knowledge_research.py knowledge_research.js vendor/marked.min.js vendor/highlight.min.js
 vendor/marked-LICENSE.txt vendor/highlight-LICENSE.txt""".split()
 SCENES = 'review inspiration read invest video career film radar media'.split()
 MINIMUM = '26.0'
