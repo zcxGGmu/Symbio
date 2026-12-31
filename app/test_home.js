@@ -862,8 +862,11 @@
    $('krQuery').value='风力，风速，wind'
    await click('#ok')
    await until(()=>q('#krRules [data-rule="pause:0"]'),'save follow rule')
+   const trackedSource=Knowledge.reading()
+   await api('knowledgeUpdate',{scene:'review',...ptr(trackedSource),patch:{tags:'补充观测条件'}})
    await click('#krRules [data-rule="pause:0"]')
    await until(()=>q('#krRules')?.textContent.includes('编辑并恢复'),'pause topic watch')
+   assert(Knowledge.reading()?.id===trackedSource.id&&Knowledge.reading().rev>trackedSource.rev,'rule refresh preserves reading and updates revision')
    await click('#cancel')
    await click('.cx [data-cx="extract:1"]')
    assert($('rvAI')?.value.includes('仍需复测')&&!$('rvJudgment').value,'Codex answer separate from judgment')

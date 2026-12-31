@@ -90,6 +90,12 @@ class Suggestions(Store):
         self.assertRaises(ValueError,self.call,'SuggestDecide',**d)
         self.assertFalse(self.call('SuggestStatus')['pending'])
 
+    def test_suggested_source_remains_pending_in_other_folders(self):
+        with lib.writing():feeds.queue([dict(self.a,watched=['AI 前沿','其他'])])
+        digest.run(TODAY)
+        self.call('SuggestDecide',**self.waiting())
+        self.assertEqual(self.call('Inbox')[0]['watched'],['其他'])
+
     def test_stale_article_or_skipped_entry_cannot_be_approved(self):
         digest.run(TODAY)
         d=self.waiting()

@@ -204,3 +204,72 @@ class Rules(Store):
         state=feeds.load('clock.json',{})
         self.assertEqual((state['enabled'],state['due'],state['tries']),(True,due,1))
         self.assertEqual(len(self.call('List')['rows']),1)
+
+    def test_auto_and_manual_targets_share_source_without_losing_candidates(self):
+        self.save()
+        for folder in ('备选','待研读'):
+            self.call('Folder',path=folder)
+            self.save('candidate',folder=folder)
+        self.check()
+        self.check()  # A duplicate cached candidate cannot bring back the auto target.
+        self.assertEqual(self.call('Status')['counts'],{'备选':1,'待研读':1})
+        entry,=self.call('Inbox')
+        item=self.call('Accept',key=entry['key'],subject='备选')
+        self.assertEqual(shelf.paths(item),[self.folder,'备选'])
+        self.assertEqual(self.call('Inbox')[0]['watched'],['待研读'])
+        targets=[dict(id=item['id'],rev=item['rev'],folder='备选')]
+        self.call('Delete',targets=targets,token=self.call('DeletePlan',targets=targets)['token'])
+        self.check()
+        self.assertEqual(self.call('Status')['counts'],{'待研读':1})
+        with self.assertRaises(ValueError):self.call('Accept',key=entry['key'],subject='备选')
+        item=self.call('Accept',key=entry['key'],subject='待研读')
+        self.assertEqual(shelf.paths(item),[self.folder,'待研读'])
+        self.assertEqual(len(item['versions']),1)
+        self.assertFalse(self.call('Inbox'))
+
+    def test_matching_existing_edition_links_without_replacing_pending_text(self):
+        self.save('candidate')
+        url='https://arxiv.org/abs/2412.12345'
+        self.call('Add',subject='原文',body='原文一',url=url+'v1')
+        old=self.call('Add',subject='原文',body='手工核对中的原文二',url=url+'v2')
+        self.check()
+        entry,=self.call('Inbox')
+        saved=self.call('Accept',key=entry['key'],subject=self.folder)
+        self.assertEqual((saved['version'],saved['pending'],saved['versions']),(1,2,old['versions']))
+        self.assertEqual(shelf.paths(saved),['原文',self.folder])
+        self.assertFalse(self.call('Inbox'))
+
+    def test_catalog_and_custom_source_reorder_preserve_local_consent(self):
+        cfg=dict(feeds.DEFAULT,custom=['https://example.org/b','https://example.org/a'])
+        self.call('Configure',config=cfg,enabled=False)
+        self.save()
+        before=self.call('Status')['config']
+        form=[name for name in feeds.CATALOG if name in before['feeds']]
+        self.assertNotEqual(form,before['feeds'])
+        submitted=dict(before,feeds=form,custom=list(reversed(before['custom'])))
+        self.call('Configure',config=submitted,seenConfig=before,enabled=False)
+        self.assertEqual(self.panel()['groups'][0]['mode'],'auto')
+        self.assertEqual(self.call('Status')['config'],before)
+        self.call('Configure',config=dict(submitted,custom=submitted['custom'][:1]),enabled=False)
+        self.assertEqual(self.panel()['groups'][0]['mode'],'candidate')
+
+    def test_brief_acceptance_keeps_other_watching_folders(self):
+        from test_knowledge_daily import sample, TODAY, OK
+        data=dict(sample('World model for robots',1),watched=['世界模型',self.folder])
+        with lib.writing(),patch('knowledge.now',return_value=TODAY+'T09:00:00+08:00'):
+            feeds.daily.publish([data],OK,feeds.daily.DEFAULTS)
+            feeds.queue([data])
+        item,=self.call('Inbox')
+        self.call('BriefProcess',day=TODAY,key=item['key'],mode='save',subjects=['世界模型'])
+        self.assertEqual(self.call('Inbox')[0]['watched'],[self.folder])
+
+    def test_new_edition_still_reaches_the_folder_that_has_the_old_one(self):
+        self.save('candidate')
+        old=self.call('Add',subject=self.folder,body='已读原文',url='https://arxiv.org/abs/2412.12345v1')
+        self.check()
+        entry,=self.call('Inbox')
+        self.assertEqual(entry['watched'],[self.folder])
+        item=self.call('Accept',key=entry['key'],subject=self.folder)
+        self.assertEqual((item['id'],item['version'],item['pending']),(old['id'],1,2))
+        self.assertEqual(lib.version(item)['body'],'已读原文')
+        self.assertFalse(self.call('Inbox'))

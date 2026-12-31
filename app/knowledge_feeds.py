@@ -186,9 +186,20 @@ def accept(key,subject):
         rows=inbox()
         data=next((r for r in rows if r['key']==key),None)
         desk.check(data,'候选已过期，请重新打开。')
-        item=library.capture(dict(data,subject=desk.clean(subject,80) or data['subject']),
-                             data['author'],filed=True)
-        library.write(library.base()/'candidates.json',[r for r in rows if r['key']!=key])
+        target=shelf.path(desk.clean(subject,80) or data['subject'])
+        item,known=existing(data)
+        if item:
+            desk.check(not item.get('trashed') and item['state'] not in ('已撤回','已忽略')
+                       and target not in item.get('removed',{}),'材料已移除或不可用，请先核对书架。')
+        if known:
+            # The user is approving a link to an existing edition, not another
+            # excerpt that could displace a manually prepared pending version.
+            if target not in shelf.paths(item):
+                item.setdefault('also',[]).append(target)
+                library.commit(item)
+        else:
+            item=library.capture(dict(data,subject=target),data['author'],filed=True)
+        library.write(library.base()/'candidates.json',after_filing(rows,{key}))
         return item
 
 
@@ -196,28 +207,49 @@ def existing(row):
     uid=shelf.key_for(row['url'])
     if not (library.base()/(uid+'.json')).exists():return None,False
     old=library.read(uid)
-    pub=library.canonical(row['url'])[1]
-    known=any(v['publication']==pub and (pub or not row['body'] or v['body']==row['body'] or v.get('origin'))
+    key,pub=library.canonical(library.address(row['url']))
+    desk.check(old['key']==key,'来源编号冲突，请核对书架。')
+    known=any(v['publication']==pub and (pub or not row['body'] or v['body']==row['body'].strip() or v.get('origin'))
               for v in old['versions'])
     return old,known
 
 
+def pending(row):
+    old,known=existing(row)
+    if not old:return row
+    if old.get('trashed') or old['state'] in ('已撤回','已忽略'):return None
+    # A known source can still need approval in another watched folder.
+    # New editions remain reviewable even in folders already holding the old one.
+    linked=shelf.paths(old) if known else []
+    waiting=[p for p in row.get('watched',[]) if p not in linked and p not in old.get('removed',{})]
+    return dict(row,watched=waiting) if waiting or not known else None
+
+
+def after_filing(rows,keys):
+    result=[]
+    for row in rows:
+        item=pending(row) if fingerprint(row) in keys else row
+        if item:result.append(item)
+    return result
+
+
 def queue(rows):
     merged={}
-    size=2
     for row in rows+inbox():
         key=fingerprint(row)
         if key in merged:
             item=merged[key]
             item['watched']=list(dict.fromkeys(item.get('watched',[])+row.get('watched',[])))
-            continue
-        old,known=existing(row)
-        if old and (old.get('trashed') or old['state'] in ('已撤回','已忽略') or known):continue
-        data=dict(row,key=key)
+        else:merged[key]=dict(row,key=key)
+    size=2
+    waiting=[]
+    for row in merged.values():
+        data=pending(row)
+        if not data:continue
         size+=len(json.dumps(data,ensure_ascii=False).encode())+1
-        if size>1800000 or len(merged)>=400:break
-        merged[key]=data
-    library.write(library.base()/'candidates.json',list(merged.values()))
+        if size>1800000 or len(waiting)>=400:break
+        waiting.append(data)
+    library.write(library.base()/'candidates.json',waiting)
 
 
 def run(root,practice,cfg,token,approvals=None,resume=None):
@@ -315,6 +347,10 @@ def action(d):
             desk.check(d.get('seenTracks',tracks)==tracks,'目录跟踪有变化，请重新打开订阅设置。')
             cfg=normalize(dict(d['config'],focus=d['config'].get('focus',previous['focus']),
                                tracks={k:v for k,v in tracks.items() if k in keep}))
+            # The form emits catalog order, not necessarily the approved preset
+            # order. Keep the original order and signatures for identical sources.
+            for field in ('feeds','custom'):
+                if set(cfg[field])==set(previous[field]):cfg[field]=previous[field]
             files={'subscriptions.json':cfg,'clock.json':dict(enabled=d.get('enabled') is True)}
             rules.retain(cfg,files)
             shelf.save_changes([],[],files)

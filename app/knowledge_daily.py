@@ -344,5 +344,5 @@ def process(d):
     if before!=shelf.paths(row) or mode=='later' and row['rev']==1:lib.commit(row)
     entry['filed']=row['id']
     store(report)
-    lib.write(lib.base()/'candidates.json',[r for r in feeds.inbox() if identity(r)!=entry['key']])
+    lib.write(lib.base()/'candidates.json',feeds.after_filing(feeds.inbox(),{entry['key']}))
     return dict(id=row['id'],pending=row.get('pending',0))

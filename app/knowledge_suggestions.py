@@ -361,9 +361,9 @@ def decide(d):
         applied=True
         group.update(state='approved',decided=lib.now(),version=saved['version'],accepted=list(choices))
         old=feeds.inbox()
-        rest=[r for r in old if daily.identity(r) not in {e['key'] for _,e,_ in selected}]
+        rest=feeds.after_filing(old,{e['key'] for _,e,_ in selected})
         files={'brief-reviews/'+q['day']+'.json':q}
-        if len(rest)!=len(old):files['candidates.json']=rest
+        if rest!=old:files['candidates.json']=rest
         shelf.save_changes([],[],files)
     except Exception:
         if applied:lib.write(lib.base()/(report['id']+'.json'),report)

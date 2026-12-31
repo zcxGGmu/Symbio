@@ -520,6 +520,7 @@ const Knowledge=(()=>{
    const request=++x.request
    const doc=await call(x,'Read',{id})
    if(x!==current||request!==x.request)return
+   if(resume.passive&&(x.doc!==resume.passive||$('knBody')?.dataset.draft==='yes'||!$('kdPreview').hidden))return
    x.briefHome=false
    x.returnTo=resume.back||null
    x.doc=doc;x.v=doc.versions[resume.repoVersion-1]?resume.repoVersion:doc.version;x.drawer=false
@@ -605,8 +606,17 @@ const Knowledge=(()=>{
  async function refreshRules(x){
    if(x!==current)return
    await status(x)
-   if(x!==current)return
+   if(x===current)await refreshFeed(x)
+ }
+ async function refreshFeed(x){
+   const doc=x.doc,request=x.request
    await list(x)
+   if(x!==current)return
+   const updated=doc&&x.rows.find(r=>r.id===doc.id)
+   if(updated&&updated.rev!==doc.rev&&doc===x.doc&&request===x.request&&
+      $('knBody')?.dataset.draft!=='yes'&&$('kdPreview').hidden){
+     await read(x,doc.id,{passive:doc,version:x.v,repoVersion:x.v,pos:$('knPage').scrollTop,back:x.returnTo,repoNode:x.repo.node()})
+   }
    if(x===current)await x.actions.refreshFiles?.()
  }
  async function status(x){
@@ -618,7 +628,8 @@ const Knowledge=(()=>{
    $('knStatus').innerHTML=button('candidates','候选'+(s.count?' · '+s.count:''),'','','on')+button('feeds',s.running?'正在检查订阅…':errors?errors+' 个来源异常':s.enabled?'每 '+s.config.hours+' 小时收集':'自动收集已关闭','rss')+
      button('refresh','立即检查订阅','refresh','','only')
    if((was||s.last&&x.last!==s.last&&x.last!==undefined)&&!s.running){
-     await list(x)
+     await refreshFeed(x)
+     if(x!==current)return
      if(x.brief?.ready())await x.brief.refresh()
      toast('检查完成，详情见订阅。')
    }else if(x.brief?.ready()&&s.running!==was)page(x)
