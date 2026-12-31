@@ -44,7 +44,18 @@ def offline_codex(self, route, prompt, *, timeout):
     if tool is None:
         assert '每次都使用同一把标尺。' in prompt and prompt.endswith('再补充一个条件。')
         return '还要固定观测点。'
-    if prompt.rsplit('\n本轮用户消息\n', 1)[-1].splitlines()[0] == '批量收录河岸气象记录，在同目录新建复测计划并追加提醒。':
+    message = prompt.rsplit('\n本轮用户消息\n', 1)[-1].splitlines()[0]
+    if message == '把这篇气象记录移到潮汐复测。':
+        items = tool(dict(action='list', plan='核对要移动的资料'))['items']
+        assert len(items) == 1 and items[0]['title'] == '气象记录1'
+        moved = tool(dict(action='move', plan='移动当前记录', target=items[0]['id'], folder='潮汐复测'))
+        assert moved['folder'] == '潮汐复测'
+        return '记录已移动。'
+    if message == '继续核对刚移动的记录。':
+        current = tool(dict(action='read', plan='核对移动后的来源'))
+        assert current['folder'] == '潮汐复测' and current['items'][0]['text'] == '测站1的风力记录。'
+        return '核对完成，记录来自测站一。'
+    if message == '批量收录河岸气象记录，在同目录新建复测计划并追加提醒。':
         def weather(url):
             return dict(url=url, author='观测站', kind='文章', title='气象记录'+url[-1],
                         body='测站'+url[-1]+'的风力记录。', coverage='节选', locator='岸边')

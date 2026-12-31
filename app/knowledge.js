@@ -680,10 +680,10 @@ const Knowledge=(()=>{
      if(!background)toast(res.status)
      return
    }
-   // Refresh the selected document if an approved batch touched it. Never replace
-   // a different open reading, even when the user previewed the new material.
-   const touched=x.doc&&res.results?.find(r=>r.id===x.doc.id)
-   const follow=!background&&!x.q&&(!x.doc||x.doc.id===res.id)
+   // A search can stop automatic navigation, but cannot keep a stale reading
+   // revision after a confirmed write. Never replace a different open document.
+   const touched=x.doc&&(res.id===x.doc.id?res:res.results?.find(r=>r.id===x.doc.id))
+   const follow=!background&&!x.q&&!x.doc
    const request=x.request
    KnowledgeDesk.expand(x,res.folder)
    if(follow){clear(x);x.tab='主题';x.folder=res.folder}
@@ -691,9 +691,8 @@ const Knowledge=(()=>{
    await list(x)
    if(x!==current)return
    if(touched&&request===x.request&&x.doc?.id===touched.id){
-     await read(x,touched.id,{version:x.v,pos:$('knPage').scrollTop,back:x.returnTo})
-   }else if(!follow&&res.markdown&&request===x.request&&x.doc?.id===res.id&&x.doc.rev!==res.rev){
-     await read(x,res.id)
+     await read(x,touched.id,{version:x.v,pos:$('knPage').scrollTop,back:x.returnTo,
+       repoVersion:touched.archiveVersion,repoNode:x.repo.node()})
    }else if(follow&&request===x.request){
      if(res.id)await read(x,res.id,{repoVersion:res.archiveVersion})
      else render(x)

@@ -82,6 +82,14 @@
 #rvDesk #rvTitle{font-size:calc(clamp(21px,4cqw,29px) + var(--font-delta));margin:8px 0 4px}
 #rvCenter #kn{border:none;flex:1;min-height:0}
 #rvCenter #kn.drawer #knShelf{display:flex;position:absolute;inset:0 auto 0 0;max-width:94%;box-shadow:10px 2px 22px #10272216}
+/* In a short split the controls alone can fill the drawer. Keep the hits reachable. */
+#rvCenter #kn.drawer #knShelf{container:kdShelf / size;overflow-y:auto;overscroll-behavior:contain}
+@container kdShelf (max-height:350px){
+ #rvCenter #knShelf>div:not(.kn-grip){flex:none}
+ #rvCenter #knShelf #knItems{overflow:visible}
+ #rvCenter #knShelf:has(#knQuery:not(:placeholder-shown)) #knItems:not(:has(>:nth-child(3))){order:-1}
+ #rvCenter #knShelf .kn-search{order:-2}
+}
 #rvCenter #kn .kn-paper{padding:18px 5cqw 54px}
 #rvCenter #kn .kn-bar button{flex:none}
 #rvCenter #kn #knPage{min-width:0}
