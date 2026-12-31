@@ -21,7 +21,7 @@
 [data-theme=dark] .cx-mark{background:#223d61;color:#a3ceff}
 .cx-answer{line-height:1.83;user-select:text;-webkit-user-select:text}
 .cx-live:after{content:'';display:inline-block;background:var(--accent);border-radius:50%;width:7px;height:7px;margin-left:5px}
-.cx-actions{margin:7px 0 2px -5px}
+.cx-actions{margin:7px 0 2px -5px;flex-wrap:wrap}
 .cx-actions button{padding:5px 6px;font-size:var(--fs-12);color:var(--sub)}
 .cx-empty{margin:auto;min-height:100%;text-align:center;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:20px}
 .cx-empty .cx-mark{width:43px;height:43px;border-radius:14px;margin-bottom:5px}
@@ -185,6 +185,9 @@
 .cx-model-picker .mp-empty .mp-fill,.cx-model-picker .mp-empty .mp-ticks{display:none}
 
 /* Knowledge references live in the existing message draft and use the shared dialog. */
+#pop:has(.kc-archive){width:min(670px,92vw)}
+.kc-archive small{color:var(--sub);line-height:1.6}
+.kc-archive #kcBody{font-size:var(--fs-14);line-height:1.65}
 #kcChoices{max-height:42vh;overflow:auto;overscroll-behavior:contain}
 #kcChoices label{display:flex;align-items:flex-start;gap:9px;cursor:pointer;padding:9px 5px;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
 #kcChoices label:has(input:checked){background:var(--pale)}

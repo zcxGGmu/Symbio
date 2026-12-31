@@ -783,6 +783,22 @@
    await until(()=>q('#kqFeed section')?.textContent.includes('已保存 1'),'inspect retry receipt')
    await click('#cancel')
    assert(Knowledge.readingContext().reading?.id===beforeMove,'background jobs keep the reader in place')
+   await click('.cx [data-cx="archive:5"]')
+   await until(()=>$('kcQuestions'),'archive selected answer')
+   await click('#kcChoices input[value="4"]')
+   await click('#ok')
+   await until(()=>$('kcBody'),'edit multi-turn document')
+   assert($('kcBody').value.includes('记录来自测站一')&&$('kcBody').value.includes('两份风力记录')&&
+     !$('kcBody').value.includes('有没有重复'),'archive only requested answers')
+   const dest=$('kcDest')
+   dest.selectedIndex=Array.from(dest.options).findIndex(o=>o.text==='潮汐复测')
+   $('kcTitle').value='测站资料核对笔记'
+   $('kcBody').value+='\n\n## 下一步\n\n核对风速单位。'
+   await snapshot('archive')
+   await click('#ok')
+   await until(()=>q('.cx-turn:last-child .cx-receipt')?.textContent.includes('测站资料核对笔记'),'archive result in chat')
+   const archive=(await api('knowledgeList',{scene:'review'})).rows.find(r=>r.title==='测站资料核对笔记')
+   assert(archive?.markdown&&archive.subject==='潮汐复测'&&Knowledge.readingContext().reading?.id===beforeMove,'archive target and preserve reader')
    await click('.cx [data-cx="extract:1"]')
    assert($('rvAI')?.value.includes('仍需复测')&&!$('rvJudgment').value,'Codex answer separate from judgment')
    assert($('rvQuote').value.includes('低了两厘米'),'verified excerpt')

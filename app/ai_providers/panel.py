@@ -119,6 +119,40 @@ def bind_research(d, key, x, rows):
             raise
 
 
+def archive_turns(d, key, x, rows):
+    # The edited draft never enters model history. Retain only a local file receipt.
+    import knowledge as lib
+    import knowledge_library as shelf
+    import knowledge_session as session
+    desk.check(x['scene']=='knowledge' and d.get('confirm') is True, '请确认保存知识会话。')
+    indices=d.get('turns')
+    desk.check(isinstance(indices,list) and 1<=len(indices)<=20 and
+               all(type(i) is int and 0<=i<len(x['turns']) for i in indices) and
+               indices==sorted(set(indices)) and d.get('anchor') in indices and type(d['anchor']) is int,
+               '请核对所选会话轮次，最多选择 20 轮。')
+    body=lib.markdown_body(d.get('body'))
+    desk.check(body.strip(),'请填写文档正文。')
+    with lib.writing():
+        folder=shelf.destination(d.get('parent'))
+        uid=session.directory_id(folder)
+        desk.check(uid==d.get('directory'),'目录已变化，请重新选择。')
+        if not uid:
+            member=lib.read(d.get('member'))
+            desk.check(not member.get('trashed') and session.in_folder(member,folder),'资料目录已变化。')
+        numbers='、'.join(str(i+1) for i in indices)
+        author='知识会话 · '+x['turns'][indices[0]]['at'][:10]+' · 第 '+numbers+' 轮'
+        row=lib.new_markdown(dict(parent=folder,title=d.get('title')),body=body,author=author)
+        try:
+            receipt=dict(action='archive',folder=folder,directory=uid,status='已存为对话文档',
+                         items=[dict(id=row['id'],title=lib.version(row)['title'],version=1)])
+            x['turns'][d['anchor']].setdefault('operations',[]).append(receipt)
+            save(key,x,rows)
+        except Exception:
+            # This ID was allocated above and is still under the exclusive write lock.
+            (lib.base()/(row['id']+'.json')).unlink()
+            raise
+
+
 def view(x, rows, busy=False, catalog=False):
     result = dict(**x, history=rows, models=codex.MODELS, efforts=codex.EFFORTS, busy=busy)
     if x['scene']=='knowledge':
@@ -200,6 +234,9 @@ def dispatch(d):
             return view(x, rows, bool(running), d.get('catalog') is True)
         conversations.bound(d, x)
         desk.check(not running, '这个场景正在回复，请稍后再试。')
+        if op=='aiPanelArchive':
+            archive_turns(d,key,x,rows)
+            return view(*current(key))
         if op=='aiPanelBind':
             bind_research(d,key,x,rows)
             return view(*current(key))

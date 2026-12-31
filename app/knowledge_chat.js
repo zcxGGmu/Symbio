@@ -96,5 +96,61 @@ const KnowledgeChat=(()=>{
      Knowledge.start({folder:current.label}).catch(e=>toast(e.message))
    }
  }
- return {choices,pick,available,continuation,bind}
+ async function archive(practice,v,anchor,part,live,save){
+   const all=await api('knowledgeList',{scene:'review',q:''},practice)
+   if(!live()||$('pop').open)return
+   const targets=choices(all).filter(r=>r.reference.folder)
+   if(!targets.length)throw Error('请先在书架创建一个保存目录。')
+   const {saveTo,folder}=Knowledge.readingContext()
+   const dest=saveTo||(v.research?v.researchFolder:folder)
+   const label=t=>t.text.replace(/\s+/g,' ').slice(0,48)
+   const selected=new Set([anchor])
+   let questions=false
+   function choose(){
+     modal('<div class="stack kc-archive"><h2>将会话存为文档</h2>'+
+       '<small>默认只保存这条回复'+(part?'的选中片段':'')+'。可再选其他轮次，下一步编辑正文。</small>'+
+       '<div id="kcChoices">'+v.turns.map((t,i)=>'<label><input type="checkbox" value="'+i+'" '+
+         (selected.has(i)?'checked ':'')+(i===anchor?'disabled':'')+'><span>第 '+(i+1)+' 轮 · '+html(label(t))+
+         '<small>'+html((i===anchor&&part?part:t.answer).slice(0,72))+'</small></span></label>').join('')+
+       '</div>'+select('kcQuestions','保存内容',['仅回复','问题与回复'],questions?'问题与回复':'仅回复')+'</div>',
+       '编辑文档',()=>{
+         if(selected.size>20)throw Error('一次最多选择 20 轮。')
+         questions=$('kcQuestions').selectedIndex===1
+         edit([...selected].sort((a,b)=>a-b))
+       })
+     $('kcChoices').onchange=e=>{
+       const i=Number(e.target.value)
+       if(e.target.checked)selected.add(i)
+       else selected.delete(i)
+     }
+     $('kcChoices').querySelector('[disabled]').scrollIntoView({block:'nearest'})
+   }
+   function edit(turns){
+     const body=turns.map(i=>{
+       const t=v.turns[i]
+       const answer=i===anchor&&part?part:t.answer
+       const question=questions?'> '+t.text.replaceAll('\n','\n> ')+'\n\n':''
+       const heading=turns.length>1?'## 第 '+(i+1)+' 轮 · '+(t.backend==='dsh'?'DSH':'Codex')+'\n\n':''
+       return heading+question+answer
+     }).join('\n\n')
+     modal('<div class="stack kc-archive"><h2>保存 Markdown 文档</h2>'+
+       '<small>保存 '+turns.length+' 轮'+(questions?'问答':'回复')+'。可直接改写，不再调用 AI。请核实结论与引用，文档不会自动成为原文证据。</small>'+
+       '<label>保存到<select id="kcDest"><option value="">请选择目录</option>'+
+       targets.map((r,i)=>'<option value="'+i+'" '+(r.label===dest?'selected':'')+'>'+html(r.label)+'</option>').join('')+
+       '</select></label>'+field('kcTitle','文档标题','对话笔记 · '+(questions?label(v.turns[anchor]):v.turns[anchor].at.slice(0,10)+' 第 '+(anchor+1)+' 轮'),0,'','text',250)+
+       field('kcBody','正文 · 最多 10 万字',body,10,'','text',100000)+
+       '<button id="kcBack" type="button">返回选择轮次</button></div>','确认存为文档',async()=>{
+         const ref=targets[$('kcDest').value]?.reference
+         if(!ref)throw Error('请先选择保存目录。')
+         const member=!ref.directory?all.rows.find(r=>KnowledgeDesk.paths(r).some(p=>p===ref.folder||p.startsWith(ref.folder+' / ')))?.id:undefined
+         await save({turns,anchor,member,parent:ref.folder,directory:ref.directory,title:$('kcTitle').value,body:$('kcBody').value})
+       })
+     $('kcBack').onclick=()=>{
+       if((['kcTitle','kcBody'].some(id=>$(id).value!==$(id).defaultValue))&&!confirm('返回会放弃刚才编辑的标题和正文，继续吗？'))return
+       choose()
+     }
+   }
+   choose()
+ }
+ return {choices,pick,available,continuation,bind,archive}
 })()

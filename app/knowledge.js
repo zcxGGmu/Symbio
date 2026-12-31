@@ -981,6 +981,9 @@ const Knowledge=(()=>{
      ...(reading?.region?{frames:current.reading.frames()}:{})}
  }
  function resetDestination(){if(current){current.destination='';current.reading.sync()}}
- return {resetDestination,open,close,organize,canOrganize,readingContext,confirming:()=>!!(current?.sending||current?.proposal),passage,reading:()=>current?.doc,start,
+ async function archived(card){
+   if(current)await refresh(current,{id:card.items[0].id,folder:card.folder},true)
+ }
+ return {archived,resetDestination,open,close,organize,canOrganize,readingContext,confirming:()=>!!(current?.sending||current?.proposal),passage,reading:()=>current?.doc,start,
    select:(id,folder)=>start({id,folder}),saveArticle:()=>current?.editor?.save(),syncReading:()=>current?.reading.sync(),layout:()=>current&&layout(current),focus:()=>!!current?.focus}
 })()

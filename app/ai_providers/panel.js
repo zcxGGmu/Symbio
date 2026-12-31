@@ -69,7 +69,7 @@ const AiPanel=(()=>{
    s.el=document.createElement('div')
    s.el.className='cx'
    s.el.onmousedown=e=>{
-     if(e.button===0&&e.target.closest('[data-cx^="extract:"]'))e.preventDefault()
+     if(e.button===0&&e.target.closest('[data-cx^="extract:"],[data-cx^="archive:"]'))e.preventDefault()
    }
    s.el.onclick=e=>{
      const btn=e.target.closest('[data-cx]')
@@ -185,6 +185,7 @@ const AiPanel=(()=>{
      '<div class="cx-answer'+(pending?' cx-live':rich?' cx-reading':'')+'">'+(rich?Review.knowledgeAnswer(t.answer):html(t.answer))+'</div>'+
      (rich?receipts(t.operations):'')+
      (pending?'':'<div class="cx-actions">'+button('extract:'+i,icon('newmem',14)+'摘取')+
+       (rich?button('archive:'+i,'存为文档','将回复、选段或多轮对话存为 Markdown'):'')+
        (rich&&KnowledgeChat.available(t.operations)?button('continue:'+i,'继续研究','引用本轮实际保存的资料'):'')+
        button('reply:'+i,icon('back',14)+'引用回复')+button('copy:'+i,'复制')+'</div>')+'</div>'
  }
@@ -574,9 +575,32 @@ const AiPanel=(()=>{
    const t=s.view.turns[id]
    if(!t)return
    if(op==='continue'&&s.scene==='knowledge')return pickReferences(s,t.operations)
-   if(op==='extract'){
+   if(op==='archive'||op==='extract'){
      const sel=window.getSelection(),el=s.el.querySelectorAll('.cx-answer')[id]
      const part=sel&&!sel.isCollapsed&&el.contains(sel.anchorNode)&&el.contains(sel.focusNode)?sel.toString():''
+     if(op==='archive'){
+       if(s.scene!=='knowledge')return
+       const previous=s.view
+       const live=()=>s===visible&&s.view===previous&&!s.saving&&!s.job
+       try{
+         await KnowledgeChat.archive(s.practice,previous,Number(id),part,live,async data=>{
+           if(!live())throw Error('会话已更新，请重新打开。')
+           s.saving=true
+           try{
+             const v=await call(s,'Archive',{...bound(s),...data,confirm:true})
+             update(s,v)
+             if(s!==visible)return
+             const card=v.turns[id].operations.at(-1)
+             render(s)
+             const btn=find(s,'[data-cx="archive:'+id+'"]')
+             requestAnimationFrame(()=>btn?.scrollIntoView({block:'nearest'}))
+             toast('已存为文档 · '+card.folder)
+             Knowledge.archived(card).catch(()=>toast('已保存，请刷新书架。'))
+           }finally{s.saving=false}
+         })
+       }catch(e){if(live())toast(e.message)}
+       return
+     }
      if((part||t.answer).length>40000)return toast('回复较长，请选中需要的部分后摘取。')
      return s.onExtract(part||t.answer,t.reading,t.backend||'codex')
    }

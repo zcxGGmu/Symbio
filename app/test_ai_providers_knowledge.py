@@ -35,6 +35,34 @@ class KnowledgePanel(Store):
     def panel(self, op, **kwargs):
         return desk.action(dict(self.params, op='aiPanel'+op, scene='knowledge', **kwargs))
 
+    def test_chat_archive_confirms_selected_turns_and_keeps_the_edited_body_local(self):
+        self.transport.return_value='建议复测。'
+        sent=self.panel('Send',ticket=self.panel('Preview')['ticket'])
+        data=dict(id=sent['id'],rev=sent['rev'],confirm=True,parent='记录',member=self.row['id'],
+                  turns=[0],anchor=0,title='复测笔记',body='  # 草稿\n\n重新选点。  \n')
+        for changes in [dict(confirm=False),dict(rev=0),dict(turns=[True]),dict(turns=[0,0]),
+                        dict(turns=[1]),dict(anchor=1),dict(body='  '),dict(directory='0000000000000000'),
+                        dict(practice=True)]:
+            with self.subTest(changes=changes),self.assertRaises(ValueError):
+                self.panel('Archive',**dict(data,**changes))
+        with patch('ai_providers.panel.save',side_effect=OSError('failed')),self.assertRaises(OSError):
+            self.panel('Archive',**data)
+        self.assertEqual(len(self.call('List')['rows']),2)
+        v=self.panel('Archive',**data)
+        self.assertEqual(v['turns'][0]['answer'],'建议复测。')
+        self.assertNotIn('重新选点',str(v))
+        card=v['turns'][0]['operations'][0]
+        self.assertEqual(card['folder'],'记录')
+        row=lib.read(card['items'][0]['id'])
+        self.assertTrue(row['markdown'])
+        self.assertEqual(lib.version(row)['body'],data['body'])
+        self.assertIn('第 1 轮',lib.version(row)['author'])
+        self.assertEqual(self.panel('Open')['turns'],v['turns'])
+        with self.assertRaises(ValueError):self.panel('Archive',**data)
+        with self.assertRaises(ValueError):self.panel('Archive',**dict(data,rev=v['rev']))
+        self.assertEqual(len(self.call('List')['rows']),3)
+        self.transport.assert_called_once()
+
     def test_single_document_and_backup(self):
         def complete(backend, route, prompt, *, timeout):
             tool = backend.knowledge_tool

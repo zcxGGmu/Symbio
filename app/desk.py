@@ -590,7 +590,7 @@ def action(d):
         if isinstance(op, str) and op.startswith('hub'):
             from hub import api as hub_api
             return hub_api.action(d)
-        if op in ('aiPanelOpen','aiPanelPreview','aiPanelSend','aiPanelCancel','aiPanelNew','aiPanelSelect','aiPanelBind'):
+        if op in ('aiPanelOpen','aiPanelPreview','aiPanelSend','aiPanelCancel','aiPanelNew','aiPanelSelect','aiPanelBind','aiPanelArchive'):
             from ai_providers import panel
             return panel.dispatch(d)
         if op in ('chatOpen','chatPreview','chatSend','chatNew','chatSelect'):
