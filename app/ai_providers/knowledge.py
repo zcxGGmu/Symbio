@@ -341,6 +341,7 @@ def _snapshot(data, c, *, dsh=False):
         c.destination = destination
     info = dict(folder=folder, grants=grants, current=current, saveTo=destination)
     if not dsh and folder and not current:
+        info['folderCount']=len(grants)
         info['directories']=sorted(p for p in shelf.catalog(rows).values()
                                    if p==folder or p.startswith(folder+' / '))
     references(data, info)
@@ -364,9 +365,9 @@ def output_notice(info):
 def scope(data):
     info, _ = _snapshot(data, channel(threading.Event()))
     folder, current, grants = info['folder'], info['current'], info['grants']
-    access = '当前材料' if current else (f'目录「{folder}」中的 {len(grants)} 份材料' if folder else '无已有材料')
+    access = '当前材料' if current else (f'目录「{folder}」中的 {info["folderCount"]} 份材料' if folder else '无已有材料')
     if info.get('references'):
-        access = (access+'和' if current or folder else '')+'本轮指定的引用（合计 '+str(len(grants))+' 份）'
+        access = (access+'和' if current or folder else '')+'本轮指定的引用（去重合计 '+str(len(grants))+' 份）'
     notice = ('本轮可按需读取'+access+'及本轮确认收录的资料。可检索公开网页、提取公开原文，写入前确认，多份资料可批量勾选。')
     if current:
         notice += '\n当前阅读（引用数据）\n'+json.dumps(current,ensure_ascii=False)

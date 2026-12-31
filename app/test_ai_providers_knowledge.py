@@ -87,6 +87,25 @@ class KnowledgePanel(Store):
         with patch.object(desk, 'DATA', recovered):
             self.assertEqual(self.panel('Open')['turns'], turns)
 
+    def test_preview_counts_followed_folder_before_merging_references(self):
+        one=self.call('Add',subject='回访 / 首次',body='独立完成')
+        ignore=self.call('Add',subject='回访',body='未核实')
+        self.update(ignore,state='已忽略')
+        self.call('Folder',path='空目录')
+        inside=dict(id=one['id'],rev=one['rev'])
+        outside=dict(id=self.row['id'],rev=self.row['rev'])
+        for folder,refs,n,total in [('回访',[outside],1,2),('回访',[outside,inside],1,2),
+                                    ('回访',[inside],1,1),('空目录',[outside],0,1),
+                                    ('回访',[dict(folder='记录',directory=None),outside],1,3)]:
+            with self.subTest(folder=folder,refs=refs):
+                args=dict(reading=None,folder=folder,references=refs)
+                preview=self.panel('Preview',**args)
+                self.assertIn(f'目录「{folder}」中的 {n} 份材料',preview['prompt'])
+                self.assertIn(f'去重合计 {total} 份',preview['prompt'])
+        self.call('Add',subject='回访',body='刚完成的回访')
+        with self.assertRaises(ValueError):self.panel('Send',ticket=preview['ticket'],**args)
+        self.transport.assert_not_called()
+
     def test_explicit_references_span_folders_without_granting_siblings(self):
         extra=self.call('Add',title='河口',body='盐度上升',subject='调查')
         self.call('Add',title='另一个专题',body='不应出现在阅读结果',subject='记录')
