@@ -7,10 +7,15 @@ import tempfile
 import threading
 
 APP = Path(__file__).resolve().parents[1]
+FIREFLY_ASSETS = {
+    '/voice/helix.png': ('voice/helix.png', 'image/png'),
+    '/voice/firefly.bin': ('voice/firefly.bin', 'application/octet-stream'),
+}
 
 
 def configure(server, http, storage):
     server.ASSETS.update({
+        **FIREFLY_ASSETS,
         '/voice-a.js': ('voice/workbench.js', 'application/javascript'),
         '/voice-a.css': ('voice/workbench.css', 'text/css'),
     })

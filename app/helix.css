@@ -32,6 +32,19 @@
 [data-helix] #shome #vaDesk #vaForm{border-color:#30617b;background:linear-gradient(105deg,#0a2134,#091c2b)}
 [data-helix] #shome #vaDesk #vaForm:focus-within{border-color:var(--glow)}
 [data-helix] #shome #vaDesk #vaMeter i{background:var(--glow)}
+[data-helix] #shome #vaHost .firefly canvas{top:28px;height:calc(100% - 28px)}
+[data-helix] #shome #vaDesk .ff-tools{
+ position:absolute;inset:0 5% auto;display:flex;align-items:center;justify-content:space-between;
+ color:var(--copy);font:10px ui-monospace,monospace;letter-spacing:2px
+}
+[data-helix] #shome #vaDesk .ff-tools button{
+ padding:4px 11px;border:1px solid var(--lh-line);border-radius:20px;
+ font:12px/18px system-ui;color:var(--copy);background:transparent
+}
+[data-helix] #shome #vaDesk .ff-tools button:is(:hover,[aria-pressed=true]){
+ color:var(--glow);border-color:var(--glow);background:var(--lh-hover)
+}
+[data-helix] #shome #vaDesk .ff-tools button:disabled{opacity:.6;cursor:default}
 
 /* Keep the task list, history and voice session in their original DOM locations.
    Shared tracks let the same task filters and scene links flank the active stage. */
@@ -176,6 +189,7 @@
  [data-helix] #shome #hcontent #hresume .hentry .hdesc strong{font-size:var(--fs-15)}
 }
 @media(min-width:790px) and (max-width:1060px){
+ [data-helix] #shome #vaDesk .ff-tools span{display:none}
  [data-helix] #shome #hcontent:has(>#vaDesk){--ff-pad:14px;--ff-cols:minmax(0,1fr) minmax(0,1.9fr) minmax(0,1fr)}
  [data-helix] #shome #hcontent #vaWelcome .va-actions button .ic,
  [data-helix] #shome #hcontent:has(#vaDesk) #hresume .hgo{display:none}

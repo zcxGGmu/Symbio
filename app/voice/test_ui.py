@@ -14,7 +14,7 @@ import desk
 import tempfile
 from voice.test_source import pair, Source
 import test_observation_ui
-from voice import pack
+from voice import desktop, pack
 from voice.tools import Tools
 
 
@@ -75,7 +75,8 @@ if __name__ == '__main__':
         suites = {'--orbit': 'test_orbit.cjs', '--helix': 'test_helix.cjs'}
         client = suites.get(sys.argv[1] if len(sys.argv) == 2 else '', 'test_ui.cjs')
         layout = client != 'test_ui.cjs'
-        test_observation_ui.run(handler=VoiceTest, client=HERE/client, scene_reads=layout)
+        with patch.dict(server.ASSETS, desktop.FIREFLY_ASSETS):
+            test_observation_ui.run(handler=VoiceTest, client=HERE/client, scene_reads=layout)
         if not layout:
             with patch.object(desk, 'DATA', root):
                 task, = [t for t in desk.journal().tasks.values() if t['title']=='研究核实 · 合成产业']

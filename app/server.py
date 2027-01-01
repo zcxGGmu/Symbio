@@ -164,7 +164,9 @@ class Local(BaseHTTPRequestHandler):
             return
         if self.headers.get('Host')!=self.origin() or self.path not in ASSETS:return self.send({},code=404)
         path,kind=ASSETS[self.path]
-        if kind=='audio/mpeg':return self.media_file(BASE/path)
+        if kind in ('audio/mpeg','image/png','application/octet-stream'):
+            if not (BASE/path).is_file():return self.send({},code=404)
+            return self.media_file(BASE/path)
         body=(BASE/path).read_text(encoding='utf-8')
         if self.path=='/':
             body=body.replace('TOKEN_PLACEHOLDER',TOKEN)

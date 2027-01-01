@@ -218,7 +218,9 @@ function paint(){
  const root=$('vaDesk')
  if(!root||!desk)return
  const s=session,phase=chat.phase,el=key=>root.querySelector(`[data-va="${key}"]`)
- const labels={idle:'粒子环待机',prepare:'准备中',rising:'正在汇聚',speaking:'共生在说',buffering:'准备播报',reply:s?.typing?'文字回复':s?.mic?'我在听':'等待文字回复',thinking:'正在思考',falling:'正在收环'}
+ const firefly=!!root.querySelector('.firefly')
+ const idle=stage?.previewing?'流萤预览':firefly?'流萤待机':'粒子环待机'
+ const labels={idle,prepare:'准备中',rising:'正在汇聚',speaking:firefly?'流萤在说':'共生在说',buffering:'准备播报',reply:s?.typing?'文字回复':s?.mic?'我在听':'等待文字回复',thinking:'正在思考',falling:'正在收环'}
  root.dataset.phase=phase
  $('vaStatus').textContent=labels[phase]+' · '+(s?.mic?s.typing?'麦克风开启，暂停转写':s.duplex?'麦克风开启，可直接插话':'麦克风开启，按空格打断':s?.requestMic&&!s.ready?'正在开启麦克风':'麦克风关闭')
  $('vaHeard').textContent=s?.partial||s?.heard?'你　'+(s.partial||s.heard):''
@@ -245,7 +247,7 @@ function paint(){
  el('end').hidden=!s
  el('cut').hidden=!s?.ready||s.typing||phase==='reply'
  el('send').hidden=!$('vaText').value.trim()
- $('vaText').placeholder=s?.mic?'直接说话，或输入文字':s?'输入文字，按回车发送':'点击粒子环说话，或输入问题'
+ $('vaText').placeholder=s?.mic?'直接说话，或输入文字':s?'输入文字，按回车发送':firefly?'输入问题，或点麦克风说话':'点击粒子环说话，或输入问题'
  const item=s?.item,records=item?.records||[]
  $('vaStandby').hidden=!!s
  const aside=studyAside(s)
@@ -256,6 +258,46 @@ function paint(){
    ${records.slice(0,2).map((t,i)=>`<div class="va-proof"><span>0${i+1}　已验收 · v${t.rev}</span><b>${html(clip(t.title,30))}</b></div>`).join('')}
    <div class="va-actions"><button data-va="why">为什么</button>${item.readOnly?'<span>只读</span>':'<button data-va="draft">起草候选</button>'}</div>`:
    '<h3>'+html(modelName(s.choice))+'</h3><p>直接说话，或在下方输入问题。说「结束对话」回到粒子环。</p>'):'')
+}
+// Keep a single legacy renderer. A late asset response must not replace a newer desk.
+let orbitStage
+function mountRenderer(ctx){
+ const host=$('vaHost')
+ let controller,helix
+ function orbit(){
+   try{
+     orbitStage ||= particleStage()
+     stage=orbitStage
+     stage.mount(host)
+   }catch{host.classList.add('va-fallback')}
+ }
+ function syncRenderer(){
+   const selected=document.documentElement.hasAttribute('data-helix')
+   if(selected===helix)return
+   helix=selected
+   controller?.abort()
+   controller=new AbortController()
+   const {signal}=controller
+   stage=null
+   host.replaceChildren()
+   host.classList.remove('va-fallback')
+   if(!helix)orbit()
+   else fireflyAssets().then(art=>{
+     if(signal.aborted||!ctx.current())return
+     stage=fireflyStage(host,art,signal,paint)
+     paint()
+   }).catch(()=>{
+     if(signal.aborted||!ctx.current())return
+     controller.abort()
+     host.replaceChildren()
+     orbit()
+     paint()
+   })
+   paint()
+ }
+ ctx.signal.addEventListener('abort',()=>{controller?.abort();stage=null},{once:true})
+ window.addEventListener('symbio-interface',syncRenderer,{signal:ctx.signal})
+ syncRenderer()
 }
 function mount(ctx){
  if(desk){
@@ -284,10 +326,7 @@ function mount(ctx){
  if(!ctx.enabled())arms.delete(ctx.zone)
  still=matchMedia('(prefers-reduced-motion: reduce)').matches||document.documentElement.classList.contains('reduce-motion')
  try{still=still||localStorage.getItem('symbio.voice.still')==='1'}catch{}
- try{
-   if(!stage)stage=particleStage()
-   stage.mount($('vaHost'))
- }catch{$('vaHost').classList.add('va-fallback')}
+ mountRenderer(ctx)
  root.addEventListener('click',e=>{
    const op=e.target.closest('[data-va]')?.dataset.va
    if(op==='cut')interrupt()
