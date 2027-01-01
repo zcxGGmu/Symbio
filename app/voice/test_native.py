@@ -32,6 +32,8 @@ def run():
             out.mkdir(exist_ok=True,parents=True)
             for image in Path(tmp).glob('*.png'):
                 shutil.copyfile(image,out/image.name)
+        if os.environ.get('SYMBIO_TEST_HELIX') == '1' and '["firefly", "focus"]' not in log:
+            raise SystemExit(log or 'Firefly focus check failed')
         if ('["audition", "Tingting", false]' not in log or '["sample", "done"]' not in log
                 or '["sample", "error"]' in log or '["fallback",' in log
                 or ('["catalog", "Serena' in log and ('["narrator", "Uncle_Fu"]' not in log

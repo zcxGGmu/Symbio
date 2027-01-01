@@ -178,7 +178,8 @@ async function sendModel(s,turn,preview){
    const value=await result
    if(!current(s,turn))return
    if(value.proposal)return offerTool(s,value.proposal)
-   const reply=clip(modelText(value.text),195)
+   const display=modelText(value.text)
+   const reply=clip(display,195)
    if(!reply)throw Error('没有可播报的文字。')
    s.confirmed=preview.report||preview.work?[]:[...data.history,{question:data.question,reply}].slice(-2)
    s.route=s.choice.backend==='codex'?'Codex 回答':'DSH 回答'
@@ -192,7 +193,7 @@ async function sendModel(s,turn,preview){
        '<a href="'+html(r.url)+'" rel="noreferrer">Open-Meteo ↗</a>')
    }else factCard(s,modelName(s.choice),s.continuous?'普通提问连续发送中。可说「停止连续发送」恢复逐条确认。':'模型生成 · 未查询外部资料。可继续追问，每次发送前会重新确认。')
    s.sentences=reply.match(/[^。！？]+[。！？]*|[。！？]+/gu)||[reply]
-   speak(reply,s.sentences.shift())
+   speak(reply,s.sentences.shift(),true,display)
  }catch(e){
    if(!current(s,turn))return
    s.continuous=null;s.route='未取得回答'

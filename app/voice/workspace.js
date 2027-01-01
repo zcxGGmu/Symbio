@@ -188,6 +188,10 @@ function markup({day,week,greet,icon}){
    </div>
    <div class="va-right">
      <div class="va-toolbar"><button type="button" id="hobserve" aria-haspopup="dialog">${icon('sprout')}共生观察<span></span></button></div>
+     <section id="ffReading" hidden aria-label="本次对话">
+       <header><strong>本次对话</strong><span>结束后清空</span></header>
+       <div id="ffTurns" tabindex="0" aria-label="本次对话内容"></div>
+     </section>
      <div id="vaContext"></div>
      <div id="vaStandby">
        <div class="va-about"><b id="vaCount">${completed}</b> 项视频任务已验收</div>
@@ -201,6 +205,7 @@ function markup({day,week,greet,icon}){
      <div id="vaState"><span id="vaMeter">${'<i></i>'.repeat(9)}</span><span id="vaStatus"></span></div>
      <div id="vaHeard"></div>
      <div id="vaCaption" aria-live="polite"></div>
+     <button type="button" id="ffReadMore" data-va="readMore" aria-controls="ffReading" hidden>阅读完整回答 ↗</button>
      <form id="vaForm">
        <button type="button" data-va="mic" title="语音对话" aria-label="语音对话">${micSymbol}</button>
        <input id="vaText" type="text" autocomplete="off" maxlength="280" aria-label="给共生发消息" placeholder="${installedVoice?'点粒子环或打字，试试「我读到哪儿了」':'点击粒子环说话，或输入问题'}">
@@ -213,6 +218,53 @@ function markup({day,week,greet,icon}){
     <button type="button" id="vaSpeaker" data-va="voices" aria-haspopup="dialog">${speakerIcon}<b></b> ▾</button>
     <button type="button" data-va="motion" title="切换粒子动效"></button></div></div>
  </section>`
+}
+// This is an in-memory view of the current turn list. Cards and approvals
+// continue to use the original DOM and click handlers alongside it.
+function paintReading(root,s,aside){
+ const toggle=root.querySelector('[data-va=focus]')
+ const view=$('ffReading'),log=$('ffTurns'),more=$('ffReadMore')
+ const available=!!toggle&&!aside
+ if(!available||(!s&&root.hasAttribute('data-in-call')))root.removeAttribute('data-focus')
+ root.toggleAttribute('data-in-call',!!s)
+ const focused=root.hasAttribute('data-focus')
+ const last=s?.history.at(-1)
+ if(toggle){
+   toggle.disabled=!available
+   toggle.textContent=focused?'返回工作台':'专注对话'
+   toggle.setAttribute('aria-pressed',focused)
+ }
+ more.hidden=focused||!available||!readingText.has(last)
+ view.hidden=!focused
+ if(!focused){
+   if(log.childElementCount)log.replaceChildren()
+   return
+ }
+ if(!last){
+   if(!log.querySelector('.ff-empty')){
+     const prompt=document.createElement('div')
+     prompt.className='ff-empty'
+     prompt.textContent='从一个问题开始。可以打字，也可以点麦克风说话。'
+     log.replaceChildren(prompt)
+   }
+   return
+ }
+ const entries=s.history
+ if(log.querySelector('.ff-empty')||log.childElementCount>entries.length)log.replaceChildren()
+ if(log.childElementCount===entries.length)return
+ const follow=!log.childElementCount||log.scrollHeight-log.clientHeight-log.scrollTop<32
+ for(const message of entries.slice(log.childElementCount)){
+   const row=document.createElement('article'),author=document.createElement('b'),body=document.createElement('div')
+   row.className=message.role==='user'?'ff-user':'ff-answer'
+   author.textContent=message.role==='user'?'你':'流萤'
+   body.textContent=readingText.get(message)||message.text
+   row.append(author,body)
+   log.append(row)
+ }
+ if(follow){
+   const newest=log.lastElementChild
+   log.scrollTop+=newest.getBoundingClientRect().top-log.getBoundingClientRect().top
+ }
 }
 function paint(){
  const root=$('vaDesk')
@@ -258,6 +310,7 @@ function paint(){
    ${records.slice(0,2).map((t,i)=>`<div class="va-proof"><span>0${i+1}　已验收 · v${t.rev}</span><b>${html(clip(t.title,30))}</b></div>`).join('')}
    <div class="va-actions"><button data-va="why">为什么</button>${item.readOnly?'<span>只读</span>':'<button data-va="draft">起草候选</button>'}</div>`:
    '<h3>'+html(modelName(s.choice))+'</h3><p>直接说话，或在下方输入问题。说「结束对话」回到粒子环。</p>'):'')
+ paintReading(root,s,aside)
 }
 // Keep a single legacy renderer. A late asset response must not replace a newer desk.
 let orbitStage
@@ -329,6 +382,11 @@ function mount(ctx){
  mountRenderer(ctx)
  root.addEventListener('click',e=>{
    const op=e.target.closest('[data-va]')?.dataset.va
+   if(op==='focus'||op==='readMore'){
+     root.toggleAttribute('data-focus',op==='readMore'||!root.hasAttribute('data-focus'))
+     paint()
+     if(op==='readMore')$('ffTurns').focus({preventScroll:true})
+   }
    if(op==='cut')interrupt()
    if(op==='mic'){
      if(!session)talk()

@@ -45,6 +45,10 @@
  color:var(--glow);border-color:var(--glow);background:var(--lh-hover)
 }
 [data-helix] #shome #vaDesk .ff-tools button:disabled{opacity:.6;cursor:default}
+[data-helix] #shome #vaDesk .ff-tools [data-va=focus]{border-color:transparent;color:var(--glow);letter-spacing:.09em}
+[data-helix] #shome #vaDesk #ffReadMore{
+ pointer-events:auto;color:var(--glow);background:transparent;font-size:13px;padding:4px 10px
+}
 
 /* Keep the task list, history and voice session in their original DOM locations.
    Shared tracks let the same task filters and scene links flank the active stage. */
@@ -189,11 +193,58 @@
  [data-helix] #shome #hcontent #hresume .hentry .hdesc strong{font-size:var(--fs-15)}
 }
 @media(min-width:790px) and (max-width:1060px){
- [data-helix] #shome #vaDesk .ff-tools span{display:none}
+ [data-helix] #shome #vaDesk .ff-tools button{padding-inline:7px}
  [data-helix] #shome #hcontent:has(>#vaDesk){--ff-pad:14px;--ff-cols:minmax(0,1fr) minmax(0,1.9fr) minmax(0,1fr)}
  [data-helix] #shome #hcontent #vaWelcome .va-actions button .ic,
  [data-helix] #shome #hcontent:has(#vaDesk) #hresume .hgo{display:none}
  [data-helix] #shome #hcontent:has(#vaDesk) .hsection .hhead{gap:3px 6px}
  [data-helix] #shome #hcontent:has(#vaDesk) .hsection .hhead .hlink{font-size:11px}
  [data-helix] #shome #hcontent #vaDesk .va-foot{margin-inline:0}
+}
+
+/* A split desktop view keeps the original permission and action cards in reach. */
+@media(min-width:790px){
+ [data-helix] #shome #hcontent:has(>#vaDesk[data-focus]){
+   --ff-row:clamp(510px,calc(100dvh - 112px),1060px);
+   background:radial-gradient(ellipse at 24% 38%,var(--lh-field),transparent 53%),var(--lh-bg)
+ }
+ [data-helix] #shome #hcontent:has(>#vaDesk[data-focus]) :is(#htaskpanel,.hsection,#hoverview,#hAttention,.hfoot),
+ [data-helix] #shome #hcontent #vaDesk[data-focus] :is(#vaWelcome,.va-toolbar,#vaStandby){display:none}
+ [data-helix] #shome #hcontent #vaDesk[data-focus]{grid-template-columns:minmax(0,1fr) minmax(0,1.04fr)}
+ [data-helix] #shome #hcontent #vaDesk[data-focus] #vaHost{grid-area:1/1;margin:18px 0 0}
+ [data-helix] #shome #hcontent #vaDesk[data-focus] #vaChat{grid-area:2/1}
+ [data-helix] #shome #hcontent #vaDesk[data-focus] #vaCaption:not(:empty){
+   display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;
+   overflow:hidden;max-height:none;margin-inline:10px;font-size:var(--fs-16)
+ }
+ [data-helix] #shome #hcontent #vaDesk[data-focus] .va-foot{grid-area:3/1}
+ [data-helix] #shome #hcontent #vaDesk[data-focus] .va-right{
+   grid-area:1/2/4/3;display:flex;flex-direction:column;height:auto;align-self:stretch;
+   margin:22px 0;padding:0 0 0 clamp(18px,2.6vw,50px);border:0;border-left:1px solid var(--lh-rule)
+ }
+ [data-helix] #shome #hcontent #vaDesk[data-focus] #vaContext:not(:empty){
+   flex:none;max-height:46%;overflow:auto;padding:8px 14px 14px;
+   border:1px solid var(--lh-rule);background:#091d31;border-radius:12px;
+   font-size:var(--fs-13);color:#d4e8f5;--copy:#abc9dc;--glow:#7ad7ff
+ }
+ [data-helix] #shome #hcontent #vaDesk #ffReading{
+   display:flex;flex-direction:column;min-height:0;flex:1
+ }
+ [data-helix] #shome #ffReading header{
+   display:flex;justify-content:space-between;align-items:center;gap:8px;
+   padding:0 0 15px;border-bottom:1px solid var(--lh-rule);background:none;
+   font-size:var(--fs-13);color:var(--lh-dim)
+ }
+ [data-helix] #shome #ffReading strong{font-size:var(--fs-18);color:var(--lh-text);font-weight:540}
+ [data-helix] #shome #ffTurns{
+   overflow:auto;overscroll-behavior:contain;overflow-anchor:none;flex:1;user-select:text;-webkit-user-select:text;
+   font-size:var(--fs-16);color:var(--lh-text);line-height:1.85;overflow-wrap:anywhere
+ }
+ [data-helix] #shome #ffTurns article{padding:17px 14px 18px 0;white-space:pre-wrap}
+ [data-helix] #shome #ffTurns b{display:block;font-size:var(--fs-13);font-weight:520;color:var(--lh-ice);margin-bottom:5px}
+ [data-helix] #shome #ffTurns .ff-user{text-align:right;padding-bottom:0;color:var(--lh-body)}
+ [data-helix] #shome #ffTurns .ff-user b{color:var(--lh-active)}
+ [data-helix] #shome #ffTurns .ff-empty{
+   font-size:var(--fs-15);color:var(--lh-dim);padding:32px 0
+ }
 }

@@ -68,13 +68,19 @@ function fireflyStage(host,{sphere,points},signal,refresh){
  const tone=[78,211,255],main='rgb('+tone+')'
  const el=document.createElement('div')
  el.className='soul firefly'
- el.innerHTML='<canvas id="avatar" role="button" tabindex="0"></canvas><div class="ff-tools"><button type="button" aria-pressed="false">预览流萤</button><span>SYMBIO　/　FIREFLY</span><button type="button" aria-pressed="false">眼部特写</button></div>'
+ el.innerHTML=`<canvas id="avatar" role="button" tabindex="0"></canvas>
+   <div class="ff-tools">
+     <button type="button" aria-pressed="false">预览流萤</button>
+     <button type="button" data-va="focus" aria-controls="ffReading" aria-pressed="false">专注对话</button>
+     <button type="button" aria-pressed="false">眼部特写</button>
+   </div>`
  const canvas=el.firstChild,ctx=canvas.getContext('2d')
  if(!ctx)throw Error('No 2D canvas')
- const [preview,eyes]=el.querySelectorAll('button')
+ const [preview,,eyes]=el.querySelectorAll('button')
  canvas.dataset.vertices=String(points.length)
  host.replaceChildren(el)
  let W,H,D,R,t=0,anim=0,closeUp=0,detail=false,last=0,progress=0
+ let poseAt=0,poseFrom=0
  let yaw=0,pitch=0,tx=0,ty=0,drag,hover=false,moved=false,power=0
  let age=0,mood='idle',aimX=0,aimY=0,lookX=0,lookY=0,headY=0,headP=0,headR=0
  let wind=.003,speed=0,energy=0,previewing=false,active=false,visible=true
@@ -86,9 +92,21 @@ function fireflyStage(host,{sphere,points},signal,refresh){
   let g=p.getContext('2d'),color=rgb.join(','),fill=g.createRadialGradient(31,31,0,31,31,31);
   fill.addColorStop(0,'#ffffff');fill.addColorStop(.095,'rgba('+color+',.93)');fill.addColorStop(.25,'rgba('+color+',.32)');fill.addColorStop(1,'rgba('+color+',0)');g.fillStyle=fill;g.fillRect(0,0,62,62);glows.push(p);
  }
- const size=()=>{const b=canvas.getBoundingClientRect();W=b.width;H=b.height;if(W<1||H<1)return;D=Math.min(2,Math.max(1.45,devicePixelRatio));R=min(H*.379,W*(W<470?.323:.276));
-  canvas.width=Math.round(W*D);canvas.height=Math.round(H*D);schedule();
- };
+ function size(){
+   const box=canvas.getBoundingClientRect()
+   W=box.width;H=box.height
+   if(W<1||H<1)return
+   D=min(2,max(1.45,devicePixelRatio))
+   R=min(H*.379,W*(W<470?.323:.276))
+   const width=Math.round(W*D),height=Math.round(H*D)
+   // Resizing clears the backing store. Paint in this layout pass so a
+   // throttled display link never leaves an empty stage after changing views.
+   if(canvas.width!==width||canvas.height!==height){
+     canvas.width=width;canvas.height=height
+     paint()
+   }
+   schedule()
+ }
  const ro=new ResizeObserver(size);ro.observe(canvas);size();
  function glow(x,y,d,i=1){ctx.drawImage(glows[i],x-d/2,y-d/2,d,d)}
  function ring(r,col,width=1,alpha=1,start=0,end=tau,ry=r,rot=0){if(r<=0||ry<=0)return;ctx.beginPath();ctx.ellipse(0,0,r,ry,rot,start,end);ctx.lineWidth=width;ctx.strokeStyle=col;ctx.globalAlpha=alpha;ctx.stroke()}
@@ -266,7 +284,9 @@ function fireflyStage(host,{sphere,points},signal,refresh){
      speed+=(airflow-wind)*dt*30-dt*speed*5.1-(headY-old)*.87;wind+=speed*dt
    }
    closeUp+=(+detail-closeUp)*fast
-   progress=still?+active:clamp(progress+(active?.84:-.91)*dt)
+   // A covered or overloaded WebKit window may drop frames during a model warm-up.
+   // Keep the transition in sync with speech while limiting the physics step above.
+   progress=still?+active:clamp(poseFrom+(active?.84:-.91)*max(0,ms-poseAt)/1000)
    yaw+=(tx-yaw)*fast;pitch+=(ty-pitch)*fast;power+=(+hover-power)*ease
    const pose=progress===0?'ring':progress===1?'head':'morph'
    if(el.dataset.pose!==pose)el.dataset.pose=pose
@@ -274,7 +294,11 @@ function fireflyStage(host,{sphere,points},signal,refresh){
  }
  function draw(){
    if(session)previewing=false
-   active=previewing||isOpen()
+   const opening=previewing||isOpen()
+   if(active!==opening){
+     active=opening;poseAt=performance.now();poseFrom=progress
+     cancelAnimationFrame(anim);anim=0
+   }
    if(!active){detail=false;tx=ty=0}
    const state={rising:'wake',speaking:'speak',buffering:'think',thinking:'think',reply:'listen',falling:'sleep'}
    const next=previewing?'rest':state[chat.phase]||'idle'
@@ -291,7 +315,9 @@ function fireflyStage(host,{sphere,points},signal,refresh){
  preview.onclick=()=>{previewing=!previewing;draw();refresh()}
  eyes.onclick=()=>{if(!session)previewing=true;detail=!detail;tx=ty=0;draw();refresh()}
  window.addEventListener('keydown',e=>{
-   if(e.key==='Escape'&&previewing&&!e.defaultPrevented&&!document.querySelector('dialog[open]'))preview.click()
+   if(e.key!=='Escape'||session||e.defaultPrevented||document.querySelector('dialog[open]'))return
+   if(previewing)preview.click()
+   else if(el.closest('[data-focus]'))el.querySelector('[data-va=focus]').click()
  },{signal})
  canvas.onpointerdown=e=>{
    if(e.button!==0)return

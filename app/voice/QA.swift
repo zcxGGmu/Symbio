@@ -26,8 +26,10 @@ extension SymbioVoice{
       if(realHidden) {
         Object.defineProperty(document,"hidden",{get(){return false}})
         const nativeFrame=window.requestAnimationFrame.bind(window)
+        const nativeCancel=window.cancelAnimationFrame.bind(window)
         window.requestAnimationFrame=callback=>realHidden.call(document)
-          ?setTimeout(()=>callback(performance.now()),40):nativeFrame(callback)
+          ?-setTimeout(()=>callback(performance.now()),40):nativeFrame(callback)
+        window.cancelAnimationFrame=id=>id<0?clearTimeout(-id):nativeCancel(id)
       }
       """,injectionTime:.atDocumentStart,forMainFrameOnly:true)
     board?.configuration.userContentController.addUserScript(screen)
@@ -66,6 +68,13 @@ extension SymbioVoice{
          }
       }
       await wait("!!document.querySelector('[data-va=demo]')",18)
+      let firefly = ProcessInfo.processInfo.environment["SYMBIO_TEST_HELIX"] == "1"
+      if firefly {
+        _=await js("Settings.open('appearance');true")
+        await wait("!!document.querySelector('[data-interface=helix]')")
+        _=await js("document.querySelector('[data-interface=helix]').click();document.getElementById('closeSettings').click();true")
+        await wait("document.querySelector('.firefly #avatar')?.dataset.vertices==='15872'")
+      }
       await pause(1.4)
       trace("display",await js("JSON.stringify([document.hidden,document.querySelector('.soul')?.dataset.pose])"))
       await snap("home")
@@ -93,6 +102,21 @@ extension SymbioVoice{
       _=await js("document.querySelector('.mp-rail [title=本机]').click();document.querySelector('.mp-list [role=option]').click();ChatPicker.close();true")
       await wait("document.querySelector('#vaModel').textContent.includes('Qwen3')")
       await wait("document.querySelector('#vaDesk')?.dataset.phase==='speaking'",32)
+      if firefly {
+        await wait("document.querySelector('.firefly')?.dataset.pose==='head'")
+        _=await js("document.querySelector('[data-va=focus]').click();true")
+        await wait("document.querySelector('#ffTurns .ff-answer')?.offsetHeight>0")
+        await wait("""
+          (() => {
+            const c=document.getElementById('avatar')
+            const px=c.getContext('2d').getImageData(c.width/2-96,c.height/2-96,192,192).data
+            let count=0
+            for(let i=3;i<px.length;i+=4)if(px[i]>80)count++
+            return count>100
+          })()
+          """)
+        trace("firefly","focus")
+      }
       await pause(0.26)
       await snap("speaking")
       await feed("为什么？")
@@ -158,6 +182,9 @@ extension SymbioVoice{
       await snap("plan-native")
       await feed("结束对话。")
       await wait("document.querySelector('#vaDesk')?.dataset.phase==='idle'&&document.querySelector('.soul')?.dataset.pose==='ring'",8)
+      if firefly {
+        await wait("document.getElementById('ffReading').hidden&&!document.getElementById('ffTurns').childElementCount")
+      }
       await pause(0.6)
       await snap("done")
       trace("end",live.running,live.mic,await js("document.querySelector('.soul').dataset.pose"))

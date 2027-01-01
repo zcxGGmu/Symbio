@@ -18,6 +18,8 @@
 
 在首页点「预览流萤」或「眼部特写」可查看粒子形象。拖动调整视角，单击形象复位，按 Esc 收起。预览本身不启动语音。要开始说话，点麦克风或在待机时点光球。输入文字后按回车可以直接提问。语音对话中按 Esc 会结束对话并关闭麦克风。
 
+点「专注对话」在右侧查看本次对话。模型回复较长时，可从首页点「阅读完整回答」展开文字。朗读和后续问答仍使用简短版本，发送确认和执行操作仍在原来的卡片中完成。点「返回工作台」可以继续当前对话。结束时会清空本次阅读区。
+
 语音版仅在选中流萤时加载本地光球和人像点位。资源不可用时沿用深空粒子环。开发时可在 `app/` 下运行 `python3 -B voice/test_ui.py --helix`，使用临时练习资料和模拟语音桥验证。需要 Node、Playwright 和 Chromium。
 
 ## 直接体验
@@ -137,6 +139,7 @@ python3 -B app/voice/test_ui.py
 python3 -B app/voice/test_ui.py --orbit
 bash app/voice/build.sh qa
 python3 -B app/voice/test_native.py
+SYMBIO_TEST_HELIX=1 python3 -B app/voice/test_native.py
 # 用语音确认并额外进行三轮真实天气查询，仅发送预设的南京、上海坐标和预报参数
 SYMBIO_TEST_WEATHER=1 python3 -B app/voice/test_native.py
 # 加入固定的人工智能新闻查询及 Open-Meteo 文档读取

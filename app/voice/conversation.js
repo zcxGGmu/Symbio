@@ -79,7 +79,7 @@ function signal(id,event,value){
    if(chat.phase==='thinking'&&s.asking){
      s.asking=false
      const reply=modelText(value)
-     speak(clip(reply,140)||'这次本机模型没有给出答案。你可以换个问法。')
+     speak(clip(reply,140)||'这次本机模型没有给出答案。你可以换个问法。',null,true,reply)
    }
    break
  }
@@ -144,11 +144,19 @@ async function openTurn(s){
    else speak('我在。你想聊点什么？')
  }catch{if(current(s,turn))end('暂时无法核对工作记录，已停止。')}
 }
-function speak(text,firstSentence,remember=true){
+// Keep longer display text out of both the speech queue and model history.
+const readingText=new WeakMap()
+function speak(text,firstSentence,remember=true,display=''){
  const s=session
  if(!s)return
  s.partial='';s.line=clip(text,205);s.typing=false;s.fallback=false;s.soundError=false
- if(remember)s.history.push({role:'assistant',text:s.line})
+ if(remember){
+   const message={role:'assistant',text:s.line}
+   if(display&&display.length>s.line.length&&document.documentElement.hasAttribute('data-helix')){
+     readingText.set(message,display.trim())
+   }
+   s.history.push(message)
+ }
  phase('buffering')
  deadline(s,65000)
  bridge(s.id,'speak',firstSentence||s.line)
