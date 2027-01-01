@@ -236,12 +236,13 @@ async function answer(raw,authorizeScope=null){
  const repeatBrief=s.hubBrief&&actionOf(text,false)==='repeat'
  s.hubBrief=false
  const focusRequest=/^(?:打开|查看|调整|看看)?(?:我的)?(?:今天的?|今日)(?:重点|前三项|最重要的三件事)$/.test(words)
- if(document.documentElement.hasAttribute('data-helix')&&(focusRequest||
+ const budget=typeof FireflyBrief!=='undefined'&&FireflyBrief.budgetRequest(text)
+ if(document.documentElement.hasAttribute('data-helix')&&(budget||focusRequest||
     /^(?:打开|查看|看看|显示)?(?:我的)?(?:今天的?|今日|每日|早间|工作)?简报$|^(?:早上好)?今天有什么值得我关注的$/.test(words))){
    if(!desk.current()||s.zone!==practice||document.hidden||document.querySelector('dialog[open]'))
      return end('请返回当前资料区的首页。',true)
    end('请在本机核对简报 · 麦克风关闭',true)
-   return Home.openBrief(focusRequest?'focus':'today')
+   return Home.openBrief(budget||(focusRequest?'focus':'today'))
  }
  const memory=memoryCommand(text)
  if(memory){

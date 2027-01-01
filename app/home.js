@@ -663,7 +663,7 @@ function openBrief(tab){
  show('每日简报','calendar','<div id="fbBrief"></div>')
  FireflyBrief.mount($('fbBrief'),tab)
 }
-function openProjects(tab='projects'){
+function openProjects(tab='projects',preset){
  if(!S||view!=='home'||scene||document.querySelector('dialog[open]'))return
  if(tab==='changes'&&S.hubAccess!=='full'&&document.documentElement.hasAttribute('data-helix')){
    const linked=!practice&&window.VoiceA?.sourceId()
@@ -682,7 +682,7 @@ function openProjects(tab='projects'){
  if(S.hubAccess!=='full')return
  show(tab==='changes'?'待处理中心':tab==='plan'?'每日规划':'目标与项目',
    tab==='changes'?'inbox':tab==='plan'?'calendar':'tasks','<div id="commitments"></div>')
- Commitments.mount($('commitments'),$('hmodal'),tab)
+ Commitments.mount($('commitments'),$('hmodal'),tab,preset)
 }
 function openHub(){
  if(!S||view!=='home'||scene||document.querySelector('dialog[open]'))return

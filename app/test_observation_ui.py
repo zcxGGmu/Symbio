@@ -16,6 +16,8 @@ def run(preview=False, smoke=False, *, handler=server.Local, client=None, scene_
     original = desk.action
     extra = {'makerProfileGet', 'reviewList', 'bookOpen', 'aiPanelOpen', 'investStore'} if scene_reads else set()
     if client and client.name == 'test_firefly_brief.cjs':
+        extra.update({'hubProjectOpen', 'hubProjectClose', 'hubProjectList', 'hubPlanPreview',
+                      'hubPlanCurrent', 'hubPlanCommit', 'hubPlanCancel'})
         extra.update({'aiPanelOpen', 'bookThoughts', 'bookImportPreview', 'bookImport', 'bookOpen',
                       'bookMarkSave', 'reviewSave', 'knowledgeAdd', 'knowledgeList', 'reviewList', 'knowledgeVerifySource'})
     if client and client.name == 'test_firefly_memory.cjs':
@@ -59,4 +61,11 @@ if __name__ == '__main__':
     mode.add_argument('--smoke', action='store_true', help='Check preview with real timers, then close')
     mode.add_argument('--brief', dest='client', action='store_const', const=Path(__file__).with_name('test_firefly_brief.cjs'))
     mode.add_argument('--memory', dest='client', action='store_const', const=Path(__file__).with_name('test_firefly_memory.cjs'))
-    run(**vars(parser.parse_args()))
+    args = parser.parse_args()
+    if args.client and args.client.name == 'test_firefly_brief.cjs':
+        from hub import plans
+        noon = plans.clock().replace(hour=12, minute=0)
+        with patch.object(plans, 'clock', return_value=noon):
+            run(**vars(args))
+    else:
+        run(**vars(args))

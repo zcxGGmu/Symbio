@@ -53,3 +53,11 @@
 #shome #fbNudge strong{color:var(--lh-warm)}
 #shome #fbNudge span{flex-basis:100%;overflow-wrap:anywhere}
 #shome #fbNudge button{color:var(--lh-active);background:var(--lh-layer);padding:7px 10px;border-radius:8px}
+#shome #fbBrief .fb-pick{display:flex;justify-content:space-between;gap:12px;border-bottom:1px solid var(--lh-rule);padding:11px 0}
+#shome #fbBrief .fb-pick label:first-child{min-width:0;flex:1}
+#shome #fbBrief .fb-pick input[type=checkbox]{flex:none}
+#shome #fbBrief #fbPicks{max-height:32vh;overflow:auto;margin-top:12px}
+#shome #fbBrief input[type=number]{width:80px}
+#shome #fbBrief #fbPrefer{color:var(--lh-text);background:var(--lh-field);border:1px solid var(--lh-line);padding:7px;border-radius:8px}
+#shome #fbBrief #fbTotal{margin-right:auto;color:var(--lh-active)}
+#shome #fbBrief [data-fb=trial]{background:var(--lh-active);color:var(--lh-on)}

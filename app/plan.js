@@ -33,7 +33,10 @@ function DailyPlan({root,ask,active,find,input,value,field,button,bar,actions,hi
      (p.hidden?hint('部分步骤已隐藏。请核对项目授权、来源版本或重新选择独立任务场景。'):'')+
      p.slots.map(row).join('')+(p.alternatives.length?expand('当时暂缓的工作',p.alternatives.map(row).join('')):'')+'</section>'
  }
- async function open(data){
+ let selection
+ async function open(data,draft){
+   selection=draft
+   if(draft)scenes=[...new Set(draft.items.map(t=>t.scene))]
    serial++;page=data;preview=previous=null;names=new Map()
    for(const p of data.projects){
      names.set(p.id,p.title)
@@ -51,13 +54,24 @@ function DailyPlan({root,ask,active,find,input,value,field,button,bar,actions,hi
      '<div class="cmForm"><div class="cmPair">'+field('planMinutes','本次剩余分钟','', 'number')+
      select('prefer','同等时限下优先',[['','按目标顺序'],...sceneOptions()])+'</div>'+
      expand('参与规划的项目（'+pool.length+'）与独立任务',
-       (pool.map(p=>pick('planProject',p.id,p.title,true)).join('')||hint('可先启动项目并关联工作，也可以选择下面的独立任务。'))+
-       hint('仅本次纳入勾选场景的未关联任务，不含协作。')+
-       '<div class="dpChoices">'+sceneOptions().map(([k,v])=>pick('fallback',k,v,scenes.includes(k))).join('')+'</div>',!pool.length)+
+       (pool.map(p=>pick('planProject',p.id,p.title,!draft)).join('')||hint('暂无参与规划的项目。'))+
+       (draft?hint('仅限简报勾选的独立任务。可在下方修改估时，项目需另行勾选。')+
+         draft.items.map(t=>hint((labels[t.id]||'不在独立任务范围，请从项目规划')+' · '+t.minutes+' 分钟')).join(''):
+         hint('仅本次纳入勾选场景的未关联任务，不含协作。')+
+         '<div class="dpChoices">'+sceneOptions().map(([k,v])=>pick('fallback',k,v,scenes.includes(k))).join('')+'</div>'),!!draft||!pool.length)+
      expand('锁定时段与临时估时','<div class="cmPair">'+field('lockStart','锁定开始','','time')+field('lockEnd','锁定结束','','time')+'</div>'+
        '<div class="dpEstimates">'+hint('先试算一次，即可逐项调整本次估时。')+'</div>')+
      '</div>'+actions(button('plan-short','只剩 30 分钟'),button('plan-read','今天优先阅读'),button('plan-preview','试算安排','',true))+
      '<div id="dpResult" aria-live="polite"></div>'
+   if(draft){
+     input('planMinutes').value=draft.minutes
+     input('prefer').value=draft.prefer
+     input('lockStart').value=draft.start
+     input('lockEnd').value=draft.end
+     find('.dpEstimates').innerHTML=draft.items.map(t=>field('est'+t.id,html(title(t.id))+' · 分钟',t.minutes,'number')).join('')
+     if(draft.day!==page.today||draft.items.some(t=>!labels[t.id]))return invalidate('任务已关联项目、日期或范围已变化。请返回简报重选，或刷新后用项目规划。')
+     return handle('plan-preview')
+   }
  }
  function clearHistory(){
    cursor=0
@@ -127,12 +141,13 @@ function DailyPlan({root,ask,active,find,input,value,field,button,bar,actions,hi
  function intent(){
    if(Array.from(root.querySelectorAll('#dayPlan input')).some(el=>!el.validity.valid))throw Error('请核对输入的时刻和整分钟数。')
    const constraints=[]
+   if(selection)for(const t of selection.items)constraints.push({kind:'pick',item:t.id,rev:t.rev})
    if(value('prefer'))constraints.push({kind:'prefer',scene:value('prefer')})
    if(value('lockStart')||value('lockEnd'))constraints.push({kind:'lock',start:value('lockStart'),end:value('lockEnd')})
    for(const el of root.querySelectorAll('.dpEstimates input')){
      if(el.value)constraints.push({kind:'estimate',item:el.name.slice(3),minutes:Number(el.value)})
    }
-   return {snapshot:page.revision,scenes:selected('fallback'),projects:selected('planProject'),
+   return {snapshot:page.revision,scenes:selection?scenes:selected('fallback'),projects:selected('planProject'),
      minutes:value('planMinutes')===''?null:Number(value('planMinutes')),constraints}
  }
  function compare(prior,slots,p){
@@ -222,7 +237,7 @@ function DailyPlan({root,ask,active,find,input,value,field,button,bar,actions,hi
    const rows=p.ready.concat(p.conditional,p.deferred)
    find('.dpEstimates').innerHTML=hint('留空沿用原估时，单位为分钟。')+'<div class="cmPair">'+
      rows.map(r=>field('est'+r.item,html(title(r.item))+' · '+(r.minutes??'未知'),
-       args.constraints.find(c=>c.item===r.item)?.minutes??'','number')).join('')+'</div>'
+       args.constraints.find(c=>c.kind==='estimate'&&c.item===r.item)?.minutes??'','number')).join('')+'</div>'
    find('#dpResult').innerHTML=result(p)
    find('#dpResult').scrollIntoView({block:'start'})
  }

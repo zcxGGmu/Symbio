@@ -1,7 +1,7 @@
 'use strict'
 // A local, read-only snapshot. Source links are checked again before navigation.
 const FireflyBrief=(()=>{
- const tabs={today:'今日概览',focus:'今日重点',changes:'近期变化',links:'关联发现',alerts:'建议与提醒'}
+ const tabs={today:'今日概览',focus:'今日重点',changes:'近期变化',links:'关联发现',plan:'时间安排',alerts:'建议与提醒'}
  const storeKey=(what,zone)=>'symbio.firefly.brief.v1.'+(zone?'practice.':'local.')+what
  function read(what,zone){
    try{return JSON.parse(localStorage.getItem(storeKey(what,zone)))||{}}catch{return {}}
@@ -343,20 +343,67 @@ const FireflyBrief=(()=>{
    if(kind==='book')return doAction('findBook',JSON.stringify({book,version,editionRev,chapter,id,rev}))
    return doAction({vault:'findKnowledge',note:'reviewNote',task:'open'}[kind],id)
  }
+ function budgetRequest(text){
+   const m=text.replace(/[，。！？,!?、\s]/g,'').match(/^(?:今天|下午|现在)?(?:临时有事)?(?:我)?(?:只剩|只有|还剩|有)([一二两三四五六七八九十]|\d{1,4})个?(小时|分钟)(?:可以工作)?(?:上午精力比较好)?(?:下午还有其他安排)?(?:请)?(?:帮我)?(?:重新)?(?:规划|安排)?(?:一下)?$/)
+   if(!m)return
+   const minutes=(Number(m[1])||'一二三四五六七八九十'.indexOf(m[1].replace('两','二'))+1)*(m[2]==='小时'?60:1)
+   if(minutes>=1&&minutes<=1440)return {tab:'plan',minutes}
+ }
+ function planning(x){
+   const {first,queue,watch}=x.ranks
+   const eligible=[...queue,...watch].filter(r=>!r.t.handoff)
+   const scenes=[...new Set(eligible.map(r=>r.t.scene))]
+   const prefs=x.s.memories.filter(m=>m.active&&m.kind==='偏好'&&scenes.includes(m.scene))
+   const options=scenes.map(k=>`<option value="${k}">${html(sc(k))}</option>`).join('')
+   return heading('今天还有多少可用时间？','临时预算 · 不改任务日期')+
+     `<div class="fb-tools fb-access">
+     <label>净可用分钟<input type="number" id="fbMinutes" min="1" max="1440" value="${x.draft?.minutes||120}"></label>
+     <label>优先场景<select id="fbPrefer"><option value="">按重点顺序</option>${options}</select></label>
+     <label>留空时段<input type="time" id="fbStart"></label><label>至<input type="time" id="fbEnd"></label></div>
+     ${prefs.slice(0,2).map(m=>button('reference','偏好 · '+html(m.topic)+' ↗',m.id)).join(' ')}
+     ${heading('选择独立任务','按今日重点预选 · 每项暂估 30 分钟')}
+     <small>可勾选、移除或调整估时。已关联项目的任务和前置依赖需在项目规划中安排。</small>
+     <div id="fbPicks">${eligible.map(({t,why},i)=>`<div class="fb-pick">
+       <label><input type="checkbox" data-pick="${html(t.id)}" ${first.some(r=>r.t.id===t.id)?'checked':''}>
+       <span>${html(t.title)}<small>${html(sc(t.scene))} · ${html(why.join(' · ')||t.state)}</small></span></label>
+       <label><input type="number" aria-label="第 ${i+1} 项估时" min="1" max="1440" value="30">分钟</label></div>`).join('')||empty('暂无可选择的在办任务。')}</div>
+     <div class="fb-tools fb-access"><b id="fbTotal" role="status"></b>
+     ${x.s.hubAccess==='full'?button('trial','进入每日规划试算')+button('projects','按项目规划'):'当前资料区仅可核算时间，未开启项目计划写入。'}</div>
+     <small>试算会按实际剩余时间、时区和项目限制重新核对。只有在每日规划中确认后才会保存。</small>`
+ }
+ function budget(x){
+   const minutes=Number($('fbMinutes').value),items=[]
+   for(const el of document.querySelectorAll('#fbPicks [data-pick]:checked')){
+     const {id,rev,scene}=x.active.find(t=>t.id===el.dataset.pick)
+     const estimate=Number(el.closest('.fb-pick').querySelector('[type=number]').value)
+     items.push({id,rev,scene,minutes:estimate})
+   }
+   const start=$('fbStart').value,end=$('fbEnd').value
+   const sum=items.reduce((n,t)=>n+t.minutes,0)
+   const valid=n=>Number.isInteger(n)&&n>=1&&n<=1440
+   const issue=!items.length?'请至少选择一项任务。':
+     !valid(minutes)||items.some(t=>!valid(t.minutes))?'分钟数应为 1 至 1440 的整数。':
+     (start||end)&&(!start||!end||end<=start)?'请核对同一天的留空时段。':''
+   $('fbTotal').textContent=issue||items.length+' 项 · 预计 '+sum+' 分钟 · '+(sum>minutes?'超出 '+(sum-minutes):'富余 '+(minutes-sum))+' 分钟'
+   return {issue,minutes,items,day:x.today,start,end,prefer:$('fbPrefer').value}
+ }
  function mount(root,initial){
    const zone=practice,source=localSource(),dialog=$('hmodal')
-   let tab=Object.hasOwn(tabs,initial)?initial:'today',x,working=false
+   const target=initial?.tab||initial
+   let tab=Object.hasOwn(tabs,target)?target:'today',x,working=false
    const valid=()=>root.isConnected&&dialog.open&&view==='home'&&!scene&&practice===zone&&localSource()===source
    const close=()=>dialog.close()
    function render(message=''){
-     const content={today:overview,changes,focus,links,alerts:alertPanel}
+     const content={today:overview,changes,focus,links,alerts:alertPanel,plan:planning}
      root.innerHTML=banner(x)+`<nav>${Object.entries(tabs).map(([k,v])=>button('tab',v,k,'aria-pressed="'+(tab===k)+'"')).join('')}
        ${button('refresh',icon('refresh',15)+' 刷新')}</nav><div id="fbStatus" role="status">${html(message)}</div>`+content[tab](x)
+     if(tab==='plan')budget(x)
    }
    async function load(message=''){
      const s=await api('state',{},zone)
      if(!valid()||s.practice!==zone)return
      x=snapshot(s)
+     x.draft=initial
      render(message)
    }
    async function perform(action,key){
@@ -389,8 +436,23 @@ const FireflyBrief=(()=>{
        if(!same())return
        x=next;render();return
      }
+     const draft=action==='trial'?budget(x):null
+     if(draft?.issue)throw Error(draft.issue)
      const fresh=await api('state',{},zone)
      if(!valid()||fresh.practice!==zone)return
+     if(draft||action==='projects'){
+       if(fresh.hubAccess!=='full')throw Error('规划权限已变化，请刷新。')
+       const allowed=scopedState(fresh,preferences(zone))
+       if(draft&&(fresh.today!==draft.day||draft.items.some(r=>!allowed.tasks.some(t=>
+          progress(t)&&!t.handoff&&t.id===r.id&&t.rev===r.rev))))throw Error('任务或日期已变化，请刷新简报。')
+       if(draft&&JSON.stringify(draft)!==JSON.stringify(budget(x)))throw Error('条件已更改，请重新试算。')
+       S=fresh;applySceneOrder()
+       // Wait for the close event before registering the planner's scope cleanup on this dialog.
+       dialog.addEventListener('close',()=>{
+         if(zone===practice&&source===localSource())Home.openProjects('plan',draft)
+       },{once:true})
+       close();return
+     }
      if(action==='hit'||action==='draft'){
        const link=x.link,cache={}
        if(!link)return
@@ -433,6 +495,7 @@ const FireflyBrief=(()=>{
      }finally{working=false}
    }
    root.oninput=e=>{
+     if(tab==='plan')budget(x)
      if(e.target.matches('[data-grant],#fbQuery')){
        x.link=null;$('fbHits').replaceChildren();$('fbStatus').textContent=''
      }
@@ -447,5 +510,5 @@ const FireflyBrief=(()=>{
    if(source)root.innerHTML=empty('当前连接了正式工作台。简报只读取语音版本机库。')+button('local','打开语音版本机库')
    else{root.textContent='正在核对本机记录…';run('refresh')}
  }
- return {mount,watch}
+ return {mount,watch,budgetRequest}
 })()

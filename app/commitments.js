@@ -14,7 +14,7 @@ function offset(){
  const n=-new Date().getTimezoneOffset(),abs=Math.abs(n)
  return (n<0?'-':'+')+String(Math.floor(abs/60)).padStart(2,'0')+':'+String(abs%60).padStart(2,'0')
 }
-function mount(root,dialog,initial='projects'){
+function mount(root,dialog,initial='projects',preset){
  const zone=practice,linked=!zone&&window.VoiceA?.sourceId()
  const active=()=>root.isConnected&&dialog.open&&practice===zone&&view==='home'&&!scene
  const find=selector=>root.querySelector(selector)
@@ -142,7 +142,9 @@ function mount(root,dialog,initial='projects'){
    }
    if(tab==='plan'){
      show(body+'<div id="dayPlan"></div>')
-     return daily.open(data)
+     const draft=preset
+     preset=null
+     return daily.open(data,draft)
    }
    if(tab==='goals'){
      body+=bar('目标优先顺序',button('goal','新建目标','',true))+
