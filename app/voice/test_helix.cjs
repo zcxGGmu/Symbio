@@ -73,10 +73,23 @@ async function run(){
        const box=s=>document.querySelector(s).getBoundingClientRect()
        const tasks=box('#htaskpanel'),input=box('#vaForm'),links=box('.hsection')
        return [tasks.right<=input.left,links.left>=input.right,
+         box('#vaWelcome .fb-entry').width>60,box('#vaWelcome .fb-entry').left>=box('#vaWelcome h1').right-1,
          box('.va-right').top>=links.bottom-1,box('#vaTasks').top>=tasks.bottom-1,
          box('#vaText').width>100,document.documentElement.scrollWidth<=innerWidth]
      })
      assert.ok(boxes.every(Boolean),width+' desktop layout '+boxes)
+     await click('#vaWelcome .fb-entry')
+     await page.waitForSelector('#fbBrief nav')
+     for(const tab of ['today','focus','links','plan','alerts']){
+       await click('#fbBrief nav [data-key='+tab+']')
+       if(tab==='alerts')await click('#fbSettings summary')
+       assert.ok(await page.evaluate(()=>{
+         const root=document.getElementById('fbBrief'),dialog=document.getElementById('hmodal')
+         const b=dialog.getBoundingClientRect()
+         return b.left>=0&&b.right<=innerWidth+1&&b.bottom<=innerHeight+1&&root.scrollWidth<=root.clientWidth+1
+       }),width+' daily brief '+tab)
+     }
+     await page.keyboard.press('Escape')
    }
    await click('[data-home=filter][data-key="2"]')
    assert.equal(await page.locator('.htask').count(),0)
@@ -84,6 +97,10 @@ async function run(){
    assert.equal(await page.locator('.htask').count(),4)
    await click('#htheme')
    await shot('light')
+   await click('#vaWelcome .fb-entry')
+   await page.waitForSelector('#fbBrief nav')
+   await shot('brief-light')
+   await page.keyboard.press('Escape')
    await click('#htheme')
    const preview='.ff-tools button:first-child',detail='.ff-tools button:last-child'
    await click(preview)
@@ -168,6 +185,13 @@ async function run(){
    })
    await page.goto(origin)
    await page.waitForSelector('#hAttention:has-text("本机项目需单独打开")')
+   await click('#vaWelcome .fb-entry')
+   await page.waitForSelector('#fbBrief [data-fb=local]')
+   assert.equal(await page.locator('#fbBrief nav').count(),0)
+   await click('#fbBrief [data-fb=local]')
+   await page.waitForSelector('#fbBrief nav')
+   assert.equal(await page.locator('#fbBrief .fb-row').count(),0)
+   await page.keyboard.press('Escape')
    await click(focus)
    await page.waitForSelector('#ffReading')
    await click(focus)
