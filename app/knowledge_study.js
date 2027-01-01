@@ -74,12 +74,27 @@ const Research=(()=>{
    <div class="ks-method">${steps.map((s,i)=>`<details><summary>0${i+1}　${s}　<small>${r.method?.[i]?'已记录':'待补充'}</small></summary><p>${html(r.method?.[i]||'暂无记录')}</p></details>`).join('')}</div>
    ${b('method','整理方法','write')}</div>`:'')
  }
- function cite(r,key){
+ function cite(x,key,call){
+   const r=x.doc
    const [id,i]=key.split(':'),run=r.runs.find(v=>v.id===id),part=run.refs[Number(i)-1],claim=run.claims.find(v=>v.index===Number(i))
    const n=part.quote.indexOf(claim.quote)
-   modal(`<div class="stack"><h2>${html(part.title)}</h2><small>原始快照 v${part.version}　·　第 ${part.line} 行　·　${html(part.locator)}　·　${html(part.coverage)}</small>
+   modal(`<div class="stack" id="ksSnapshot"><h2>${html(part.title)}</h2><small>原始快照 v${part.version}　·　第 ${part.line} 行　·　${html(part.locator)}　·　${html(part.coverage)}</small>
      <pre>${html(part.quote.slice(0,n))}<mark>${html(claim.quote)}</mark>${html(part.quote.slice(n+claim.quote.length))}</pre>
-     <p>${run.current?'引文在本次选段内。请核对上下文与模型判断。':'材料发生变化，仅保留当时的选段。'}</p></div>`)
+     <p>${run.current?'引文在本次选段内。请核对上下文与模型判断。':'材料发生变化，仅保留当时的选段。'}</p></div>`,
+     x.hub&&run.current?'核对原文上下文':'',async()=>{
+       const target=$('ksSnapshot')
+       const source=await call(x,'Read',{id:part.id})
+       if(!target.isConnected||!$('pop').open||x.doc!==r||practice!==x.zone)return
+       const match=Knowledge.passage(source,part,320)
+       if(!match||source.version!==part.version||(source.epoch||1)!==part.epoch||source.trashed||
+          source.pending||!safe(source)||version(source).sources?.some(s=>s.current===false))
+         throw Error('原文版本或可用状态已变化，请保留快照并重新核对。')
+       modal(`<div class="stack" id="ksSource"><h2>${html(part.title)}</h2>
+         <small>原文 v${part.version} · 选段从第 ${part.line} 行开始 · 前后各显示最多 320 字</small>
+         <pre>${html(match.before+part.quote.slice(0,n))}<mark>${html(claim.quote)}</mark>${html(part.quote.slice(n+claim.quote.length)+match.after)}</pre>
+         </div>`,'返回引文',()=>cite(x,key,call))
+       $('ksSource').querySelector('mark').scrollIntoView({block:'center'})
+     })
  }
  function exercise(x,run,call){
    const r=x.doc,{basis,label}=evidence(x,run)
@@ -103,11 +118,16 @@ const Research=(()=>{
      raw:run?run.refs.map(p=>p.quote).join('\n\n'):text,rawLabel:label,rule:clip(text,250),except:run?.counter.slice(0,170)||'',
      evidence:('知识收集 · '+v.title+' · v'+r.version+' · '+v.coverage+(run?' · 研读 '+run.at:'')).slice(0,320)},'note')
  }
- async function picker(x,call,compare,done,quote){
+ async function picker(x,call,compare,done,quote,mode){
    const r=x.doc
+   const prompts={synthesis:'归纳主要结论，分别列出原文证据、推断和仍缺少的材料。',
+     contrast:'比较各份材料的共识、冲突和适用条件，逐项引用依据。',
+     limits:'找出最可能推翻结论的反例，说明证据边界与验证方法。'}
+   const prompt=x.hub&&Object.hasOwn(prompts,mode)?prompts[mode]:''
    const all=await call(x,'List')
-   if(!$('kn')||x.doc!==r||x.v!==r.version)return
-   const others=all.rows.filter(p=>p.id!==r.id&&p.coverage!=='仅标题'&&!['已忽略','已撤回'].includes(p.state))
+   if(!$('kn')||x.doc!==r||x.v!==r.version||x.zone!==practice||!Knowledge.canOrganize(r))return
+   const others=all.rows.filter(p=>p.id!==r.id&&!p.pending&&!p.repoVersion&&p.coverage!=='仅标题'&&!['已忽略','已撤回'].includes(p.state))
+   if(prompt&&r.question)others.sort((a,b)=>Number(b.question===r.question)-Number(a.question===r.question))
    const parts=[]
    let seq=0
    const selection=getSelection()
@@ -138,7 +158,7 @@ const Research=(()=>{
      ${select('ksProvider','本次研读后端',['DSH','Codex'],Board.knowledgeCodex()?'Codex':'DSH')}
      <small>默认跟随知识会话。此处切换只影响本次研读。</small>
      <p>首段默认取所选文字或前 3,200 字。可缩短选段，或定位到其他段落。个人批注、历史会话和本地路径不会自动附加。</p>
-     ${field('ksQuery','研究问题',r.question||'这份材料的核心主张是什么？哪些证据仍不充分？',2,'','text',300)}
+     ${field('ksQuery','研究问题',prompt?(r.question&&r.question.length+prompt.length<300?r.question+'\n':'')+prompt:r.question||'这份材料的核心主张是什么？哪些证据仍不充分？',2,'','text',300)}
      <div id="ksParts"></div>
      <label>加入对照材料<select id="ksMore">${[r,...others].map(p=>'<option value="'+p.id+'">'+html(p.id===r.id?'当前材料的另一段':p.title)+'</option>').join('')}</select></label>
      <div class="row"><button type="button" id="ksAppend">＋ 添加选段</button><button type="button" id="ksLocal">仅在本机对照</button></div>
@@ -148,17 +168,20 @@ const Research=(()=>{
        ${field('ksReason','现状、差异与复查条件','',3,'保留当时的判断，核对另一篇材料或实验后可再做一版对照。','text',2400)}
        <button type="button" id="ksSaveLocal">保存本机对照</button>
      </div></div>`,'预览发送内容',async()=>{
+       if(prompt&&compare&&new Set(parts.map(p=>p.item.id)).size<2)throw Error('多篇对照需要至少两份不同材料，请添加一份对照选段。')
        const d={...ptr(r),question:val('ksQuery'),parts:parts.map(p=>({...pointer(p.item),quote:val('ksText'+p.id)}))}
        if(val('ksProvider')==='Codex')Object.assign(d,AiPanel.knowledgeOptions(x.zone))
        const preview=await call(x,'Preview',d)
-       confirmRead(x,r,d,preview,call,done)
+       if($('pop').open&&x.doc===r&&practice===x.zone&&$('ksParts')===container)confirmRead(x,r,d,preview,call,done)
      })
+   const container=$('ksParts')
    add(r,version(r).body.includes(selected)?selected:'')
    $('ksAppend').onclick=async()=>{
      if(parts.length>=4)return alert('最多选择 4 段。')
      const id=val('ksMore'),box=$('ksParts')
      try{
        const item=id===r.id?r:await call(x,'Read',{id})
+       if(!safe(item)||item.pending||item.trashed)throw Error('材料状态已变化，请重新核对。')
        if(box.isConnected&&parts.length<4)add(item)
      }catch(err){alert(err.message)}
    }
@@ -210,7 +233,7 @@ const Research=(()=>{
  function action(x,a,k,call,done,update,quote){
    const r=x.doc,run=k?currentRun(r,k):null
    if(a==='experiment')return x.actions.note(r.experiments.find(n=>n.id===k))
-   if(a==='cite')return cite(r,k)
+   if(a==='cite')return cite(x,k,call)
    if(x.v!==r.version||!safe(r))return
    if(k&&!run&&['remember','lab'].includes(a))throw Error('研读记录已变化，请重新核对。')
    if(a==='remember')return memory(x,run)
@@ -219,7 +242,7 @@ const Research=(()=>{
      return KnowledgeBridge.task(x,r,run,call)
    }
    if(a==='lab')return exercise(x,run,call)
-   if(a==='study'||a==='compare')return picker(x,call,a==='compare',done,quote)
+   if(a==='study'||a==='compare')return picker(x,call,a==='compare',done,quote,k)
    if(a==='method')return modal('<div class="stack"><h2>整理可复用方法</h2><small>仅保存为个人研究笔记，不会自动执行或加入记忆。</small>'+
      steps.map((s,i)=>field('ksStep'+i,s,r.method?.[i]||'',3,'','text',3000)).join('')+'</div>','保存方法',
      ()=>update(x,{method:steps.map((_,i)=>val('ksStep'+i))}))

@@ -24,6 +24,15 @@ class Study(Store):
             setattr(self,name,mock.start())
             self.addCleanup(mock.stop)
 
+    def test_ignored_source_is_not_sent_after_preview(self):
+        ticket = self.call('Preview', **self.input)['ticket']
+        self.update(self.b, state='已忽略')
+        with self.assertRaises(ValueError):
+            self.call('Study', ticket=ticket, **self.input)
+        with self.assertRaises(ValueError):
+            self.call('Preview', **self.input)
+        self.run.assert_not_called()
+
     def test_opt_in_and_quotes(self):
         view=self.call('Preview',**self.input)
         self.assertNotIn('私人记录',view['prompt'])

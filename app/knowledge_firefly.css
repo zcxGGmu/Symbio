@@ -90,3 +90,8 @@
 #fhHits span{display:grid;flex:1;min-width:0;gap:4px;overflow-wrap:anywhere}
 #fhHits span small{color:var(--lh-dim);font-weight:400}
 #fhHits svg{flex:none}
+#shome #kn .fh-study{display:flex;align-items:center;gap:5px;flex-wrap:wrap;margin:12px 0 16px;padding:10px 14px;border:1px solid var(--lh-line);border-radius:10px;background:var(--lh-surface)}
+#shome #kn .fh-study b{font-size:var(--fs-14);display:flex;gap:7px;align-items:center;color:var(--lh-active);margin-right:7px}
+#shome #kn .fh-study button{font-size:var(--fs-13);color:var(--lh-body);background:var(--lh-field);border:1px solid var(--lh-rule);border-radius:7px}
+#shome #kn .fh-study button:hover{border-color:var(--lh-active)}
+#ksSource pre,#ksSnapshot pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:47vh;overflow:auto}

@@ -59,7 +59,7 @@ const KnowledgeFirefly=(()=>{
         <button type="submit">搜索</button></form></div>
        </header>
        <div class="fh-nav">
-         ${b('fhLinks','同题线索','compare')+b('semantic','语义关联','search')+b('research','研究专题','folder')+b('plans','研究计划','tune')+b('decisions','决策复盘','refresh')}
+         ${b('fhLinks','同题线索','compare')+b('fhSearch','语义关联','search')+b('research','研究专题','folder')+b('plans','研究计划','tune')+b('decisions','决策复盘','refresh')}
        </div>
        ${x.folder?`<div class="fh-nav">${b('gather','查找资料','search')+(rows.length?b('report','总结目录','chat')+b('illustrate','图文笔记','write'):'')+(x.status?.config?.tracks?.[x.folder]?b('tracked','跟踪候选','rss'):b('watch','持续跟踪','rss'))}</div>`:''}
        <div class="fh-filters">${labels.map(k=>b('fhPick',k+(ranges.includes(k)?' '+count(k):''),'',k,x.filter===k?'on':'')).join('')}
@@ -163,9 +163,16 @@ const KnowledgeFirefly=(()=>{
      $('fhLookup').onclick=search
      term.focus();term.select()
    }
+   function studyBar(){
+     return `<div class="fh-study"><b>${icon('knowledge',16)} 流萤研读</b>
+       ${b('semantic','相关原文','search')+b('study','归纳证据','','synthesis')+b('compare','多篇对照','','contrast')+b('study','寻找反例','','limits')}
+       ${x.doc.runs?.length?b('fhRuns','研读记录 · '+x.doc.runs.length):''}</div>`
+   }
    async function run(a,k){
      if(!active())return
      if(a==='fhLinks')return links()
+     if(a==='fhSearch')return x.semantic({query:$('fhFind').querySelector('input').value.trim()})
+     if(a==='fhRuns')return $('ksRuns')?.scrollIntoView({block:'start'})
      if(a==='fhHome'){
        guard()
        const request=++x.request
@@ -179,7 +186,7 @@ const KnowledgeFirefly=(()=>{
        render(x)
      }
    }
-   return {collection,toolbar,run}
+   return {collection,toolbar,run,studyBar}
  }
  return {connect}
 })()

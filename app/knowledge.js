@@ -498,7 +498,8 @@ const Knowledge=(()=>{
    const extra=more?'<button type="button" data-kn="moreTools" aria-controls="knMoreTools" aria-expanded="false">'+
      Review.ico('dots',16)+'更多操作</button><div id="knMoreTools" hidden>'+more+'</div>':''
    return '<div class="kn-summary kn-facts">'+summary.map(s=>'<span title="'+html(s)+'">'+html(s)+'</span>').join('')+
-     button('side','资料属性')+links+'</div><div class="kn-tools">'+main+extra+'</div>'
+     button('side','资料属性')+links+'</div><div class="kn-tools">'+main+extra+'</div>'+
+     (article&&x.hub&&!v.origin?.archive&&!r.pending?x.hub.studyBar():'')
  }
  function page(x,mode){
    x.editor=null

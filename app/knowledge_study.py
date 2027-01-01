@@ -65,7 +65,7 @@ def prepare(d):
     refs=[]
     inputs=[]
     for i,p in enumerate(parts,1):
-        item=source(p)
+        item=source(p,strict=True)
         if i==1:check(item['id']==primary['id'],'第一段必须来自当前材料。')
         ref=excerpt(item,p['quote'],p.get('offset'))
         check(ref not in refs,'一段材料请只选一次。')
