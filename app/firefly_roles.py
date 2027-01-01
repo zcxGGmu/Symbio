@@ -37,7 +37,8 @@ def lookup(kind, spec):
     elif kind == 'tasks':
         j = desk.journal()
         for t in sorted(j.tasks.values(), key=lambda t:(t['at'],t['id']), reverse=True):
-            if (t['scene'] not in spec['scenes'] or t.get('handoff') or t.get('basis') or j.problem(t,strict=True)
+            if (t['scene'] not in spec['scenes'] or t.get('handoff') or t.get('basis') or t.get('grants')
+                    or j.problem(t,strict=True)
                     or not all(p in t['title'].casefold() for p in q.casefold().split())):
                 continue
             rows.append(dict(ref=dict(id=t['id'], rev=t['rev']), title=t['title'],

@@ -95,6 +95,18 @@ class Teams(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.control(run,'restart',confirmed=True)
 
+    def test_even_valid_inherited_grants_are_outside_the_independent_task_scope(self):
+        from unittest.mock import Mock
+        record = dict(id='a'*16, rev=1, scene='review', at='2027-01-01', state='进行中',
+                      step='梳理', title='潮位内部记录', grants=['b'*16])
+        journal = Mock(tasks={record['id']:record})
+        journal.problem.return_value = None
+        with patch.object(desk,'journal',return_value=journal):
+            run = self.finish(self.control(self.create(sources=['tasks'],scenes=['review']),'start'))
+            self.assertNotIn(record['title'],str(run))
+            self.assertEqual(run['steps']['tasks']['cards'],[])
+            journal.problem.assert_not_called()
+
     def test_late_callback_after_pause_or_cancel_is_ignored(self):
         for cmd in ('pause','cancel'):
             run = self.control(self.create(), 'start')
