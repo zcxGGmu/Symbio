@@ -160,8 +160,23 @@ async function run(){
    await page.reload()
    await page.waitForSelector('html[data-helix] #avatar:not([data-vertices])')
    assert.equal(await page.locator('#vaText').isEnabled(),true)
+   await page.unroute('**/voice/firefly.bin')
+   await page.goto(origin+'/exercise-link')
+   let checks=0
+   page.on('request',r=>{
+     if(r.url()===origin+'/api'&&r.method()==='POST'&&r.postDataJSON()?.op==='hubAttention')checks++
+   })
+   await page.goto(origin)
+   await page.waitForSelector('#hAttention:has-text("本机项目需单独打开")')
+   await click(focus)
+   await page.waitForSelector('#ffReading')
+   await click(focus)
+   await click('#hAttention')
+   await page.waitForSelector('#commitments:has-text("打开语音版本机库")')
+   await page.keyboard.press('Escape')
+   assert.equal(checks,0)
    assert.deepEqual(errors,[])
-   console.log('OK: Firefly dashboard, portrait, focus, approvals, long replies, session cleanup and fallback')
+   console.log('OK: Firefly dashboard, portrait, focus, approvals, long replies, session cleanup, fallback and linked isolation')
  }catch(e){await shot('failure');throw e}
  finally{await browser.close()}
 }

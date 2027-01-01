@@ -189,13 +189,15 @@ async function run(){
    await page.evaluate(()=>switchZone(false))
    assert.equal(await page.locator('.va-on').count(),0)
    assert.doesNotMatch(await page.innerText('#vaDesk'),/风声过响|关键句/)
-   await page.evaluate(async()=>{await fetch('/exercise-link')})
+   // The current local page still has its own 100 ms inbox refresh pending.
+   // Dispose it before counting requests from the linked page, including startup.
+   await page.goto(origin+'/exercise-link')
    let foreignChecks=0
    const countHub=r=>{
      if(r.url()===origin+'/api'&&r.method()==='POST'&&r.postDataJSON()?.op==='hubAttention')foreignChecks++
    }
    page.on('request',countHub)
-   await page.reload()
+   await page.goto(origin)
    await wait('[data-va=library]:has-text("断开正式工作台并忘记")')
    await wait('#vaCount:has-text("2")')
    await wait('#hAttention:has-text("本机项目需单独打开")')
