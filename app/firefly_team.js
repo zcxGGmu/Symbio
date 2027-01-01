@@ -314,6 +314,36 @@ const FireflyTeam=(()=>{
        root.querySelector('.ft-body').scrollTop=0
        return
      }
+     if(['routeLink','routeUnlink','routeInspect'].includes(action)){
+       const args={id:run.id,rev:run.rev}
+       const host=$('ftApproval')
+       if(action==='routeLink'){
+         const data=await call('hubProjectIndex')
+         approval={action,revision:data.revision}
+         host.innerHTML=route.projects(data)
+       }else if(action==='routeUnlink'){
+         approval={action}
+         host.innerHTML=tools(btn('dismiss','返回'),main('routeBind','确认解除关联'))
+       }else{
+         host.innerHTML=route.inspect(await call('teamRouteInspect',args))
+         approval={action}
+       }
+       host.scrollIntoView({block:'nearest'})
+       return
+     }
+     if(action==='routeBind'&&['routeLink','routeUnlink'].includes(approval?.action)){
+       const project=approval.action==='routeUnlink'?'':$('frProject').value
+       select(await call('teamRouteLink',{id:run.id,rev:run.rev,revision:approval.revision,project,confirmed:true}))
+       return
+     }
+     if(action==='routeSchedule'&&approval?.action==='routeInspect'){
+       await call('teamRouteInspect',{id:run.id,rev:run.rev})
+       const projectId=run.route.project
+       dialog.addEventListener('close',()=>{
+         if(zone===practice&&source()===linked&&view==='home'&&!scene)Home.openProjects('plan',{projectId})
+       },{once:true})
+       dialog.close();return
+     }
      if(['drive','approve','revise','defer','history'].includes(action)){
        approval={action}
        const host=$('ftApproval')

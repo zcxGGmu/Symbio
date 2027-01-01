@@ -216,6 +216,39 @@ async function run(){
    await wait('[data-ft=export]')
    assert.equal(await page.locator('[data-round=done]').count(),2)
    await shot('route-complete')
+   const pid=await page.evaluate(async()=>{
+     const {scope}=await api('hubProjectOpen')
+     async function save(change){
+       const {revision}=await api('hubProjectList',{scope})
+       const {ticket,requestId}=await api('hubEditPreview',{scope,revision,change})
+       await api('hubEditCommit',{scope,ticket,requestId})
+       return requestId.slice(0,16)
+     }
+     const goalId=await save({action:'goal',id:'',title:'自然观察',success:'交付两份记录',horizon:'季度'})
+     const project=async title=>{
+       const id=await save({action:'project',id:'',goalId,title,ownerScene:'media',brief:'准备可读样稿',deadlineAt:'',criteria:['有依据']})
+       await save({action:'projectStatus',id,status:'进行中'})
+       return id
+     }
+     const id=await project('潮线调查')
+     await project('天气观察')
+     await api('hubProjectClose',{scope})
+     return id
+   })
+   await act('routeFrom');await act('routePlan');await act('routeCreate')
+   assert.ok(!calls.some(c=>c.op==='hubProjectIndex'))
+   await act('routeLink')
+   await page.selectOption('#frProject',pid)
+   await act('routeBind')
+   await act('routeInspect')
+   await wait('#ftApproval:has-text("潮线调查")')
+   await act('routeSchedule')
+   await wait('#dayPlan [name=planProject]')
+   assert.equal(await page.locator('[name=planProject]:checked').count(),1)
+   assert.equal(await page.locator('[name=planProject]:checked').inputValue(),pid)
+   assert.equal(await page.locator('[name=fallback]:checked').count(),0)
+   assert.equal(calls.filter(c=>['hubPlanPreview','hubPlanCommit'].includes(c.op)).length,0)
+   console.log('OK: explicit hub association, status read and single-project selection with no plan writes')
    console.log('OK: long project, rework, background approval, scheduling, pause, reschedule, history and completion')
    await close()
    await page.evaluate(()=>switchZone(false))

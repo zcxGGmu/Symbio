@@ -19,6 +19,8 @@ def run(preview=False, smoke=False, *, handler=server.Local, client=None, scene_
         extra.add('teamList')
     if client and client.name == 'test_firefly_team.cjs':
         extra.update({'teamRoutePlan','teamRouteCreate','teamRouteRun','teamRouteHistory','teamRouteDecision'})
+        extra.update({'teamRouteLink','teamRouteInspect','hubProjectIndex','hubProjectOpen','hubProjectClose',
+                      'hubProjectList','hubEditPreview','hubEditCommit','hubPlanCurrent','hubPlanCancel','hubPlanPreview'})
         extra.update({'teamPlan', 'teamCreate', 'teamOpen', 'teamList', 'teamRevise', 'teamStep', 'teamControl',
                       'knowledgeAdd', 'aiPanelOpen', 'teamPause', 'teamModels', 'teamPreview', 'teamExport'})
     if client and client.name == 'test_firefly_brief.cjs':

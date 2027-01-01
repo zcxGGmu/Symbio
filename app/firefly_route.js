@@ -83,7 +83,28 @@ function FireflyRoute({btn,main,tools,hint,lines,checks,selected,sources,outputs
      ${r.route.revision?hint('本轮调整　'+r.route.revision):''}
      ${hint(scope(spec))}
      ${t.active?hint('可以关闭协作台。本机服务退出后需手动继续。'):''}
+     ${r.phase==='running'?'':projectButtons(r)}
      </section>`
+ }
+ function projectButtons(r){
+   const canRead=['full','readonly'].includes(S.hubAccess)
+   const canEdit=!['cancelled','accepted'].includes(r.phase)
+   if(r.route.project)return tools(canRead?btn('routeInspect','核对项目进度 ↗'):'',
+     canEdit?btn('routeUnlink','解除关联'):'')
+   return canRead&&canEdit?tools(btn('routeLink','关联中枢项目'),hint('可选，仅在你查看时读取进度。')):''
+ }
+ function projects(data){
+   return `<div class="ft-note">只会保存项目编号。进度摘要不进入模型、交付件或导出文件。
+     ${data.choices.length?`<select aria-label="关联中枢项目" id="frProject">${data.choices.map(p=>
+       `<option value="${html(p.id)}">${html(p.title)}</option>`).join('')}</select>`:hint('当前没有可关联的中枢项目。')}
+     ${tools(btn('dismiss','返回'),data.choices.length?main('routeBind','确认关联'):'')}</div>`
+ }
+ function inspect(p){
+   const rows=p.items.map(i=>[i.progress,i.title||'当前不可查看',i.required].join('　·　'))
+   return `<article><b>${html(p.title)}</b>${hint(p.status+(p.needsReview?' · 需复核':''))}
+     ${lines(rows.join('\n')||'还没有关联工作项。')}
+     ${tools(btn('dismiss','返回'),S.hubAccess==='full'&&['进行中','待验收'].includes(p.status)?
+       main('routeSchedule','带到每日规划'):'')}</article>`
  }
  function actions(r,owner){
    const t=r.timeline,buttons=[]
@@ -126,5 +147,5 @@ function FireflyRoute({btn,main,tools,hint,lines,checks,selected,sources,outputs
      <h3>本人结论</h3>${lines(info.note)}
      <h3>当时的交付件</h3>${old.stale?hint('资料已变化，隐藏旧成果。'):lines(old.steps.merge.text)}</article>`
  }
- return {builder,modify,read,preview,summary,banner,actions,decision,history}
+ return {builder,modify,read,preview,summary,banner,actions,decision,history,projects,inspect}
 }

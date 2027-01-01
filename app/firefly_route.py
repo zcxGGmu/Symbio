@@ -223,6 +223,29 @@ def decide(run, d):
     return team.save(run)
 
 
+def project(run, d):
+    # Link by ID only. Progress, project titles and grants stay in the hub.
+    from hub import api
+    route = run['route']
+    zone = run['practice']
+    if d['op']=='teamRouteInspect':
+        pid = route.get('project')
+        check(pid, '请先关联项目。')
+        index = api.action(dict(op='hubProjectIndex', practice=zone))
+        return api.action(dict(op='hubProjectInspect',practice=zone,id=pid,revision=index['revision']))
+    check(run['phase'] in ('draft','review','paused','failed') and d.get('confirmed') is True,
+          '请暂停推进，再确认变更关联。')
+    pid = d['project']
+    if pid=='':
+        check(route.pop('project',None), '没有关联项目。')
+        team.entry(run,'本人解除项目关联')
+    else:
+        api.action(dict(op='hubProjectInspect',practice=zone,id=pid,revision=d['revision']))
+        route['project']=pid
+        team.entry(run,'本人关联中枢项目，仅存编号')
+    return team.visible(team.save(run))
+
+
 def action(d):
     op = d['op']
     if op=='teamRoutePlan':
@@ -235,6 +258,8 @@ def action(d):
         else:
             run = team.current(d)
             check('route' in run, '请选择长期协作。')
+            if op in ('teamRouteLink','teamRouteInspect'):
+                return project(run,d)
             if op=='teamRouteRun':
                 run = launch(run,d)
             elif op=='teamRouteDecision':

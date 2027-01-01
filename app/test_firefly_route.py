@@ -155,6 +155,32 @@ class Routes(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.decide(final,'revise')
 
+    def test_hub_progress_is_a_separate_live_read_with_no_implicit_access(self):
+        import os
+        from test_hub_projects import goal, project
+        def create_hub(change):
+            page = self.call('hubProjectOpen')
+            with_scope = dict(scope=page['scope'])
+            preview = self.call('hubEditPreview',**with_scope,revision=page['revision'],change=change)
+            self.call('hubEditCommit',**with_scope,ticket=preview['ticket'],requestId=preview['requestId'])
+            self.call('hubProjectClose',**with_scope)
+            return preview['requestId'][:16]
+        run = self.create()
+        with patch.dict(os.environ,SYMBIO_HUB_MODE='full'):
+            pid = create_hub(project(create_hub(goal()),deadlineAt=''))
+            index = self.call('hubProjectIndex')
+            with self.assertRaises(ValueError):
+                self.act(run,'Link',project=pid,revision=index['revision'])
+            with self.assertRaises(ValueError):
+                self.act(run,'Link',project=pid,revision='',confirmed=True)
+            linked = self.act(run,'Link',project=pid,revision=index['revision'],confirmed=True)
+            self.assertNotIn('制作样稿',str(linked))
+            self.assertEqual(self.act(linked,'Inspect')['title'],'制作样稿')
+        with patch.dict(os.environ,SYMBIO_HUB_MODE='off'):
+            with self.assertRaises(ValueError):
+                self.act(linked,'Inspect')
+            self.assertNotIn('project',self.act(linked,'Link',project='',confirmed=True)['route'])
+
     def test_comparison_and_export_redact_unavailable_prior_evidence(self):
         from pathlib import Path
         task = self.call('save',scene='review',title='潮位原始记录',state='进行中',fields=['','','',''],

@@ -35,6 +35,8 @@ function DailyPlan({root,ask,active,find,input,value,field,button,bar,actions,hi
  }
  let selection
  async function open(data,draft){
+   const linked=draft?.projectId
+   if(linked){draft=null;scenes=[]}
    selection=draft
    if(draft)scenes=[...new Set(draft.items.map(t=>t.scene))]
    serial++;page=data;preview=previous=null;names=new Map()
@@ -55,11 +57,12 @@ function DailyPlan({root,ask,active,find,input,value,field,button,bar,actions,hi
      select('prefer','同等时限下优先',[['','按目标顺序'],...sceneOptions()])+'</div>'+
      expand('参与规划的项目（'+pool.length+'）与独立任务',
        (draft?hint('最早开始 '+draft.origin+'，已过去的时段不会重新排入。'):'')+
-       (pool.map(p=>pick('planProject',p.id,p.title,!draft)).join('')||hint('暂无参与规划的项目。'))+
+       (linked?hint(pool.some(p=>p.id===linked)?'已预选长期协作关联的项目，核对后再试算。':'关联项目当前不可排期，请核对项目状态。'):'')+
+       (pool.map(p=>pick('planProject',p.id,p.title,linked?p.id===linked:!draft)).join('')||hint('暂无参与规划的项目。'))+
        (draft?hint('仅限简报勾选的独立任务。可在下方修改估时，项目需另行勾选。')+
          draft.items.map(t=>hint((labels[t.id]||'不在独立任务范围，请从项目规划')+' · '+t.minutes+' 分钟')).join(''):
          hint('仅本次纳入勾选场景的未关联任务，不含协作。')+
-         '<div class="dpChoices">'+sceneOptions().map(([k,v])=>pick('fallback',k,v,scenes.includes(k))).join('')+'</div>'),!!draft||!pool.length)+
+         '<div class="dpChoices">'+sceneOptions().map(([k,v])=>pick('fallback',k,v,scenes.includes(k))).join('')+'</div>'),!!draft||!!linked||!pool.length)+
      expand('锁定时段与临时估时','<div class="cmPair">'+field('lockStart','锁定开始','','time')+field('lockEnd','锁定结束','','time')+'</div>'+
        '<div class="dpEstimates">'+hint('先试算一次，即可逐项调整本次估时。')+'</div>')+
      '</div>'+actions(button('plan-short','只剩 30 分钟'),button('plan-read','今天优先阅读'),button('plan-preview','试算安排','',true))+
