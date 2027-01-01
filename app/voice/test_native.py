@@ -33,7 +33,7 @@ def run():
             for image in Path(tmp).glob('*.png'):
                 shutil.copyfile(image,out/image.name)
         if os.environ.get('SYMBIO_TEST_HELIX') == '1' and any(
-                f'["firefly", "{step}"]' not in log for step in ('focus', 'dashboard', 'reading', 'knowledge', 'memory', 'brief')):
+                f'["firefly", "{step}"]' not in log for step in ('focus', 'dashboard', 'reading', 'knowledge', 'memory', 'brief', 'team')):
             raise SystemExit(log or 'Firefly desktop check failed')
         if ('["audition", "Tingting", false]' not in log or '["sample", "done"]' not in log
                 or '["sample", "error"]' in log or '["fallback",' in log

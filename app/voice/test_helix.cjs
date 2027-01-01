@@ -73,11 +73,20 @@ async function run(){
        const box=s=>document.querySelector(s).getBoundingClientRect()
        const tasks=box('#htaskpanel'),input=box('#vaForm'),links=box('.hsection')
        return [tasks.right<=input.left,links.left>=input.right,
+         box('#ftOpen').width>50,box('#ftOpen').right<=box('.hfind').left+1,
          box('#vaWelcome .fb-entry').width>60,box('#vaWelcome .fb-entry').left>=box('#vaWelcome h1').right-1,
          box('.va-right').top>=links.bottom-1,box('#vaTasks').top>=tasks.bottom-1,
          box('#vaText').width>100,document.documentElement.scrollWidth<=innerWidth]
      })
      assert.ok(boxes.every(Boolean),width+' desktop layout '+boxes)
+     await click('#ftOpen')
+     await page.waitForSelector('#ftGoal')
+     assert.ok(await page.evaluate(()=>{
+       const form=document.getElementById('ftWork'),bounds=document.getElementById('hmodal').getBoundingClientRect()
+       return bounds.left>=0&&bounds.right<=innerWidth+1&&bounds.bottom<=innerHeight+1&&form.scrollWidth<=form.clientWidth+1
+     }),width+' team window')
+     if(width===815)await shot('team-compact')
+     await page.keyboard.press('Escape')
      await click('#vaWelcome .fb-entry')
      await page.waitForSelector('#fbBrief nav')
      for(const tab of ['today','focus','links','plan','alerts']){
@@ -97,6 +106,10 @@ async function run(){
    assert.equal(await page.locator('.htask').count(),4)
    await click('#htheme')
    await shot('light')
+   await click('#ftOpen')
+   await page.waitForSelector('#ftGoal')
+   await shot('team-light')
+   await page.keyboard.press('Escape')
    await click('#vaWelcome .fb-entry')
    await page.waitForSelector('#fbBrief nav')
    await shot('brief-light')
@@ -181,10 +194,14 @@ async function run(){
    await page.goto(origin+'/exercise-link')
    let checks=0
    page.on('request',r=>{
-     if(r.url()===origin+'/api'&&r.method()==='POST'&&r.postDataJSON()?.op==='hubAttention')checks++
+     if(r.url()===origin+'/api'&&r.method()==='POST'&&['hubAttention','teamList'].includes(r.postDataJSON()?.op))checks++
    })
    await page.goto(origin)
    await page.waitForSelector('#hAttention:has-text("本机项目需单独打开")')
+   await click('#ftOpen')
+   await page.waitForSelector('#ftDesk [data-ft=unlock]')
+   assert.equal(await page.locator('#ftGoal').count(),0)
+   await page.keyboard.press('Escape')
    await click('#vaWelcome .fb-entry')
    await page.waitForSelector('#fbBrief [data-fb=local]')
    assert.equal(await page.locator('#fbBrief nav').count(),0)

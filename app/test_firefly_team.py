@@ -95,6 +95,28 @@ class Teams(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.control(run,'restart',confirmed=True)
 
+    def test_reader_quotes_only_the_personal_thought_and_rechecks_its_version(self):
+        book = dict(scene='read',title='海岸指南',author='季青',edition='初版',format='md',
+                    synthetic=True,text='# 潮线\n故事里的海岸。')
+        confirmation = self.call('bookImportPreview',**book)['confirmation']
+        item = self.call('bookImport',**book,confirmation=confirmation)['item']
+        addr = dict(scene='read',book=item['book'],version=item['version'],chapter='c1')
+        opened = self.call('bookOpen',**addr)
+        fields = dict(addr,editionRev=item['rev'],revision=opened['revision'],kind='highlight',
+                      anchors=[opened['paragraphs'][-1]['anchor']])
+        mark = self.call('bookMarkSave',**fields,rev=0,thought='潮位变化能解释观测结果吗？')['mark']
+        run = self.finish(self.control(self.create(sources=['reading']),'start'))
+        self.assertEqual(run['phase'],'review')
+        self.assertNotIn('故事里的海岸',str(run))
+        self.assertIn('[R1]',run['steps']['merge']['text'])
+        self.assertEqual(run['steps']['reading']['cards'][0]['ref']['id'],mark['id'])
+        self.call('bookMarkSave',**fields,id=mark['id'],rev=mark['rev'],thought='潮位记录需要补全。')
+        stale = self.refresh(run)
+        self.assertTrue(stale['stale'])
+        self.assertNotIn('能解释观测结果吗',str(stale))
+        with self.assertRaises(ValueError):
+            self.control(run,'accept',confirmed=True)
+
     def test_even_valid_inherited_grants_are_outside_the_independent_task_scope(self):
         from unittest.mock import Mock
         record = dict(id='a'*16, rev=1, scene='review', at='2027-01-01', state='进行中',

@@ -340,6 +340,38 @@ extension SymbioVoice{
         _=await js("document.getElementById('hmodal').close();true")
         await wait("!document.querySelector('dialog[open]')&&document.querySelector('#vaDesk')?.dataset.phase==='idle'&&document.querySelector('.soul')?.dataset.pose==='ring'")
         trace("firefly","brief")
+        await snap("team-home-native")
+        _=await js("document.getElementById('ftOpen').click();true")
+        await wait("practice&&!!document.getElementById('ftGoal')&&document.querySelectorAll('#ftList button').length===0")
+        _=await js("""
+          if (practice) {
+            document.getElementById('ftGoal').value='研究潮线变化对候鸟觅食的影响，整理简报，并准备一期视频选题'
+            document.getElementById('ftKeyword').value='潮线'
+            document.querySelector('[name=ftSource][value=knowledge]').click()
+            document.querySelector('[name=ftSource][value=tasks]').click()
+            document.querySelector('[name=ftScene][value=review]').click()
+            document.querySelector('[data-ft=plan]').click()
+          }
+          true
+          """)
+        await wait("!!document.querySelector('[data-ft=create]')&&document.querySelectorAll('.ft-graph button').length===8")
+        await snap("team-plan-native")
+        _=await js("document.querySelector('[data-ft=create]').click();true")
+        await wait("!!document.querySelector('[data-ft=start]')")
+        _=await js("document.querySelector('[data-ft=start]').click();true")
+        await wait("!!document.querySelector('[data-ft=accept]')&&document.querySelectorAll('.ft-graph [data-state=done]').length===8")
+        await wait("document.querySelector('#ftWork article pre')?.innerText.includes('[K1] 潮线观测')&&document.querySelector('#ftWork article pre')?.innerText.includes('[T1] 研究核实 · 潮线变化')")
+        await snap("team-results-native")
+        _=await js("document.querySelector('[data-ft=accept]').click();true")
+        await wait("document.querySelector('#ftApproval [data-ft=confirm]')?.innerText.includes('确认验收')")
+        _=await js("document.querySelector('#ftApproval [data-ft=confirm]').click();true")
+        await wait("!!document.querySelector('[data-ft=export]')&&document.querySelector('#ftWork .ft-line')?.innerText.includes('已验收')")
+        _=await js("document.querySelector('#ftWork article').scrollIntoView();true")
+        await pause(0.2)
+        await snap("team-detail-native")
+        _=await js("document.getElementById('hmodal').close();true")
+        await wait("!document.querySelector('dialog[open]')&&document.querySelector('#vaDesk')?.dataset.phase==='idle'&&document.querySelector('.soul')?.dataset.pose==='ring'")
+        trace("firefly","team")
       }
       trace("end",live.running,live.mic,await js("document.querySelector('.soul').dataset.pose"))
       NSApp.terminate(nil)
