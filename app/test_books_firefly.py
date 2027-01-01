@@ -32,7 +32,7 @@ def run():
                'reviewList', 'knowledgeList', 'bookThoughts', 'bookGuidePreview', 'bookGuideGenerate',
                'bookLocate', 'bookRecordSave', 'bookOutcomes', 'bookOutcomeOpen',
                'bookOutcomeSave', 'bookRecallOpen', 'bookRecordOpen',
-               'bookDispatches', 'bookDispatchOpen', 'bookLetterPreview'}
+               'bookDispatches', 'bookDispatchOpen', 'bookLetterPreview', 'knowledgeAdd'}
 
     def practice(data):
         if data['op'] in allowed and (data['op'] in ('state', 'observationList') or data['practice'] is True):

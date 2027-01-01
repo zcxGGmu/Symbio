@@ -141,6 +141,32 @@ async function run(){
    await press('jSave')
    await wait('.jCurrent')
    await shot('outcome')
+   const collected=()=>calls.filter(r=>r.op==='knowledgeAdd')
+   await press('ffCollect')
+   await page.waitForSelector('#pop[open] #knText')
+   assert.equal(await page.inputValue('#knText'),'补记观测潮线时的风向。')
+   assert.equal(await page.inputValue('#knQuestion'),'比较潮线前需要哪些记录？')
+   assert.match(await page.inputValue('#knLocator'),/潮汐与时间.*第 1 版/)
+   await shot('knowledge')
+   await page.click('#cancel')
+   assert.equal(collected().length,0)
+   for(let i=0;i<2;i++){
+     await press('ffCollect')
+     await page.fill('#pop[open] #knText','核对记录时的风向。')
+     await page.click('#ok')
+     if(i){
+       await page.waitForSelector('#knReceipt')
+       await page.click('#cancel')
+     }
+     await page.waitForSelector('#pop',{state:'hidden'})
+     const data=collected().at(-1)
+     assert.equal(data.practice,true)
+     assert.equal(data.body,'核对记录时的风向。')
+     assert.equal(data.kind,'个人笔记')
+     assert.doesNotMatch(JSON.stringify(data),/气压|补记观测|浪花下面/)
+     await wait('.jCurrent:has-text("补记观测")')
+   }
+   console.log('OK: editable knowledge draft, cancellation, local save and duplicate receipt preserve the source')
    for(const target of ['inspiration','invest','video']){
      await press('ffShare-'+target)
      await wait('[data-do=xPart-judgment][aria-pressed=true]')

@@ -1721,8 +1721,9 @@ const BookReader=(()=>{
      ${o.compare?`<div>${pick('before','对照版本')+journalVersion(h[o.before],o.before)}</div>`:''}
      <div>${h.length>1?pick('entry','查看版本'):''}${journalVersion(h[o.entry],o.entry,true)}</div></div>
      ${o.firefly?`<section class="ff-handoff">
-       <b>继续使用这条判断</b><small>以第 ${o.entry+1} 版起草协作函，核对后再发送。</small>
-       <div>${Object.entries(studyDestinations).map(([id,label])=>btn('ffShare-'+id,label+' '+icon('arrow',14),'soft')).join('')}</div>
+       <b>继续使用这条判断</b><small>使用第 ${o.entry+1} 版。可先编辑，确认后才保存或发送。</small>
+       <div>${o.canCollect?btn('ffCollect',icon('book',15)+' 收进知识库','soft'):''}
+         ${Object.entries(studyDestinations).map(([id,label])=>btn('ffShare-'+id,label+' '+icon('arrow',14),'soft')).join('')}</div>
      </section>`:''}
      <div class="jActions jManage"><small>${o.detail.due?'下次回想　'+o.detail.due:'尚未安排回想'}</small>
      ${btn('jPlan','安排回想','link')+btn('jRemove','删除研读','link danger')}</div>`
@@ -3088,7 +3089,7 @@ const BookReader=(()=>{
  }
 
 
- function mount({host,practice,signal,components,request,offlineFile=false,startLibrary=false,startInk=false}){
+ function mount({host,practice,signal,components,request,collectReading,offlineFile=false,startLibrary=false,startInk=false}){
    if(signal.aborted)return
    const shell=document.createElement('div')
    const root=shell.attachShadow({mode:'open'})
@@ -4296,6 +4297,14 @@ const BookReader=(()=>{
      if(cmd==='jFilter'){o.filter=index;return draw()}
      if(cmd==='ffShare'&&o.firefly&&o.mode==='detail'&&Object.hasOwn(studyDestinations,index))
        return dispatchStart('xJournal',index)
+     if(key==='ffCollect'&&o.firefly&&o.canCollect&&o.mode==='detail'){
+       const entry=o.entry
+       return send('bookOutcomeOpen',o.ref,data=>{
+         check(data.rev===d.rev&&data.id===d.id&&data.version===o.item.version&&data.history[entry])
+         collectReading({title:data.item.title,edition:data.item.edition,question:data.question,
+           entry:entry+1,judgment:data.history[entry].judgment},practice,signal)
+       })
+     }
      if(cmd==='jRecall'||cmd==='jOpen'){
        const r=o.rows[i]
        o.item=o.books.get(r.version)
@@ -4422,6 +4431,7 @@ const BookReader=(()=>{
    function drawJournal(style,focus){
      const o=local.journal
      o.firefly=!!inStudy(local)
+     o.canCollect=typeof collectReading==='function'
      const scroll=root.querySelector('.studyDesk .libBody')?.scrollTop
      local.read?.resize?.disconnect()
      wiring.disconnect()
@@ -9063,5 +9073,6 @@ const BookReader=(()=>{
  return {mount}
 })()
 document.addEventListener('DOMContentLoaded',()=>{
- if(!BookDesk.available())BookDesk.register(ctx=>BookReader.mount({...ctx,request:api}))
+ if(!BookDesk.available())BookDesk.register(ctx=>BookReader.mount({...ctx,request:api,
+   collectReading:typeof Knowledge!=='undefined'?Knowledge.collectReading:null}))
 },{once:true})

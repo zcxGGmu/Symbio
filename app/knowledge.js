@@ -619,9 +619,30 @@ const Knowledge=(()=>{
      (ignored.length?'<section class="krx-gap"><b>以下输入未覆盖原有信息</b>'+ignored.map(k=>
        '<p>'+names[k]+'　'+html(data[k])+'</p><small>原有　'+html(saved[k]||doc[k]||'未填')+'</small>').join('')+
        '</section><small>可复制需要保留的内容。整理会打开当前版，原始快照的只读字段可记在批注中。</small>':'')+'</div>',
-     '整理当前版',()=>{
+     x?'整理当前版':'',()=>{
        if(x!==current||x.doc?.id!==doc.id||x.doc.rev!==doc.rev||x.v!==doc.version)throw Error('材料已变化，请重新打开。')
        form(x,true)
+     })
+ }
+ // Open a local note draft without leaving the reader or opening a chat.
+ function collectReading({title,edition,question,entry,judgment},zone,signal){
+   if(signal.aborted||zone!==practice)return
+   const locator=`《${title}》 · ${edition} · 研读第 ${entry} 版`
+   modal(`<div class="stack"><h2>收进知识库</h2>
+     <small>保存为本机个人笔记，独立于原研读。没有附加选文、待核项或 AI 记录。</small>
+     ${field('knTitle','标题',question,0,'','text',250)}
+     ${field('knText','我的判断',judgment,5,'','text',100000)}
+     <div class="duo">${field('knSubject','主题','读书研习',0,'','text',80)}
+       ${field('knLocator','研读来源',locator,0,'','text',200)}</div>
+     ${field('knQuestion','研究问题',question,0,'','text',300)}</div>`,
+     '保存到知识库',async()=>{
+       if(signal.aborted||practice!==zone)throw Error('已离开原阅读区，请重新打开研读。')
+       const data={title:val('knTitle'),body:val('knText'),coverage:'摘要',locator:val('knLocator'),
+         kind:'个人笔记',subject:val('knSubject'),question:val('knQuestion'),tags:'',url:'',author:''}
+       const doc=await call({zone},'Add',{...data,withReceipt:true})
+       if(signal.aborted||practice!==zone)return
+       if(doc.receipt)return receipt(null,doc,data)
+       toast('个人研读已存到本机知识库。')
      })
  }
  function form(x,editing){
@@ -1160,6 +1181,6 @@ const Knowledge=(()=>{
  async function archived(card){
    if(current)await refresh(current,{id:card.items[0].id,folder:card.folder},true)
  }
- return {archived,resetDestination,open,close,organize,canOrganize,readingContext,confirming:()=>!!(current?.sending||current?.proposal),passage,reading:()=>current?.doc,start,
+ return {archived,resetDestination,open,close,organize,canOrganize,collectReading,readingContext,confirming:()=>!!(current?.sending||current?.proposal),passage,reading:()=>current?.doc,start,
    select:(id,folder)=>start({id,folder}),saveArticle:()=>current?.editor?.save(),syncReading:()=>current?.reading.sync(),layout:()=>current&&layout(current),focus:()=>!!current?.focus}
 })()
