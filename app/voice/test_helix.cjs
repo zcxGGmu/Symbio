@@ -86,6 +86,16 @@ async function run(){
        return bounds.left>=0&&bounds.right<=innerWidth+1&&bounds.bottom<=innerHeight+1&&form.scrollWidth<=form.clientWidth+1
      }),width+' team window')
      if(width===815)await shot('team-compact')
+     await click('#ftDesk [data-ft=routeNew]')
+     await page.waitForSelector('#frGoal')
+     await page.fill('#frGoal','追踪潮线变化，策划观察专题')
+     assert.ok(await page.evaluate(()=>{
+       const form=document.getElementById('ftWork'),body=form.closest('.ft-body')
+       const right=body.getBoundingClientRect().right
+       return form.scrollWidth<=form.clientWidth+1&&body.scrollWidth<=body.clientWidth+1&&
+         [...form.querySelectorAll('.fr-step input,.fr-step select')].every(e=>e.getBoundingClientRect().right<=right+1)
+     }),width+' milestone form')
+     if(width===815)await shot('route-compact')
      await page.keyboard.press('Escape')
      await click('#vaWelcome .fb-entry')
      await page.waitForSelector('#fbBrief nav')
@@ -109,6 +119,9 @@ async function run(){
    await click('#ftOpen')
    await page.waitForSelector('#ftGoal')
    await shot('team-light')
+   await click('#ftDesk [data-ft=routeNew]')
+   await page.waitForSelector('#frGoal')
+   await shot('route-light')
    await page.keyboard.press('Escape')
    await click('#vaWelcome .fb-entry')
    await page.waitForSelector('#fbBrief nav')
@@ -192,9 +205,12 @@ async function run(){
    assert.equal(await page.locator('#vaText').isEnabled(),true)
    await page.unroute('**/voice/firefly.bin')
    await page.goto(origin+'/exercise-link')
-   let checks=0
+   const checks=[]
    page.on('request',r=>{
-     if(r.url()===origin+'/api'&&r.method()==='POST'&&['hubAttention','teamList'].includes(r.postDataJSON()?.op))checks++
+     if(r.url()===origin+'/api'&&r.method()==='POST'){
+       const op=r.postDataJSON()?.op
+       if(['hubAttention','teamList','teamRouteAlerts'].includes(op))checks.push(op)
+     }
    })
    await page.goto(origin)
    await page.waitForSelector('#hAttention:has-text("本机项目需单独打开")')
@@ -205,6 +221,7 @@ async function run(){
    await click('#vaWelcome .fb-entry')
    await page.waitForSelector('#fbBrief [data-fb=local]')
    assert.equal(await page.locator('#fbBrief nav').count(),0)
+   assert.deepEqual(checks,[])
    await click('#fbBrief [data-fb=local]')
    await page.waitForSelector('#fbBrief nav')
    assert.equal(await page.locator('#fbBrief .fb-row').count(),0)
@@ -215,7 +232,7 @@ async function run(){
    await click('#hAttention')
    await page.waitForSelector('#commitments:has-text("打开语音版本机库")')
    await page.keyboard.press('Escape')
-   assert.equal(checks,0)
+   assert.deepEqual(checks,['teamRouteAlerts']) // explicit local brief only
    assert.deepEqual(errors,[])
    console.log('OK: Firefly dashboard, portrait, focus, approvals, long replies, session cleanup, fallback and linked isolation')
  }catch(e){await shot('failure');throw e}

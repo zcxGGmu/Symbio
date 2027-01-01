@@ -372,6 +372,61 @@ extension SymbioVoice{
         _=await js("document.getElementById('hmodal').close();true")
         await wait("!document.querySelector('dialog[open]')&&document.querySelector('#vaDesk')?.dataset.phase==='idle'&&document.querySelector('.soul')?.dataset.pose==='ring'")
         trace("firefly","team")
+        _=await js("document.getElementById('ftOpen').click();true")
+        await wait("practice&&!!document.getElementById('ftGoal')")
+        _=await js("document.querySelector('[data-ft=routeNew]').click();true")
+        await wait("document.querySelectorAll('.fr-step').length===2")
+        _=await js("""
+          if(practice){
+            document.getElementById('frGoal').value='追踪潮线变化，策划候鸟观察专题'
+            document.getElementById('frKeyword').value='潮线'
+            document.querySelector('[name=ftSource][value=knowledge]').click()
+            document.querySelector('[name=ftSource][value=tasks]').click()
+            document.querySelector('[name=ftScene][value=review]').click()
+            const last=document.querySelector('.fr-step:last-child')
+            last.querySelector('[data-fr=title]').value='整理候鸟觅食视频选题'
+            last.querySelector('[data-fr=date]').value=S.today
+            last.querySelector('[data-fr=output]').value='video'
+            last.querySelector('[data-fr=criteria]').value='说明取材依据和仍需核实的问题'
+          }
+          true
+          """)
+        await snap("route-new-native")
+        _=await js("document.querySelector('[data-ft=routePlan]').click();true")
+        await wait("!!document.querySelector('[data-ft=routeCreate]')")
+        await snap("route-plan-native")
+        _=await js("document.querySelector('[data-ft=routeCreate]').click();true")
+        for round in 1...2 {
+          await wait("!!document.querySelector('[data-ft=drive]')")
+          _=await js("document.querySelector('[data-ft=drive]').click();true")
+          await wait("!!document.querySelector('[data-ft=routeConfirm][data-value=drive]')")
+          _=await js("document.querySelector('[data-ft=routeConfirm]').click();true")
+          await wait("!!document.querySelector('[data-ft=approve]')&&document.querySelector('#ftWork article pre')?.innerText.includes('[K1] 潮线观测')")
+          if round==1 {
+            _=await js("document.getElementById('hmodal').close();true")
+            await wait("!document.querySelector('dialog[open]')")
+            _=await js("document.querySelector('#hAttention,#ffAttention').click();true")
+            await wait("!!document.getElementById('frInbox')")
+            _=await js("document.getElementById('frInbox').click();true")
+            await wait("!!document.querySelector('.fr-inbox-row')")
+            await snap("route-inbox-native")
+            _=await js("document.querySelector('.fr-inbox-row').click();true")
+            await wait("!!document.querySelector('[data-ft=approve]')")
+          } else {
+            await wait("document.querySelector('#ftWork article pre')?.innerText.includes('优先对比觅食时间')")
+            await snap("route-review-native")
+          }
+          _=await js("document.querySelector('[data-ft=approve]').click();true")
+          await wait("!!document.getElementById('frNote')")
+          let note = round==1 ? "优先对比觅食时间，保留证据缺口。" : "已核对观察记录和选题依据。"
+          _=await js("document.getElementById('frNote').value='\(note)';document.querySelector('[data-ft=routeConfirm]').click();true")
+          await wait("document.querySelectorAll('[data-round=done]').length===\(round)")
+        }
+        await wait("!!document.querySelector('[data-ft=export]')&&document.querySelector('.fr-path')?.innerText.includes('已完成')")
+        await snap("route-complete-native")
+        _=await js("document.getElementById('hmodal').close();true")
+        await wait("!document.querySelector('dialog[open]')&&document.querySelector('#vaDesk')?.dataset.phase==='idle'&&document.querySelector('.soul')?.dataset.pose==='ring'")
+        trace("firefly","route")
       }
       trace("end",live.running,live.mic,await js("document.querySelector('.soul').dataset.pose"))
       NSApp.terminate(nil)
