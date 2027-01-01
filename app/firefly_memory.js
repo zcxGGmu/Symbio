@@ -168,7 +168,7 @@ const FireflyMemory=(()=>{
        }
        if(next&&(next<fresh.today||m.until&&next>m.until))throw Error('请选择今天起、记忆有效期内的日期。')
        const entry={rev:m.rev,at:m.at,next,repeat}
-       if(watch){
+       if(next&&watch){
          if(action==='later')Object.assign(entry,{seen:previous.seen,hold:true})
          else{
            const seen=signals(m,S).map(r=>r.token).sort()

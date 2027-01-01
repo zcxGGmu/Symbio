@@ -228,6 +228,9 @@ async function run(){
    await wait('.fm-reminder:has-text("下次回看")')
    assert.equal(await page.evaluate(()=>FireflyMemory.dueCount(S)),0)
    assert.equal(await page.evaluate(()=>FireflyMemory.dueCount({...S,today:plusDays(1)})),1)
+   await page.evaluate(()=>window.acceptTest('候鸟归来','knowledge'))
+   await click('[data-review=off]')
+   await wait('#fmSchedule:has-text("回看安排 · 0")')
    console.log('OK: feedback, citation, evidence epoch, paused sources and early reminder deferral')
    assert.deepEqual(errors,[])
  }catch(e){
