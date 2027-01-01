@@ -63,7 +63,13 @@ const FireflyTeam=(()=>{
  }
  function actions(r,owner){
    const phase=r.phase,buttons=[]
-   if(phase==='accepted'&&!r.stale)buttons.push(main('export','导出 Markdown'))
+   if(phase==='accepted'&&!r.stale){
+     buttons.push(main('export','导出 Markdown'))
+     if(r.spec.outputs.includes('video'))buttons.push(btn('draft','起草视频任务','video'))
+     if(r.spec.outputs.some(k=>k!=='video'))buttons.push(btn('draft',
+       r.spec.outputs.includes('report')?'起草研究任务':'起草复盘任务','review'))
+   }
+   if(['accepted','cancelled'].includes(phase))buttons.push(btn('copy','用此目标新建协作'))
    if(!['accepted','cancelled'].includes(phase)){
      if(phase==='running')buttons.push(btn('pause','暂停'))
      if(r.stale)buttons.push(main('restart','重新核对来源'))
@@ -73,7 +79,8 @@ const FireflyTeam=(()=>{
      if(!r.stale&&phase==='review')buttons.unshift(main('accept','核对并验收'))
      buttons.push(btn('cancel','取消协作','','ft-danger'))
    }
-   return tools(...buttons,owner&&Object.values(r.steps).some(s=>s.status==='running')?'':btn('refresh','刷新'))
+   return tools(...buttons,owner&&Object.values(r.steps).some(s=>s.status==='running')?'':btn('refresh','刷新'))+
+     (phase==='accepted'&&!r.stale?hint('任务草稿只带入本次目标和协作编号，检查后可自行保存。'):'')
  }
  function stepDetail(r,focus){
    const s=r.steps[focus],role=r.roles.find(v=>v.key===focus)
@@ -148,7 +155,7 @@ const FireflyTeam=(()=>{
      sidebar()
      $('ftWork').innerHTML=mode==='plan'?proposal(plan,focus):progressPanel(run,focus,owner)
    }
-   function edit(spec){
+   function editPlan(spec){
      mode='edit';approval=null;plan=null
      sidebar();$('ftWork').innerHTML=builder(spec)
      $('ftGoal').focus()
@@ -157,7 +164,7 @@ const FireflyTeam=(()=>{
      shell()
      const data=await call('teamList')
      list=data.runs
-     edit({goal})
+     editPlan({goal})
      if(data.unreadable)error(Error('部分历史计划无法读取，未覆盖原记录。'))
    }
    async function fresh(r){return call('teamOpen',{id:r.id})}
@@ -259,11 +266,27 @@ const FireflyTeam=(()=>{
      if(action==='open'||action==='new'){
        if(owner)await control('pause')
        generation++;approval=null
-       if(action==='new'){run=null;return edit({})}
+       if(action==='new'){run=null;return editPlan({})}
        const r=await call('teamOpen',{id:key})
        select(r);return
      }
-     if(action==='edit')return edit(plan?.spec||run.spec)
+     if(action==='edit')return editPlan(plan?.spec||run.spec)
+     if(action==='copy'){
+       const {goal,notes,keyword,outputs}=run.spec
+       run=null
+       return editPlan({goal,notes,keyword,outputs})
+     }
+     if(action==='draft'){
+       const r=await fresh(run)
+       if(r.stale||r.rev!==run.rev||r.phase!=='accepted')throw Error('来源或进度有变化，请刷新。')
+       const study=key==='review'&&r.spec.outputs.includes('report')
+       const label=key==='video'?'视频选题':study?'研究':'行动复盘'
+       dialog.close()
+       edit({scene:key,scope:study?'knowledge':'',title:(label+' · '+r.spec.goal).slice(0,110),
+         next:r.spec.goal,source:'流萤协作 '+r.id+' v'+r.rev})
+       dirty=true
+       return
+     }
      if(action==='plan'){
        const spec={goal:$('ftGoal').value,keyword:$('ftKeyword').value,notes:$('ftNotes').value,
          sources:selected('ftSource'),scenes:selected('ftScene')}
