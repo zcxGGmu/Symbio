@@ -619,6 +619,7 @@ const BookReader=(()=>{
     <div class="questionBox">
       <div class="where">${icon('star',17)} ${running?'正在生成阅读地图':'AI 阅读地图'}</div>
       <h1>${escape(r.question)}</h1>
+      ${r.includesThought?'<p class="ff-warning">本轮问题包含你主动选择的私人想法。请核对文字，再决定是否发送。</p>':''}
       <div class="meta">${icon('book',16)} ${item?escape(item.title+' · '+item.edition+' · '+formats[item.format]):'小店日记　·　第三章'}　·　${r.paragraphs.length} ${item?.format==='pdf'?'页选文':'段'}</div>
     </div>
     <div class="lineTitle"><span>本轮材料</span>${running?'':btn('adjust','调整选材 '+icon('arrow',15),'link')}</div>
@@ -904,7 +905,7 @@ const BookReader=(()=>{
      ${btn('includeClip','加入共读')}
      ${btn('closeClip',icon('close',15),'','收起选区')}</div>`
  }
- function clipPanel(w){
+ function clipPanel(w,study){
    const c=w.clip
    if(c.kind==='pageNote')return notePanel(w)
    const question=w.book.item.format==='retelling'?'核对转述':'划线共读'
@@ -925,6 +926,9 @@ const BookReader=(()=>{
        <textarea data-field="thought" rows="4" maxlength="1200" aria-label="我的想法" placeholder="这里写下自己的理解…">${escape(c.draft)}</textarea>
        <div class="libRow">${btn('dropThought','取消','link')+btn('saveThought','保存想法','soft')}</div></div>`:
        c.thought?`<p class="keptThought">${escape(c.thought)}</p>`:''}
+     ${study&&!c.edit&&c.thought&&w.book.item.format!=='retelling'?`<div class="ff-thought">
+       ${btn('ffThought',icon('star',14)+' 预览核对我的想法')}
+       <p>仅此操作会将这条想法的前 120 字与划线一起列入预览。确认后才发送。</p></div>`:''}
      <div class="lensBox"><b>${icon('star',17)} 带着这句读</b>
        ${w.book.item.format==='retelling'?'<p>转述只用于提出待核问题。</p>':
          `<div class="lenses">${lenses.map(([label,question],i)=>btn('lens-'+i,label,'','',pressed(w.question===question))).join('')}</div>`}
@@ -933,7 +937,7 @@ const BookReader=(()=>{
        <div class="jWrite">${btn('includeClip','加入本轮材料 '+icon('forward',15),'link')}${w.journals?journalButton('jFromClip','写研读'):''}</div>
        ${genreEntry(w)}
        ${w.journals&&w.book.item.format!=='retelling'&&!w.onTrail?btn('rClip',icon('book',16)+' 从这段开始多书共读','link'):''}
-       <p class="libNotice">${icon('shield',15)} 仅选中文字和问题，想法留在本机</p>
+       <p class="libNotice">${icon('shield',15)} 普通划线共读只发送选文和问题</p>
      </div></div>`
  }
  function removeRecord(w,id){
@@ -1560,7 +1564,11 @@ const BookReader=(()=>{
        <p class="libNotice">${icon('shield',14)} 核对后才发送文字，插图与笔记留在本机</p>
      </div></div>`
  }
- function readingPrompt(w){
+ function readingPrompt(w,study){
+   if(study){
+     const rows=materialRows(w)
+     return fly.guide(w,rows,rowLength(rows),genreEntry(w),pageRef)
+   }
    if(isEpub(w)||isPdf(w))return connectedDesk(w)
    const t=w.book.item,retelling=t.format==='retelling'
    const rows=materialRows(w)
@@ -1587,10 +1595,10 @@ const BookReader=(()=>{
    const w=l.read,review=w.review,map=w.view==='map'&&!review
    const middle=review?reviewPage(review,pending,failure,w.book.item):map?atlasPage(w):isPdf(w)?pdfFace(w):folio(w)
    const right=review?`<div class="mentor"><div class="brand">${symbol()} 发送前核对</div>
-     <div class="turn"><h2>${isPdf(w)?'核对 '+review.paragraphs.length+' 页选文':isEpub(w)?'核对 '+chapterCount(review.paragraphs)+' 节选段':escape(w.book.heading)}</h2><p>${isPdf(w)?'请核对分栏、表格和换行顺序。仅提交确认的文字与文件页序，原页图片和手记保留在本机。':isEpub(w)?'只提交下列原文，配图和笔记不发送。':sourceLabel(w.book.item)}</p>
+     <div class="turn"><h2>${isPdf(w)?'核对 '+review.paragraphs.length+' 页选文':isEpub(w)?'核对 '+chapterCount(review.paragraphs)+' 节选段':escape(w.book.heading)}</h2><p>${review.includesThought?'本轮仅核对选中的划线和想法，不发送其他笔记。':isPdf(w)?'请核对分栏、表格和换行顺序。仅提交确认的文字与文件页序，原页图片和手记保留在本机。':isEpub(w)?'只提交下列原文，配图和笔记不发送。':sourceLabel(w.book.item)}</p>
      ${isPdf(w)?review.paragraphs.map(p=>`<div class="previewChapter">${sheetLabel(sheetAt(w,p.ordinal),p.ordinal)}　·　${rowLength([p])} 字</div>`).join(''):isEpub(w)?review.paragraphs.map(p=>`<div class="previewChapter">${pageRef(p)}<br>${escape(w.book.contents[chapterNo(p.anchor)-1].heading)}</div>`).join(''):''}
       <p>${w.book.item.format==='retelling'?'这些文字是读者转述。只生成待查问题，不会当成引文。':isPdf(w)?'地图会逐页标注依据。点击引文，回原页核对。':'仅使用勾选的材料生成一张地图。可回到对应段落核对引文。'}</p></div></div>`:
-     map?atlasSide(w):w.showResults?bookFinder(w):w.showMarks?marksPanel(w):w.clip?clipPanel(w):readingPrompt(w)
+     map?atlasSide(w):w.showResults?bookFinder(w):w.showMarks?marksPanel(w):w.clip?clipPanel(w,inStudy(l)):readingPrompt(w,inStudy(l))
    return `<div class="localSpread ${w.focus&&!map&&!review?'focused':''} ${w.panel?'panelOpen':''} ${w.toc?'tocOpen':''} ${review?'reviewing':''}">
      ${localIndex(l)}<div class="readingColumn">${w.peek&&w.finder?.returnReport&&!review&&!map?
        btn('rpResume',icon('back',15)+' 回到报告 · 判断 '+two(w.finder.returnReport.index),'rqOrigin'):''}${isPdf(w)&&!review&&!map?pdfBar(w):''}<main tabindex="0" class="${isPdf(w)&&!review&&!map?'pdfMain':''}">${middle}</main>${!map&&!review?resumeStrip(w):''}</div><aside class="right">${right}</aside>
@@ -3906,18 +3914,23 @@ const BookReader=(()=>{
    },{signal})
 
 
-   function localPreview(w){
-     const paragraphs=materialRows(w)
+   function localPreview(w,thought=''){
+     const paragraphs=thought?w.clip.anchors.map(a=>sliceRow(rowAt(w,spanId(w,a)),a)):materialRows(w)
      if(!paragraphs.length){failure=isPdf(w)?'请先选页或划选文字。':'请先点段号选取一至六段材料。';return draw()}
-     const question=w.question.trim()||(isPdf(w)?pageQuestions[0]:chapterCount(paragraphs)>1?crossQuestions[0]:w.book.item.format==='retelling'?'要核对这段转述，还需要查哪些材料？':'哪些是直接观察，哪些是推断？还需要查证什么？')
-     w.question=question;w.panel=false;w.toc=false
-     w.review={question,paragraphs}
+     if(inStudy(local)&&paragraphs.some(p=>!withinSearch(p.anchor,w.finder?.until))){
+       failure='选文超过「读到此处」范围，请调整选文或阅读上限。';return draw()
+     }
+     const question=thought?'请根据划线核对我的想法，区分依据和推测。我的想法是「'+Array.from(thought.replace(/\s+/g,' ')).slice(0,120).join('')+'」':
+       w.question.trim()||(isPdf(w)?pageQuestions[0]:chapterCount(paragraphs)>1?crossQuestions[0]:w.book.item.format==='retelling'?'要核对这段转述，还需要查哪些材料？':'哪些是直接观察，哪些是推断？还需要查证什么？')
+     if(!thought)w.question=question
+     w.panel=false;w.toc=false
+     w.review={question,paragraphs,includesThought:!!thought}
      const anchors=paragraphs.map(p=>p.anchor)
      const payload={...sourceRange(anchors),question,anchors}
      return send('bookGuidePreview',payload,data=>{
        checkGuideRange(w,data,paragraphs);checkStudy(w.review,data)
        check(data.runtime&&typeof data.prompt==='string')
-       w.review=data
+       w.review={...data,includesThought:!!thought}
        return 'cancel'
      })
    }
@@ -3933,6 +3946,10 @@ const BookReader=(()=>{
        checkGuideRange(w,data,paragraphs)
        const atlas=checkedGuide(w.review,data)
        if(w.book.item.format==='retelling')check(atlas.nodes.every(n=>n.kind==='question'&&!n.refs.length))
+       if(w.review.includesThought){
+         setMaterials(w,paragraphs)
+         w.clip=null
+       }
        w.atlas={...atlas,local:true,plates:w.plates}
        w.list=false;w.view='map';w.review=null
        return 'point-'+atlas.active
@@ -4015,8 +4032,36 @@ const BookReader=(()=>{
        return 'localPreview'
      })
    }
+   function chooseSection(w){
+     const rows=w.book.paragraphs.filter(p=>p.text.trim()&&withinSearch(p.anchor,w.finder?.until)&&
+       !(p.ordinal===1&&p.text.replace(/^ {0,3}#{1,6}\s+/,'').trim()===w.book.heading))
+     if(!rows.length){failure='当前阅读范围内没有可选正文，请手动选取。';return draw()}
+     const n=Math.min(6,rows.length),selected=[]
+     for(let i=0;i<n;i++){
+       const row=rows[Math.round(i*(rows.length-1)/Math.max(n-1,1))]
+       if(rowLength([...selected,row])<=4000)selected.push(row)
+     }
+     if(!selected.length){failure='段落超过字数上限，请划选需要的句子。';return draw()}
+     if(materialRows(w).length&&!window.confirm('用本节的选段替换本轮选文？'))return
+     if(!replaceMap(w))return
+     setMaterials(w,selected)
+     w.atlas=null;w.suggested='从本节范围内的 '+rows.length+' 段正文中选取 '+selected.length+' 段，可逐项调整。'
+     if(!w.question&&w.book.item.format!=='retelling')w.question=fly.questions[0][1]
+     return draw('ffSection')
+   }
    function readerAction(key,w){
      const [cmd,num]=key.split('-'),id=Number(num)
+     if(inStudy(local)){
+       if(cmd==='ffThought'&&w.clip?.thought)return localPreview(w,w.clip.thought)
+       if(cmd==='ffSection'&&!isPdf(w))return chooseSection(w)
+       if(cmd==='ffClear'&&replaceMap(w)){
+         setMaterials(w,[]);w.suggested='';w.atlas=null
+         return draw('question')
+       }
+       if(cmd==='ffPreset'&&fly.questions[id]){
+         resetHits(w);w.question=fly.questions[id][1];return draw('question')
+       }
+     }
      if(isPdf(w)){
        if(cmd==='bridge'){
          const a=sheetAt(w,id).runs.at(-1),b=sheetAt(w,id+1).runs[0]
@@ -6618,6 +6663,7 @@ const BookReader=(()=>{
        }else if(local.read&&key==='question'){
          resetHits(local.read)
          local.read.question=e.target.value.replace(/[\r\n]+/g,' ')
+         root.querySelectorAll?.('.ff-prompts button').forEach((el,i)=>el.setAttribute('aria-pressed',String(local.read.question===fly.questions[i][1])))
          root.querySelectorAll?.('.angles button').forEach((el,i)=>el.setAttribute('aria-pressed',String(local.read.question===promptsFor(local.read)[i])))
          root.querySelectorAll?.('.lenses button').forEach(el=>el.setAttribute('aria-pressed','false'))
        }else if(local.read?.clip&&key==='thought')local.read.clip.draft=e.target.value

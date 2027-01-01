@@ -137,6 +137,42 @@ function FireflyBooks({btn,icon,escape,repeat,pressed,formats,material}){
    }
    root.querySelector('.ff-miss').hidden=hits>0
  }
+ const questions=[
+   ['梳理脉络','请按选文的顺序梳理主要观点与联系，标注每一处依据，不推测未选中的内容。'],
+   ['解读选段','用通俗的话解释选段中的关键概念，区分作者原意与可能的推断。'],
+   ['寻找反例','哪些条件一旦变化，选段中的判断就不再成立？请把假设与原文依据分开。']
+ ]
+ function guide(w,rows,chars,more,ref){
+   const pdf=w.book.item.format==='pdf',across=pdf||w.book.item.format==='epub'
+   const indirect=w.book.item.format==='retelling'
+   return `<section class="inkPanel ff-guide" aria-label="流萤伴读">
+     <header><span>${icon('star',20)} 流萤伴读</span>${btn('fullText',icon('search',16)+' 全书查找','link')}</header>
+     <div class="ff-corpus">
+       <div class="libRow"><b>本轮选文</b><small>${rows.length} / 6 ${pdf?'页':'段'} · ${chars} 字</small></div>
+       ${rows.map((p,i)=>`<div class="ff-fragment">
+         ${btn(across?'evidence-'+i:'line-'+p.ordinal,'<small>'+ref(p)+'</small><span>'+escape(p.text)+'</span>','')}
+         ${btn(across?'unpick-'+i:'mark-'+p.ordinal,icon('close',13),'pane','移除'+ref(p))}</div>`).join('')}
+       ${rows.length?'':`<p>${pdf?'拖选原页文字加入共读，每页可选一处。':'点段号加入原文，或划选一句话提问。'}</p>`}
+       ${w.suggested&&rows.length?'<p>'+escape(w.suggested)+'</p>':''}
+       <div class="ff-picks">
+        ${pdf?'':btn('ffSection',icon('book',15)+' 本节选材','link')}
+        ${!rows.length&&across?btn('suggest',icon('map',15)+(pdf?' 推荐跨页选文':' 推荐跨章选文'),'link'):''}
+        ${rows.length?btn('ffClear','清空选文','link'):''}
+       </div>
+     </div>
+     <div class="questions">
+       <label for="readerQuestion">${indirect?'这段转述还需要核对什么？':'想读懂什么？'}</label>
+       ${indirect?'':`<div class="ff-prompts">${questions.map(([label,text],i)=>btn('ffPreset-'+i,label,'','',pressed(w.question===text))).join('')}</div>`}
+       <textarea id="readerQuestion" rows="3" maxlength="160" data-field="question" placeholder="围绕选文提问…">${escape(w.question)}</textarea>
+       ${across?'':`<div class="libRow">${btn('ideas','换个问题','link')+btn('findText',icon('search',14)+' 本节找线索','link')}</div>`}
+       ${w.findMessage?'<div class="foundLines"><p>'+escape(w.findMessage)+'</p>'+w.hits.map(h=>btn('line-'+h.ordinal,'第 '+h.ordinal+' 段 · '+escape(h.word),'link found')).join('')+'</div>':''}
+       ${btn('localPreview',icon('star',17)+(indirect?' 预览待核问题请求':' 预览阅读地图请求'),'go','',rows.length?'':'disabled')}
+       <p>${icon('shield',14)} 核对后才发送选文与问题，私人批注留在本机。</p>
+       ${rows.length?btn('jFromRows',icon('note',15)+' 用选文写研读','soft'):''}
+     </div>
+     <div class="ff-other">${more}</div>
+    </section>`
+ }
  const css=`
 
  :host([data-helix=on]){--ff-accent:var(--lh-primary);--ff-ink:var(--lh-body);--ff-mute:var(--lh-dim);--ff-border:var(--lh-line);--ff-field:var(--lh-field)}
@@ -259,6 +295,34 @@ function FireflyBooks({btn,icon,escape,repeat,pressed,formats,material}){
   :host([data-helix=on]) .ff-reader .libBar{gap:3px;padding-inline:8px}
   :host([data-helix=on]) .ff-reader .libBar button{padding-inline:5px}
  }
+
+ .ff-guide{width:100%;padding:22px 19px}
+ .ff-guide header,.ff-guide header>span,.ff-fragment,.ff-picks,.ff-prompts{display:flex;align-items:center;gap:7px}
+ .ff-guide header{justify-content:space-between;gap:2px}
+ .ff-guide header>span{font-size:calc(17px + var(--fd));font-weight:650;color:var(--ff-accent)}
+ .ff-guide header .link{font-size:calc(12px + var(--fd))}
+ .ff-corpus{margin:22px 0;border:1px solid var(--ff-border);background:var(--ff-field);padding:14px;border-radius:10px}
+ .ff-corpus .libRow{font-size:calc(13px + var(--fd))}
+ .ff-guide :is(.questions,.ff-corpus) p,.ff-thought p{font:calc(12px + var(--fd))/1.7 var(--lh-font);color:var(--ff-mute);margin:10px 0}
+ .ff-fragment{margin:8px 0;gap:4px;border-left:2px solid var(--ff-border);padding-left:10px}
+ .ff-fragment button:first-child{flex:1;min-width:0;display:block;text-align:left}
+ .ff-fragment button:first-child:hover span{color:var(--ff-accent)}
+ .ff-fragment span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--text);font-size:calc(13px + var(--fd))}
+ .ff-fragment small{color:var(--ff-mute);font:calc(11px + var(--fd))/1.7 var(--lh-font)}
+ .ff-picks{justify-content:space-between;flex-wrap:wrap;margin-top:8px}
+ .ff-guide .ff-picks button{font-size:calc(12px + var(--fd))}
+ .ff-prompts{margin:12px 0;flex-wrap:wrap}
+ .ff-prompts button{background:var(--ff-field);border:1px solid var(--ff-border);padding:6px 9px;font-size:calc(12px + var(--fd))}
+ .ff-prompts button:hover,.ff-prompts [aria-pressed=true]{color:var(--ff-accent);border-color:currentColor}
+ .ff-guide .questions .go{margin-top:14px}
+ .ff-guide .questions .go:disabled{opacity:.5;cursor:default}
+ .ff-guide .ff-other{border-top:1px solid var(--ff-border);margin-top:18px;padding-top:16px}
+ .ff-guide .ff-other:empty{display:none}
+ .ff-thought{padding:0 10px 10px;margin:10px 0 0;border-left:2px solid var(--ff-accent)}
+ .ff-thought button{font:600 calc(13px + var(--fd)) var(--lh-font);color:var(--ff-accent)}
+ .ff-reader .review .ff-warning{margin:12px 0;padding:10px;border:1px solid currentColor;color:#ffe4ac;border-radius:6px}
+ :host([data-helix=on]) .ff-reader .review .questionBox{background:radial-gradient(ellipse at 80% 52%,#16455e,transparent 75%),#0b2537}
+ :host([data-helix=on]) .ff-reader .review .questionBox .where{color:#82f3dc}
  `
- return {shelf,cards,css,typography,rememberType,contents,filterContents}
+ return {shelf,cards,css,typography,rememberType,contents,filterContents,questions,guide}
 }
