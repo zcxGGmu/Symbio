@@ -163,14 +163,62 @@ const KnowledgeFirefly=(()=>{
      $('fhLookup').onclick=search
      term.focus();term.select()
    }
+   function nextSteps(){
+     const doc=x.doc,selection=x.reading.snapshot()
+     const current=()=>active()&&Knowledge.canOrganize(doc)&&!doc.pending
+     if(!current())throw Error('请保存草稿并打开已核对的当前版本。')
+     const verify=async()=>{
+       const fresh=await call(x,'Read',{id:doc.id})
+       if(!current()||fresh.rev!==doc.rev||fresh.version!==doc.version||fresh.pending||!available(fresh))
+         throw Error('资料已变化，请重新打开当前版本。')
+     }
+     const item=(id,symbol,name,detail)=>`<button type="button" data-next="${id}">
+       ${icon(symbol,20)}<span><b>${name}</b><small>${detail}</small></span>${icon('next',16)}</button>`
+     modal(`<div class="stack" id="fhNext"><h2>转为行动</h2>
+       <small>${html(doc.displayTitle||doc.versions[doc.version-1].title)} · v${doc.version}</small>
+       ${item('task','write','复盘任务','引用原文，写下下一步和复查日期。')}
+       ${x.plans?item('plan','tune','研究计划','带入研究问题，编排公开来源与检索步骤。'):''}
+       ${item('video','board','视频选题','起草开场问题和下一步，原文保留在知识库。')}
+       ${item('review','refresh','个人复查',doc.reviewAt?'已安排在 '+html(doc.reviewAt):'设定复查日期，到期后在知识中枢查看。')}
+       <small role="status"></small></div>`)
+     const root=$('fhNext')
+     root.onclick=async e=>{
+       const el=e.target.closest('[data-next]')
+       if(!el||!current())return
+       el.disabled=true
+       try{
+         await verify()
+         if(!root.isConnected||!$('pop').open)return
+         const kind=el.dataset.next
+         if(kind==='plan')return x.plans.fromMaterial(doc,verify)
+         if(kind==='review'){
+           modal(`<div class="stack"><h2>个人复查</h2>
+             <b>${html(doc.displayTitle||doc.versions[doc.version-1].title)}</b>
+             ${field('fhDate','复查日期',doc.reviewAt||Review.stamp(),0,'','date')}
+             <small>留空可取消复查。只更新本机知识库的待复查列表。</small></div>`,'保存复查日期',async()=>{
+             if(!current())throw Error('请重新打开资料。')
+             const reviewAt=val('fhDate')
+             if(reviewAt&&reviewAt<Review.stamp())throw Error('请选今天或之后的日期。')
+             await update(x,{reviewAt})
+             if(active())toast(reviewAt?'已安排复查 · '+reviewAt:'已取消复查。')
+           })
+           return
+         }
+         KnowledgeOutcomes.open(x,call,kind,selection)
+       }catch(err){if(root.isConnected)root.querySelector('[role=status]').textContent=err.message}
+       finally{el.disabled=false}
+     }
+   }
    function studyBar(){
      return `<div class="fh-study"><b>${icon('knowledge',16)} 流萤研读</b>
        ${b('semantic','相关原文','search')+b('study','归纳证据','','synthesis')+b('compare','多篇对照','','contrast')+b('study','寻找反例','','limits')}
-       ${x.doc.runs?.length?b('fhRuns','研读记录 · '+x.doc.runs.length):''}</div>`
+       ${x.doc.runs?.length?b('fhRuns','研读记录 · '+x.doc.runs.length):''}
+       ${b('fhNext','转为行动','next')}</div>`
    }
    async function run(a,k){
      if(!active())return
      if(a==='fhLinks')return links()
+     if(a==='fhNext')return nextSteps()
      if(a==='fhSearch')return x.semantic({query:$('fhFind').querySelector('input').value.trim()})
      if(a==='fhRuns')return $('ksRuns')?.scrollIntoView({block:'start'})
      if(a==='fhHome'){

@@ -50,10 +50,16 @@ const KnowledgePlans=(()=>{
        (data.bad?'<small>有 '+data.bad+' 条记录无法读取，原件已保留。</small>':'')+data.jobs.map(card).join(''),
        k=>k==='new'?edit({title:'',folder:x.destination||x.folder,body:'',steps:[],done:[],report:true}):open(k))
    }
-   function edit(j){
+   function fromMaterial(doc,verify){
+     const title=doc.displayTitle||doc.versions[doc.version-1].title
+     edit({title:Array.from(title).slice(0,100).join(''),folder:x.folder||doc.subject,
+       body:doc.question||'核对《'+title+'》的主要判断、证据和反例。',steps:[],done:[],report:true},verify)
+   }
+   function edit(j,verify){
      const candidates=(j.candidates||[]).map((s,i)=>'<label class="kp-check"><input type="checkbox" data-hit="'+i+'"><span>'+
        html(s.title)+'<small>'+html(line(s))+'</small></span></label>').join('')
      const node=show(j.id?'调整未完成步骤':'新建研究计划',
+       (verify?'<small>已带入标题、研究目标和当前目录。请自行填写公开检索步骤。保存后仍需核对才能执行。</small>':'')+
        field('kpTitle','任务与报告名称',j.title,0,'如 Agent 长期记忆','text',100)+
        field('kpGoal','研究目标',j.body,2,'需要回答什么问题？','text',600)+
        field('kpFolder','保存目录',j.folder,0,'人工智能 / Agent / 长期记忆','text',80)+
@@ -63,6 +69,10 @@ const KnowledgePlans=(()=>{
        '<small>公开 HTTPS 链接，或以 papers:、code:、web: 开头的检索词。相对子目录后加空格 | 空格。删除该行即可跳过。最多 50 项，含已处理的资料。</small>'+
        '<label class="kp-check"><input id="kpReport" type="checkbox" '+(j.report?'checked':'')+'>最后核订研究报告</label>',
        null,'保存计划',async()=>{
+         if(verify){
+           await verify()
+           if(!here(node))return
+         }
          if(j.draft&&!confirm('调整计划将清除本任务已存的报告草稿，是否继续？'))throw Error('已保留原计划。')
          const chosen=[...node.querySelectorAll('[data-hit]:checked')].map(el=>j.candidates[el.dataset.hit])
          const job=await request('Save',{...ref(j),title:val('kpTitle'),folder:val('kpFolder'),body:val('kpGoal'),
@@ -314,7 +324,7 @@ const KnowledgePlans=(()=>{
        if(active()&&!watched){monitor(j);await refresh(j.folder,j.done.map(s=>s.folder))}
      }catch(err){if(active())toast(err.message)}
    }
-   return {open,restore,badge,unfollow,following:()=>!!followed,close(){serial++;sequence++;clearTimeout(timer);if(followed)x.actions?.researchView?.('')}}
+   return {open,fromMaterial,restore,badge,unfollow,following:()=>!!followed,close(){serial++;sequence++;clearTimeout(timer);if(followed)x.actions?.researchView?.('')}}
  }
  return {connect,parse,line,steps}
 })()

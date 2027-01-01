@@ -4,14 +4,13 @@ const KnowledgeOutcomes=(()=>{
  const labels={task:'复盘任务',video:'视频选题',project:'项目草稿',memory:'记忆候选'}
  const destinations={task:'个人复盘 · 待处理 · 设计小实验',video:'视频制作 · 待处理 · 选题与证据',project:'个人中枢 · 未归类 · 个人复盘负责',memory:'个人复盘 · 知识收集 · 待本人批准'}
  const clip=(text,n)=>Array.from(text).slice(0,n).join('')
- function open(x,call,initial='task'){
+ function open(x,call,initial='task',selection=x.reading.snapshot()){
    const doc=x.doc
    const current=()=>x.zone===practice&&Knowledge.canOrganize(doc)
    if(!current())throw Error('请先保存草稿并打开当前有效版本。')
    const v=doc.versions[x.v-1],title=doc.displayTitle||v.title
    if(doc.pending)throw Error('这份资料有待核新版，请先核对后再转化。')
    if(v.origin?.archive||!v.body.trim())throw Error('请打开含正文的资料、研究报告或 Markdown。')
-   const selection=x.reading.snapshot()
    const picked=selection?.quote
    const project=S.hubAccess==='full'
    let kind=initial,quote='',offset,hint=''

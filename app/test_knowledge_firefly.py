@@ -23,7 +23,7 @@ def run():
                'bookOpen', 'bookLocate', 'reviewSave', 'save',
                'knowledgeSemantic', 'knowledgeSemanticVerify', 'knowledgeSemanticProgress',
                'knowledgePreview', 'knowledgeStudy', 'knowledgeOutcomePreview',
-               'knowledgeOutcomeSave', 'knowledgeOutcomeDiscard'}
+               'knowledgeOutcomeSave', 'knowledgeOutcomeDiscard', 'knowledgePlanSave'}
     reply = dict(claims=[dict(index=1, quote='鸟群集中在潮间带觅食', claim='低潮期觅食', limit='仅覆盖一周'),
                          dict(index=2, quote='鸟群逐渐往石滩移动', claim='涨潮时迁移', limit='缺少对照点')],
                  inference='潮位可能影响觅食窗口。', counter='日照也可能改变鸟群活动。', test='固定时间重复观察。')

@@ -95,3 +95,8 @@
 #shome #kn .fh-study button{font-size:var(--fs-13);color:var(--lh-body);background:var(--lh-field);border:1px solid var(--lh-rule);border-radius:7px}
 #shome #kn .fh-study button:hover{border-color:var(--lh-active)}
 #ksSource pre,#ksSnapshot pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:47vh;overflow:auto}
+#shome #kn .fh-study [data-kn=fhNext]{margin-left:auto;color:var(--lh-active);background:var(--lh-current)}
+#shome #pop #fhNext button{display:flex;gap:16px;padding:14px 16px;align-items:center;justify-content:flex-start;text-align:left;background:var(--lh-field);border:1px solid var(--lh-rule);border-radius:10px;color:var(--lh-active)}
+#shome #pop #fhNext button:hover{border-color:var(--lh-active)}
+#fhNext button span{display:grid;flex:1;gap:5px;white-space:normal;color:var(--lh-text)}
+#fhNext button small{color:var(--lh-dim);font-weight:400}
