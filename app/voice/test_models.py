@@ -153,6 +153,58 @@ class VoiceModels(unittest.TestCase):
             self.call('Preview', history=self.base['history']*3)
         self.run_model.assert_not_called()
 
+    def test_plan_progress_is_scoped_and_cancel_stops_between_readers(self):
+        from voice import scenes
+        plan = dict(mode='brief', scenes=['read','video','media'])
+        entered, release = threading.Event(), threading.Event()
+        original, seen = scenes.build_card, []
+
+        def build(query, *args):
+            seen.append(query['scene'])
+            if len(seen) == 2:
+                entered.set()
+                self.assertTrue(release.wait(5))
+            return original(query, *args)
+
+        with patch.object(scenes, 'build_card', side_effect=build), ThreadPoolExecutor(1) as worker:
+            task = worker.submit(self.call, 'Plan', plan=plan)
+            try:
+                self.assertTrue(entered.wait(5))
+                self.assertEqual(self.call('Progress', practice=False), {})
+                self.assertEqual(self.call('Progress', request='b'*32), {})
+                self.call('Cancel', practice=False)
+                self.assertEqual(self.call('Progress'), dict(plan=dict(scenesRead=1, sceneCount=3)))
+                self.call('Cancel')
+                self.assertEqual(self.call('Progress'), {})
+            finally:
+                release.set()
+            with self.assertRaisesRegex(ValueError, '已取消'):
+                task.result()
+        self.assertEqual(seen, ['read','video'])
+        self.assertEqual(self.call('Progress'), {})
+        self.assertFalse(self.tools.jobs)
+
+    def test_plan_progress_counts_validated_reads_without_changing_results(self):
+        from voice import flows
+        from voice.test_source import Source, pair, select
+        plan = dict(mode='priorities', scenes=['read','video'])
+        events = []
+        def record(done, total):
+            events.append((done,total))
+        result = flows.execute(plan, self.base, None, threading.Event(), None, progress=record)
+        self.assertEqual(events, [(0,2),(1,2),(2,2)])
+        self.assertEqual(result, self.call('Plan', plan=plan))
+        self.assertEqual(self.call('Progress'), {})
+        events.clear()
+        source = Source()
+        root = desk.DATA.parent/'本地资料'
+        pair(root)
+        key = select(source, root)
+        linked = flows.execute(plan, dict(practice=False, source=key), source, threading.Event(),
+                               None, progress=record)
+        self.assertTrue(linked['linked'])
+        self.assertEqual(events, [(0,2),(2,2)])
+
     def test_approved_multistep_plan_is_rebuilt_and_bound_on_both_backends(self):
         from datetime import date
         plan = dict(mode='priorities', scenes=['invest','read','video'])

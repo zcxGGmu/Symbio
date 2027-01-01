@@ -22,7 +22,7 @@ def validate(plan):
     return plan
 
 
-def execute(plan, data, source, cancel, forecast):
+def execute(plan, data, source, cancel, forecast, *, progress=None):
     validate(plan)
     scope = plan.get('weather')
     desk.check(bool(scope) == bool(forecast) and (not scope or all(forecast[k] == v for k,v in scope.items())),
@@ -38,8 +38,14 @@ def execute(plan, data, source, cancel, forecast):
     if plan['mode'] == 'priorities':
         for query in queries:
             query['asOf'] = today
-    cards = scenes.cards(queries, data, source)
-    desk.check(not cancel.is_set(), '已取消工作计划。')
+
+    def checkpoint(count):
+        desk.check(not cancel.is_set(), '已取消工作计划。')
+        if progress:
+            progress(count, len(queries))
+
+    cards = scenes.cards(queries, data, source, before_read=checkpoint)
+    checkpoint(len(cards))
     candidates = []
     for card in cards:
         steps.append(dict(label=card['label'], result=f"{card['total']} 项"))
@@ -65,6 +71,7 @@ def execute(plan, data, source, cancel, forecast):
                   linked='source' in data, today=today, total=sum(c['total'] for c in cards))
     if forecast:
         result.update(label='天气与工作安排', forecastId=data['forecastId'], forecast=forecast)
+    desk.check(not cancel.is_set(), '已取消工作计划。')
     return result
 
 

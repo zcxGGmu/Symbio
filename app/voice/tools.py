@@ -53,6 +53,10 @@ class Tools:
                 if op == 'voiceCancel':
                     job['cancel'].set()
                     return {}
+                if job['cancel'].is_set():
+                    return {}
+                if 'plan' in job:
+                    return dict(plan=job['plan'])
                 if 'step' in job:
                     return dict(step=job['step'])
                 partial = job['partial']
@@ -71,13 +75,19 @@ class Tools:
             with self.lock:
                 job['step'] = step
 
+        def plan_progress(done, total):
+            # Counts only. Results stay private until all validation has succeeded.
+            with self.lock:
+                job['plan'] = dict(scenesRead=done, sceneCount=total)
+
         try:
             if op in ('voiceStudyPreview', 'voiceStudyRun'):
                 return self.studies.handle(data, cancel, status)
             if op in ('voiceTaskPreview', 'voiceTaskSave') and self.source:
                 return self.source.task(data)
             if op == 'voicePlan':
-                return flows.execute(data.get('plan'), data, self.source, cancel, self.forecast(data))
+                return flows.execute(data.get('plan'), data, self.source, cancel, self.forecast(data),
+                                     progress=plan_progress)
             if op == 'voiceWorkspace':
                 query = dict(scene=data.get('scene'), query=data.get('query', ''))
                 return scenes.cards([query], data, self.source)[0]

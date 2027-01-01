@@ -165,7 +165,7 @@ def snapshot(data, zone):
     return snapshots([data], zone)[0]
 
 
-def snapshots(queries, zone):
+def snapshots(queries, zone, *, before_read=None):
     desk.check(type(zone) is bool, '请核对资料区。')
     with desk.LOCK:
         prev = getattr(desk.ZONE, 'practice', False)
@@ -176,7 +176,12 @@ def snapshots(queries, zone):
             if len(queries) == 1 and queries[0].get('study') is True:
                 from . import study
                 return [study.local(queries[0], zone)]
-            return [build_card(q, zone, journal) for q in queries]
+            cards = []
+            for query in queries:
+                if before_read:
+                    before_read(len(cards))
+                cards.append(build_card(query, zone, journal))
+            return cards
         except (sqlite3.Error, OSError, KeyError, TypeError) as exc:
             raise ValueError('无法核对本地进度，请打开工作场景检查。') from exc
         finally:
@@ -210,13 +215,16 @@ def build_card(data, zone, journal, *, items=None):
                 rows=[{k:v for k,v in r.items() if k != 'version'} for r in rows])
 
 
-def cards(queries, data, source=None):
+def cards(queries, data, source=None, *, before_read=None):
     zone = data.get('practice')
     if 'source' in data:
         desk.check(source is not None, '正式工作台未连接。')
+        # The isolated reader validates the entire batch before returning it.
+        if before_read:
+            before_read(0)
         return source.cards(queries, zone, data['source'])
     desk.check(not (source and source.key and zone is False), '请重新连接正式工作台或断开后再查询。')
-    return snapshots(queries, zone)
+    return snapshots(queries, zone, before_read=before_read)
 
 
 def checked(data, source=None):
