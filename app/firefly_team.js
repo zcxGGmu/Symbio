@@ -63,6 +63,7 @@ const FireflyTeam=(()=>{
  }
  function actions(r,owner){
    const phase=r.phase,buttons=[]
+   if(r.route&&!['accepted','cancelled'].includes(phase))return route.actions(r,owner)
    if(phase==='accepted'&&!r.stale){
      buttons.push(main('export','导出 Markdown'))
      if(r.spec.outputs.includes('video'))buttons.push(btn('draft','起草视频任务','video'))
@@ -70,6 +71,7 @@ const FireflyTeam=(()=>{
        r.spec.outputs.includes('report')?'起草研究任务':'起草复盘任务','review'))
    }
    if(['accepted','cancelled'].includes(phase))buttons.push(btn('copy','用此目标新建协作'))
+   if(phase==='accepted')buttons.push(btn('routeFrom','以此规划长期项目'))
    if(!['accepted','cancelled'].includes(phase)){
      if(phase==='running')buttons.push(btn('pause','暂停'))
      if(r.stale)buttons.push(main('restart','重新核对来源'))
@@ -86,7 +88,8 @@ const FireflyTeam=(()=>{
    const s=r.steps[focus],role=r.roles.find(v=>v.key===focus)
    const refs=FireflySources(r)
    const cards=focus in sources?s.cards||[]:refs
-   const canRedo=!r.stale&&(r.phase==='failed'?s.status==='failed':['review','paused'].includes(r.phase)&&s.status==='done')
+   const canRedo=!r.stale&&(!r.route||r.timeline.date<=r.timeline.today)&&
+     (r.phase==='failed'?s.status==='failed':['review','paused'].includes(r.phase)&&s.status==='done')
    return `<article><div class="ft-line"><b>${role.label}</b>${hint([s.model||'本机',s.attempts?'第 '+s.attempts+' 次执行':''].filter(Boolean).join(' · '))}</div>
      ${hint(role.duty+(role.needs.length?'　/　前置步骤　'+role.needs.map(k=>title(r,k)).join('、'):'　/　可独立执行'))}
      ${s.error?'<p class="ft-error">'+html(s.error)+'</p>':''}
@@ -101,7 +104,7 @@ const FireflyTeam=(()=>{
      Object.keys(r.steps).filter(k=>r.steps[k].ready&&r.spec.models?.includes(k))
    return `<div class="ft-line"><small>${phases[r.phase]}　/　${done} / ${r.roles.length} 项完成　·　${r.practice?'练习区':'本机工作台'}</small>
      <progress max="${r.roles.length}" value="${done}"></progress></div>
-     <h2>${html(r.spec.goal)}</h2>${hint(scope(r.spec))}
+     ${r.route?route.banner(r):'<h2>'+html(r.spec.goal)+'</h2>'+hint(scope(r.spec))}
      ${actions(r,owner)}
      ${r.stale?'<p class="ft-error">来源已变化或不可用，已隐藏旧成果。请重新核对。</p>':''}
      ${graph(r,focus)}
@@ -113,14 +116,32 @@ const FireflyTeam=(()=>{
        ${r.log.slice().reverse().map(e=>`<div class="ft-log">${hint(e.at.slice(5,19).replace('T',' '))}${html(title(r,e.key))}　${html(e.event)}</div>`).join('')}
      </details>`
  }
- function mount(root,goal='',keyword=''){
+ const route=FireflyRoute({btn,main,tools,hint,lines,checks,selected,sources,outputs,scope,mark})
+ function mount(root,goal='',keyword='',entry=''){
    const zone=practice,dialog=$('hmodal'),source=()=>!practice&&window.VoiceA?.sourceId()||'',linked=source()
    const active=()=>root.isConnected&&dialog.open&&view==='home'&&!scene&&zone===practice&&linked===source()
    let list=[],run=null,plan=null,focus='brief',owner=false,generation=0,gate=false,approval=null,mode='new'
+   let timer
+   function observe(){
+     clearTimeout(timer)
+     const current=run
+     if(!current?.timeline?.active||mode!=='run'||!active())return
+     timer=setTimeout(async()=>{
+       if(!active()||mode!=='run'||current!==run)return
+       if(gate||approval||document.hidden){observe();return}
+       try{
+         const next=await fresh(current)
+         if(current!==run||!active()||mode!=='run')return
+         if(gate||approval||next.rev===current.rev&&next.timeline.active){observe();return}
+         select(next)
+       }catch(e){error(e)}
+     },current.timeline.state==='scheduled'?15000:750)
+   }
    function pause(r){
      if(r?.phase==='running')return api('teamPause',{id:r.id,wave:r.wave},zone)
    }
    function detach(){
+     clearTimeout(timer)
      generation++
      if(owner)pause(run)?.catch(()=>{})
      owner=false;approval=null
@@ -135,21 +156,22 @@ const FireflyTeam=(()=>{
      return response
    }
    function shell(){
-     root.innerHTML=`<aside>${main('new','＋ 新建协作')}<h3>最近协作</h3><div id="ftList"></div></aside>
+     root.innerHTML=`<aside>${main('new','＋ 新建协作')}${btn('routeNew','＋ 长期项目')}<h3>最近协作</h3><div id="ftList"></div></aside>
        <div class="ft-body"><div role="status" id="ftError"></div><section id="ftWork"></section></div>`
    }
    function sidebar(){
-     $('ftList').innerHTML=list.map(item=>btn('open',`<b>${html(item.title)}</b>${hint(phases[item.phase]+'　'+item.done+' / '+item.count)}`,
+     $('ftList').innerHTML=list.map(item=>btn('open',`<b>${html(item.route?.goal||item.title)}</b>${hint(item.route?route.summary(item.route):phases[item.phase]+'　'+item.done+' / '+item.count)}`,
        item.id,run?.id===item.id?'ft-active':'')).join('')||hint('确认分工后，协作会保存在这里。')
    }
    function select(r,prefer){
      if(run?.id!==r.id||!r.steps[focus])focus='brief'
      run=r;plan=null;mode='run';approval=null
      const item={id:r.id,title:r.spec.goal,phase:r.phase,count:r.roles.length,done:Object.values(r.steps).filter(s=>s.status==='done').length}
+     item.route=r.timeline
      list=[item,...list.filter(i=>i.id!==r.id)]
      focus=prefer||Object.keys(r.steps).find(k=>r.steps[k].status==='failed')||
        (r.steps.merge.status==='done'?'merge':Object.keys(r.steps).find(k=>r.steps[k].ready))||focus
-     render()
+     render();observe()
    }
    function render(){
      sidebar()
@@ -160,11 +182,18 @@ const FireflyTeam=(()=>{
      sidebar();$('ftWork').innerHTML=builder(spec)
      $('ftGoal').focus()
    }
+   function editRoute(spec){
+     mode='route';run=null;approval=null;plan=null
+     sidebar();$('ftWork').innerHTML=route.builder(spec)
+     $('frGoal').focus()
+   }
    async function init(){
      shell()
      const data=await call('teamList')
      list=data.runs
-     editPlan({goal,keyword})
+     if(entry==='route')editRoute({goal,keyword})
+     else if(entry)select(await call('teamOpen',{id:entry}))
+     else editPlan({goal,keyword})
      if(data.unreadable)error(Error('部分历史计划无法读取，未覆盖原记录。'))
    }
    async function fresh(r){return call('teamOpen',{id:r.id})}
@@ -263,12 +292,44 @@ const FireflyTeam=(()=>{
    async function act(action,key){
      if(action==='unlock')return init()
      $('ftError').textContent=''
-     if(action==='open'||action==='new'){
+     if(['open','new','routeNew','routeFrom'].includes(action)){
        if(owner)await control('pause')
        generation++;approval=null
+       if(action==='routeFrom')return editRoute({goal:(run.route?.spec.goal||run.spec.goal).slice(0,240),keyword:run.spec.keyword})
+       if(action==='routeNew')return editRoute({goal:$('ftGoal')?.value.slice(0,240)||'',keyword:$('ftKeyword')?.value||''})
        if(action==='new'){run=null;return editPlan({})}
        const r=await call('teamOpen',{id:key})
        select(r);return
+     }
+     if(['addStage','removeStage'].includes(action))return route.modify(action,key)
+     if(action==='routePlan'){
+       plan=await call('teamRoutePlan',{spec:route.read()})
+       $('ftWork').innerHTML=route.preview(plan.spec)
+       root.querySelector('.ft-body').scrollTop=0
+       return
+     }
+     if(action==='routeEdit')return editRoute(plan.spec)
+     if(action==='routeCreate'){
+       select(await call('teamRouteCreate',{...plan,confirmed:true}))
+       root.querySelector('.ft-body').scrollTop=0
+       return
+     }
+     if(['drive','approve','revise','defer','history'].includes(action)){
+       approval={action}
+       const host=$('ftApproval')
+       host.innerHTML=action==='history'?route.history(run,await call('teamRouteHistory',
+         {id:run.id,rev:run.rev,index:Number(key)}),Number(key)):route.decision(run,action)
+       host.scrollIntoView({block:'nearest'})
+       $('frNote')?.focus()
+       return
+     }
+     if(action==='routeConfirm'&&approval?.action===key){
+       const args={id:run.id,rev:run.rev,confirmed:true}
+       const next=key==='drive'?await call('teamRouteRun',args):await call('teamRouteDecision',
+         {...args,choice:key,note:$('frNote')?.value||'',date:$('frDate')?.value})
+       select(next)
+       root.querySelector('.ft-body').scrollTop=0
+       return
      }
      if(action==='edit')return editPlan(plan?.spec||run.spec)
      if(action==='copy'){

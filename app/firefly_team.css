@@ -47,13 +47,39 @@
 #shome #ftDesk .ft-graph [data-state=done] small{color:var(--lh-active)}
 #shome #ftDesk .ft-graph [data-state=running] small{color:var(--lh-ice)}
 #shome #ftDesk .ft-graph [data-state=failed] small{color:var(--lh-warm)}
-#shome #ftDesk progress{height:8px;max-width:40%;accent-color:var(--lh-active)}
+#shome #ftDesk progress{appearance:none;border:0;border-radius:8px;height:5px;overflow:hidden;max-width:40%;accent-color:var(--lh-active)}
+#shome #ftDesk progress::-webkit-progress-bar{background:var(--lh-rule)}
+#shome #ftDesk progress::-webkit-progress-value{background:var(--lh-active)}
+#shome #ftDesk [data-ft=routeNew]{margin-top:9px;color:var(--lh-active)}
+#shome #ftDesk :is(.fr-step,.fr-path,.fr-preview section){padding:16px;border:1px solid var(--lh-rule);border-radius:13px;background:var(--lh-surface)}
+#shome #ftDesk :is(.fr-step,.fr-preview section)+section{margin-top:10px}
+#shome #ftDesk .fr-step{display:grid;grid-template-columns:minmax(0,2fr) minmax(165px,1fr) minmax(130px,1fr);gap:12px;align-items:end}
+#shome #ftDesk .fr-step .ft-line{grid-column:1/-1;margin:0;color:var(--lh-active)}
+#shome #ftDesk .fr-step label:not(.ft-choice){display:grid;gap:4px;font-size:var(--fs-13);min-width:0}
+#shome #ftDesk .fr-step label:has([data-fr=criteria]){grid-column:span 2}
+#shome #ftDesk .fr-step .ft-choice{margin-bottom:3px}
+#shome #ftDesk .fr-preview{margin-top:18px}
+#shome #ftDesk .fr-preview b{display:block;margin:6px 0}
+#shome #ftDesk :is(.fr-path strong,.fr-preview section small:first-child){color:var(--lh-active)}
+#shome #ftDesk .fr-path{padding:19px 22px;margin:14px 0}
+#shome #ftDesk .fr-path p{margin:12px 0 5px;font-size:var(--fs-14)}
+#shome #ftDesk .fr-road{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(196px,100%),1fr));gap:14px 4px;margin:28px 0 16px}
+#shome #ftDesk .fr-road section{position:relative;border-top:1px solid var(--lh-line);padding:12px 9px 0 2px}
+#shome #ftDesk .fr-road section:before{content:'';position:absolute;width:9px;height:9px;top:-5px;left:3px;border-radius:50%;background:var(--lh-dim)}
+#shome #ftDesk .fr-road [data-round=now]:before{background:var(--lh-active);box-shadow:0 0 0 5px var(--lh-current),0 0 13px var(--lh-active)}
+#shome #ftDesk .fr-road [data-round=done]:before{background:var(--lh-ice)}
+#shome #ftDesk .fr-road [data-round=now]{border-color:var(--lh-active);color:var(--lh-active)}
+#shome #ftDesk .fr-road b{display:block;font-weight:500;margin:6px 0}
+#shome #ftDesk .fr-road button{border:0;background:none;padding:0;color:var(--lh-ice)}
+#shome #ftDesk #ftApproval:not(:empty){margin-bottom:14px}
 #shome #ftDesk article{padding:16px;border:1px solid var(--lh-rule);border-radius:13px}
 #shome #ftDesk pre{font:inherit;font-size:var(--fs-14);line-height:1.8;white-space:pre-wrap;overflow-wrap:anywhere;margin:12px 0 0;user-select:text;-webkit-user-select:text}
 #shome #ftDesk details{margin-top:16px}
 #shome #ftDesk summary{cursor:pointer;color:var(--lh-ice)}
 #shome #ftDesk .ft-log{display:flex;gap:16px;font-size:var(--fs-13);padding:8px 0;border-bottom:1px solid var(--lh-rule)}
 @media(max-width:980px){
+ #shome #ftDesk .fr-step{grid-template-columns:1fr 1fr}
+ #shome #ftDesk .fr-step label:has([data-fr=title]){grid-column:1/-1}
  #shome #ftDesk .ft-graph{padding:10px}
  #shome #ftDesk .ft-graph button{font-size:12px}
  #shome #ftDesk .ft-split{grid-template-columns:1fr;gap:0}

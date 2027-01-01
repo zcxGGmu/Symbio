@@ -18,6 +18,7 @@ ASSETS={
     '/helix.js':('helix.js','application/javascript'),
     '/firefly_memory.js':('firefly_memory.js','application/javascript'),
     '/firefly_memory.css':('firefly_memory.css','text/css'),
+    '/firefly_route.js':('firefly_route.js','application/javascript'),
     '/firefly_team.js':('firefly_team.js','application/javascript'),
     '/firefly_team.css':('firefly_team.css','text/css'),
     '/firefly_brief.js':('firefly_brief.js','application/javascript'),
