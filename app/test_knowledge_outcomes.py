@@ -33,6 +33,26 @@ class Outcomes(Store):
     def save(self, p, **extra):
         return self.call('OutcomeSave', **dict(dict(ticket=p['ticket'], confirmed=True, practice=False), **extra))
 
+    def test_video_preserves_only_provenance_and_rechecks_before_commit(self):
+        self.video = dict(title='潮线上的一天', hook='同一片滩涂为什么会消失？', next='核对日照。')
+        self.row = self.update(self.row, notes='仅限本机的笔记', question='私人问题')
+        first, duplicate = self.preview('video'), self.preview('video')
+        self.assertFalse(desk.journal().tasks)
+        task = desk.read('任务', self.save(first)['id'])
+        self.assertEqual(task['scene'], 'video')
+        self.assertIn(self.row['id'], task['source'])
+        self.assertEqual(task['fields'], [self.video['hook'], '素材授权待核', '', ''])
+        for text in (self.quote, '仅限本机的笔记', '私人问题'):
+            self.assertNotIn(text, str(task))
+        with self.assertRaises(ValueError):
+            self.save(duplicate)
+        self.video['title'] = '观察沙洲'
+        pending = self.preview('video')
+        self.update(self.row, state='已忽略')
+        with self.assertRaises(ValueError):
+            self.save(pending)
+        self.assertEqual(len(desk.journal().tasks), 1)
+
     def test_task_keeps_original_question_off_the_model_prompt(self):
         question='当时的私人问题，不随起草发送'
         self.row=self.update(self.row,question=question)

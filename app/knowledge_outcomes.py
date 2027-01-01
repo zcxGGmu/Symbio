@@ -44,6 +44,11 @@ def required(values, key, size):
 
 def check_task(task):
     for item in desk.journal().tasks.values():
+        if task['scene'] == 'video':
+            if (item['scene'] == 'video' and item.get('source') == task['source']
+                    and desk.norm(item['title']) == desk.norm(task['title'])):
+                raise ValueError('此处原文已有同名视频选题，请查看已有任务或修改标题。')
+            continue
         basis = item.get('basis') or {}
         if (item['scene'] == 'review' and basis.get('kind') == 'knowledge'
                 and basis.get('id') == task['basis']['id']
@@ -97,6 +102,15 @@ def prepare(d, basis, zone):
     source = location(basis)
     if target == 'project':
         return project(zone, values, basis)
+    if target == 'video':
+        title = required(values, 'title', 110)
+        hook = required(values, 'hook', 600)
+        step = required(values, 'next', 600)
+        # The selected passage verifies provenance here. It is not a grant to the video scene.
+        task = dict(scene='video', title=title, state='待处理', step=desk.SCENES['video']['steps'][0],
+                    source=source, fields=[hook, '素材授权待核', '', ''], next=step)
+        check_task(task)
+        return task, [title, hook, step, task['fields'][1]]
     if target == 'task':
         title = required(values, 'title', 110)
         step = required(values, 'next', 600)
@@ -105,7 +119,7 @@ def prepare(d, basis, zone):
                     fields=[basis['quote'], '', '', ''], source=source, next=step, due=due)
         check_task(task)
         return task, [title, '下一步\n'+step, '复查日 · '+(due or '未设置')]
-    check(target == 'memory', '请选择任务、项目或记忆候选。')
+    check(target == 'memory', '请选择任务、视频选题、项目或记忆候选。')
     memory = desk.memory_values(dict(kind=values.get('kind', '经验'), topic=values.get('topic', ''),
                                      rule=values.get('rule', ''), pin=False, **{'except': values.get('except', '')}))
     memory.update(scene='review', basis=basis, evidence=source)
@@ -154,7 +168,7 @@ def action(d):
                 return dict(id=record['requestId'][:16], status='草稿')
         finally:
             release(pending)
-        if target == 'task':
+        if target in ('task','video'):
             check_task(record)
             saved = desk.save(record)
             return dict(id=saved['id'], status=saved['state'])

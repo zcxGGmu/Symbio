@@ -1,10 +1,10 @@
 'use strict'
 // A reading selection is a starting point. Only the reviewed, local snapshot is saved.
 const KnowledgeOutcomes=(()=>{
- const labels={task:'复盘任务',project:'项目草稿',memory:'记忆候选'}
- const destinations={task:'个人复盘 · 待处理 · 设计小实验',project:'个人中枢 · 未归类 · 个人复盘负责',memory:'个人复盘 · 知识收集 · 待本人批准'}
+ const labels={task:'复盘任务',video:'视频选题',project:'项目草稿',memory:'记忆候选'}
+ const destinations={task:'个人复盘 · 待处理 · 设计小实验',video:'视频制作 · 待处理 · 选题与证据',project:'个人中枢 · 未归类 · 个人复盘负责',memory:'个人复盘 · 知识收集 · 待本人批准'}
  const clip=(text,n)=>Array.from(text).slice(0,n).join('')
- function open(x,call){
+ function open(x,call,initial='task'){
    const doc=x.doc
    const current=()=>x.zone===practice&&Knowledge.canOrganize(doc)
    if(!current())throw Error('请先保存草稿并打开当前有效版本。')
@@ -14,7 +14,7 @@ const KnowledgeOutcomes=(()=>{
    const selection=x.reading.snapshot()
    const picked=selection?.quote
    const project=S.hubAccess==='full'
-   let kind='task',quote='',offset,hint=''
+   let kind=initial,quote='',offset,hint=''
    if(picked){
      if(v.body.includes(picked)){
        quote=clip(picked,3200).trim()
@@ -29,6 +29,7 @@ const KnowledgeOutcomes=(()=>{
    }
    const drafts={
      task:{title:clip('验证 · '+title,110),next:'用一个实际案例检验这段结论，记录结果和反例。',due:''},
+     video:{title:clip('选题 · '+title,110),hook:'',next:'核实核心事实，列出可用画面和待确认授权的素材。'},
      project:{title:clip(title,100),brief:'核对材料中的关键判断，完成一次小范围验证。',criteria:'记录验证过程、结果和适用边界。'},
      memory:{topic:clip(title,65),kind:'经验',rule:clip(quote,250),except:''}
    }
@@ -46,6 +47,10 @@ const KnowledgeOutcomes=(()=>{
    }
    function fields(){
      const d=drafts[kind]
+     if(kind==='video')return field('koTitle','选题标题',d.title,0,'','text',110)+
+       field('koHook','开场问题或核心冲突',d.hook,3,'用自己的话写下想让观众弄明白的问题','text',600)+
+       field('koNext','下一步',d.next,2,'','text',600)+
+       '<small>视频任务保留原文位置，不复制选段或私人批注。素材授权需单独核实。</small>'
      if(kind==='project')return field('koTitle','项目标题',d.title,0,'','text',100)+
        field('koBrief','项目简报',d.brief,3,'','text',600)+field('koCriteria','验收条件，每行一条',d.criteria,3,'','text',4000)+
        '<small>简报附原文位置和最多 300 字摘录。只建草稿，不启动项目或授权持续读取。</small>'
@@ -58,7 +63,7 @@ const KnowledgeOutcomes=(()=>{
        field('koNext','下一步',d.next,3,'','text',600)+field('koDue','复查日（可选）',d.due,0,'','date')
    }
    function edit(){
-     const options=Object.entries(labels).map(([id,label])=>'<option value="'+id+'"'+(kind===id?' selected':'')+
+     const options=Object.entries(labels).filter(([id])=>id!=='video'||x.hub).map(([id,label])=>'<option value="'+id+'"'+(kind===id?' selected':'')+
        (id==='project'&&!project?' disabled':'')+'>'+label+'</option>').join('')
      modal('<div class="stack" id="koEdit"><h2>转化成果</h2><small>'+html(title)+' · v'+doc.version+
        ' · 仅保存在本机</small><label>转化为<select id="koKind">'+options+'</select></label>'+
@@ -104,9 +109,9 @@ const KnowledgeOutcomes=(()=>{
        discard(preview)
      }
      pop.addEventListener('close',cancel)
-     const lines=target==='project'?preview.lines:[...preview.lines,preview.source,preview.quote]
+     const lines=target==='project'?preview.lines:target==='video'?[...preview.lines,preview.source]:[...preview.lines,preview.source,preview.quote]
      const fields={task:['任务标题','行动','时间'],project:['项目标题','简报与原文依据','完成标准'],memory:['类别与主题','记忆内容','适用边界','时间']}
-     const captions=[...fields[target],'原文位置','引用原文']
+     const captions=target==='video'?['选题标题','开场问题或核心冲突','下一步','素材状态','原文位置']:[...fields[target],'原文位置','引用原文']
      modal('<div class="stack krx" id="koReview"><h2>核对'+labels[target]+'</h2><b>'+destinations[target]+'</b>'+
        lines.map((s,i)=>'<div><small>'+captions[i]+'</small><pre>'+html(s)+'</pre></div>').join('')+
        '<small>只保存这一项，不发送给模型。预览两分钟内有效。</small>'+
@@ -122,7 +127,7 @@ const KnowledgeOutcomes=(()=>{
          if(target!=='project'&&current()){
            try{
              await sync({zone:x.zone})
-             link=target==='task'?button('open','打开任务',saved.id):button('history','查看候选与依据',saved.id)
+             link=target==='task'||target==='video'?button('open','打开任务',saved.id):button('history','查看候选与依据',saved.id)
            }catch{toast('已保存，请稍后刷新列表。')}
          }
          if(!$('pop').open||node!==$('koReview')||!current())return
