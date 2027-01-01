@@ -85,6 +85,11 @@ def execute(key, run):
     missing = [r['label'] for r in run['roles'] if r['key'] in spec['sources'] and not steps[r['key']]['cards']]
     if key == 'analysis':
         lines = [f'围绕「{topic}」找到 {len(cards)} 条可回查记录。']
+        if run.get('route',{}).get('past'):
+            from firefly_route import changes
+            lines.append('上一轮本人决策\n'+run['route']['past'][-1]['note'])
+            if spec['sources']:
+                lines.append(changes(run))
         for kind, label in [('knowledge','文献线索'), ('reading','个人观点，需与文献区分'), ('tasks','当前行动')]:
             group = [c for c in cards if c['kind']==kind]
             if group:

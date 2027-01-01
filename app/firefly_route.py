@@ -172,6 +172,20 @@ def checkpoint(run, index):
     return old
 
 
+def changes(run):
+    """Compare reference identities, not stale titles, notes or prior text."""
+    index = run['route']['index']
+    if not index:
+        return ''
+    previous = checkpoint(run,index-1)
+    def refs(record):
+        return {(c['kind'],c['ref']['id']):c['ref'] for c in team.roles.references(record)}
+    old, new = refs(previous), refs(run)
+    changed = sum(old[k]!=new[k] for k in old.keys() & new.keys())
+    return (f'与上轮检索结果相比，新增 {len(new.keys()-old.keys())} 条，版本变化 {changed} 条，'
+            f'本轮未再命中 {len(old.keys()-new.keys())} 条。')
+
+
 def decide(run, d):
     if run['phase']=='running' and run.get('autonomous') and not active(run):
         team.stop(run)

@@ -155,6 +155,23 @@ class Routes(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.decide(final,'revise')
 
+    def test_comparison_and_export_redact_unavailable_prior_evidence(self):
+        from pathlib import Path
+        task = self.call('save',scene='review',title='潮位原始记录',state='进行中',fields=['','','',''],
+                         step=desk.SCENES['review']['steps'][0])
+        run = self.create(sources=['tasks'],scenes=['review'])
+        run = self.decide(self.finish(self.control(run,'start')))
+        desk.action(dict(task,op='save',practice=True,title='潮位更新'))
+        run = self.decide(run,'defer',date=route.today())
+        run = self.finish(self.control(run,'start'))
+        self.assertIn('版本变化 1 条',run['steps']['merge']['text'])
+        run = self.decide(run,note='允许整理选题')
+        file = self.call('teamExport',id=run['id'],rev=run['rev'],confirmed=True)
+        content = Path(file['path']).read_text(encoding='utf-8')
+        for part in ('本轮交付件与来源已隐藏','第 1 轮','第 2 轮','允许整理选题','优先说明观测条件','潮位更新'):
+            self.assertIn(part,content)
+        self.assertNotIn('潮位原始记录',content)
+
     def test_rework_retains_checkpoints_but_old_sources_are_not_reused(self):
         t = self.call('save',scene='review',title='潮位观测',state='进行中',fields=['','','',''],
                       step=desk.SCENES['review']['steps'][0])

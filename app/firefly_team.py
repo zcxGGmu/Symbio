@@ -365,14 +365,30 @@ def export_accepted(d):
         lines.extend('    '+line for line in body.splitlines())
         lines.append('')
 
-    block('协作目标', run['spec']['goal'])
-    block('交付件与核验', run['steps']['merge']['text'])
-    refs = []
-    for card in roles.references(run):
-        ref = ' · '.join(f'{key}={val}' for key,val in card['ref'].items())
-        refs.append(f"{card['marker']} {card['label']} · {card['title']}\n{ref}")
-    block('来源索引', '\n\n'.join(refs) or '没有匹配来源')
-    labels = {r['key']:r['label'] for r in run['roles']}
+    def deliverables(record):
+        block('交付件与核验', record['steps']['merge']['text'])
+        refs = []
+        for card in roles.references(record):
+            ref = ' · '.join(f'{key}={val}' for key,val in card['ref'].items())
+            refs.append(f"{card['marker']} {card['label']} · {card['title']}\n{ref}")
+        block('来源索引', '\n\n'.join(refs) or '没有匹配来源')
+
+    if 'route' in run:
+        import firefly_route
+        route = run['route']
+        block('长期目标',route['spec']['goal'])
+        for i,decision in enumerate(route['past']):
+            row = route['spec']['stages'][i]
+            old = visible(firefly_route.checkpoint(run,i))
+            block(f'第 {i+1} 轮 · 本人验收', '\n'.join([row['title'],row['criteria'],decision['at'],decision['note']]))
+            if old.get('stale'):
+                block('来源变化','本轮交付件与来源已隐藏。')
+            else:
+                deliverables(old)
+    else:
+        block('协作目标', run['spec']['goal'])
+        deliverables(run)
+    labels = {k:label for k,(label,_) in ROLES.items()}
     block('执行记录', '\n'.join('  '.join([e['at'], labels.get(e['key'],''), e['event']]) for e in run['log']))
     content = '\n'.join(lines).encode('utf-8')
     folder = desk.root()/'导出'/'team'
