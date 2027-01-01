@@ -14,6 +14,13 @@ function search({show,I,recent,recentTask,scenes,destinations,tools}){
    '<div id="hresults" role="listbox" aria-label="搜索结果"></div>'+
    '<div class="ff-hints"><span role="status"></span><span>↑ ↓  选择　 ↵  打开</span></div></div>')
  const root=$('ffFind'),modal=$('hmodal'),input=$('hquery'),list=$('hresults'),status=root.querySelector('[role=status]')
+ // Keep the selection when the shell cannot accept navigation.
+ list.onclick=e=>{
+   if(!e.target.closest('[data-act]')||!busy&&!pending)return
+   e.stopPropagation()
+   status.textContent='工作台正在处理其他操作，请稍后重试。'
+   input.focus()
+ }
  let filter=0,seq=0,timer,rows=[],selected=0
  const current=id=>seq===id&&input.isConnected&&modal.open&&practice===zone&&active()
  const choose=(i,scroll=false)=>{

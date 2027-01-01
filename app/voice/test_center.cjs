@@ -9,7 +9,9 @@ async function run(){
  page.setDefaultTimeout(11000)
  page.on('requestfailed',r=>console.error(r.postDataJSON()?.op,r.failure()?.errorText))
  const origin='http://127.0.0.1:'+Number(process.argv[2])
- const errors=[],calls=[]
+ const errors=[],calls=[],notices=[]
+ page.on('response',r=>{if(r.url().endsWith('.js')&&!r.ok())errors.push(r.url()+' '+r.status())})
+ page.on('console',m=>{if(m.text().startsWith('notice:'))notices.push(m.text())})
  page.on('pageerror',e=>{errors.push(e.message);console.error(e.message)})
  await page.route('**/*',async r=>{
    if(new URL(r.request().url()).origin!==origin)return r.abort()
@@ -22,6 +24,9 @@ async function run(){
    return r.continue()
  })
  await page.addInitScript(()=>{
+   addEventListener('DOMContentLoaded',()=>new MutationObserver(()=>{
+     console.log('notice:',document.getElementById('notice').textContent)
+   }).observe(document.getElementById('notice'),{childList:true}))
    localStorage.setItem('symbio.interface.v1','helix')
    localStorage.setItem('symbio.voice.still','1')
    window.webkit={messageHandlers:{voice:{postMessage({id,op}){
@@ -71,6 +76,11 @@ async function run(){
    await shot('search')
    await key('ArrowDown')
    assert.equal(await page.getAttribute('#hquery','aria-activedescendant'),'ffOpt1')
+   await page.evaluate(()=>{pending=true})
+   await key('Enter')
+   await wait('#ffFind [role=status]:has-text("稍后重试")')
+   assert.equal(await page.inputValue('#hquery'),'海岸')
+   await page.evaluate(()=>{pending=false})
    await key('Enter')
    await wait('#books .lib main')
    assert.match(await page.locator('#books .lib').innerText(),/海岸观察手册/)
@@ -145,7 +155,7 @@ async function run(){
    assert.deepEqual(errors,[])
    console.log('OK: isolated local search, filters, keyboard selection, stale replies, books, annotations, notes, knowledge and shortcuts')
  }catch(e){
-   console.error(calls.slice(-24),await page.locator('#notice,#knPage').allTextContents())
+   console.error(errors,notices,calls.slice(-24),await page.locator('#notice,#knPage').allTextContents())
    await shot('failure')
    throw e
  }finally{await browser.close()}
