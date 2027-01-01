@@ -3580,6 +3580,7 @@ const BookReader=(()=>{
        const end=key==='limitFind'&&f.until?null:f.spot
        if(!end&&key==='updateLimit')return
        f.until=end
+       if(inStudy(local))resetHits(w)
        if(end&&w.highlight&&!withinSearch(w.highlight,end))w.highlight=null
      }else f.expand=key==='expandFind'
      f.results=null
@@ -3666,9 +3667,11 @@ const BookReader=(()=>{
        checkLocal(w,result)
        check(result.question===question&&result.searched===w.book.paragraphs.length)
        for(const hit of result.hits)check(matches(rowAt(w,hit.ordinal),hit.anchor,hit.word))
-       const first=result.hits[0]
-       w.findMessage=first?'本节找到 '+result.total+' 段。已高亮首处，点段号加入本轮。':'本节未找到匹配文字。可以换词或直接选段。'
-       w.hits=result.hits
+       const end=inStudy(local)&&w.finder?.until
+       w.hits=end?result.hits.filter(h=>withinSearch(h.anchor,end)):result.hits
+       const first=w.hits[0]
+       w.findMessage=end?(first?'已高亮阅读范围内的首处线索。':'阅读范围内没有可显示的线索。'):
+         first?'本节找到 '+result.total+' 段。已高亮首处，点段号加入本轮。':'本节未找到匹配文字。可以换词或直接选段。'
        if(first){w.peek=true;w.source=first.ordinal;w.highlight=first.anchor;w.panel=false;return 'position'}
      })
    }
@@ -4037,9 +4040,13 @@ const BookReader=(()=>{
      return send(isPdf(w)?'bookPdfClues':'bookEpubClues',{book,version,editionRev,question},data=>{
        check(data.book===book&&data.version===version&&data.editionRev===editionRev)
        if(!data.paragraphs.length)throw Error(isPdf(w)?'没有可推荐的文字，请查看原页或写手记。':'没有找到正文，请点段号手动选取。')
-       setMaterials(w,data.paragraphs)
+       const end=inStudy(local)&&w.finder?.until
+       const rows=end?data.paragraphs.filter(p=>withinSearch(p.anchor,end)):data.paragraphs
+       if(!rows.length)throw Error('「读到此处」范围内没有可推荐的选文，请手动选择。')
+       setMaterials(w,rows)
        Object.assign(w.plates,data.plates)
-       w.suggested=isPdf(w)?'本机推荐，请对照原页核对选文。':data.matched?'本机按问题匹配，其他章节取开篇。':'本机选取各节开篇，可调整后再预览。'
+       w.suggested=end?'已按「读到此处」筛选，请核对选文。':
+         isPdf(w)?'本机推荐，请对照原页核对选文。':data.matched?'本机按问题匹配，其他章节取开篇。':'本机选取各节开篇，可调整后再预览。'
        if(!question)w.question=promptsFor(w)[0]
        return 'localPreview'
      })
