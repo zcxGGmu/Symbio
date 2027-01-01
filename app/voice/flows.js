@@ -27,7 +27,8 @@ function planOrigin(s){
 function offerPlan(s,plan,fromModel=false){
  s.work=s.lookup=s.retry=s.weather=s.report=s.results=s.article=null
  s.confirmed=[];s.continuous=null;s.waitWeather=false
- s.proposal={plan}
+ s.proposal={plan,fromModel}
+ s.execution={plan,state:'review',fromModel}
  s.route='等待执行确认'
  const last=plan.mode==='priorities'?'按复查日和任务状态选出最多三项':'每个场景选取一项进度'
  const q=plan.weather
@@ -53,6 +54,8 @@ function planLog(card){
    card.steps.map(r=>'<div class="va-day"><span>'+html(r.label)+'</span><b>'+html(r.result)+'</b></div>').join('')+card.rows.map(r=>'<p>'+html(r.title+' · '+r.detail)+'</p>').join('')+'</details>'
 }
 async function runPlan(s,turn,plan,prior=null,index=-1){
+ const run=s.execution={plan,state:plan.weather&&!prior?'weather':'reading',checking:!!prior,
+   forecastReady:!!prior?.forecastId,scenesRead:null}
  s.route=prior?'核对任务来源':'正在核对工作进度'
  factCard(s,s.route,plan.scenes.map(sc).join('、'),'<button data-va="stopPlan">取消执行</button>')
  paint()
@@ -65,21 +68,24 @@ async function runPlan(s,turn,plan,prior=null,index=-1){
        const report=await requestFor(s,'voiceWeather',plan.weather,12500)
        if(!current(s,turn))return
        data.forecastId=report.forecastId
+       run.forecastReady=true;run.state='reading'
        s.route='已取得预报，正在核对进度';paint()
      }
    }
-   const card=await requestFor(s,'voicePlan',data,8500)
+   const card=await readPlan(s,turn,run,data)
    if(!current(s,turn))return
    if(!!card.linked!==!!desk.source)throw Error('资料区发生变化，请重新核对。')
    if(prior){
      if(prior.revision!==card.revision)throw Error('工作进度已变化，请重新执行计划。')
      const row=card.rows[index]
      if(!row)throw Error('请从当前结果中选择需要跟进的项目。')
+     s.execution=null
      showDraft(s,{scene:row.scene,kind:'任务',value:'跟进 '+row.title})
      return
    }
    s.route='已完成 '+card.steps.length+' 步'
    s.work=card
+   run.state='done';run.result=card
    const review=card.rows.length&&s.choice?'<button data-va="summarize">让 '+providerName(s.choice)+' 分析</button>':''
    factCard(s,card.label,planOrigin(s)+' · 共查到 '+card.total+' 项',
       '<div class="va-actions">'+review+'<button data-va="rerun">重新核对</button></div>'+planRows(card)+planLog(card))
@@ -90,6 +96,7 @@ async function runPlan(s,turn,plan,prior=null,index=-1){
  }catch(e){
    if(!current(s,turn))return
    s.work=null;s.route='计划已停止'
+   run.state='failed';run.reason=clip(e.message,130)
    factCard(s,'未能核对计划',clip(e.message,130))
    speak('计划已停止。'+clip(e.message,90))
  }
@@ -97,12 +104,19 @@ async function runPlan(s,turn,plan,prior=null,index=-1){
 async function planIntent(s,turn,text,proposal){
  const k=text.replace(/[^\p{L}\p{N}]/gu,'')
  if(proposal?.plan&&/^(确认联网执行|确认执行|执行计划|开始执行|确认查询)$/.test(k)){
-   if(proposal.plan.weather&&k!=='确认联网执行')offerPlan(s,proposal.plan)
+   if(proposal.plan.weather&&k!=='确认联网执行')offerPlan(s,proposal.plan,proposal.fromModel)
    else await runPlan(s,turn,proposal.plan)
    return true
  }
- if(/^(取消执行|取消计划|停止执行)$/.test(k)){
-   s.work=null;s.route='计划已取消';speak('已取消，没有保存或发送资料。')
+ if(cancelPlanPhrase(text)){
+   if(s.execution?.state==='done'){
+     s.execution=null;s.work=null;s.route='核对已结束'
+     speak('这次核对已经结束，没有写入任务。')
+     return true
+   }
+   s.work=null
+   if(s.execution)stopExecution(s)
+   s.route='计划已取消';speak('已取消，未写入任务。')
    return true
  }
  const work=s.work

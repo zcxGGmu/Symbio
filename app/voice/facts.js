@@ -2,6 +2,7 @@
 function cancelRequest(s){
  s.sentences=null;s.stream=''
  if(!s.request)return
+ if(executionBusy(s.execution))stopExecution(s)
  api('voiceCancel',{request:s.request},s.zone).catch(()=>{})
  s.request=''
 }

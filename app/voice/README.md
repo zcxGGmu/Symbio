@@ -72,6 +72,10 @@
 
 点首页「今日优先级」或说「看看投资研究、正在读的书和视频，今天先做哪三件事」。也可以说「汇总阅读和视频进度」或「跨场景简报」。明确指令在本机解析，普通问答中 DSH 或 Codex 也可以提议计划。先检查右侧的资料区、场景与计划内容，点或说「确认执行」。
 
+流萤会在右侧展开执行面板。核对范围后可以取消，执行中也可停止。小窗口里可滚动步骤区，确认按钮和联网范围始终可见。「收起」保留当前进度，「查看对话」可回看本次交流，点「展开计划」继续查看。结束对话会清空面板。
+
+进度来自本次请求。本机场景逐个核对，已连接的工作台按整批返回。快速查询可能直接显示结果。点「执行记录」可核对日期、每个场景和排序结果。中断后不采用迟到的结果，点「重新查看计划」仍需再次确认。已经发出的天气请求无法撤回。
+
 1. 本机核对日期，读取每个选定场景的进度。最多九个场景，查询期间可取消。执行记录列出每个步骤、各场景条数和所选记录的依据。
 2. 优先级模式按复查已逾期、今天复查、待验收、进行中、其他待办、可继续查看的资料排序，最多列三项。同级同日先各取一项。复查日不代表截止日。简报模式则从每个有记录的场景各取一项。
 3. 可点「让 DSH 分析」或「让 Codex 分析」。本次只预览选出的记录和日期，另行确认才会发送。日期、来源或选取依据变化时停止使用旧结果。
@@ -137,6 +141,7 @@ bash app/voice/build.sh release
 (cd app && python3 -B -m unittest voice.test_source voice.test_neural voice.test_weather voice.test_models voice.test_scenes voice.test_research)
 python3 -B app/voice/test_ui.py
 python3 -B app/voice/test_ui.py --orbit
+python3 -B app/voice/test_ui.py --execution
 bash app/voice/build.sh qa
 python3 -B app/voice/test_native.py
 SYMBIO_TEST_HELIX=1 python3 -B app/voice/test_native.py

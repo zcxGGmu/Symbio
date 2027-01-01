@@ -208,6 +208,7 @@ async function answer(raw,authorizeScope=null){
    return
  }
  interrupt()
+ if(!cancelPlanPhrase(text)&&actionOf(text,!!s.item)!=='repeat')s.execution=null
  // Explicit local questions only. Recheck on repeat, never add this count to a model prompt.
  const words=text.replace(/[^\p{L}]/gu,'').replace(/^(?:请)?(?:帮我|给我)?/,'')
  const unavailable=(read=false)=>S?.hubAccess!=='full'&&!(read&&S?.hubAccess==='readonly')

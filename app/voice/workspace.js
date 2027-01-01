@@ -227,11 +227,12 @@ function paintReading(root,s,aside){
  const available=!!toggle&&!aside
  if(!available||(!s&&root.hasAttribute('data-in-call')))root.removeAttribute('data-focus')
  root.toggleAttribute('data-in-call',!!s)
- const focused=root.hasAttribute('data-focus')
+ const executing=root.hasAttribute('data-execution')
+ const focused=root.hasAttribute('data-focus')&&!executing
  const last=s?.history.at(-1)
  if(toggle){
    toggle.disabled=!available
-   toggle.textContent=focused?'返回工作台':'专注对话'
+   toggle.textContent=executing?'查看对话':focused?'返回工作台':'专注对话'
    toggle.setAttribute('aria-pressed',focused)
  }
  more.hidden=focused||!available||!readingText.has(last)
@@ -306,7 +307,7 @@ function paint(){
  $('vaWelcome').hidden=!!aside
  $('vaStudyAside').hidden=!aside
  $('vaStudyAside').innerHTML=aside
- $('vaContext').innerHTML=s?.card||(s?(item?`<h3>${html(item.pattern.topic)}</h3>
+ if(!paintExecution(root,s,aside))$('vaContext').innerHTML=s?.card||(s?(item?`<h3>${html(item.pattern.topic)}</h3>
    ${records.slice(0,2).map((t,i)=>`<div class="va-proof"><span>0${i+1}　已验收 · v${t.rev}</span><b>${html(clip(t.title,30))}</b></div>`).join('')}
    <div class="va-actions"><button data-va="why">为什么</button>${item.readOnly?'<span>只读</span>':'<button data-va="draft">起草候选</button>'}</div>`:
    '<h3>'+html(modelName(s.choice))+'</h3><p>直接说话，或在下方输入问题。说「结束对话」回到粒子环。</p>'):'')
@@ -383,9 +384,21 @@ function mount(ctx){
  root.addEventListener('click',e=>{
    const op=e.target.closest('[data-va]')?.dataset.va
    if(op==='focus'||op==='readMore'){
-     root.toggleAttribute('data-focus',op==='readMore'||!root.hasAttribute('data-focus'))
+     const executing=root.hasAttribute('data-execution')
+     if(executing)session.execution.minimized=true
+     root.toggleAttribute('data-focus',executing||op==='readMore'||!root.hasAttribute('data-focus'))
      paint()
      if(op==='readMore')$('ffTurns').focus({preventScroll:true})
+   }
+   if(op==='togglePlan'&&session?.execution){
+     session.execution.minimized=!session.execution.minimized
+     paint()
+     root.querySelector('[data-va=togglePlan]')?.focus({preventScroll:true})
+   }
+   if(op==='reviewPlan'&&['failed','cancelled'].includes(session?.execution?.state)){
+     const {plan,fromModel}=session.execution
+     interrupt()
+     offerPlan(session,plan,fromModel)
    }
    if(op==='cut')interrupt()
    if(op==='mic'){

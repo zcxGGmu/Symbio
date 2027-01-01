@@ -20,6 +20,8 @@ from voice.tools import Tools
 
 class LocalCards(Tools):
     def handle(self, data):
+        if data['op'] in ('voiceProgress','voiceCancel'):
+            return super().handle(data)
         if data['op'] in ('voiceStudyPreview','voiceStudyRun') and data.get('source'):
             def generate(prompt, **kwargs):
                 info = json.loads(prompt)
@@ -72,7 +74,7 @@ if __name__ == '__main__':
         Source(settings).select(base64.b64encode(str(root).encode()).decode(), remember=True)
         VoiceTest.fixture=Source(settings)
         server.ThreadingHTTPServer.voice_tools=LocalCards(VoiceTest.fixture)
-        suites = {'--orbit': 'test_orbit.cjs', '--helix': 'test_helix.cjs'}
+        suites = {'--orbit': 'test_orbit.cjs', '--helix': 'test_helix.cjs', '--execution': 'test_execution.cjs'}
         client = suites.get(sys.argv[1] if len(sys.argv) == 2 else '', 'test_ui.cjs')
         layout = client != 'test_ui.cjs'
         with patch.dict(server.ASSETS, desktop.FIREFLY_ASSETS):

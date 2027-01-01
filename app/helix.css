@@ -204,25 +204,25 @@
 
 /* A split desktop view keeps the original permission and action cards in reach. */
 @media(min-width:790px){
- [data-helix] #shome #hcontent:has(>#vaDesk[data-focus]){
+ [data-helix] #shome #hcontent:has(>#vaDesk:is([data-focus],[data-execution])){
    --ff-row:clamp(510px,calc(100dvh - 112px),1060px);
    background:radial-gradient(ellipse at 24% 38%,var(--lh-field),transparent 53%),var(--lh-bg)
  }
- [data-helix] #shome #hcontent:has(>#vaDesk[data-focus]) :is(#htaskpanel,.hsection,#hoverview,#hAttention,.hfoot),
- [data-helix] #shome #hcontent #vaDesk[data-focus] :is(#vaWelcome,.va-toolbar,#vaStandby){display:none}
- [data-helix] #shome #hcontent #vaDesk[data-focus]{grid-template-columns:minmax(0,1fr) minmax(0,1.04fr)}
- [data-helix] #shome #hcontent #vaDesk[data-focus] #vaHost{grid-area:1/1;margin:18px 0 0}
- [data-helix] #shome #hcontent #vaDesk[data-focus] #vaChat{grid-area:2/1}
- [data-helix] #shome #hcontent #vaDesk[data-focus] #vaCaption:not(:empty){
+ [data-helix] #shome #hcontent:has(>#vaDesk:is([data-focus],[data-execution])) :is(#htaskpanel,.hsection,#hoverview,#hAttention,.hfoot),
+ [data-helix] #shome #hcontent #vaDesk:is([data-focus],[data-execution]) :is(#vaWelcome,.va-toolbar,#vaStandby){display:none}
+ [data-helix] #shome #hcontent #vaDesk:is([data-focus],[data-execution]){grid-template-columns:minmax(0,1fr) minmax(0,1.04fr)}
+ [data-helix] #shome #hcontent #vaDesk:is([data-focus],[data-execution]) #vaHost{grid-area:1/1;margin:18px 0 0}
+ [data-helix] #shome #hcontent #vaDesk:is([data-focus],[data-execution]) #vaChat{grid-area:2/1}
+ [data-helix] #shome #hcontent #vaDesk:is([data-focus],[data-execution]) #vaCaption:not(:empty){
    display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;
    overflow:hidden;max-height:none;margin-inline:10px;font-size:var(--fs-16)
  }
- [data-helix] #shome #hcontent #vaDesk[data-focus] .va-foot{grid-area:3/1}
- [data-helix] #shome #hcontent #vaDesk[data-focus] .va-right{
+ [data-helix] #shome #hcontent #vaDesk:is([data-focus],[data-execution]) .va-foot{grid-area:3/1}
+ [data-helix] #shome #hcontent #vaDesk:is([data-focus],[data-execution]) .va-right{
    grid-area:1/2/4/3;display:flex;flex-direction:column;height:auto;align-self:stretch;
    margin:22px 0;padding:0 0 0 clamp(18px,2.6vw,50px);border:0;border-left:1px solid var(--lh-rule)
  }
- [data-helix] #shome #hcontent #vaDesk[data-focus] #vaContext:not(:empty){
+ [data-helix] #shome #hcontent #vaDesk:is([data-focus],[data-execution]) #vaContext:not(:empty){
    flex:none;max-height:46%;overflow:auto;padding:8px 14px 14px;
    border:1px solid var(--lh-rule);background:#091d31;border-radius:12px;
    font-size:var(--fs-13);color:#d4e8f5;--copy:#abc9dc;--glow:#7ad7ff
@@ -247,4 +247,133 @@
  [data-helix] #shome #ffTurns .ff-empty{
    font-size:var(--fs-15);color:var(--lh-dim);padding:32px 0
  }
+}
+
+/* The execution view uses the conversation split. Only the step list scrolls. */
+[data-helix] #shome #hcontent #vaDesk[data-execution] #vaContext:not(:empty){
+ flex:1;min-height:0;max-height:none;display:flex;overflow:hidden;
+ background:none;border:none;padding:0;border-radius:0;color:var(--lh-text)
+}
+[data-helix] #shome #hcontent #vaDesk #vaContext:has(.ff-exec){
+ --ff-tint:var(--lh-ice);--ff-key:var(--lh-active);--ff-muted:var(--lh-dim);
+ --ff-border:var(--lh-rule);--ff-panel:var(--lh-hover);
+ background:none;color:var(--lh-text);padding:0;border:none
+}
+[data-helix] #shome #vaContext .ff-exec{
+ display:flex;flex-direction:column;flex:1;min-width:0;min-height:0;
+ font-size:var(--fs-14);line-height:1.55;overflow-wrap:anywhere
+}
+[data-helix] #shome #vaContext .ff-exec :is(ol,ul){list-style:none;padding:0;margin:0}
+[data-helix] #shome #vaContext .ff-exec button{
+ padding:7px 13px;line-height:1.5;border-radius:9px;font-size:var(--fs-13);
+ color:var(--ff-tint);border:1px solid var(--lh-line);background:none
+}
+[data-helix] #shome #vaContext .ff-exec button:hover{
+ color:var(--lh-text);background:var(--ff-panel);border-color:var(--ff-tint)
+}
+[data-helix] #shome #vaContext .ff-exec-head{display:flex;gap:12px;align-items:center;padding-bottom:14px}
+[data-helix] #shome #vaContext .ff-exec-head strong{font-size:clamp(18px,1.7vw,26px);font-weight:570;letter-spacing:.04em}
+[data-helix] #shome #vaContext .ff-exec-head span{
+ color:var(--ff-key);font-size:var(--fs-13);white-space:nowrap;display:flex;align-items:center;gap:6px
+}
+[data-helix] #shome #vaContext .ff-exec-head span:before{
+ content:"";width:6px;height:6px;background:currentColor;box-shadow:0 0 8px currentColor;border-radius:50%
+}
+[data-helix] #shome #vaContext [data-state=review] .ff-exec-head span,
+[data-helix] #shome #vaContext [data-state=failed] .ff-exec-head span{color:var(--lh-warm)}
+[data-helix] #shome #vaContext [data-state=cancelled] .ff-exec-head span{color:var(--ff-muted)}
+[data-helix] #shome #vaContext .ff-exec-head button{
+ margin-left:auto;color:var(--ff-muted);border:0;padding:6px;white-space:nowrap
+}
+[data-helix] #shome #vaContext .ff-exec[data-view$="-mini"] .ff-exec-head{
+ padding:12px 0;gap:5px;flex-wrap:wrap;border-block:1px solid var(--ff-border)
+}
+[data-helix] #shome #vaContext .ff-exec[data-view$="-mini"] strong{font-size:var(--fs-15)}
+[data-helix] #shome #vaContext .ff-exec-body{
+ flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;
+ padding-right:6px;-webkit-user-select:text;user-select:text
+}
+[data-helix] #shome #vaContext .ff-track{
+ font-size:var(--fs-13);color:var(--ff-muted);display:flex;justify-content:space-between;gap:8px
+}
+[data-helix] #shome #vaContext .ff-track [role=status]{color:var(--ff-tint);white-space:nowrap;font-variant-numeric:tabular-nums}
+[data-helix] #shome #vaContext .ff-meter{display:flex;gap:4px;margin:12px 0 clamp(16px,3vh,34px)}
+[data-helix] #shome #vaContext .ff-meter i{background:var(--lh-line);height:4px;flex:1;border-radius:4px}
+[data-helix] #shome #vaContext .ff-meter i.is-done{background:var(--ff-key)}
+[data-helix] #shome #vaContext .ff-meter i.is-active{background:var(--ff-tint);box-shadow:0 0 9px var(--ff-tint)}
+[data-helix] #shome #vaContext .ff-problem{
+ font-size:var(--fs-14);padding:10px 14px;margin:0 0 15px;
+ border-left:2px solid var(--ff-tint);background:var(--ff-panel)
+}
+[data-helix] #shome #vaContext .ff-steps>li{position:relative;display:flex;gap:14px}
+[data-helix] #shome #vaContext .ff-steps>li:not(:last-child){padding-bottom:clamp(15px,3vh,32px)}
+[data-helix] #shome #vaContext .ff-steps>li:not(:last-child):before{
+ content:"";position:absolute;left:10px;top:26px;width:1px;bottom:3px;background:var(--ff-border)
+}
+[data-helix] #shome #vaContext .ff-steps>li>i{
+ margin-top:2px;flex:none;width:21px;height:21px;border:1px solid var(--lh-line);border-radius:50%;
+ display:grid;place-items:center;font:13px/1 system-ui;color:var(--ff-key)
+}
+[data-helix] #shome #vaContext .ff-steps>li:not(.is-done)>i:after{
+ content:"";width:5px;height:5px;border-radius:100%;background:var(--ff-muted)
+}
+[data-helix] #shome #vaContext .ff-steps>li.is-active>i{border-color:var(--ff-tint);box-shadow:0 0 12px var(--lh-current)}
+[data-helix] #shome #vaContext .ff-steps>li.is-active>i:after{background:var(--ff-tint)}
+[data-helix] #shome #vaContext .ff-steps>li>div{flex:1;min-width:0}
+[data-helix] #shome #vaContext .ff-steps>li>div>b{font-size:var(--fs-16);font-weight:550}
+[data-helix] #shome #vaContext .ff-steps>li>div>span{font-size:var(--fs-13);display:block;color:var(--ff-muted);margin-top:2px}
+[data-helix] #shome #vaContext .ff-steps .ff-scenes{
+ display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin-top:12px
+}
+[data-helix] #shome #vaContext .ff-scenes li{
+ color:var(--lh-body);font:var(--lh-minor);display:flex;align-items:center;gap:7px;
+ border-radius:7px;min-height:34px;padding:6px 9px;background:var(--ff-panel);border:1px solid var(--ff-border)
+}
+[data-helix] #shome #vaContext .ff-scenes i{font:12px/1 system-ui;flex:none}
+[data-helix] #shome #vaContext .ff-scenes li:not(.is-done) i{height:6px;width:6px;border-radius:50%;background:var(--lh-line)}
+[data-helix] #shome #vaContext .ff-scenes .is-done{color:var(--ff-key)}
+[data-helix] #shome #vaContext .ff-scenes .is-active{color:var(--ff-tint);border-color:currentColor}
+[data-helix] #shome #vaContext .ff-scenes li.is-active i{background:var(--ff-tint)}
+[data-helix] #shome #vaContext .ff-sr{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+[data-helix] #shome #vaContext .ff-privacy{
+ font-size:var(--fs-13);line-height:1.65;color:var(--ff-muted);margin:10px 0 12px
+}
+[data-helix] #shome #vaContext .ff-exec-actions{
+ border-top:1px solid var(--ff-border);padding:15px 0 0;display:flex;gap:9px;justify-content:flex-end;flex-wrap:wrap
+}
+[data-helix] #shome #vaContext .ff-exec-actions button{padding:9px 18px;font-size:var(--fs-14)}
+[data-helix] #shome #vaContext .ff-exec-actions button.ff-primary{
+ background:linear-gradient(105deg,#74f4df,#65d7ff);border-color:transparent;color:#052338;font-weight:600
+}
+[data-helix] #shome #vaContext .ff-exec-actions button.ff-primary:hover{filter:brightness(1.1)}
+[data-helix] #shome #vaContext .ff-result h4{
+ display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px;
+ font-size:var(--fs-16);font-weight:560;margin:0 0 8px
+}
+[data-helix] #shome #vaContext .ff-result h4 span{font-size:var(--fs-13);color:var(--ff-muted);font-weight:400}
+[data-helix] #shome #vaContext .ff-result li{
+ display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:14px;
+ border-bottom:1px solid var(--ff-border);padding:clamp(11px,2vh,22px) 0
+}
+[data-helix] #shome #vaContext .ff-result em{font:18px ui-monospace,monospace;color:var(--ff-tint);align-self:start}
+[data-helix] #shome #vaContext .ff-result li span{font-size:var(--fs-13);color:var(--ff-muted)}
+[data-helix] #shome #vaContext .ff-result small{
+ margin-left:10px;color:var(--ff-key);font-size:var(--fs-12);padding:2px 6px;
+ border-radius:4px;background:var(--ff-panel);display:inline-block
+}
+[data-helix] #shome #vaContext .ff-result li b{display:block;font-size:var(--fs-16);margin:5px 0;font-weight:540}
+[data-helix] #shome #vaContext .ff-result p{font-size:var(--fs-13);color:var(--ff-muted);margin:2px 0}
+[data-helix] #shome #vaContext .ff-result :is(summary,a){color:var(--ff-tint)}
+[data-helix] #shome #vaContext .ff-result summary{padding:10px 0;font-size:var(--fs-14)}
+[data-helix] #shome #vaContext .ff-result .va-day{padding:7px 0;color:var(--lh-body);font-size:var(--fs-13)}
+[data-helix] #shome #vaContext .ff-result .va-day b{color:var(--lh-text)}
+@media(max-width:1060px),(max-height:740px){
+ [data-helix] #shome #vaContext .ff-exec-head{padding-bottom:8px}
+ [data-helix] #shome #vaContext .ff-exec-actions{padding-top:9px}
+ [data-helix] #shome #vaContext .ff-steps>li{gap:9px}
+ [data-helix] #shome #vaContext .ff-steps .ff-scenes{gap:5px;margin-top:8px}
+ [data-helix] #shome #vaContext .ff-steps>li:not(:last-child){padding-bottom:10px}
+ [data-helix] #shome #vaContext .ff-privacy{margin:6px 0 7px}
+ [data-helix] #shome #vaContext .ff-scenes li{padding:5px;min-height:28px;font-size:var(--fs-12);gap:4px}
+ [data-helix] #shome #vaContext .ff-result li{gap:8px}
 }

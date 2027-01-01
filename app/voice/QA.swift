@@ -174,10 +174,34 @@ extension SymbioVoice{
       await wait("document.querySelector('#vaDesk')?.dataset.phase==='speaking'&&document.querySelector('#vaCaption').innerText.split('旁白用短句').length===2",10)
       trace("preference",await js("document.querySelector('#vaCaption').innerText"))
       await snap("preference-native")
+      if firefly {
+        _=await js("""
+          if (practice) {
+            window.planSeeded=false
+            void (async()=>{
+              for(const [scene,title] of [['review','整理上周的观察笔记'],['read','摘录第三章的关键论点'],
+                ['video','试听开场的第一句话'],['media','给母稿补一条反例']]){
+                await api('save',{scene,title,state:'进行中',step:S.scenes[scene].steps[0],fields:['练习样例','','','']},true)
+              }
+              window.planSeeded=true
+            })()
+          }
+          true
+          """)
+        await wait("window.planSeeded")
+      }
       await feed("今日优先级。")
       await wait("!!document.querySelector('[data-va=runPlan]')",10)
+      if firefly {
+        await wait("document.querySelectorAll('.ff-exec[data-state=review] .ff-scenes li').length===9")
+        await snap("plan-review-native")
+      }
       await feed("确认执行。")
       await wait("document.querySelector('#vaContext summary')?.innerText.includes('11 步')&&document.querySelector('#vaDesk').dataset.phase==='speaking'",12)
+      if firefly {
+        await wait("document.querySelectorAll('.ff-exec[data-state=done] .ff-meter .is-done').length===11")
+        await wait("document.querySelectorAll('.ff-result [data-va=planDraft]').length===3")
+      }
       trace("plan",await js("document.querySelector('#vaContext summary').innerText"))
       await snap("plan-native")
       await feed("结束对话。")
