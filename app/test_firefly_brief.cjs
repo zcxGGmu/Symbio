@@ -127,6 +127,7 @@ async function run(){
      const {mark}=await api('bookMarkSave',args)
      await api('reviewSave',{scene:'review',note:{topic:'reading',title:'潮位复盘',date:S.today,body:'需要进一步核实。',star:false,archived:false,rev:0}})
      await api('knowledgeAdd',{scene:'review',title:'潮位变化与温度',body:'练习区测试资料。'})
+     for(let i=0;i<8;i++)await api('save',{scene:'review',title:'潮位练习 '+i,step:S.scenes.review.steps[0],state:'进行中',fields:['','','','']})
      return {...args,id:mark.id,rev:mark.rev}
    })
    const local=calls.length
@@ -134,13 +135,13 @@ async function run(){
    await page.fill('#fbQuery','潮位')
    await act('lookup')
    await wait('#fbHits [data-kind=reference]')
-   assert.ok(!calls.slice(local).some(c=>['knowledgeList','bookOutcomes','reviewList'].includes(c.op)))
+   assert.ok(!calls.slice(local).some(c=>['knowledgeList','bookThoughts','reviewList'].includes(c.op)))
    for(const k of ['book','vault','note'])await page.check('[data-grant='+k+']')
    await act('lookup')
    for(const k of ['book','vault','note'])await wait('#fbHits [data-kind='+k+']')
    await shot('links')
    await page.evaluate(m=>api('bookMarkSave',{...m,thought:'已修订的练习想法'}),mark)
-   await click('#fbHits [data-kind=book]')
+   await act('draft','video')
    await wait('#fbStatus:has-text("变化")')
    await page.uncheck('[data-grant=book]')
    assert.equal(await page.locator('#fbHits button').count(),0)
@@ -150,6 +151,8 @@ async function run(){
    await wait('#title:visible')
    assert.match(await page.inputValue('#title'),/视频选题 · 潮位/)
    assert.doesNotMatch(await page.inputValue('#source'),/练习区测试资料/)
+   assert.match(await page.inputValue('#source'),/知识资料/)
+   assert.ok(!calls.some(c=>['bookOutcomes','knowledgeRead'].includes(c.op)))
    await page.evaluate(async()=>{dirty=false;await doAction('home')})
    await open()
    const before=calls.length

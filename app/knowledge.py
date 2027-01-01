@@ -478,6 +478,14 @@ def action(d):
     if op=='knowledgePage':
         import knowledge_pdf
         return knowledge_pdf.render(d)
+    if op=='knowledgeVerifySource':
+        # Source checks must not return the document or its linked review notes.
+        import knowledge_study
+        try:
+            item=knowledge_study.source(d,strict=True)
+            return dict(current=item['rev']==d['rev'])
+        except (ValueError,KeyError,TypeError,OSError):
+            return dict(current=False)
     if op=='knowledgeList':
         import knowledge_library,knowledge_organize
         try:order=knowledge_organize.orders()

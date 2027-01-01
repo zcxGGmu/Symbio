@@ -280,16 +280,11 @@ const FireflyBrief=(()=>{
    const d=new Date(us/1000)
    return new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,10)
  }
- async function material(kind,zone){
+ async function material(kind,zone,q){
    const query={scene:'review'}
    if(kind==='book'){
-     const [lib,marks]=await Promise.all(['bookLibrary','bookOutcomes'].map(op=>api(op,{scene:'read'},zone)))
-     const books=new Map(lib.items.filter(b=>!b.archived).map(b=>[b.version,b]))
-     return marks.links.filter(m=>books.has(m.version)&&['highlight','pageNote'].includes(m.kind)&&m.thought?.trim())
-       .map(m=>{
-         const b=books.get(m.version)
-         return {kind,row:{...m,editionRev:b.rev,book:b.book},title:b.title,detail:m.thought,date:dateOf(m.updated)}
-       })
+     const data=await api('bookThoughts',{scene:'read',q},zone)
+     return data.items.map(m=>({kind,row:m,title:m.title,detail:m.snippet,date:dateOf(m.updated),q,more:data.more}))
    }
    if(kind==='vault'){
      const data=await api('knowledgeList',query,zone)
@@ -314,19 +309,20 @@ const FireflyBrief=(()=>{
      <div class="fb-tools"><input id="fbQuery" aria-label="关联关键词" maxlength="48" placeholder="输入共同关键词，至少两个字" value="${html(link?.query||'')}">${button('lookup','按所选范围查找')}</div>
      <div class="fb-tools fb-terms">${terms.map(t=>button('term',html(t),t)).join('')}</div>
      <section id="fbHits">${!link?'':heading('含「'+html(link.query)+'」的记录',list.length+' 条 · '+kinds.size+' 个场景或资料库')+
+       (link.items.some(a=>a.more)?'<small>仅读取前 40 条匹配的读书想法。</small>':'')+
        (link.failed.length?empty(html(link.failed.join('、'))+' 读取失败，结果不完整。'):'')+
        (compare?'<p>判断与资料出现相同关键词。请比对前提、日期和证据，暂不判定结论是否改变。</p>':'')+
        (list.map(source).join('')||empty('当前授权范围内没有匹配项。'))+
        (kinds.size>=2?`<div class="fb-tools">${button('draft','起草研究任务','review')}${button('draft','起草视频选题','video')}${button('draft','起草灵感','inspiration')}</div>
-       <small>仅带入关键词及前八条本机来源编号。核对后自行保存。</small>`:'')}</section>`
+       <small>各场景优先取一条，仅带入关键词及最多八条本机来源编号。核对后自行保存。</small>`:'')}</section>`
  }
  async function lookup(x,query,grants,zone){
-   const data=await Promise.allSettled(grants.map(k=>material(k,zone)))
+   const data=await Promise.allSettled(grants.map(k=>material(k,zone,query)))
    const failed=grants.filter((k,i)=>data[i].status==='rejected').map(k=>catalogs[k])
    const items=data.flatMap(d=>d.value||[])
    const hits=[...x.tasks.map(t=>({kind:'task',row:t,scene:t.scene,title:t.title,detail:t.next||t.state})),
      ...x.s.memories.filter(m=>m.active).map(m=>({kind:'reference',row:m,scene:m.scene,title:m.topic,detail:m.rule})),...items]
-     .filter(a=>[a.title,a.detail,a.row.tags].some(v=>String(v||'').toLowerCase().includes(query.toLowerCase())))
+     .filter(a=>a.kind==='book'||[a.title,a.detail,a.row.tags].some(v=>String(v||'').toLowerCase().includes(query.toLowerCase())))
    return {query,grants,hits,items,failed}
  }
  async function verify(a,s,zone,cache){
@@ -334,11 +330,10 @@ const FireflyBrief=(()=>{
    if(kind==='task')return s.tasks.some(t=>!t.blocked&&t.id===r.id&&t.rev===r.rev)
    if(kind==='reference')return s.memories.some(m=>m.active&&m.id===r.id&&m.rev===r.rev)
    if(kind==='vault'){
-     const now=await api('knowledgeRead',{scene:'review',id:r.id},zone)
-     return available(now)&&now.id===r.id&&now.rev===r.rev&&now.version===r.version&&(now.epoch||1)===(r.epoch||1)&&
-       (now.versions[now.version-1].sources||[]).every(ref=>ref.current)
+     const {id,rev,version,epoch=1}=r
+     return (await api('knowledgeVerifySource',{scene:'review',id,rev,version,epoch},zone)).current
    }
-   cache[kind]??=await material(kind,zone)
+   cache[kind]??=await material(kind,zone,a.q)
    return cache[kind].some(({row:m})=>m.id===r.id&&m.rev===r.rev&&
      (kind!=='book'||m.version===r.version&&m.editionRev===r.editionRev))
  }
@@ -386,18 +381,24 @@ const FireflyBrief=(()=>{
        if(query.length<2)throw Error('请输入至少两个字。')
        const grants=[...root.querySelectorAll('[data-grant]:checked')].map(c=>c.dataset.grant)
        $('fbStatus').textContent='正在本机查找…'
-       const next=await lookup(x,query,grants,zone)
-       if(!valid()||query!==$('fbQuery').value.trim()||grants.join()!==[...root.querySelectorAll('[data-grant]:checked')].map(c=>c.dataset.grant).join())return
-       x.link=next;render();return
+       const same=()=>valid()&&query===$('fbQuery').value.trim()&&grants.join()===[...root.querySelectorAll('[data-grant]:checked')].map(c=>c.dataset.grant).join()
+       const state=await api('state',{},zone)
+       if(!same()||state.practice!==zone)return
+       const next=snapshot(state)
+       next.link=await lookup(next,query,grants,zone)
+       if(!same())return
+       x=next;render();return
      }
      const fresh=await api('state',{},zone)
      if(!valid()||fresh.practice!==zone)return
      if(action==='hit'||action==='draft'){
        const link=x.link,cache={}
        if(!link)return
-       const rows=action==='hit'?[link.hits[Number(key)]]:link.hits.slice(0,8)
+       const groups=new Map()
+       for(const a of link.hits)if(!groups.has(a.scene||a.kind))groups.set(a.scene||a.kind,a)
+       const rows=action==='hit'?[link.hits[Number(key)]]:[...new Set([...groups.values(),...link.hits])].slice(0,8)
        for(const a of rows){
-         if(!await verify(a,fresh,zone,cache))throw Error('关联来源已变化，请刷新后重新查找。')
+         if(!await verify(a,scopedState(fresh,preferences(zone)),zone,cache))throw Error('关联来源已变化，请刷新后重新查找。')
          if(!valid()||link!==x.link)return
        }
        S=fresh;applySceneOrder();close()
