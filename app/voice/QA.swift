@@ -263,6 +263,28 @@ extension SymbioVoice{
         _=await js("void doAction('home');true")
         await wait("document.querySelector('#vaDesk')?.dataset.phase==='idle'&&document.querySelector('.soul')?.dataset.pose==='ring'")
         trace("firefly","reading")
+        _=await js("""
+          if (practice) {
+            void (async()=>{
+              await api('knowledgeAdd',{scene:'review',title:'潮线观测',kind:'个人笔记',subject:'自然观察',
+                body:'清晨潮水退去后，鸟群集中在潮间带觅食。',question:'潮线如何影响觅食？',coverage:'摘要'},true)
+              await doAction('workspace','review')
+            })()
+          }
+          true
+          """)
+        await wait("!!document.querySelector('[data-rv=topic][data-value=knowledge]')")
+        _=await js("document.querySelector('[data-rv=topic][data-value=knowledge]').click();true")
+        await wait("document.querySelector('.fh-row')?.innerText.includes('潮线观测')")
+        await snap("vault-native")
+        _=await js("document.querySelector('.fh-row').click();true")
+        await wait("!!document.querySelector('.fh-study [data-kn=fhNext]')")
+        _=await js("document.querySelector('.fh-study [data-kn=fhNext]').click();true")
+        await wait("document.querySelectorAll('#fhNext [data-next]').length===4")
+        await snap("vault-actions-native")
+        _=await js("document.getElementById('cancel').click();void doAction('home');true")
+        await wait("document.querySelector('#vaDesk')?.dataset.phase==='idle'&&document.querySelector('.soul')?.dataset.pose==='ring'")
+        trace("firefly","knowledge")
       }
       trace("end",live.running,live.mic,await js("document.querySelector('.soul').dataset.pose"))
       NSApp.terminate(nil)
