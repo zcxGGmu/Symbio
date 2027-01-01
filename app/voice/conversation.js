@@ -218,7 +218,7 @@ async function answer(raw,authorizeScope=null){
  s.hubBrief=false
  if(/^(?:打开|查看|看看|进入|显示)?(?:我的)?(?:待处理中心|项目待办|项目变化|重排建议|待确认事项|项目提醒)$/.test(words)||
     /^(?:为什么这个项目还不能完成|这个项目卡在哪儿?|哪些项目需要复核|查看今天的变化)$/.test(words)){
-   if(unavailable())return disabled()
+   if(unavailable()&&!(document.documentElement.hasAttribute('data-helix')&&words.endsWith('待处理中心')))return disabled()
    end('请在待处理中心选择项目核对 · 麦克风关闭',true)
    Home.openProjects('changes')
    return

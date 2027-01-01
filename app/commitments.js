@@ -230,7 +230,9 @@ function mount(root,dialog,initial='projects'){
    if(!active())return
    if(result.revision!==data.revision)throw Error('项目状态有变，请刷新后核对。')
    inbox=result
-   show(body+'<div id="cmInbox">'+center.render(result,data)+'</div>')
+   const helix=document.documentElement.hasAttribute('data-helix')
+   show(body+(helix?HelixDesk.queuePanel():'')+'<div id="cmInbox">'+center.render(result,data)+'</div>')
+   if(helix)HelixDesk.mountQueue(dialog,leave)
  }
  function related(p){
    const editable=!['已完成','已归档'].includes(p.status)

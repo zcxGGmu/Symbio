@@ -88,7 +88,8 @@ const HomeAttention=(()=>{
        if(!current()||id!==seq||!quiet())return
        count.hidden=!report.count
        count.textContent=report.count?String(report.count):''
-       summary.textContent=(report.count?report.reasons.join(' · '):describe(report))+
+       const helix=document.documentElement.hasAttribute('data-helix')
+       summary.textContent=(helix?'项目 · ':'')+(report.count?report.reasons.join(' · '):describe(report))+
          (report.count&&report.partial?' · 部分关联不可用':'')
        next.textContent=report.replan?'建议重新规划':report.count?'查看影响':report.checkedAt.slice(11,16)+' 已检查'
      }catch{

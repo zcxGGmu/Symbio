@@ -542,6 +542,11 @@ async function doAction(a,k){
    dirty=false
  }
  switch(a){
+ case 'attention':
+   if(!leave())break
+   if(await flushWorkspace()==='saving'){toast('当前内容正在保存，请稍后再打开待处理中心。');break}
+   if(await sync({navigate:true})){scene=filter=keyword='';home();Home.openProjects('changes')}
+   break
  case 'runtime':await sync();await runtimePanel();break
  case 'toScene':if(leave()&&leaveWorkspace()){$('pop').close();scene=k;filter='';keyword='';home()}break
  case 'help':help();break
@@ -587,7 +592,9 @@ async function doAction(a,k){
  case 'reviewNote':if(leave()&&leaveWorkspace())await Review.locate({kind:'note',id:k});break
  case 'findBook':case 'findKnowledge':{
    const zone=practice
-   if(!leave()||await flushWorkspace()==='saving'||zone!==practice||!await sync({navigate:true}))break
+   if(!leave())break
+   if(await flushWorkspace()==='saving'){toast('当前内容正在保存，请稍后重新搜索。');break}
+   if(zone!==practice||!await sync({navigate:true}))break
    if(a==='findKnowledge')await Review.locate({kind:'knowledge',id:k})
    else{
      scene='read';filter=keyword='';home()

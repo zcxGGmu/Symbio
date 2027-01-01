@@ -72,6 +72,7 @@ function search({show,I,recent,recentTask,scenes,destinations,tools}){
    for(const [name,icon,sub,action] of [['新建任务','plus','选择工作场景','new'],['记录记忆','pen','添加长期偏好','addmem']]){
      if(hit(name,sub))add('操作',icon,name,sub,action)
    }
+   if(hit('待处理中心','逾期','待验收','今日复查'))add('操作','inbox','待处理中心','复查任务与查看待办','attention')
    for(const [key,[name,icon]] of Object.entries(tools)){
      if(hit(name,key==='mail'?'协作箱':''))add('操作',icon,name,'个人空间',key==='due'?'allDue':key==='help'?'help':'global',key)
    }
@@ -126,5 +127,72 @@ function search({show,I,recent,recentTask,scenes,destinations,tools}){
  modal.addEventListener('close',()=>{clearTimeout(timer);seq++},{once:true})
  refresh();input.focus()
 }
-return {search}
+function dueTasks(state){
+ const rows=state.tasks.filter(t=>progress(t)&&(t.state==='待验收'||t.due&&t.due<=state.today))
+ const group=[()=>true,t=>t.due&&t.due<state.today,t=>t.due===state.today,t=>t.state==='待验收']
+ rows.sort((a,b)=>(a.due||'9999').localeCompare(b.due||'9999'))
+ return group.map(fn=>rows.filter(fn))
+}
+function attentionLabel(){
+ if(!practice&&window.VoiceA?.sourceId())return ''
+ const [all,late,today,check]=dueTasks(S)
+ return '<span class="ff-due">'+(all.length?'任务 '+all.length+' 项':'暂无到期或待验收任务')+
+   (late.length?'　<b>逾期 '+late.length+'</b>':'')+(today.length?'　今日复查 '+today.length:'')+
+   (check.length?'　待验收 '+check.length:'')+'</span>'
+}
+function queuePanel(){
+ return '<section id="ffDue" aria-label="待办任务"><div role="status">正在核对本机任务…</div></section>'
+}
+// Own a snapshot for each dialog. A stale target can never open the wrong revision.
+function mountQueue(dialog,leave=()=>true){
+ const root=$('ffDue'),zone=practice
+ if(!root)return
+ const labels=['全部','已逾期','今日复查','待验收']
+ let groups,today,filter=0,request=0
+ const valid=n=>n===request&&practice===zone&&dialog.open&&root.isConnected&&view==='home'&&!scene
+ function draw(message=''){
+   const rows=groups[filter]
+   const full=!!root.closest('#commitments')
+   root.innerHTML='<div class="ff-due-title"><strong>需要处理的任务</strong>'+
+     (full?'':'<small>'+scope()+'</small><button data-due-refresh>刷新任务</button>')+'</div><div class="ff-due-tabs">'+
+     labels.map((label,i)=>'<button data-due-filter="'+i+'" aria-pressed="'+(filter===i)+'">'+label+
+       '<b>'+groups[i].length+'</b></button>').join('')+'</div>'+
+     '<div class="ff-due-list">'+(rows.length?rows.map((t,i)=>{
+       const due=t.due&&t.due<today?'已逾期':t.due===today?'今日复查':''
+       return '<button data-due-row="'+i+'"><span><b>'+html(t.title)+'</b><small>'+html(sc(t.scene)+' · '+t.step)+
+         '</small></span><span><em class="'+(due==='已逾期'?'ff-late':'')+'">'+
+         html([due,t.state==='待验收'?'待验收':''].filter(Boolean).join(' · '))+'</em><small>'+
+         html(t.due||'未设复查日')+'</small></span><i aria-hidden="true">↗</i></button>'
+     }).join(''):'<p>当前没有'+(filter?labels[filter]:'需要处理的')+'任务。</p>')+
+     '</div><div role="status">'+html(message)+'</div>'
+ }
+ async function refresh(target){
+   const n=++request
+   try{
+     const state=await api('state',{},zone)
+     if(!valid(n)||state.practice!==zone)return
+     groups=dueTasks(state);today=state.today
+     if(!target)return draw()
+     if(!groups[0].some(t=>t.id===target.id&&t.scene===target.scene&&t.rev===target.rev)){
+       draw('这项任务已有变化，已刷新列表，请重新选择。')
+       return
+     }
+     if(!leave())return
+     S=state;applySceneOrder()
+     Hub.openRecord(dialog,target)
+   }catch(e){
+     if(valid(n))root.innerHTML='<div role="alert">'+html(e.message)+'</div><button data-due-refresh>重新核对</button>'
+   }
+ }
+ root.onclick=e=>{
+   const b=e.target.closest('button')
+   if(!b||!valid(request))return
+   if(b.hasAttribute('data-due-filter')){
+     request++;filter=Number(b.dataset.dueFilter);draw()
+     root.querySelector('[aria-pressed=true]').focus({preventScroll:true})
+   }else refresh(b.hasAttribute('data-due-row')?groups[filter][Number(b.dataset.dueRow)]:null)
+ }
+ refresh()
+}
+return {search,attentionLabel,queuePanel,mountQueue}
 })()

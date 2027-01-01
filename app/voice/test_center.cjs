@@ -6,7 +6,8 @@ const path=require('node:path')
 async function run(){
  const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||undefined})
  const page=await browser.newPage({viewport:{width:1440,height:900}})
- page.setDefaultTimeout(5500)
+ page.setDefaultTimeout(11000)
+ page.on('requestfailed',r=>console.error(r.postDataJSON()?.op,r.failure()?.errorText))
  const origin='http://127.0.0.1:'+Number(process.argv[2])
  const errors=[],calls=[]
  page.on('pageerror',e=>{errors.push(e.message);console.error(e.message)})
@@ -99,11 +100,52 @@ async function run(){
    await key('Enter')
    await wait('#pop[open]')
    await key('Escape')
+   await page.evaluate(async()=>{
+     for(const [title,scene,state,due] of [['核对书稿中的日期','read','待验收','2025-01-01'],
+       ['补一份观察记录','review','进行中',S.today],['确认剪辑版本','video','待验收','']]){
+       await api('save',{title,scene,state,due,fields:['练习资料','','',''],text:'待核对的样例',step:S.scenes[scene].steps[0]})
+     }
+     await sync();home()
+   })
+   await wait('#hAttention .ff-due:has-text("任务 4 项")')
+   await click('#hAttention')
+   await wait('#ffDue [data-due-row]')
+   assert.equal(await page.locator('[data-due-row]').count(),4)
+   await wait('#cmInbox')
+   await shot('inbox')
+   await click('[data-due-filter="1"]')
+   assert.equal(await page.locator('[data-due-row]').count(),2)
+   await click('[data-due-filter="3"]')
+   assert.equal(await page.locator('[data-due-row]').count(),2)
+   await click('[data-due-filter="2"]')
+   assert.equal(await page.locator('[data-due-row]').count(),1)
+   await page.evaluate(async()=>{
+     const item=S.tasks.find(t=>t.title==='补一份观察记录')
+     await api('save',{...item,title:'补充观察记录的来源'})
+   })
+   await click('[data-due-row]')
+   await wait('#ffDue [role=status]:has-text("已有变化")')
+   await click('[data-due-row]')
+   await wait('#title')
+   assert.equal(await page.inputValue('#title'),'补充观察记录的来源')
+   await back()
+   await page.evaluate(()=>{S.hubAccess='off';home()})
+   const projectCalls=calls.filter(op=>op.startsWith('hubProjectOpen')).length
+   await click('#ffAttention')
+   await wait('#ffDue [data-due-row]')
+   assert.equal(await page.locator('#cmInbox').count(),0)
+   assert.equal(calls.filter(op=>op.startsWith('hubProjectOpen')).length,projectCalls)
+   await key('Escape')
+   await find('待处理中心')
+   await click('[data-act=attention]')
+   await wait('#ffDue [data-due-row]')
+   await key('Escape')
+   console.log('OK: task grouping, safe version checks, project inbox and local-only access')
    assert.equal(calls.includes('voiceSend'),false)
    assert.deepEqual(errors,[])
    console.log('OK: isolated local search, filters, keyboard selection, stale replies, books, annotations, notes, knowledge and shortcuts')
  }catch(e){
-   console.error(calls.slice(-16))
+   console.error(calls.slice(-24),await page.locator('#notice,#knPage').allTextContents())
    await shot('failure')
    throw e
  }finally{await browser.close()}

@@ -18,7 +18,9 @@ def run(preview=False, smoke=False, *, handler=server.Local, client=None, scene_
     if scene_reads and client and client.name == 'test_center.cjs':
         extra.update({'bookLibrary', 'bookThoughts', 'bookImportPreview', 'bookImport', 'bookProgressSave',
                       'bookMarkSave', 'reviewSave', 'knowledgeAdd', 'knowledgeList', 'knowledgeEnter',
-                      'knowledgeRead', 'knowledgeStatus'})
+                      'knowledgeRead', 'knowledgeStatus', 'knowledgeTaskList', 'knowledgePlanList',
+                      'hubProjectOpen', 'hubChanges',
+                      'hubProjectClose', 'hubProjectList'})
 
     def limited_action(data):
         if data.get('op') in ('state', 'hubAttention') or (data.get('practice') is True and data.get('op') in {

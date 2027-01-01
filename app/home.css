@@ -128,6 +128,7 @@
 #shome .happ .hbody .hrow .hlabel svg{color:var(--hue);width:17px;height:17px}
 #shome .happ .hempty{display:grid;min-height:138px;padding:20px 0;gap:8px;text-align:center;place-content:center;justify-items:center;color:var(--mutedH)}
 #shome .happ .hempty>.ic{width:28px;height:28px;color:var(--jadeH)}
+#shome #ffAttention,#shome .ff-due{display:none}
 #shome #hmodal .hrow[data-move]{cursor:grab}
 #shome #hmodal .hrow[data-over=true]{border-top:2px solid var(--jadeH);background:var(--altH)}
 #shome .happ .hhead>.hi{width:26px;height:28px}

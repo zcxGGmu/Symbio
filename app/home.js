@@ -559,9 +559,10 @@ function dashboard(){
   </div>
  </section>`}
  ${full?`<button type="button" id="hAttention" data-home="changes" aria-haspopup="dialog">
-   ${I('inbox')}<strong>待处理中心</strong><span class="haCount" hidden></span>
+   ${I('inbox')}<strong>待处理中心</strong>${HelixDesk.attentionLabel()}<span class="haCount" hidden></span>
    <span class="haSummary">核对本机项目变化</span><span class="haNext"></span>${I('right')}
- </button>`:''}
+ </button>`:local('changes',I('inbox')+'<strong>待处理中心</strong>'+
+    (HelixDesk.attentionLabel()||'本机任务需单独打开')+space+I('right'),'ff-attention','','','id="ffAttention" aria-haspopup="dialog"')}
  <section class="hsection">${heading(I('clock')+(ids.length?'继续工作':'快速开始'),more)}
   <div id="hresume" class="hresume${Settings.get('layout')==='list'?' hlist':''}">${cards.map(historyItem).join('')}</div>
  </section>
@@ -620,6 +621,15 @@ function show(title,ic,body){
 }
 function openProjects(tab='projects'){
  if(!S||view!=='home'||scene||document.querySelector('dialog[open]'))return
+ if(tab==='changes'&&S.hubAccess!=='full'&&document.documentElement.hasAttribute('data-helix')){
+   const linked=!practice&&window.VoiceA?.sourceId()
+   show('待处理中心','inbox',linked?'<button class="hbtn" id="ffLocal">打开语音版本机库</button>':HelixDesk.queuePanel())
+   if(linked)$('ffLocal').onclick=()=>{
+     $('ffLocal').outerHTML=HelixDesk.queuePanel();HelixDesk.mountQueue($('hmodal'))
+   }
+   else HelixDesk.mountQueue($('hmodal'))
+   return
+ }
  if(S.hubAccess==='readonly'&&tab==='projects'){
    show('项目只读查看','tasks','<div id="commitments"></div>')
    Commitments.inspect($('commitments'),$('hmodal'))
