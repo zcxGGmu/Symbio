@@ -57,8 +57,8 @@ class Tools:
                     return {}
                 if 'plan' in job:
                     return dict(plan=job['plan'])
-                if 'step' in job:
-                    return dict(step=job['step'])
+                if 'stages' in job:
+                    return dict(step=job['stages'][-1], stages=job['stages'][:])
                 partial = job['partial']
                 return dict(partial='' if partial.lstrip().startswith(('{', '[', '`', '~', '<')) else partial)
             if key in self.jobs or len(self.jobs) >= 4:
@@ -73,7 +73,10 @@ class Tools:
 
         def status(step):
             with self.lock:
-                job['step'] = step
+                # Only the fixed stage labels emitted by study.run. No queries,
+                # excerpts, URLs or model responses enter the progress channel.
+                if not cancel.is_set():
+                    job.setdefault('stages', []).append(step)
 
         def plan_progress(done, total):
             # Counts only. Results stay private until all validation has succeeded.
@@ -82,7 +85,12 @@ class Tools:
 
         try:
             if op in ('voiceStudyPreview', 'voiceStudyRun'):
-                return self.studies.handle(data, cancel, status)
+                result = self.studies.handle(data, cancel, status)
+                if op == 'voiceStudyRun':
+                    if cancel.is_set():
+                        raise ValueError('本轮研究已取消。')
+                    result['stages'] = job['stages'][:]
+                return result
             if op in ('voiceTaskPreview', 'voiceTaskSave') and self.source:
                 return self.source.task(data)
             if op == 'voicePlan':

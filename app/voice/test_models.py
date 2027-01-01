@@ -402,6 +402,11 @@ class VoiceModels(unittest.TestCase):
                 send.assert_not_called()
                 result = self.call('StudyRun', ticket=view['ticket'])
                 self.assertEqual(result['rounds'], len(commands))
+                stages = ['检索公开资料', '第 1 轮 · 选择公开原文', '读取第 1 篇公开原文', '第 2 轮 · 对照已读资料']
+                if backend == 'codex':
+                    stages.extend(['读取第 2 篇公开原文', '第 3 轮 · 对照已读资料'])
+                self.assertEqual(result['stages'], stages)
+                self.assertEqual(self.call('Progress'), {})
                 self.assertEqual(fetch.call_count, len(commands))
                 self.assertEqual(result['sources'][0]['url'], 'https://example.org/2')
                 self.assertIn('新闻正文2', send.call_args_list[1].args[1])
@@ -442,8 +447,13 @@ class VoiceModels(unittest.TestCase):
         self.base.update(topic='海岸', range='all')
         hit = dict(url='https://example.org/1', title='海岸', date='今天', host='example.org')
         def respond(*args):
-            self.assertIn('选择公开原文', self.call('Progress')['step'])
+            report = self.call('Progress')
+            self.assertEqual(report['stages'], ['检索公开资料', '第 1 轮 · 选择公开原文'])
+            self.assertEqual(report['step'], report['stages'][-1])
+            self.assertEqual(self.call('Progress', practice=False), {})
+            self.assertEqual(self.call('Progress', request='b'*32), {})
             self.call('Cancel')
+            self.assertEqual(self.call('Progress'), {})
             return '{"read":"W1"}'
         ticket = self.call('StudyPreview')['ticket']
         with patch('voice.research.run', return_value=dict(rows=[hit])) as fetch, patch.object(
