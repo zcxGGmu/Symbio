@@ -487,6 +487,7 @@ function follow(where){
  observer.disconnect()
  Observation.mount(dashboard?$('hobserve'):null,practice,show)
  HomeAttention.mount(dashboard?$('hAttention'):null,practice)
+ if($('ftOpen'))$('ftOpen').hidden=!dashboard
  HelixDesk.watchDashboard(dashboard?$('hcontent'):null,refreshSummary)
  watchLanding()
  if(dashboard&&$('hlake')){
@@ -661,6 +662,12 @@ function show(title,ic,body){
   ${mini('close','close','关闭')}</div><div class="hbody">${body}</div></section>`
  if(!dialog.open)dialog.showModal()
 }
+function openTeam(goal=''){
+ if(!S||view!=='home'||scene||!document.documentElement.hasAttribute('data-helix')||document.querySelector('dialog[open]'))return
+ if($('vaDesk')&&$('vaDesk').dataset.phase!=='idle'){toast('请先结束对话，再打开协作台。');return}
+ show('流萤协作台','layers','<div id="ftDesk"></div>')
+ FireflyTeam.mount($('ftDesk'),goal)
+}
 function openBrief(tab){
  if(!S||view!=='home'||scene||!document.documentElement.hasAttribute('data-helix')||document.querySelector('dialog[open]'))return
  show('每日简报','calendar','<div id="fbBrief"></div>')
@@ -802,6 +809,7 @@ function handle(button){
  case 'close':$('hmodal').close();break
  case 'theme':Appearance.toggle();break
  case 'personal':personal();break
+ case 'team':openTeam();break
  case 'brief':openBrief(key);break
  case 'hub':openHub();break
  case 'changes':openProjects('changes');break
@@ -898,5 +906,5 @@ function mount(){
  new MutationObserver(refreshMotion).observe(document.documentElement,{attributes:true,attributeFilter:['class']})
  theme()
 }
-return {mount,dashboard,follow,navigation,prepare,dismissRail,openHub,openProjects,openBrief}
+return {mount,dashboard,follow,navigation,prepare,dismissRail,openHub,openProjects,openBrief,openTeam}
 })()

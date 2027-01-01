@@ -339,6 +339,13 @@ def action(d):
         return dict(prompt=prompt, **engine.preview(prompt,context))
     if op == 'teamStep':
         return run_step(d)
+    if op == 'teamPause':
+        # A close can race with a completed sibling. Stop this wave only, never a later resumption.
+        with desk.LOCK:
+            run = load(d['id'])
+            if run['phase']=='running' and run['wave']==d['wave']:
+                run = control(dict(id=run['id'],rev=run['rev'],command='pause'))
+        return summary(run)
     if op == 'teamControl':
         with desk.LOCK:
             run = control(d)

@@ -1,0 +1,61 @@
+/* Firefly team desk, contained within the home dialog. */
+#shome #hmainbar .ft-heading{display:contents}
+[data-helix] #shome[data-rail] #hmainbar .ft-heading{display:flex;align-items:center;gap:16px;min-width:0}
+#shome #hmainbar #ftOpen{display:none}
+[data-helix] #shome #hmainbar #ftOpen:not([hidden]){display:inline-flex;align-items:center;gap:7px;font-size:var(--fs-13);color:var(--lh-active);padding:6px 11px;border-radius:9px;border:1px solid var(--lh-line);white-space:nowrap}
+#shome #hmainbar #ftOpen:before{content:'';height:6px;width:6px;border-radius:50%;background:var(--lh-active);box-shadow:0 0 10px var(--lh-active)}
+#shome #hmainbar #ftOpen:hover{background:var(--lh-layer)}
+#shome #hmodal:has(#ftDesk){width:min(1130px,95vw);max-width:95vw;border:1px solid var(--lh-line);background:var(--lh-panel);color:var(--lh-text)}
+#shome #hmodal:has(#ftDesk) .hbody{padding:0;overflow:hidden;display:flex}
+#shome #ftDesk{display:flex;width:100%;height:min(755px,calc(90dvh - 60px));color:var(--lh-body);font-size:var(--fs-14);line-height:1.6;overflow-wrap:anywhere;min-width:0}
+#shome #ftDesk [hidden]{display:none!important}
+#shome #ftDesk aside{background:var(--lh-field);border-right:1px solid var(--lh-rule);width:clamp(165px,18vw,223px);overflow:auto;padding:17px 12px}
+#shome #ftDesk .ft-body{padding:20px clamp(16px,2vw,28px) 32px;overflow:auto;min-width:0;flex:1}
+#shome #ftDesk :is(h2,h3,p,pre){margin:0}
+#shome #ftDesk h2{font-size:var(--fs-22,22px);line-height:1.4;margin:6px 0;color:var(--lh-text);font-weight:600}
+#shome #ftDesk h3{font-size:var(--fs-14);margin:20px 0 8px}
+#shome #ftDesk small{display:block;font-size:var(--fs-12);font-weight:400;color:var(--lh-dim);line-height:1.6}
+#shome #ftDesk header{padding:20px 22px;background:var(--lh-surface);border-radius:15px;position:relative;overflow:hidden;isolation:isolate}
+#shome #ftDesk header small{color:var(--lh-active)}
+#shome #ftDesk header svg{color:var(--lh-active);height:100%;width:39%;position:absolute;z-index:-1;right:3%;top:0}
+#shome #ftDesk button{display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:7px 12px;background:var(--lh-field);border:1px solid var(--lh-line);border-radius:9px;color:var(--lh-body);font-size:var(--fs-13);cursor:pointer;line-height:1.5}
+#shome #ftDesk button.ft-primary{background:var(--lh-active);color:var(--lh-on);border-color:transparent;font-weight:600}
+#shome #ftDesk button.ft-danger{color:var(--lh-warm)}
+#shome #ftDesk button:is(:hover,:focus-visible){background:var(--lh-layer);color:var(--lh-ice);border-color:var(--lh-ice)}
+#shome #ftDesk aside button{width:100%}
+#shome #ftDesk #ftList button{display:block;text-align:left;margin-bottom:5px;padding:11px;border-color:transparent}
+#shome #ftDesk #ftList button b{font-weight:500;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;margin-bottom:5px}
+#shome #ftDesk #ftList button.ft-active{background:var(--lh-current);color:var(--lh-active)}
+#shome #ftDesk :is(textarea,input:not([type=checkbox]),select){box-sizing:border-box;width:100%;min-width:0;padding:10px 12px;background:var(--lh-field);color:var(--lh-text);border:1px solid var(--lh-line);border-radius:9px;font:inherit;resize:vertical}
+#shome #ftDesk .ft-field{display:grid;gap:8px;margin-top:20px}
+#shome #ftDesk .ft-split{display:grid;grid-template-columns:1.4fr 1fr;gap:22px;align-items:start}
+#shome #ftDesk .ft-tools,#shome #ftDesk .ft-line{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:12px 0}
+#shome #ftDesk .ft-line{justify-content:space-between;margin:0 0 5px}
+#shome #ftDesk .ft-choice{display:inline-flex;align-items:center;gap:7px;cursor:pointer;font-size:var(--fs-13);border:1px solid var(--lh-rule);padding:6px 10px;border-radius:8px}
+#shome #ftDesk .ft-choice:has(:checked){background:var(--lh-current);color:var(--lh-active);border-color:var(--lh-line)}
+#shome #ftDesk input[type=checkbox]{appearance:auto;width:15px;height:15px;accent-color:var(--lh-active)}
+#shome #ftDesk .ft-note{padding:13px 16px;background:var(--lh-layer);border-radius:11px;margin:16px 0}
+#shome #ftDesk .ft-note .ft-tools:last-child{margin-bottom:0}
+#shome #ftDesk :is(.ft-error,#ftError:not(:empty)){color:var(--lh-warm);padding:10px 12px;margin:12px 0;border-radius:8px;background:var(--lh-field)}
+#shome #ftDesk #ftError:not(:empty){position:sticky;top:0;z-index:1;border:1px solid var(--lh-warm)}
+#shome #ftDesk .ft-graph{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:clamp(10px,1.6vw,24px);margin:20px 0;padding:17px;border:1px solid var(--lh-rule);border-radius:14px;background:radial-gradient(var(--lh-rule) .7px,transparent .9px) 0 0/14px 14px,var(--lh-field)}
+#shome #ftDesk .ft-graph section{position:relative;align-self:center;min-width:0}
+#shome #ftDesk .ft-graph section:not(:last-child):after{content:'→';position:absolute;left:100%;width:clamp(10px,1.6vw,24px);text-align:center;top:50%;color:var(--lh-ice)}
+#shome #ftDesk .ft-graph button{width:100%;margin-top:8px;padding:9px 7px;align-items:start;flex-direction:column;gap:3px;background:var(--lh-panel)}
+#shome #ftDesk .ft-graph button b{font-weight:500}
+#shome #ftDesk .ft-graph button[aria-pressed=true]{border-color:var(--lh-active);background:var(--lh-current)}
+#shome #ftDesk .ft-graph [data-state=done] small{color:var(--lh-active)}
+#shome #ftDesk .ft-graph [data-state=running] small{color:var(--lh-ice)}
+#shome #ftDesk .ft-graph [data-state=failed] small{color:var(--lh-warm)}
+#shome #ftDesk progress{height:8px;max-width:40%;accent-color:var(--lh-active)}
+#shome #ftDesk article{padding:16px;border:1px solid var(--lh-rule);border-radius:13px}
+#shome #ftDesk pre{font:inherit;font-size:var(--fs-14);line-height:1.8;white-space:pre-wrap;overflow-wrap:anywhere;margin:12px 0 0;user-select:text;-webkit-user-select:text}
+#shome #ftDesk details{margin-top:16px}
+#shome #ftDesk summary{cursor:pointer;color:var(--lh-ice)}
+#shome #ftDesk .ft-log{display:flex;gap:16px;font-size:var(--fs-13);padding:8px 0;border-bottom:1px solid var(--lh-rule)}
+@media(max-width:980px){
+ #shome #ftDesk .ft-graph{padding:10px}
+ #shome #ftDesk .ft-graph button{font-size:12px}
+ #shome #ftDesk .ft-split{grid-template-columns:1fr;gap:0}
+ #shome #ftDesk header svg{width:29%}
+}

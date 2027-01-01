@@ -15,6 +15,9 @@ import server
 def run(preview=False, smoke=False, *, handler=server.Local, client=None, scene_reads=False):
     original = desk.action
     extra = {'makerProfileGet', 'reviewList', 'bookOpen', 'aiPanelOpen', 'investStore'} if scene_reads else set()
+    if client and client.name == 'test_firefly_team.cjs':
+        extra.update({'teamPlan', 'teamCreate', 'teamOpen', 'teamList', 'teamRevise', 'teamStep', 'teamControl',
+                      'knowledgeAdd', 'aiPanelOpen', 'teamPause', 'teamModels', 'teamPreview'})
     if client and client.name == 'test_firefly_brief.cjs':
         extra.update({'acceptedToday', 'bookThoughtsToday'})
         extra.update({'hubProjectOpen', 'hubProjectClose', 'hubProjectList', 'hubPlanPreview',
@@ -32,6 +35,8 @@ def run(preview=False, smoke=False, *, handler=server.Local, client=None, scene_
                       'hubProjectClose', 'hubProjectList'})
 
     def limited_action(data):
+        if client and client.name == 'test_firefly_team.cjs' and data.get('op') == 'teamList':
+            return original(data)
         if data.get('op') in ('state', 'hubAttention') or (data.get('practice') is True and data.get('op') in {
                 'save', 'observationList', 'propose', 'decide', 'boardOpen', 'boardSave'} | extra):
             return original(data)
@@ -60,6 +65,7 @@ if __name__ == '__main__':
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument('--preview', action='store_true', help='Open an isolated interactive practice window')
     mode.add_argument('--smoke', action='store_true', help='Check preview with real timers, then close')
+    mode.add_argument('--team', dest='client', action='store_const', const=Path(__file__).with_name('test_firefly_team.cjs'))
     mode.add_argument('--brief', dest='client', action='store_const', const=Path(__file__).with_name('test_firefly_brief.cjs'))
     mode.add_argument('--memory', dest='client', action='store_const', const=Path(__file__).with_name('test_firefly_memory.cjs'))
     args = parser.parse_args()
