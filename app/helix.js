@@ -143,9 +143,10 @@ function dueTasks(state){
 function attentionLabel(){
  if(!practice&&window.VoiceA?.sourceId())return ''
  const [all,late,today,check]=dueTasks(S)
+ const memories=active()?FireflyMemory.dueCount(S):0
  return '<span class="ff-due">'+(all.length?'任务 '+all.length+' 项':'暂无到期或待验收任务')+
    (late.length?'　<b>逾期 '+late.length+'</b>':'')+(today.length?'　今日复查 '+today.length:'')+
-   (check.length?'　待验收 '+check.length:'')+'</span>'
+   (check.length?'　待验收 '+check.length:'')+(memories?'　<b>记忆回看 '+memories+'</b>':'')+'</span>'
 }
 function queuePanel(){
  return '<section id="ffDue" aria-label="待办任务"><div role="status">正在核对本机任务…</div></section>'
@@ -155,12 +156,13 @@ function mountQueue(dialog,leave=()=>true){
  const root=$('ffDue'),zone=practice
  if(!root)return
  const labels=['全部','已逾期','今日复查','待验收']
- let groups,today,filter=0,request=0
+ let groups,today,memories,filter=0,request=0
  const valid=n=>n===request&&practice===zone&&dialog.open&&root.isConnected&&view==='home'&&!scene
  function draw(message=''){
    const rows=groups[filter]
    const full=!!root.closest('#commitments')
-   root.innerHTML='<div class="ff-due-title"><strong>需要处理的任务</strong>'+
+   root.innerHTML=(memories?'<button id="ffRevisit">记忆回看 · '+memories+' 条　查看安排 ↗</button>':'')+
+     '<div class="ff-due-title"><strong>需要处理的任务</strong>'+
      (full?'':'<small>'+scope()+'</small><button data-due-refresh>刷新任务</button>')+'</div><div class="ff-due-tabs">'+
      labels.map((label,i)=>'<button data-due-filter="'+i+'" aria-pressed="'+(filter===i)+'">'+label+
        '<b>'+groups[i].length+'</b></button>').join('')+'</div>'+
@@ -178,8 +180,14 @@ function mountQueue(dialog,leave=()=>true){
    try{
      const state=await api('state',{},zone)
      if(!valid(n)||state.practice!==zone)return
-     groups=dueTasks(state);today=state.today
+     groups=dueTasks(state);today=state.today;memories=FireflyMemory.dueCount(state)
      if(!target)return draw()
+     if(target==='revisit'){
+       if(!memories)return draw('回看安排已更新，当前没有到期记忆。')
+       if(!leave())return
+       S=state;applySceneOrder()
+       return FireflyMemory.open('',true)
+     }
      if(!groups[0].some(t=>t.id===target.id&&t.scene===target.scene&&t.rev===target.rev)){
        draw('这项任务已有变化，已刷新列表，请重新选择。')
        return
@@ -197,7 +205,8 @@ function mountQueue(dialog,leave=()=>true){
    if(b.hasAttribute('data-due-filter')){
      request++;filter=Number(b.dataset.dueFilter);draw()
      root.querySelector('[aria-pressed=true]').focus({preventScroll:true})
-   }else refresh(b.hasAttribute('data-due-row')?groups[filter][Number(b.dataset.dueRow)]:null)
+   }else if(b.id==='ffRevisit')refresh('revisit')
+   else refresh(b.hasAttribute('data-due-row')?groups[filter][Number(b.dataset.dueRow)]:null)
  }
  refresh()
 }
@@ -217,7 +226,7 @@ function watchDashboard(root,render){
    clearTimeout(timer)
    if(current()&&!document.hidden)timer=setTimeout(check,wait)
  }
- const version=state=>JSON.stringify([state.today,state.patterns.length,state.votes.length,state.tasks.map(t=>[t.id,t.rev,t.blocked]),
+ const version=state=>JSON.stringify([state.today,FireflyMemory.dueCount(state),state.patterns.length,state.votes.length,state.tasks.map(t=>[t.id,t.rev,t.blocked]),
    state.memories.map(m=>[m.id,m.rev,m.effective]),state.letters.map(h=>[h.id,h.rev,h.effective])])
  // Some dialogs call sync() without rebuilding the underlying dashboard.
  let displayed=version(S)
@@ -237,6 +246,7 @@ function watchDashboard(root,render){
    finally{if(id===seq)queue(60000)}
  }
  function wake(){seq++;queue(180)}
+ window.addEventListener('storage',e=>{if(e.key===null||e.key.startsWith(FireflyMemory.prefix))wake()},{signal})
  for(const event of ['focus','pageshow','symbio-interface'])window.addEventListener(event,wake,{signal})
  for(const event of ['visibilitychange','close'])document.addEventListener(event,wake,{signal,capture:true})
  document.addEventListener('focusout',e=>{

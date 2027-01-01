@@ -48,6 +48,16 @@
 #fmDetail .fm-actions{margin-top:15px}
 #fmDesk .fm-empty{display:grid;place-items:center;align-content:center;text-align:center;min-height:95%;color:var(--lh-dim);gap:14px}
 #fmDesk .fm-empty svg{color:var(--lh-active)}
+#main #fmDesk #fmSchedule[aria-pressed=true]{color:var(--lh-active);background:var(--lh-current);border-color:currentColor}
+#fmDesk .fm-reminder{
+ display:flex;align-items:center;flex-wrap:wrap;gap:7px 10px;margin-top:17px;
+ background:var(--lh-field);border:var(--fm-edge);border-radius:10px;padding:10px 12px;font-size:var(--fs-13)
+}
+#fmDesk .fm-reminder span{display:flex;align-items:center;gap:8px;margin-right:auto;color:var(--lh-active)}
+#main #fmDesk .fm-reminder button{padding:4px 9px;font-size:var(--fs-13)}
+#fmDesk .fm-reminder p{width:100%;color:var(--lh-text);font-size:var(--fs-14);padding:4px 0}
+#fmDesk .fm-reminder small:empty{display:none}
+#shome #hmodal #ffDue #ffRevisit{color:var(--lh-active);background:var(--lh-current);border:1px solid var(--lh-line);margin-bottom:14px;padding:10px 16px;width:100%;border-radius:8px}
 @container (max-width:900px){
  #main #fmDesk .fm-groups button{padding:10px 8px;font-size:var(--fs-13);gap:5px}
  #fmDesk #fmDetail{padding:18px}
