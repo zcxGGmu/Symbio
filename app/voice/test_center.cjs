@@ -202,6 +202,19 @@ async function run(){
    const ask=async text=>{await page.fill('#vaText',text);await page.press('#vaText','Enter')}
    const start=calls.length
    await page.evaluate(()=>{window.bridgeCalls=[]})
+   await ask('流萤，请发起团队协作，研究潮汐，准备一期视频选题')
+   await wait('#ftGoal')
+   await wait('#vaDesk[data-phase=idle]')
+   assert.equal(await page.inputValue('#ftGoal'),'研究潮汐，准备一期视频选题')
+   assert.deepEqual(calls.slice(start).filter(op=>op.startsWith('team')),['teamList'])
+   await page.keyboard.press('Escape')
+   const request='帮我研究个人 AI Agent 的技术发展，结合知识库和读书想法，整理研究报告，并准备一期视频选题。'
+   await ask('流萤，'+request)
+   await wait('#ftGoal')
+   assert.equal(await page.inputValue('#ftGoal'),request)
+   assert.equal(await page.locator('[name=ftSource]:checked').count(),0)
+   assert.deepEqual(calls.slice(start).filter(op=>op.startsWith('team')),['teamList','teamList'])
+   await page.keyboard.press('Escape')
    await ask('打开每日简报')
    await wait('#fbBrief nav')
    await wait('#vaDesk[data-phase=idle]')

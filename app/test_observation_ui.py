@@ -15,6 +15,8 @@ import server
 def run(preview=False, smoke=False, *, handler=server.Local, client=None, scene_reads=False):
     original = desk.action
     extra = {'makerProfileGet', 'reviewList', 'bookOpen', 'aiPanelOpen', 'investStore'} if scene_reads else set()
+    if client and client.name in ('test_firefly_brief.cjs', 'test_helix.cjs', 'test_center.cjs'):
+        extra.add('teamList')
     if client and client.name == 'test_firefly_team.cjs':
         extra.update({'teamPlan', 'teamCreate', 'teamOpen', 'teamList', 'teamRevise', 'teamStep', 'teamControl',
                       'knowledgeAdd', 'aiPanelOpen', 'teamPause', 'teamModels', 'teamPreview', 'teamExport'})

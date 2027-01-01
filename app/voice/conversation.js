@@ -237,6 +237,16 @@ async function answer(raw,authorizeScope=null){
  s.hubBrief=false
  const repeatDaily=s.dailyBrief&&actionOf(text,false)==='repeat'
  s.dailyBrief=false
+ const team=text.match(/^(?:流萤[，,、\s]*)?(?:请)?(?:帮我)?(?:打开(?:流萤)?协作台|(?:发起|开始|新建)(?:团队|多\s*agent)\s*协作|组织多个\s*agent(?:协作)?)[，,。！？、：:\s]*(.*)$/iu)
+ const research=text.replace(/^流萤[，,、\s]*/u,'')
+ const bundle=/^(?:请)?(?:帮我|给我)?(?:研究|调研|分析|梳理)/u.test(research)&&
+   /(?:报告|简报)/u.test(research)&&/(?:并|再|同时|然后)(?:且)?(?:帮我)?(?:准备|策划|整理|写|做|生成|给出).{0,10}(?:视频选题|视频脚本|口播稿)/u.test(research)
+ if((team||bundle)&&document.documentElement.hasAttribute('data-helix')){
+   if(!desk.current()||s.zone!==practice||document.hidden||document.querySelector('dialog[open]'))
+     return end('请返回当前资料区的首页核对协作。',true)
+   end('请核对目标和分工 · 麦克风关闭',true)
+   return Home.openTeam(team?team[1].trim():research)
+ }
  if(document.documentElement.hasAttribute('data-helix')&&(repeatDaily||/^(?:播报|朗读|读一下)(?:我的)?(?:今天的?|今日|每日|早间)简报$/.test(words))){
    if(desk.source||!desk.current()||s.zone!==practice||document.hidden||document.querySelector('dialog[open]'))
      return end('请返回本机资料区的首页核对简报。',true)

@@ -315,6 +315,7 @@ const FireflyBrief=(()=>{
        (link.failed.length?empty(html(link.failed.join('、'))+' 读取失败，结果不完整。'):'')+
        (compare?'<p>判断与资料出现相同关键词。请比对前提、日期和证据，暂不判定结论是否改变。</p>':'')+
        (list.map(source).join('')||empty('当前授权范围内没有匹配项。'))+
+       (list.length?'<div class="fb-tools">'+button('team','发起团队协作')+'<small>只带入关键词，资料范围需重新选择。</small></div>':'')+
        (kinds.size>=2?`<div class="fb-tools">${button('draft','起草研究任务','review')}${button('draft','起草视频选题','video')}${button('draft','起草灵感','inspiration')}</div>
        <small>各场景优先取一条，仅带入关键词及最多八条本机来源编号。核对后自行保存。</small>`:'')}</section>`
  }
@@ -510,6 +511,13 @@ const FireflyBrief=(()=>{
        next.link=await lookup(next,query,grants,zone)
        if(!same())return
        x=next;render();return
+     }
+     if(action==='team'&&x.link){
+       const q=x.link.query
+       dialog.addEventListener('close',()=>{
+         if(zone===practice&&source===localSource())Home.openTeam('研究「'+q+'」，整理一份简报',q)
+       },{once:true})
+       close();return
      }
      if(action==='daily'){
        const rows=await material(key,zone)

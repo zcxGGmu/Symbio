@@ -113,7 +113,7 @@ const FireflyTeam=(()=>{
        ${r.log.slice().reverse().map(e=>`<div class="ft-log">${hint(e.at.slice(5,19).replace('T',' '))}${html(title(r,e.key))}　${html(e.event)}</div>`).join('')}
      </details>`
  }
- function mount(root,goal=''){
+ function mount(root,goal='',keyword=''){
    const zone=practice,dialog=$('hmodal'),source=()=>!practice&&window.VoiceA?.sourceId()||'',linked=source()
    const active=()=>root.isConnected&&dialog.open&&view==='home'&&!scene&&zone===practice&&linked===source()
    let list=[],run=null,plan=null,focus='brief',owner=false,generation=0,gate=false,approval=null,mode='new'
@@ -164,7 +164,7 @@ const FireflyTeam=(()=>{
      shell()
      const data=await call('teamList')
      list=data.runs
-     editPlan({goal})
+     editPlan({goal,keyword})
      if(data.unreadable)error(Error('部分历史计划无法读取，未覆盖原记录。'))
    }
    async function fresh(r){return call('teamOpen',{id:r.id})}
