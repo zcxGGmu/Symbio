@@ -1,0 +1,34 @@
+/* Firefly is opt-in. Keep the shared Orbit navigation, keyboard behavior and scene palettes. */
+:root{--helix-ready:1}
+:root[data-helix][data-theme=dark]{
+ --lh-bg:#030910;--lh-field:#081722;--lh-panel:#0a1a26;--lh-layer:#102636;
+ --lh-rail:#06131d;--lh-nav:#a9c3d4;--lh-current:#10313a;--lh-active:#6af2e1;
+ --lh-text:#f2f8ff;--lh-body:#cadde8;--lh-dim:#9ab5c6;--lh-warm:#ffc57a;
+ --lh-line:#285065;--lh-rule:#203747;--lh-hover:#8fcfff12;--lh-selected:#143346;
+ --lh-ice:#7ad7ff;--lh-on:#041925;--lh-surface:linear-gradient(115deg,#0b2030,#081622);
+ --lh-shadow:0 8px 25px #00071024;--orb-console:linear-gradient(110deg,#081722,#06111e)
+}
+:root[data-helix][data-theme=light]{
+ --lh-bg:#edf6fa;--lh-rail:#e5f2f5;--lh-current:#c9e9ec;--lh-active:#006759;
+ --lh-ice:#006689;--lh-selected:#d7edf7;--lh-nav:#2c5266;--lh-dim:#476479
+}
+[data-helix] #shome{
+ background:radial-gradient(ellipse at 8% 18%,var(--lh-field),transparent 55%),var(--lh-bg)
+}
+[data-helix] #shome[data-rail] #hscenes{background:var(--lh-rail)}
+[data-helix] #shome[data-rail] #hscenes button[aria-current=page]{
+ border-radius:0;background:linear-gradient(90deg,var(--lh-current),transparent);
+ box-shadow:inset 3px 0 var(--lh-active)
+}
+[data-helix] #shome #hmainbar .havatar{background:var(--lh-field);border-color:var(--lh-line);box-shadow:none}
+[data-helix] #shome #hmainbar .havatar:before{display:none}
+[data-helix] #shome #hmainbar .havatar>svg{display:block}
+[data-helix] #shome #vaDesk{
+ --glow:#7ad7ff;--copy:#a7c6da;--line:#25455b;
+ background:radial-gradient(ellipse at 50% 35%,#071e30,#01060d 49%,#061520);
+ border-radius:10px;box-shadow:inset 0 0 0 1px #31526980
+}
+[data-helix] #shome #vaDesk .orb-sky svg{display:none}
+[data-helix] #shome #vaDesk #vaForm{border-color:#30617b;background:linear-gradient(105deg,#0a2134,#091c2b)}
+[data-helix] #shome #vaDesk #vaForm:focus-within{border-color:var(--glow)}
+[data-helix] #shome #vaDesk #vaMeter i{background:var(--glow)}

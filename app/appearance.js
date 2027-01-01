@@ -18,14 +18,18 @@ const Appearance=(()=>{
    // WebKit may fire DOMContentLoaded before the last stylesheet arrives.
    // Keep the requested interface until load, then check the current selection.
    const loading=!panel||document.readyState!=='complete'
-   const styled=(value==='lanhuan'||value==='orbit')&&(loading||styleReady())
+   const space=value==='orbit'||value==='helix'
+   const styled=(value==='lanhuan'||space)&&(loading||styleReady())
    const next=styled?'lanhuan':'classic'
-   const orbit=styled&&value==='orbit'&&(loading||styleReady('--orbit-ready'))
-   selection=orbit?'orbit':next
-   // Keep one navigation tree and layout contract. Each skin remembers its own palette.
+   const orbit=styled&&space&&(loading||styleReady('--orbit-ready'))
+   const helix=orbit&&value==='helix'&&(loading||styleReady('--helix-ready'))
+   const skin=orbit?'orbit':next
+   selection=helix?'helix':skin
+   // Helix extends Orbit's shell and shadow-root contracts without changing scene identities.
    root.dataset.ui=next
-   root.dataset.skin=selection
-   const prefKey=orbit?baseKey+'.orbit':baseKey
+   root.dataset.skin=skin
+   root.toggleAttribute('data-helix',helix)
+   const prefKey=orbit?baseKey+'.'+selection:baseKey
    if(key!==prefKey||!settings){
      key=prefKey
      let saved
@@ -36,7 +40,7 @@ const Appearance=(()=>{
    // Shadow trees inherit tokens, but need an explicit selector on the live host.
    for(const host of document.querySelectorAll('#production,#investment')){
      host.dataset.ui=next
-     host.dataset.skin=selection
+     host.dataset.skin=skin
    }
    for(const b of panel.querySelectorAll('[data-interface]'))b.setAttribute('aria-pressed',b.dataset.interface===selection)
    if(save&&selection===value){
@@ -46,6 +50,7 @@ const Appearance=(()=>{
      }catch{$('apWarning').textContent='无法保存界面偏好，本次切换仅在当前窗口生效。'}
    }
    if(!orbit&&value==='orbit')$('apWarning').textContent='深空样式未加载，已切换到可用界面。'
+   if(!helix&&value==='helix')$('apWarning').textContent='流萤样式未加载，已切换到可用界面。'
    if(next!==value&&value==='lanhuan')$('apWarning').textContent='澜环样式未加载，已使用经典界面。'
    window.dispatchEvent(new CustomEvent('symbio-interface',{detail:next}))
  }
@@ -59,8 +64,8 @@ const Appearance=(()=>{
    let pref
    try{pref=JSON.parse(raw)}catch{}
    return {
-     mode:['system','dark','light'].includes(pref?.mode)?pref.mode:selection==='orbit'?'dark':'system',
-     accent:typeof pref?.accent==='string' && /^#[0-9a-f]{6}$/i.test(pref.accent)?pref.accent.toLowerCase():selection==='orbit'?'#62e6ff':'#007965',
+     mode:['system','dark','light'].includes(pref?.mode)?pref.mode:root.dataset.skin==='orbit'?'dark':'system',
+     accent:typeof pref?.accent==='string' && /^#[0-9a-f]{6}$/i.test(pref.accent)?pref.accent.toLowerCase():selection==='helix'?'#7ad7ff':selection==='orbit'?'#62e6ff':'#007965',
      size:Number.isInteger(pref?.size)&&pref.size>=min&&pref.size<=max?pref.size:14
    }
  }
@@ -120,7 +125,8 @@ const Appearance=(()=>{
    if(!panel)return
    setInterface(selection)
    window.addEventListener('load',()=>{
-     if(root.dataset.ui==='lanhuan'&&(!styleReady()||selection==='orbit'&&!styleReady('--orbit-ready')))setInterface(selection)
+     if(root.dataset.ui==='lanhuan'&&(!styleReady()||root.dataset.skin==='orbit'&&!styleReady('--orbit-ready')||
+        selection==='helix'&&!styleReady('--helix-ready')))setInterface(selection)
    },{once:true})
    panel.querySelector('.ap-preview').insertAdjacentHTML('afterbegin',appearanceArt)
    for(const item of panel.querySelectorAll('[data-ap-icon]'))item.innerHTML=icon(item.dataset.apIcon,16)

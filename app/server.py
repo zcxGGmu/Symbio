@@ -22,6 +22,7 @@ ASSETS={
     '/commitments.css':('commitments.css','text/css'),
     '/orbit.js':('orbit.js','application/javascript'),
     '/orbit.css':('orbit.css','text/css'),
+    '/helix.css':('helix.css','text/css'),
     '/lanhuan.css':('lanhuan.css','text/css'),
     '/home.css':('home.css','text/css'),
     '/hub.css':('hub.css','text/css'),
