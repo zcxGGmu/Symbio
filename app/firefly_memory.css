@@ -57,6 +57,9 @@
 #main #fmDesk .fm-reminder button{padding:4px 9px;font-size:var(--fs-13)}
 #fmDesk .fm-reminder p{width:100%;color:var(--lh-text);font-size:var(--fs-14);padding:4px 0}
 #fmDesk .fm-reminder small:empty{display:none}
+#fmDesk .fm-events{width:100%;display:grid;gap:6px;padding-top:8px;border-top:var(--fm-edge)}
+#main #fmDesk .fm-events button{justify-content:space-between;flex-wrap:wrap;text-align:left;padding:8px 10px;background:var(--lh-layer)}
+#fmDesk .fm-events button span{color:var(--lh-ice)}
 #shome #hmodal #ffDue #ffRevisit{color:var(--lh-active);background:var(--lh-current);border:1px solid var(--lh-line);margin-bottom:14px;padding:10px 16px;width:100%;border-radius:8px}
 @container (max-width:900px){
  #main #fmDesk .fm-groups button{padding:10px 8px;font-size:var(--fs-13);gap:5px}

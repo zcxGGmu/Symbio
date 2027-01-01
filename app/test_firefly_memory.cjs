@@ -46,7 +46,7 @@ async function run(){
        ['review','目标','潮汐如何影响候鸟觅食？','对照潮位、光照和鸟群到访时间，追踪同一处潮间带的变化。','天气或观察点变化时，单独记录。','knowledge'],
        ['review','偏好','复盘时先听我说','先让我完整讲完，再帮我整理事实和感受。','我明确要求建议时，可以直接回答。']
      ]){
-       const row=await api('propose',{scene,kind,topic,rule,except,scope,until:'',pin:false,evidence:'本人记录 · 海岸观察计划'})
+       const row=await api('propose',{scene,kind,topic,rule,except,scope,until:'',pin:false,tags:scope?'候鸟 潮位':'',evidence:'本人记录 · 海岸观察计划'})
        rows.push(scene==='video'?row:await api('decide',{...ptr(row),status:'有效'}))
      }
      await doAction('global','rules')
@@ -161,6 +161,74 @@ async function run(){
    await enter()
    await wait('#fmSchedule:has-text("回看安排 · 0")')
    console.log('OK: explicit versioned device reminders, dashboard counts, recurrence, snooze, cancellation and stale retirement')
+   await choose(3)
+   await click('[data-review=set]')
+   assert.equal(await page.isChecked('#fmWatch'),false)
+   await page.fill('#fmDate',await page.evaluate(()=>plusDays(14)))
+   await page.check('#fmWatch')
+   await page.selectOption('#fmRepeat','每 7 天')
+   await click('#ok')
+   await wait('[data-review=off]')
+   await page.evaluate(async()=>{
+     await doAction('home')
+     window.acceptTest=async(title,scope)=>{
+       const row=await api('save',{scene:'review',scope,title,step:S.scenes.review.steps[0],state:'待验收',
+         text:'观察记录',proof:'本人核实',fields:['','','','']})
+       return api('save',{...row,state:'已验收',checks:S.scenes.review.checks.map((_,i)=>i),audited:true})
+     }
+     await window.acceptTest('候鸟的颜色','')
+     await window.acceptTest('不相关的记录','knowledge')
+     await sync()
+   })
+   assert.equal(await page.evaluate(()=>FireflyMemory.dueCount(S)),0)
+   await page.evaluate(async()=>{
+     window.related=await window.acceptTest('河口候鸟观测','knowledge')
+     window.dispatchEvent(new Event('pageshow'))
+   })
+   await wait('.ff-due:has-text("记忆回看 1")')
+   await click('#hAttention')
+   await click('#ffRevisit')
+   await wait('.fm-reminder:has-text("提前回看")')
+   assert.equal(await page.locator('[data-signal]').count(),1)
+   await wait('[data-signal]:has-text("河口候鸟观测")')
+   await page.waitForFunction(()=>!document.querySelector('#notice').textContent)
+   await shot('signal')
+   await click('[data-signal]')
+   await wait('#title')
+   assert.equal(await page.inputValue('#title'),'河口候鸟观测')
+   await page.evaluate(()=>doAction('global','rules'))
+   await click('#fmSchedule')
+   await click('[data-review=done]')
+   await wait('.fm-reminder:has-text("'+week+'")')
+   assert.equal(await page.evaluate(()=>FireflyMemory.dueCount(S)),0)
+   await page.evaluate(async()=>{
+     await api('save',{...window.related,due:S.today,audited:true})
+     await sync()
+   })
+   assert.equal(await page.evaluate(()=>FireflyMemory.dueCount(S)),0)
+   console.log('OK: optional early check-ins ignore unrelated scopes and repeated saves and open the verified task')
+   const counts=await page.evaluate(id=>{
+     const m=getMemory(id),t=getTask(window.related.id)
+     const vote={id:'feedback',memory:id,version:m.rev,result:'有误',task:t.id,taskRev:t.rev}
+     const count=(memory,task,votes=[])=>FireflyMemory.dueCount({...S,memories:[memory],tasks:[task],votes})
+     const basis={kind:'knowledge',id:'article',version:2,epoch:1}
+     const other={...t,id:'another',title:'新任务'}
+     return [count(m,t,[vote]),count({...m,active:false},t,[vote]),count({...m,rev:m.rev+1},t,[vote]),
+       count(m,t,[{...vote,version:m.rev-1}]),count(m,{...t,blocked:'暂停'},[vote]),
+       count(m,{...other,recall:[ptr(m)]}),count({...m,basis},{...other,basis}),
+       count({...m,basis},{...other,basis:{...basis,epoch:2}})]
+   },entries[3].id)
+   assert.deepEqual(counts,[1,0,0,0,0,1,1,0])
+   await page.evaluate(async()=>{
+     await window.acceptTest('新潮位测量','knowledge')
+     await doAction('global','rules')
+   })
+   await click('#fmSchedule')
+   await click('[data-review=later]')
+   await wait('.fm-reminder:has-text("下次回看")')
+   assert.equal(await page.evaluate(()=>FireflyMemory.dueCount(S)),0)
+   assert.equal(await page.evaluate(()=>FireflyMemory.dueCount({...S,today:plusDays(1)})),1)
+   console.log('OK: feedback, citation, evidence epoch, paused sources and early reminder deferral')
    assert.deepEqual(errors,[])
  }catch(e){
    console.error(calls.slice(-12).map(c=>c.op),await page.innerText('body').then(t=>t.slice(-500)))
