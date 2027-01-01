@@ -11,6 +11,11 @@ async function run(){
  const origin='http://127.0.0.1:'+Number(process.argv[2])
  const errors=[],calls=[],notices=[]
  page.on('response',r=>{if(r.url().endsWith('.js')&&!r.ok())errors.push(r.url()+' '+r.status())})
+ page.on('response',r=>{
+   if(r.url()!==origin+'/api'||r.ok())return
+   const body=r.request().postDataJSON()
+   if(body.op!=='voiceIdeas'||!body.revision)errors.push('Rejected operation '+body.op)
+ })
  page.on('console',m=>{if(m.text().startsWith('notice:'))notices.push(m.text())})
  page.on('pageerror',e=>{errors.push(e.message);console.error(e.message)})
  await page.route('**/*',async r=>{
@@ -151,6 +156,55 @@ async function run(){
    await wait('#ffDue [data-due-row]')
    await key('Escape')
    console.log('OK: task grouping, safe version checks, project inbox and local-only access')
+   const ask=async text=>{await page.fill('#vaText',text);await page.press('#vaText','Enter')}
+   const ideas=()=>calls.filter(o=>o==='voiceIdeas').length
+   await page.evaluate(async()=>{
+     const {items:[item]}=await api('bookLibrary',{scene:'read'})
+     const address={scene:'read',book:item.book,version:item.version,chapter:'c1'}
+     const book=await api('bookOpen',address)
+     for(const [i,thought] of ['为什么清晨的光线不同？','做一次风向变化的现场演示。'].entries()){
+       const args={...address,editionRev:item.rev,rev:0,revision:book.revision,
+         kind:'highlight',anchors:[book.paragraphs[i+1].anchor],thought}
+       const {mark}=await api('bookMarkSave',args)
+       if(i===1)window.lastMark={...args,id:mark.id,rev:mark.rev}
+     }
+     await api('save',{scene:'inspiration',title:'风向变化的记录方法',state:'进行中',fields:['','','',''],step:S.scenes.inspiration.steps[0]})
+   })
+   await click('[data-va=ideas]')
+   await wait('[data-va=runIdeas]')
+   await shot('ideas-review')
+   assert.equal(ideas(),0)
+   await click('[data-va=stopPlan]')
+   await wait('[data-state=cancelled]')
+   assert.equal(ideas(),0)
+   await ask('把我最近阅读中产生的三个灵感整理出来，看看哪些适合做成下一期视频。')
+   await click('[data-va=runIdeas]')
+   await wait('.ff-ideas')
+   assert.equal(await page.locator('.ff-ideas li').count(),3)
+   assert.match(await page.innerText('.ff-ideas'),/相似标题 · 灵感收集/)
+   assert.doesNotMatch(await page.innerText('#vaCaption'),/光线不同|风向变化|固定镜头/)
+   await shot('ideas')
+   await page.evaluate(()=>api('bookMarkSave',{...window.lastMark,thought:'改用特写展示海上的风向变化。'}))
+   await click('[data-va=ideaDraft][data-target=video]')
+   await wait('[data-state=failed]:has-text("已变化")')
+   assert.equal(await page.locator('[data-va=editDraft]').count(),0)
+   await click('[data-va=resetIdeas]')
+   await click('[data-va=runIdeas]')
+   await click('[data-va=ideaDraft][data-target=inspiration]')
+   await wait('#vaContext:has-text("灵感收集") [data-va=editDraft]')
+   await ask('把最近的阅读想法整理成视频选题')
+   await ask('确认整理')
+   await wait('.ff-ideas')
+   await ask('第一项起草视频任务')
+   await wait('#vaContext:has-text("视频制作") [data-va=editDraft]')
+   const saved=calls.filter(o=>o==='save').length
+   await click('[data-va=editDraft]')
+   await wait('#title')
+   assert.match(await page.inputValue('#title'),/视频选题.*特写/)
+   assert.equal(await page.evaluate(()=>dirty&&scene==='video'&&!current.id),true)
+   assert.equal(calls.filter(o=>o==='save').length,saved)
+   assert.equal(calls.includes('voiceTaskSave'),false)
+   console.log('OK: local idea consent, distinct source records, revision guard and unsaved inspiration/video drafts')
    assert.equal(calls.includes('voiceSend'),false)
    assert.deepEqual(errors,[])
    console.log('OK: isolated local search, filters, keyboard selection, stale replies, books, annotations, notes, knowledge and shortcuts')

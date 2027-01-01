@@ -208,6 +208,7 @@ async function answer(raw,authorizeScope=null){
    return
  }
  interrupt()
+ const priorExecution=s.execution
  const cancelling=s.execution?.kind==='study'?cancelStudyPhrase(text):cancelPlanPhrase(text)
  if(!cancelling&&actionOf(text,!!s.item)!=='repeat')s.execution=null
  // Explicit local questions only. Recheck on repeat, never add this count to a model prompt.
@@ -273,7 +274,8 @@ async function answer(raw,authorizeScope=null){
  try{
    const items=await verify(s,turn)
    if(!items||!current(s,turn))return
-   if(name!=='repeat'&&(await studyIntent(s,turn,text)||!current(s,turn)||draftIntent(s,text)))return
+   if(name!=='repeat'&&(await studyIntent(s,turn,text)||!current(s,turn)||
+      await ideaIntent(s,turn,text,priorExecution)||!current(s,turn)||draftIntent(s,text)))return
    if(proposal&&/^确认查看[。！!？?]?$/.test(text.replace(/\s/g,'')))return readScene(s,turn,proposal)
    if(preview&&/^(确认发送|仅本题)[。！!？?]?$/.test(text.replace(/\s/g,''))){
      if(text.startsWith('仅')&&preview.data.history.length)return previewModel(s,turn,preview.data.question,[])

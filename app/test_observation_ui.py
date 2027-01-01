@@ -19,7 +19,7 @@ def run(preview=False, smoke=False, *, handler=server.Local, client=None, scene_
         extra.update({'bookLibrary', 'bookThoughts', 'bookImportPreview', 'bookImport', 'bookProgressSave',
                       'bookMarkSave', 'reviewSave', 'knowledgeAdd', 'knowledgeList', 'knowledgeEnter',
                       'knowledgeRead', 'knowledgeStatus', 'knowledgeTaskList', 'knowledgePlanList',
-                      'hubProjectOpen', 'hubChanges',
+                      'knowledgePoll', 'knowledgeFollowupList', 'hubProjectOpen', 'hubChanges',
                       'hubProjectClose', 'hubProjectList'})
 
     def limited_action(data):

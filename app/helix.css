@@ -491,3 +491,17 @@
 [data-helix] #shome #ffDue [data-due-row] :is(em,i){font-style:normal}
 [data-helix] #shome #ffDue [role=status]:not(:empty){padding:10px;color:var(--lh-warm)}
 [data-helix] #shome #cmInbox .ciItem{background:var(--lh-field);border:1px solid var(--lh-rule);border-radius:10px;padding:12px 16px;margin:12px 0}
+
+[data-helix] #shome #hcontent #vaDesk #vaTasks{
+ display:flex;align-items:center;flex-wrap:wrap;column-gap:10px;font-size:0;line-height:1.4
+}
+[data-helix] #shome #hcontent #vaDesk #vaTasks button{font-size:var(--fs-13)}
+[data-helix] #shome #vaContext .ff-steps.ff-idea-plan{margin-top:28px}
+[data-helix] #shome #vaContext .ff-ideas li{padding:16px 0;border-bottom:1px solid var(--lh-rule)}
+[data-helix] #shome #vaContext .ff-ideas li>div{display:flex;align-items:center;justify-content:space-between;gap:8px}
+[data-helix] #shome #vaContext .ff-ideas small{display:block;font-size:var(--fs-13);color:var(--ff-muted)}
+[data-helix] #shome #vaContext .ff-ideas b{display:block;font-size:var(--fs-16);font-weight:550;margin:8px 0 4px}
+[data-helix] #shome #vaContext .ff-ideas em{color:var(--ff-key);font-size:var(--fs-13);font-style:normal}
+[data-helix] #shome #vaContext .ff-ideas p{font-size:var(--fs-14);color:var(--lh-body);margin:7px 0 5px}
+[data-helix] #shome #vaContext .ff-ideas .ff-go{justify-content:flex-end;margin-top:9px}
+[data-helix] #shome #vaContext .ff-ideas .ff-go button{padding:5px 11px}

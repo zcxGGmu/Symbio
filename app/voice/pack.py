@@ -16,7 +16,7 @@ UI = ROOT/'prototypes/voice-a/ui'
 
 def script(qa=False, installed=False):
     parts = [UI/(name+'.js') for name in ('mesh', 'renderer', 'particles')]
-    parts += [HERE/(name+'.js') for name in ('facts','models','scenes','flows','execution','drafts','research','study','voices','conversation','firefly','workspace')]
+    parts += [HERE/(name+'.js') for name in ('facts','models','scenes','flows','execution','ideas','drafts','research','study','voices','conversation','firefly','workspace')]
     code = '\n'.join(p.read_text() for p in parts)
     code = 'const cities='+json.dumps(list(runpy.run_path(str(HERE/'weather.py'))['CITIES']))+'\n'+code
     return "'use strict'\nwindow.VoiceA=(()=>{\nconst installedVoice="+json.dumps(installed)+"\nconst synthetic="+('true' if qa else 'false')+"\n"+code+"\nreturn {markup,mount,signal,synthetic,library,sourceId:()=>sourceId}\n})()\n"

@@ -180,7 +180,7 @@ function markup({day,week,greet,icon}){
    <div id="vaWelcome" class="va-left">
     <div class="va-over"><i></i>SYMBIO <b>/</b> 共生中枢</div>
     <h1>${greet}<span>，<br>欢迎回来</span></h1><div class="va-date">${day} · ${week}</div>
-    <div id="vaTasks"><button data-va="agenda">今日优先级 ↗</button>${tasks.length?' · '+html(clip(tasks[0].title,12)):''}</div>
+    <div id="vaTasks"><button data-va="agenda">今日优先级 ↗</button><button data-va="ideas" hidden>阅读选题 ↗</button>${tasks.length?' · '+html(clip(tasks[0].title,12)):''}</div>
     <div class="va-actions">
       <button type="button" class="va-fill" data-act="new">${icon('plus')}新建任务</button>
       <button type="button" data-act="addmem">${icon('pen')}记录记忆</button>
@@ -272,6 +272,7 @@ function paint(){
  if(!root||!desk)return
  const s=session,phase=chat.phase,el=key=>root.querySelector(`[data-va="${key}"]`)
  const firefly=!!root.querySelector('.firefly')
+ el('ideas').hidden=!document.documentElement.hasAttribute('data-helix')
  const idle=stage?.previewing?'流萤预览':firefly?'流萤待机':'粒子环待机'
  const labels={idle,prepare:'准备中',rising:'正在汇聚',speaking:firefly?'流萤在说':'共生在说',buffering:'准备播报',reply:s?.typing?'文字回复':s?.mic?'我在听':'等待文字回复',thinking:'正在思考',falling:'正在收环'}
  root.dataset.phase=phase
@@ -446,6 +447,16 @@ function mount(ctx){
    if(op==='agenda'){
      if(session)answer('今日优先级')
      else talk(null,'今日优先级')
+   }
+   if(op==='ideas'||op==='resetIdeas'){
+     const prompt='把最近的读书想法整理成视频选题'
+     if(session)answer(prompt)
+     else talk(null,prompt)
+   }
+   if(op==='runIdeas'&&session?.execution?.kind==='ideas'&&session.execution.state==='review')answer('确认整理')
+   if(op==='ideaDraft'&&session?.execution?.kind==='ideas'&&session.execution.state==='done'){
+     const {index,target}=e.target.closest('[data-index]').dataset
+     answer('第'+(Number(index)+1)+'项起草'+(target==='video'?'视频任务':'灵感'))
    }
    if(op==='runPlan'&&session?.proposal?.plan)answer(session.proposal.plan.weather?'确认联网执行':'确认执行')
    if(op==='stopPlan')answer('取消执行')

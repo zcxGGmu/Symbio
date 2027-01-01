@@ -6,6 +6,7 @@ function stopExecution(s){
  const run=s.execution
  if(!run||run.state==='cancelled')return
  if(run.kind==='study')return stopStudy(s,run)
+ if(run.kind==='ideas')return stopIdeas(s,run)
  const pending=run.state==='review'
  run.state='cancelled'
  run.reason=pending?'未开始查询。':run.plan.weather&&!run.checking?
@@ -41,10 +42,12 @@ async function readPlan(s,turn,run,data){
 const executionLabels={review:'待确认',weather:'查询天气',reading:'执行中',research:'研究中',done:'已完成',failed:'未完成',cancelled:'已取消'}
 function executionTitle(run){
  if(run.kind==='study')return '联合研究'
+ if(run.kind==='ideas')return '阅读想法转选题'
  return run.checking?'核对跟进来源':run.plan.weather?'天气与工作安排':run.plan.mode==='priorities'?'今日优先级':'跨场景简报'
 }
 function executionActions(s,run){
  if(run.kind==='study')return studyActions(run)
+ if(run.kind==='ideas')return ideaActions(run)
  const {plan,state,result}=run
  if(state==='review')return '<button data-va="stopPlan">取消</button><button data-va="runPlan" class="ff-primary">'+
    (plan.weather?'确认联网执行':'确认执行')+'</button>'
@@ -89,6 +92,7 @@ function executionResult(card){
 }
 function executionNote(run){
  if(run.kind==='study')return studyNote(run)
+ if(run.kind==='ideas')return ideaNote(run)
  if(run.state==='done')return run.result.rows.length?'跟进前会复核记录，保存草稿需另行确认。':'重新核对可以查看最新进度。'
  if(run.state==='failed'||run.state==='cancelled')return '重新查看计划不会自动执行。'
  return run.plan.weather&&!run.checking?
@@ -97,6 +101,7 @@ function executionNote(run){
 }
 function executionBody(s,run){
  if(run.kind==='study')return studyBody(s,run)
+ if(run.kind==='ideas')return ideaBody(s,run)
  const {state,plan,result,reason}=run
  const total=result?.steps.length??(plan.scenes.length+2+Number(!!plan.weather))
  const completed=result?total:(run.scenesRead==null?0:1+run.scenesRead)+Number(!!run.forecastReady)
