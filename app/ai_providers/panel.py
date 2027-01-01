@@ -155,7 +155,8 @@ def archive_turns(d, key, x, rows):
 
 def view(x, rows, busy=False, catalog=False):
     result = dict(**x, history=rows, models=codex.MODELS, efforts=codex.EFFORTS, busy=busy)
-    if x['scene']=='knowledge':
+    # The voice workbench can request the model catalog before opening a scene.
+    if x.get('scene')=='knowledge':
         result['researchFolder']=research_folder(x)
     if catalog:
         result['groups'] = [
