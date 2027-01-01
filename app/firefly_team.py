@@ -210,6 +210,8 @@ def control(d):
         else:
             key = d.get('key')
             check(key in run['steps'] and run['steps'][key]['status'] in ('failed','done'), '请选择要重做的步骤。')
+            check(phase in ('paused','review') or (phase=='failed' and run['steps'][key]['status']=='failed'),
+                  '请先暂停，或重试未完成的步骤。')
             affected = {key}
             for role in run['roles']:
                 if role['key'] in affected or affected.intersection(role['needs']):

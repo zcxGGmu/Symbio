@@ -122,6 +122,9 @@ class Teams(unittest.TestCase):
             self.step(run,'report')
         failed = self.refresh(run)
         self.assertEqual(failed['steps']['report']['status'],'failed')
+        with self.assertRaises(ValueError):
+            self.control(failed,'retry',key='video')
+        self.assertEqual(self.refresh(run)['phase'],'failed')
         run = self.finish(self.control(failed,'retry',key='report'))
         self.assertEqual(run['steps']['video']['attempts'],1)
         self.assertEqual(run['steps']['report']['attempts'],2)

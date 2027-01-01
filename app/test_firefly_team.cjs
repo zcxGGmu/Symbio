@@ -9,6 +9,7 @@ async function run(){
  page.setDefaultTimeout(5500)
  const origin='http://127.0.0.1:'+Number(process.argv[2])
  const errors=[],calls=[]
+ let holdReport
  page.on('pageerror',e=>{errors.push(e.message);console.error(e.message)})
  page.on('response',r=>{if(!r.ok()){
    const op=r.request().postDataJSON()?.op||r.url()
@@ -18,6 +19,8 @@ async function run(){
    const url=r.request().url()
    if(new URL(url).origin!==origin)return r.abort()
    if(url===origin+'/api')calls.push(r.request().postDataJSON())
+   if(url===origin+'/api'&&calls.at(-1).op==='teamStep'&&calls.at(-1).key==='report'&&holdReport)
+     return new Promise(resolve=>{holdReport=()=>resolve(r.continue())})
    if(url===origin+'/api'&&calls.at(-1).op==='teamModels')
      return r.fulfill({json:{groups:[{id:'dsh',models:[{id:'offline',effort:'default'}]}]}})
    if(url===origin+'/api'&&calls.at(-1).op==='teamPreview')
@@ -111,6 +114,29 @@ async function run(){
    await wait('#ftWork .ft-line:has-text("已取消")')
    assert.equal(calls.filter(c=>c.op==='teamPreview').length,1)
    assert.ok(!calls.some(c=>c.op==='teamStep'&&c.ticket))
+   await act('new')
+   await page.fill('#ftGoal','研究潮汐，整理报告和视频选题')
+   await act('plan')
+   await page.check('[name=ftModel][value=video]')
+   await act('create')
+   holdReport=true
+   const pending=page.waitForRequest(r=>r.url()===origin+'/api'&&r.postDataJSON().key==='report')
+   await act('start')
+   await pending
+   assert.equal(await page.locator('[data-ft=models]').count(),0)
+   holdReport()
+   await wait('[data-ft=models]')
+   const {id,wave}=calls.findLast(c=>c.op==='teamStep')
+   await page.evaluate(async({id,wave})=>{
+     const {rev}=await api('teamPause',{id,wave})
+     await api('teamControl',{command:'start',id,rev})
+   },{id,wave})
+   await act('pause')
+   await wait('#ftError:has-text("另一窗口")')
+   assert.equal(await page.locator('[data-ft=models]').count(),0)
+   await act('start')
+   await act('localStep')
+   await wait('[data-ft=accept]')
    await close()
    await page.evaluate(()=>switchZone(false))
    await open()

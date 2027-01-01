@@ -72,13 +72,13 @@ const FireflyTeam=(()=>{
      if(!r.stale&&phase==='review')buttons.unshift(main('accept','核对并验收'))
      buttons.push(btn('cancel','取消协作','','ft-danger'))
    }
-   return tools(...buttons,btn('refresh','刷新'))
+   return tools(...buttons,owner&&Object.values(r.steps).some(s=>s.status==='running')?'':btn('refresh','刷新'))
  }
  function stepDetail(r,focus){
    const s=r.steps[focus],role=r.roles.find(v=>v.key===focus)
    const refs=FireflySources(r)
    const cards=focus in sources?s.cards||[]:refs
-   const canRedo=['review','failed','paused'].includes(r.phase)&&['done','failed'].includes(s.status)&&!r.stale
+   const canRedo=!r.stale&&(r.phase==='failed'?s.status==='failed':['review','paused'].includes(r.phase)&&s.status==='done')
    return `<article><div class="ft-line"><b>${role.label}</b>${hint([s.model||'本机',s.attempts?'第 '+s.attempts+' 次执行':''].filter(Boolean).join(' · '))}</div>
      ${hint(role.duty+(role.needs.length?'　/　前置步骤　'+role.needs.map(k=>title(r,k)).join('、'):'　/　可独立执行'))}
      ${s.error?'<p class="ft-error">'+html(s.error)+'</p>':''}
@@ -89,7 +89,8 @@ const FireflyTeam=(()=>{
  function FireflySources(r){return r.spec.sources.flatMap(k=>r.steps[k].cards||[])}
  function progressPanel(r,focus,owner){
    const done=Object.values(r.steps).filter(s=>s.status==='done').length
-   const waiting=Object.keys(r.steps).filter(k=>r.steps[k].ready&&r.spec.models?.includes(k))
+   const waiting=Object.values(r.steps).some(s=>s.status==='running')?[]:
+     Object.keys(r.steps).filter(k=>r.steps[k].ready&&r.spec.models?.includes(k))
    return `<div class="ft-line"><small>${phases[r.phase]}　/　${done} / ${r.roles.length} 项完成　·　${r.practice?'练习区':'本机工作台'}</small>
      <progress max="${r.roles.length}" value="${done}"></progress></div>
      <h2>${html(r.spec.goal)}</h2>${hint(scope(r.spec))}
@@ -185,7 +186,7 @@ const FireflyTeam=(()=>{
          }
          override=null;r=next
        }
-     }catch(e){if(live()){owner=false;error(e)}}
+     }catch(e){if(live()){owner=false;render();error(e)}}
    }
    async function control(command,data={}){
      const r=run
@@ -193,6 +194,9 @@ const FireflyTeam=(()=>{
      let next
      if(command==='pause'){
        await pause(r);next=await fresh(r)
+       select(next)
+       if(next.phase==='running')throw Error('另一窗口已更新协作，本次暂停未生效。')
+       return
      }else{
        const latest=command==='cancel'?await fresh(r):r
        if(latest.wave!==r.wave)throw Error('协作已经更新，请刷新。')
@@ -276,7 +280,11 @@ const FireflyTeam=(()=>{
        select(await call(run?'teamRevise':'teamCreate',{...args,spec:p.spec,signature:p.signature,confirmed:true}))
        return
      }
-     if(action==='refresh'){select(await fresh(run));return}
+     if(action==='refresh'){
+       const next=await fresh(run)
+       if(next.wave!==run.wave||next.phase!=='running'){generation++;owner=false}
+       select(next);return
+     }
      if(action==='start'||action==='pause')return control(action)
      if(['accept','retry','cancel','restart'].includes(action))return review(action,key)
      if(action==='dismiss'){approval=null;render();return}
