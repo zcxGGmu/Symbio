@@ -237,6 +237,13 @@ async function answer(raw,authorizeScope=null){
  s.hubBrief=false
  const repeatDaily=s.dailyBrief&&actionOf(text,false)==='repeat'
  s.dailyBrief=false
+ const longProject=text.match(/^(?:流萤[，,、\s]*)?(?:请)?(?:帮我)?(新建|创建|发起|打开|查看|继续)(?:我的)?长期(?:项目|协作)[，,。！？、：:\s]*(.*)$/u)
+ if(longProject&&document.documentElement.hasAttribute('data-helix')){
+   if(!desk.current()||s.zone!==practice||document.hidden||document.querySelector('dialog[open]'))
+     return end('请返回当前资料区的首页核对项目。',true)
+   end('请在协作台核对长期项目 · 麦克风关闭',true)
+   return Home.openTeam(longProject[2].trim().slice(0,240),'',/新建|创建|发起/.test(longProject[1])?'route':'inbox')
+ }
  const team=text.match(/^(?:流萤[，,、\s]*)?(?:请)?(?:帮我)?(?:打开(?:流萤)?协作台|(?:发起|开始|新建)(?:团队|多\s*agent)\s*协作|组织多个\s*agent(?:协作)?)[，,。！？、：:\s]*(.*)$/iu)
  const research=text.replace(/^流萤[，,、\s]*/u,'')
  const bundle=/^(?:请)?(?:帮我|给我)?(?:研究|调研|分析|梳理)/u.test(research)&&

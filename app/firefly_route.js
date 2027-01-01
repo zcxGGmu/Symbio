@@ -69,6 +69,20 @@ function FireflyRoute({btn,main,tools,hint,lines,checks,selected,sources,outputs
  function summary(t){
    return '长期　'+(t.index+1)+' / '+t.total+'　'+states[t.state]
  }
+ function inbox(list){
+   const all=list.filter(r=>r.route)
+   const pending=r=>['review','model','failed','paused','ready'].includes(r.route.state)&&r.route.date<=r.route.today
+   const closed=r=>['accepted','cancelled'].includes(r.phase)
+   const group=(label,rows)=>!rows.length?'':`<h3>${label}　·　${rows.length}</h3>
+     ${rows.map(({id,route:t})=>btn('open',`<span><b>${html(t.goal)}</b>${hint(t.date+'　/　第 '+(t.index+1)+' 轮，共 '+t.total+' 轮')}</span>
+       <span>${states[t.state]}　↗</span>`,id,'fr-inbox-row')).join('')}`
+   return `<header>${mark}<small>流萤　/　项目进度</small><h2>长期项目</h2>
+     <p>有 ${all.filter(pending).length} 个项目等你处理。</p></header>
+     ${group('待你决定',all.filter(pending))}
+     ${group('其他进行中的项目',all.filter(r=>!pending(r)&&!closed(r)))}
+     ${group('已结束',all.filter(closed))}
+     ${tools(main('routeNew','＋ 新建长期项目'),btn('inbox','刷新进度'))}`
+ }
  function banner(r){
    const {index,spec,past}=r.route,t=r.timeline,row=spec.stages[index]
    return `<section class="fr-path"><div class="ft-line"><small>长期协作　/　第 ${index+1} 轮，共 ${t.total} 轮</small>
@@ -147,5 +161,5 @@ function FireflyRoute({btn,main,tools,hint,lines,checks,selected,sources,outputs
      <h3>本人结论</h3>${lines(info.note)}
      <h3>当时的交付件</h3>${old.stale?hint('资料已变化，隐藏旧成果。'):lines(old.steps.merge.text)}</article>`
  }
- return {builder,modify,read,preview,summary,banner,actions,decision,history,projects,inspect}
+ return {builder,modify,read,preview,summary,banner,actions,decision,history,projects,inspect,inbox}
 }

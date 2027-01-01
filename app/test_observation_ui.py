@@ -20,7 +20,7 @@ def run(preview=False, smoke=False, *, handler=server.Local, client=None, scene_
     if client and client.name == 'test_firefly_team.cjs':
         extra.update({'teamRoutePlan','teamRouteCreate','teamRouteRun','teamRouteHistory','teamRouteDecision'})
         extra.update({'teamRouteLink','teamRouteInspect','hubProjectIndex','hubProjectOpen','hubProjectClose',
-                      'hubProjectList','hubEditPreview','hubEditCommit','hubPlanCurrent','hubPlanCancel','hubPlanPreview'})
+                      'hubProjectList','hubEditPreview','hubEditCommit','hubPlanCurrent','hubPlanCancel','hubPlanPreview','hubChanges'})
         extra.update({'teamPlan', 'teamCreate', 'teamOpen', 'teamList', 'teamRevise', 'teamStep', 'teamControl',
                       'knowledgeAdd', 'aiPanelOpen', 'teamPause', 'teamModels', 'teamPreview', 'teamExport'})
     if client and client.name == 'test_firefly_brief.cjs':
@@ -42,7 +42,7 @@ def run(preview=False, smoke=False, *, handler=server.Local, client=None, scene_
     def limited_action(data):
         if client and client.name == 'test_firefly_team.cjs' and data.get('op') == 'teamList':
             return original(data)
-        if data.get('op') in ('state', 'hubAttention') or (data.get('practice') is True and data.get('op') in {
+        if data.get('op') in ('state', 'hubAttention','teamRouteAlerts') or (data.get('practice') is True and data.get('op') in {
                 'save', 'observationList', 'propose', 'decide', 'boardOpen', 'boardSave'} | extra):
             return original(data)
         raise ValueError('当前为临时练习，只开放观察、任务和候选流程。')

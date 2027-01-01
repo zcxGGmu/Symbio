@@ -162,6 +162,7 @@ function mountQueue(dialog,leave=()=>true){
    const rows=groups[filter]
    const full=!!root.closest('#commitments')
    root.innerHTML=(memories?'<button id="ffRevisit">记忆回看 · '+memories+' 条　查看安排 ↗</button>':'')+
+     '<button id="frInbox">长期项目　·　查看待决策和推进进度 ↗</button>'+
      '<div class="ff-due-title"><strong>需要处理的任务</strong>'+
      (full?'':'<small>'+scope()+'</small><button data-due-refresh>刷新任务</button>')+'</div><div class="ff-due-tabs">'+
      labels.map((label,i)=>'<button data-due-filter="'+i+'" aria-pressed="'+(filter===i)+'">'+label+
@@ -202,7 +203,14 @@ function mountQueue(dialog,leave=()=>true){
  root.onclick=e=>{
    const b=e.target.closest('button')
    if(!b||!valid(request))return
-   if(b.hasAttribute('data-due-filter')){
+   if(b.id==='frInbox'){
+     if(!leave())return
+     const source=window.VoiceA?.sourceId()
+     dialog.addEventListener('close',()=>{
+       if(zone===practice&&source===window.VoiceA?.sourceId())Home.openTeam('','','inbox')
+     },{once:true})
+     dialog.close()
+   }else if(b.hasAttribute('data-due-filter')){
      request++;filter=Number(b.dataset.dueFilter);draw()
      root.querySelector('[aria-pressed=true]').focus({preventScroll:true})
    }else if(b.id==='ffRevisit')refresh('revisit')

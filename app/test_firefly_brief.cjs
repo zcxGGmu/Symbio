@@ -189,7 +189,7 @@ async function run(){
    assert.equal(await page.inputValue('#ftKeyword'),'潮位')
    assert.match(await page.inputValue('#ftGoal'),/潮位/)
    assert.equal(await page.locator('[name=ftSource]:checked').count(),0)
-   assert.deepEqual(calls.filter(c=>c.op.startsWith('team')).map(c=>c.op),['teamList'])
+   assert.deepEqual(calls.filter(c=>c.op.startsWith('team')&&c.op!=='teamRouteAlerts').map(c=>c.op),['teamList'])
    await close();await open()
    await act('tab','links')
    await page.fill('#fbQuery','潮位')

@@ -156,7 +156,7 @@ const FireflyTeam=(()=>{
      return response
    }
    function shell(){
-     root.innerHTML=`<aside>${main('new','＋ 新建协作')}${btn('routeNew','＋ 长期项目')}<h3>最近协作</h3><div id="ftList"></div></aside>
+     root.innerHTML=`<aside>${main('new','＋ 新建协作')}${btn('routeNew','＋ 长期项目')}${btn('inbox','项目进度与决策')}<h3>最近协作</h3><div id="ftList"></div></aside>
        <div class="ft-body"><div role="status" id="ftError"></div><section id="ftWork"></section></div>`
    }
    function sidebar(){
@@ -187,11 +187,17 @@ const FireflyTeam=(()=>{
      sidebar();$('ftWork').innerHTML=route.builder(spec)
      $('frGoal').focus()
    }
+   function inbox(){
+     mode='inbox';run=null;approval=null;plan=null
+     sidebar();$('ftWork').innerHTML=route.inbox(list)
+     root.querySelector('.ft-body').scrollTop=0
+   }
    async function init(){
      shell()
      const data=await call('teamList')
      list=data.runs
-     if(entry==='route')editRoute({goal,keyword})
+     if(entry==='inbox')inbox()
+     else if(entry==='route')editRoute({goal,keyword})
      else if(entry)select(await call('teamOpen',{id:entry}))
      else editPlan({goal,keyword})
      if(data.unreadable)error(Error('部分历史计划无法读取，未覆盖原记录。'))
@@ -292,9 +298,10 @@ const FireflyTeam=(()=>{
    async function act(action,key){
      if(action==='unlock')return init()
      $('ftError').textContent=''
-     if(['open','new','routeNew','routeFrom'].includes(action)){
+     if(['open','new','routeNew','routeFrom','inbox'].includes(action)){
        if(owner)await control('pause')
        generation++;approval=null
+       if(action==='inbox'){list=(await call('teamList')).runs;return inbox()}
        if(action==='routeFrom')return editRoute({goal:(run.route?.spec.goal||run.spec.goal).slice(0,240),keyword:run.spec.keyword})
        if(action==='routeNew')return editRoute({goal:$('ftGoal')?.value.slice(0,240)||'',keyword:$('ftKeyword')?.value||''})
        if(action==='new'){run=null;return editPlan({})}

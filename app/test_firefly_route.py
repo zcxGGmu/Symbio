@@ -132,6 +132,19 @@ class Routes(unittest.TestCase):
         self.assertEqual(result['phase'],'paused')
         self.assertNotIn('不可并入成果',str(result))
 
+    def test_attention_is_scoped_metadata_and_never_reads_source_bodies(self):
+        current = self.create(sources=['tasks'],scenes=['review'])
+        with patch.object(route.team.roles,'lookup',side_effect=AssertionError):
+            rows = self.call('teamRouteAlerts')['rows']
+            self.assertEqual(rows[0]['state'],'ready')
+            self.assertNotIn('海岸',str(rows))
+            self.assertEqual(self.call('teamRouteAlerts',excluded=['review'])['rows'],[])
+            self.assertEqual(self.call('teamRouteAlerts',practice=False)['rows'],[])
+        done = self.wait_worker(self.act(current,'Run',confirmed=True))
+        self.assertEqual(self.call('teamRouteAlerts')['rows'][0]['state'],'review')
+        self.decide(done)
+        self.assertEqual(self.call('teamRouteAlerts')['rows'],[])
+
     def test_preview_is_bound_to_scope_dates_and_order(self):
         p = self.plan()
         self.assertFalse(desk.DATA.exists())

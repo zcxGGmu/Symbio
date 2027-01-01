@@ -125,7 +125,7 @@ def summary(run):
     return item
 
 
-def listing():
+def listing(*,alerts=False,excluded=()):
     base = desk.root()/GROUP
     check(not base.is_symlink(), '请核对协作计划目录。')
     rows = []
@@ -134,9 +134,21 @@ def listing():
         if not re.fullmatch('[a-f0-9]{16}', path.name):
             continue
         try:
-            rows.append(summary(load(path.name)))
+            run = load(path.name)
+            if alerts:
+                if 'route' not in run or set(run['spec']['scenes']).intersection(excluded):
+                    continue
+                item = summary(run)
+                t = item['route']
+                if t['date']>t['today'] or t['state'] not in ('ready','review','model','failed','paused'):
+                    continue
+                rows.append(dict(id=item['id'],rev=item['rev'],index=t['index'],state=t['state'],date=t['date']))
+            else:
+                rows.append(summary(run))
         except (KeyError, TypeError, ValueError, OSError):
             bad += 1
+    if alerts:
+        return dict(rows=sorted(rows,key=lambda r:(r['state']!='review',r['date'],r['id'])),unreadable=bad)
     return dict(runs=sorted(rows, key=lambda r:r['at'], reverse=True), unreadable=bad)
 
 

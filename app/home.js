@@ -662,11 +662,11 @@ function show(title,ic,body){
   ${mini('close','close','关闭')}</div><div class="hbody">${body}</div></section>`
  if(!dialog.open)dialog.showModal()
 }
-function openTeam(goal='',keyword=''){
+function openTeam(goal='',keyword='',entry=''){
  if(!S||view!=='home'||scene||!document.documentElement.hasAttribute('data-helix')||document.querySelector('dialog[open]'))return
  if($('vaDesk')&&$('vaDesk').dataset.phase!=='idle'){toast('请先结束对话，再打开协作台。');return}
  show('流萤协作台','layers','<div id="ftDesk"></div>')
- FireflyTeam.mount($('ftDesk'),goal,keyword)
+ FireflyTeam.mount($('ftDesk'),goal,keyword,entry)
 }
 function openBrief(tab){
  if(!S||view!=='home'||scene||!document.documentElement.hasAttribute('data-helix')||document.querySelector('dialog[open]'))return

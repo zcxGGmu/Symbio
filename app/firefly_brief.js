@@ -17,7 +17,12 @@ const FireflyBrief=(()=>{
    d.setUTCDate(d.getUTCDate()+n)
    return d.toISOString().slice(0,10)
  }
- const types={risk:'风险提醒',opportunity:'机会发现',judgment:'判断复查',goal:'目标提醒',pattern:'工作改进'}
+ const types={risk:'风险提醒',route:'项目决策',opportunity:'机会发现',judgment:'判断复查',goal:'目标提醒',pattern:'工作改进'}
+ async function decisions(zone,p){
+   if(p.off.includes('route'))return []
+   try{return (await api('teamRouteAlerts',{excluded:p.excluded},zone)).rows}
+   catch{return []}
+ }
  function preferences(zone){
    return {mode:'balanced',from:'22:00',to:'08:00',cap:2,hours:24,off:[],excluded:[],hold:{},...read('settings',zone)}
  }
@@ -25,7 +30,7 @@ const FireflyBrief=(()=>{
    const ok=t=>!p.excluded.includes(t.scene)
    return {...s,tasks:s.tasks.filter(ok),memories:s.memories.filter(ok),patterns:s.patterns.filter(ok)}
  }
- function snapshot(state){
+ function snapshot(state,routes=[]){
    const prefs=preferences(state.practice),s=scopedState(state,prefs)
    const today=s.today,yesterday=shift(today,-1),tasks=s.tasks.filter(t=>!t.blocked)
    const active=tasks.filter(progress).sort(byDue)
@@ -33,7 +38,8 @@ const FireflyBrief=(()=>{
    const recent=tasks.filter(t=>dayOf(t)>=yesterday&&dayOf(t)<=today).sort((a,b)=>b.at.localeCompare(a.at))
    const x={s,today,yesterday,tasks,active,due,recent,reviews:FireflyMemory.dueCount(s),prefs}
    x.ranks=rank(x)
-   x.alerts=suggestions(x)
+   x.routes=routes
+   x.alerts=suggestions(x,routes)
    return x
  }
  const token=t=>t.id+'.'+t.rev
@@ -154,7 +160,7 @@ const FireflyBrief=(()=>{
    <h2>${due.length?'有 '+due.length+' 项任务需要留意':'今天没有到期压力'}</h2>
    <span>从 ${yesterday.slice(5)} 至今，${recent.length} 项任务有更新。按最近修改时间统计。</span></header>`
  }
- function suggestions({s,tasks,due,today,prefs}){
+ function suggestions({s,tasks,due,today,prefs},routes){
    const out=[]
    function add(type,source,why,refs=[]){
      const topic=type+'.'+source.id,key=topic+'.'+source.rev
@@ -162,6 +168,11 @@ const FireflyBrief=(()=>{
      out.push({type,key,topic,source,why,refs})
    }
    for(const t of due)add('risk',t,dueText(t,today)+' · '+t.state)
+   for(const r of routes){
+     const message={ready:'已到计划日期，可以开始推进。',model:'待你选择模型或本机规则。',review:'已生成交付件，等待你验收。',
+       failed:'有步骤未完成，请核对原因。',paused:'保留了执行进度，等你决定是否继续。'}
+     add('route',r,'第 '+(r.index+1)+' 轮'+message[r.state])
+   }
    for(const t of tasks)if(t.state==='待验收'&&!t.proof&&!due.includes(t))add('risk',t,'待验收，尚未写下核验依据。')
    for(const m of s.memories.filter(m=>m.active)){
      const same=tasks.filter(t=>relevant(t,m))
@@ -193,7 +204,8 @@ const FireflyBrief=(()=>{
    const control=(key,label,attrs)=>`<label>${label}<input id="fb-${key}" value="${html(p[key])}" ${attrs}></label>`
    const modes={quiet:'安静 · 仅主动查看',balanced:'平衡 · 首页提示数量',active:'主动 · 空闲时在首页提醒'}
    const entry=a=>`<article class="fb-rank"><small>${types[a.type]}</small>
-     ${a.source.topic?button('reference',html(a.source.topic)+' ↗',a.source.id):row(a.source,a.source.state,'打开任务')}
+     ${a.type==='route'?button('route','长期项目 · '+a.source.date+' ↗',a.source.id):
+       a.source.topic?button('reference',html(a.source.topic)+' ↗',a.source.id):row(a.source,a.source.state,'打开任务')}
      <p>${html(a.why)}</p>${a.refs.map(t=>row(t,t.state,'核对记录')).join('')}
      <div class="fb-tools">${button('hold','明天再看',a.key)}${button('ignore','忽略此版本',a.key)}${button('off','关闭'+types[a.type],a.type)}</div></article>`
    return `<details id="fbSettings"><summary>提醒设置　·　${modes[p.mode]}　↘</summary>
@@ -234,16 +246,21 @@ const FireflyBrief=(()=>{
    if(!entry||!current())return
    let last=Date.now(),timer,shown=false
    const clear=()=>{$('fbNudge')?.remove();clearTimeout(timer)}
-   function badge(){
+   let routes=[],request=0
+   async function badge(){
      if(!current())return
      const p=preferences(practice)
-     const n=p.mode==='quiet'||silent(p,new Date())?0:snapshot(S).alerts.length
+     const id=++request,hidden=p.mode==='quiet'||silent(p,new Date())
+     const rows=hidden?[]:await decisions(practice,p)
+     if(!current()||id!==request)return
+     routes=rows
+     const n=hidden?0:snapshot(S,routes).alerts.length
      entry.dataset.count=n||''
      entry.title=n?'有 '+n+' 条建议待查看':'打开每日简报'
    }
    function prompt(){
      if(!current()||!quiet()||!document.hasFocus()||shown||Date.now()-last>120000)return
-     const x=snapshot(S),p=x.prefs,now=new Date()
+     const x=snapshot(S,routes),p=x.prefs,now=new Date()
      if(p.mode!=='active'||silent(p,now)||x.today!==dateOf(now.getTime()*1000))return
      const log=read('reminders',practice),count=log.day===x.today?log.count:0
      const a=x.alerts.find(a=>now-(log.sent?.[a.topic]||0)>=p.hours*3600000)
@@ -475,7 +492,9 @@ const FireflyBrief=(()=>{
    async function load(message=''){
      const s=await api('state',{},zone)
      if(!valid()||s.practice!==zone)return
-     x=snapshot(s)
+     const rows=await decisions(zone,preferences(zone))
+     if(!valid())return
+     x=snapshot(s,rows)
      x.draft=initial
      if(tab==='evening')await review()
      if(!valid())return
@@ -491,6 +510,12 @@ const FireflyBrief=(()=>{
        return
      }
      if(action==='due')return $('fbDue').scrollIntoView({block:'nearest'})
+     if(action==='route'){
+       dialog.addEventListener('close',()=>{
+         if(zone===practice&&source===localSource())Home.openTeam('','',key)
+       },{once:true})
+       close();return
+     }
      if(['pin','later','up','down','yes','no'].includes(action)){
        adjust(x,action,key);render();return
      }
@@ -507,7 +532,7 @@ const FireflyBrief=(()=>{
        const same=()=>valid()&&query===$('fbQuery').value.trim()&&grants.join()===[...root.querySelectorAll('[data-grant]:checked')].map(c=>c.dataset.grant).join()
        const state=await api('state',{},zone)
        if(!same()||state.practice!==zone)return
-       const next=snapshot(state)
+       const next=snapshot(state,x.routes)
        next.link=await lookup(next,query,grants,zone)
        if(!same())return
        x=next;render();return
@@ -586,7 +611,7 @@ const FireflyBrief=(()=>{
      const ref=x.s.memories.find(m=>m.id===key)
      if(fresh.today!==x.today||action==='task'&&(!task||!original||task.rev!==original.rev)||
          action==='reference'&&!fresh.memories.some(m=>m.active&&m.id===key&&ref?.rev===m.rev)){
-       x=snapshot(fresh);render('来源已变化，已刷新简报。请重新核对。');return
+       x=snapshot(fresh,x.routes);render('来源已变化，已刷新简报。请重新核对。');return
      }
      S=fresh;applySceneOrder()
      if(action==='task'){close();await doAction('open',key)}

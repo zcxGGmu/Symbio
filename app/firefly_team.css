@@ -51,6 +51,11 @@
 #shome #ftDesk progress::-webkit-progress-bar{background:var(--lh-rule)}
 #shome #ftDesk progress::-webkit-progress-value{background:var(--lh-active)}
 #shome #ftDesk [data-ft=routeNew]{margin-top:9px;color:var(--lh-active)}
+#shome #ftDesk aside [data-ft=inbox]{margin-top:9px}
+#shome #ftDesk .fr-inbox-row{width:100%;text-align:left;justify-content:space-between;margin-top:8px;padding:13px 16px}
+#shome #ftDesk .fr-inbox-row b{font-weight:500}
+#shome #ftDesk .fr-inbox-row span:last-child{color:var(--lh-active);white-space:nowrap}
+#shome #hmodal #ffDue #frInbox{color:var(--lh-active);background:var(--lh-current);border:1px solid var(--lh-line);margin-bottom:14px;padding:10px 16px;width:100%;border-radius:8px}
 #shome #ftDesk :is(.fr-step,.fr-path,.fr-preview section){padding:16px;border:1px solid var(--lh-rule);border-radius:13px;background:var(--lh-surface)}
 #shome #ftDesk :is(.fr-step,.fr-preview section)+section{margin-top:10px}
 #shome #ftDesk .fr-step{display:grid;grid-template-columns:minmax(0,2fr) minmax(165px,1fr) minmax(130px,1fr);gap:12px;align-items:end}

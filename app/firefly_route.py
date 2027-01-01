@@ -268,6 +268,8 @@ def action(d):
     if op=='teamRoutePlan':
         return plan(d['spec'])
     with desk.LOCK:
+        if op=='teamRouteAlerts':
+            return team.listing(alerts=True,excluded=team.selection(d.get('excluded',[]),desk.SCENES))
         if op=='teamRouteCreate':
             p = plan(d['spec'])
             check(d.get('confirmed') is True and d.get('signature')==p['signature'], '请重新核对日期、资料范围与分工。')
