@@ -2,9 +2,12 @@
 import hashlib
 import json
 import re
+import threading
+from copy import deepcopy
 from datetime import datetime
 
 import desk
+import firefly_roles as roles
 from desk import check, clean
 
 GROUP = '协作计划'
@@ -129,16 +132,168 @@ def listing():
     return dict(runs=sorted(rows, key=lambda r:r['at'], reverse=True), unreadable=bad)
 
 
+# Requests own their workers. The server never schedules work after a restart.
+_live = {}
+
+
+def job(run, key):
+    return (str(desk.root()), run['id'], run['wave'], key)
+
+
+def ready(run, key):
+    parents = next(r['needs'] for r in run['roles'] if r['key']==key)
+    return all(run['steps'][k]['status']=='done' for k in parents)
+
+
+def reset(run, key):
+    step = run['steps'][key]
+    run['steps'][key] = dict(status='waiting', attempts=step['attempts'])
+
+
+def stop(run):
+    for key, step in run['steps'].items():
+        event = _live.get(job(run,key))
+        if event:
+            event.set()
+        if step['status']=='running':
+            reset(run,key)
+    run['wave'] += 1
+
+
+def visible(run):
+    run = deepcopy(run)
+    if run['phase']=='running':
+        for k,step in run['steps'].items():
+            if step['status']=='running' and job(run,k) not in _live:
+                reset(run,k)
+                run['phase']='paused'
+    try:
+        roles.validate(run)
+    except (ValueError,KeyError,TypeError,IndexError,OSError):
+        run['stale'] = True
+        for step in run['steps'].values():
+            for k in ('cards','text','issues'):
+                step.pop(k,None)
+    for k,s in run['steps'].items():
+        s['ready'] = s['status']=='waiting' and ready(run,k)
+    return run
+
+
+def control(d):
+    run = current(d)
+    cmd = d.get('command')
+    phase = run['phase']
+    check(phase not in ('cancelled','accepted'), '本次协作已结束。')
+    if cmd == 'pause':
+        check(phase=='running', '当前没有运行中的步骤。')
+        stop(run)
+        run['phase']='paused'
+        entry(run, '已暂停，保留完成的步骤')
+    elif cmd == 'cancel':
+        check(d.get('confirmed') is True, '请确认结束本次协作。')
+        stop(run)
+        run['phase']='cancelled'
+        entry(run, '本人已取消')
+    elif cmd in ('start','restart','retry'):
+        if cmd == 'start':
+            check(phase in ('paused','draft') or (phase=='running' and
+                  not any(job(run,k) in _live for k in run['steps'])), '请先暂停，或选择重试。')
+            roles.validate(run)
+        elif cmd == 'restart':
+            check(d.get('confirmed') is True, '请确认按原范围重新执行。')
+            for k in run['steps']:
+                reset(run,k)
+        else:
+            key = d.get('key')
+            check(key in run['steps'] and run['steps'][key]['status'] in ('failed','done'), '请选择要重做的步骤。')
+            affected = {key}
+            for role in run['roles']:
+                if role['key'] in affected or affected.intersection(role['needs']):
+                    affected.add(role['key'])
+                    reset(run,role['key'])
+            roles.validate(run)
+        stop(run)
+        run['phase']='running'
+        entry(run, {'start':'开始或继续执行','restart':'按原范围重新执行','retry':'重做此步骤和后续工作'}[cmd],
+              d['key'] if cmd=='retry' else '')
+    elif cmd == 'accept':
+        check(phase=='review' and d.get('confirmed') is True, '请先核对交付件和引用。')
+        roles.validate(run)
+        run['phase']='accepted'
+        entry(run, '本人验收通过')
+    else:
+        raise ValueError('不支持的协作操作。')
+    return save(run)
+
+
+def run_step(d):
+    key = d['key']
+    with desk.LOCK:
+        run = load(d['id'])
+        check(run['phase']=='running' and d['wave']==run['wave'], '协作已经暂停或更新。')
+        step = run['steps'].get(key)
+        check(step and step['status']=='waiting' and ready(run,key), '步骤已领取，或前置工作尚未完成。')
+        token = job(run,key)
+        event = threading.Event()
+        step.update(status='running', attempts=step['attempts']+1)
+        entry(run, '开始执行', key)
+        save(run)
+        _live[token] = event
+    try:
+        # Independent reads and provider requests must not hold the journal lock.
+        try:
+            if key not in ('brief', *SOURCES):
+                roles.validate(run)
+            result = roles.execute(key,run)
+            error = ''
+        except Exception as exc:
+            error = str(exc)[:240] if isinstance(exc,ValueError) else '此步骤未完成，请核对资料后重试。'
+        with desk.LOCK:
+            run = load(d['id'])
+            if event.is_set() or token!=job(run,key) or run['phase']!='running':
+                return dict(discarded=True)
+            step = run['steps'][key]
+            if not error:
+                step.update(result, status='done')
+                try:
+                    roles.validate(run)
+                except (ValueError,KeyError,TypeError,IndexError,OSError):
+                    error = '来源发生变化，请重新核对。'
+            if error:
+                reset(run,key)
+                run['steps'][key].update(status='failed', error=error)
+                stop(run)
+                run['phase']='failed'
+                entry(run, '未完成，等待处理', key)
+            else:
+                entry(run, '已完成', key)
+                if key=='merge':
+                    run['phase']='review'
+                    entry(run, '交付件已备齐，等待本人验收')
+            return summary(save(run))
+    finally:
+        with desk.LOCK:
+            _live.pop(token,None)
+
+
 def action(d):
     check(type(d.get('practice')) is bool, '请核对协作资料区。')
     op = d['op']
     if op == 'teamPlan':
         return proposal(d['spec'])
+    if op == 'teamStep':
+        return run_step(d)
+    if op == 'teamControl':
+        with desk.LOCK:
+            run = control(d)
+        return visible(run)
+    if op == 'teamOpen':
+        with desk.LOCK:
+            run = load(d['id'])
+        return visible(run)
     with desk.LOCK:
         if op == 'teamList':
             return listing()
-        if op == 'teamOpen':
-            return load(d['id'])
         if op in ('teamCreate', 'teamRevise'):
             run = build(d)
             if op == 'teamCreate':
@@ -149,5 +304,5 @@ def action(d):
                 check(old['phase'] in ('draft', 'paused', 'review', 'failed'), '请先暂停协作再修改方向。')
                 run.update(id=old['id'], rev=old['rev'], wave=old['wave']+1, log=old['log'])
                 entry(run, '已修改目标或范围，重新分工')
-            return save(run)
+            return visible(save(run))
     raise ValueError('不支持的协作操作。')

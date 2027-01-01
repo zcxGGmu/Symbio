@@ -2,6 +2,8 @@
 from pathlib import Path
 import tempfile
 import unittest
+import threading
+from concurrent.futures import ThreadPoolExecutor
 from unittest.mock import patch
 
 import desk
@@ -39,6 +41,93 @@ class Teams(unittest.TestCase):
         for values in [dict(sources=['tasks']),dict(sources=['fake']),dict(outputs=[]),dict(outputs=['video']*2)]:
             with self.assertRaises(ValueError):
                 self.create(**values)
+
+    def control(self, run, command, **kw):
+        return self.call('teamControl', id=run['id'], rev=run['rev'], command=command, **kw)
+
+    def refresh(self, run):
+        return self.call('teamOpen', id=run['id'])
+
+    def step(self, run, key):
+        return self.call('teamStep', id=run['id'], wave=run['wave'], key=key)
+
+    def finish(self, run):
+        for _ in range(15):
+            run = self.refresh(run)
+            if run['phase']!='running':
+                return run
+            for k,s in run['steps'].items():
+                if s['ready']:
+                    self.step(run,k)
+        self.fail('Dependency queue did not settle')
+
+    def test_parallel_reads_converge_once_and_acceptance_checks_each_source(self):
+        self.call('knowledgeAdd', scene='review', title='潮位变化', body='第一份潮位记录')
+        task = self.call('save', scene='review', title='潮位复核', state='进行中',
+                         fields=['','','',''], step=desk.SCENES['review']['steps'][0])
+        run = self.control(self.create(sources=['knowledge','reading','tasks'], scenes=['review']), 'start')
+        with self.assertRaises(ValueError):
+            self.step(run,'analysis')
+        gate = threading.Barrier(4)
+        execute = team.roles.execute
+        def together(key, ctx):
+            gate.wait(timeout=4)
+            return execute(key,ctx)
+        with patch.object(team.roles,'execute',side_effect=together), ThreadPoolExecutor(4) as pool:
+            results = list(pool.map(lambda key:self.step(run,key),['brief','knowledge','reading','tasks']))
+        self.assertEqual(max(r['done'] for r in results),4)
+        with self.assertRaises(ValueError):
+            self.step(run,'brief')
+        run = self.finish(run)
+        self.assertEqual(run['phase'],'review')
+        self.assertIn('[K1]',run['steps']['report']['text'])
+        self.assertIn('[T1]',run['steps']['video']['text'])
+        self.assertTrue(run['steps']['verify']['issues'])
+        with self.assertRaises(ValueError):
+            self.control(run,'accept')
+        desk.action(dict(task, op='save', practice=True, title='潮位补录'))
+        self.assertNotIn('第一份潮位记录', str(self.refresh(run)))
+        with self.assertRaises(ValueError):
+            self.control(run,'accept',confirmed=True)
+        run = self.finish(self.control(run,'restart',confirmed=True))
+        run = self.control(run,'accept',confirmed=True)
+        self.assertEqual(run['phase'],'accepted')
+        with self.assertRaises(ValueError):
+            self.control(run,'restart',confirmed=True)
+
+    def test_late_callback_after_pause_or_cancel_is_ignored(self):
+        for cmd in ('pause','cancel'):
+            run = self.control(self.create(), 'start')
+            started, finish = threading.Event(), threading.Event()
+            def held(*_):
+                started.set()
+                finish.wait(3)
+                return dict(text='不可见结果')
+            with patch.object(team.roles,'execute',side_effect=held), ThreadPoolExecutor(1) as pool:
+                work = pool.submit(self.step, run,'brief')
+                self.assertTrue(started.wait(2))
+                run = self.control(self.refresh(run),cmd,confirmed=True)
+                finish.set()
+                self.assertTrue(work.result()['discarded'])
+            self.assertNotIn('不可见结果', str(self.refresh(run)))
+            if cmd=='pause':
+                self.assertEqual(self.finish(self.control(run,'start'))['phase'],'review')
+
+    def test_retry_only_resets_dependent_nodes(self):
+        run = self.control(self.create(),'start')
+        self.step(run,'brief')
+        self.step(run,'analysis')
+        self.step(run,'video')
+        with patch.object(team.roles,'execute',side_effect=OSError):
+            self.step(run,'report')
+        failed = self.refresh(run)
+        self.assertEqual(failed['steps']['report']['status'],'failed')
+        run = self.finish(self.control(failed,'retry',key='report'))
+        self.assertEqual(run['steps']['video']['attempts'],1)
+        self.assertEqual(run['steps']['report']['attempts'],2)
+        run = self.finish(self.control(run,'retry',key='analysis'))
+        self.assertEqual(run['steps']['brief']['attempts'],1)
+        self.assertEqual(run['steps']['video']['attempts'],2)
 
     def test_versioned_plan_and_restore(self):
         from restore_backup import restore

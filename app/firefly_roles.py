@@ -1,0 +1,133 @@
+"""Local workers. Only explicitly selected libraries are searched, without model access."""
+import re
+
+import desk
+
+
+def clip(text, length=180):
+    return re.sub(r'\s+', ' ', text or '').strip()[:length]
+
+
+def lookup(kind, spec):
+    """Return small, versioned workbench observations, never chapters or private annotations."""
+    q = spec['keyword']
+    rows = []
+    if kind == 'knowledge':
+        import knowledge
+        import knowledge_study
+        items = knowledge.listing({'q':q}, research=True)
+        desk.check(not items['bad'], '部分知识资料无法核对。请先检查资料库，或调整范围。')
+        for r in items['rows']:
+            if r.get('pending') or r['state'] in ('已撤回', '已忽略'):
+                continue
+            ref = dict(id=r['id'], rev=r['rev'], version=r['version'], epoch=r.get('epoch',1))
+            doc = knowledge_study.source(ref, strict=True)
+            desk.check(doc['rev']==ref['rev'], '知识资料已变化。')
+            body = knowledge.version(doc)['body']
+            offset = max(0, body.lower().find(q.split()[0].lower())-35)
+            rows.append(dict(ref=ref, title=r['title'], detail=clip(body[offset:offset+230]), label='知识资料'))
+            if len(rows) == 4:
+                break
+    elif kind == 'reading':
+        from books import library
+        result = library.find_thoughts(dict(op='bookThoughts', practice=desk.ZONE.practice, scene='read', q=q))
+        for m in result['items'][:4]:
+            ref = {k:m[k] for k in ('book','version','editionRev','chapter','id','rev')}
+            rows.append(dict(ref=ref, title=m['title'], detail=m['snippet'], label='个人读书想法'))
+    elif kind == 'tasks':
+        j = desk.journal()
+        for t in sorted(j.tasks.values(), key=lambda t:(t['at'],t['id']), reverse=True):
+            if (t['scene'] not in spec['scenes'] or t.get('handoff') or t.get('basis') or j.problem(t,strict=True)
+                    or not all(p in t['title'].casefold() for p in q.casefold().split())):
+                continue
+            rows.append(dict(ref=dict(id=t['id'], rev=t['rev']), title=t['title'],
+                             detail=t['state']+' · '+t['step'], label=desk.SCENES[t['scene']]['name']))
+            if len(rows) == 4:
+                break
+    else:
+        raise ValueError('未知资料范围。')
+    for i, row in enumerate(rows, 1):
+        row.update(kind=kind, marker='['+dict(knowledge='K', reading='R', tasks='T')[kind]+str(i)+']')
+    return rows
+
+
+def references(run):
+    return [c for k in run['spec']['sources'] for c in run['steps'][k].get('cards', [])]
+
+
+def validate(run):
+    """Re-run only completed searches. Fail closed if a current result or its authority changes."""
+    for key in run['spec']['sources']:
+        step = run['steps'][key]
+        if step['status']=='done':
+            desk.check(lookup(key, run['spec'])==step['cards'], '关联资料已变化，请重新检索。')
+
+
+def summary(c):
+    return f"{c['marker']} {clip(c['title'],90)} · {c['detail']}"
+
+
+def execute(key, run):
+    spec, steps = run['spec'], run['steps']
+    goal = spec['goal']
+    topic = spec['keyword'] or clip(goal, 46)
+    if key == 'brief':
+        lines = [f'{i}. {part}' for i,part in enumerate(run['parts'],1)]
+        if spec['notes']:
+            lines.append('补充条件\n'+spec['notes'])
+        return dict(text='\n'.join(lines))
+    if key in spec['sources']:
+        cards = lookup(key, spec)
+        return dict(cards=cards, text='\n'.join(map(summary,cards)) or '当前授权范围没有命中。可更换关键词。')
+    cards = references(run)
+    marks = ' '.join(c['marker'] for c in cards)
+    missing = [r['label'] for r in run['roles'] if r['key'] in spec['sources'] and not steps[r['key']]['cards']]
+    if key == 'analysis':
+        lines = [f'围绕「{topic}」找到 {len(cards)} 条可回查记录。']
+        for kind, label in [('knowledge','文献线索'), ('reading','个人观点，需与文献区分'), ('tasks','当前行动')]:
+            group = [c for c in cards if c['kind']==kind]
+            if group:
+                lines.append(label+'\n'+'\n'.join(map(summary,group)))
+        if missing:
+            lines.append('没有匹配记录的分工：'+'、'.join(missing))
+        if not any(c['kind']=='knowledge' for c in cards):
+            lines.append('缺少可引用的知识资料，不能确认外部事实。')
+        elif any(c['kind']=='reading' for c in cards):
+            lines.append('交叉核对：'+next(c['marker'] for c in cards if c['kind']=='reading')+
+                         ' 的个人理解是否得到 '+next(c['marker'] for c in cards if c['kind']=='knowledge')+' 支持？')
+        return dict(text='\n\n'.join(lines))
+    if key == 'report':
+        return dict(text='研究简报 · '+topic+'\n\n目标与约束\n'+steps['brief']['text']+
+                    '\n\n材料与分析\n'+steps['analysis']['text']+
+                    '\n\n继续核对\n逐项回查原始日期、适用范围及反例。尚未核对的内容仅作研究线索。')
+    if key == 'video':
+        points = [f"{i:02}  {summary(c)}" for i,c in enumerate(cards[:4],1)]
+        opening = cards[0]['title'] if cards else topic
+        return dict(text='选题 · 如何理解「'+topic+'」？\n\n开场\n从「'+clip(opening,70)+'」提出一个可验证的问题。'+
+                    '\n\n分段与取材\n'+('\n'.join(points) or '待补充案例与出处。')+
+                    '\n\n收尾\n回到「'+topic+'」，区分已有证据与仍待核实的问题。发布前需确认材料使用权限。')
+    if key == 'actions':
+        lines = [f"{i}. {part}\n   验收时提供结果和可复核依据。" for i,part in enumerate(run['parts'],1)]
+        return dict(text='行动清单 · '+topic+'\n\n'+'\n'.join(lines)+
+                    '\n\n先决条件\n'+('逐项核对 '+marks if cards else '补足原始材料或明确无需资料的范围。')+
+                    ('\n'+spec['notes'] if spec['notes'] else ''))
+    if key == 'verify':
+        allowed = {c['marker'] for c in cards}
+        checks = [f'已核对 {len(cards)} 条来源的当前版本。']
+        issues = []
+        if not cards:
+            issues.append('无外部佐证，成果仅供构思。')
+        if missing:
+            issues.append('未命中：'+'、'.join(missing))
+        for k in ['analysis',*spec['outputs']]:
+            used = set(re.findall(r'\[[A-Za-z]+\d+\]', steps[k]['text']))
+            desk.check(not used-allowed, '出现无效引用，请重做对应步骤。')
+            label = next(r['label'] for r in run['roles'] if r['key']==k)
+            checks.append(f'{label}引用了 {len(used)} 条来源。')
+            if not used and cards:
+                issues.append(label+'缺少来源标记。')
+        checks.extend(issues+['引用有效不代表结论正确，请本人核对事实与适用范围。'])
+        return dict(text='\n'.join(checks), issues=issues)
+    desk.check(key=='merge', '无法识别的协作环节。')
+    sections = [steps[k]['text'] for k in spec['outputs']]
+    return dict(text='\n\n'.join(sections+['核验记录\n'+steps['verify']['text']]))
