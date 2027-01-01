@@ -49,7 +49,39 @@ async function run(){
    await open()
    await wait('#fbDue .fb-row')
    await shot('page')
-   await act('changes')
+   const ids=await page.evaluate(async()=>{
+     const entries=[]
+     for(const title of ['复核潮位','补充影像','核对取样','比较波形']){
+       const v=await api('save',{scene:'review',title,step:S.scenes.review.steps[0],state:'进行中',fields:['','','','']})
+       entries.push(v.id)
+     }
+     for(const topic of ['潮位','影像']){
+       const m=await api('propose',{scene:'review',kind:'目标',topic,rule:topic+'每月复核一次原始观测资料',except:'缺少记录时顺延',scope:'',until:'',pin:false,tags:topic,evidence:'练习计划'})
+       if(topic==='潮位')await api('decide',{...ptr(m),status:'有效'})
+     }
+     return entries
+   })
+   await act('refresh')
+   await wait('#fbBrief [data-key=focus]:not(nav button)')
+   await act('tab','focus')
+   await wait('.fb-rank [data-fb=reference]')
+   const order=()=>page.locator('.fb-rank [data-fb=task]').evaluateAll(rows=>rows.map(n=>n.dataset.key))
+   assert.deepEqual((await order()).slice(0,2),[task.id,ids[0]])
+   assert.equal(await page.locator('.fb-rank [data-fb=reference]').count(),1)
+   await act('up',ids[0])
+   assert.equal((await order())[0],ids[0])
+   await act('pin',ids[3])
+   await act('later',task.id)
+   await act('yes',ids[0])
+   await close();await open()
+   assert.equal(await page.locator('#fbBrief [data-fb=task]').first().getAttribute('data-key'),ids[3])
+   await act('tab','focus')
+   assert.equal((await order()).at(-1),task.id)
+   await wait('[data-fb=yes][aria-pressed=true]')
+   await shot('priorities')
+   await act('later',task.id)
+   const before=calls.length
+   await act('tab','changes')
    await wait('#fbBrief [data-key=changes][aria-pressed=true]')
    await page.evaluate(t=>api('save',{...t,title:'核对观测日期',audited:true}),task)
    await act('task',task.id)
@@ -58,7 +90,7 @@ async function run(){
    await act('task',task.id)
    await wait('#pop[open], #stask:not([hidden]), #title:visible')
    assert.deepEqual(errors,[])
-   assert.ok(!calls.some(c=>/Send|decide|propose|planSave/i.test(c.op)))
+   assert.ok(!calls.slice(before).some(c=>/Send|decide|propose|planSave/i.test(c.op)))
    console.log('Firefly brief passed')
  }finally{await browser.close()}
 }

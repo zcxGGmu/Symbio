@@ -30,3 +30,9 @@
 #shome #fbBrief .fb-row :is(b,small){white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #shome #fbBrief .fb-row em{font-style:normal;color:var(--lh-ice)}
 #shome #fbBrief .fb-empty{color:var(--lh-dim);padding:14px;background:var(--lh-field);border-radius:9px}
+#shome #fbBrief .fb-tools{display:flex;gap:7px;flex-wrap:wrap;align-items:center}
+#shome #fbBrief .fb-rank{padding:4px 0 15px}
+#shome #fbBrief .fb-rank p{margin:0 6px 10px;color:var(--lh-dim);font-size:var(--fs-13)}
+#shome #fbBrief .fb-tools button{font-size:var(--fs-12);padding:5px 10px}
+#shome #fbBrief .fb-tools button:disabled{opacity:.4}
+#shome #fbBrief .fb-tools [data-fb=yes]{margin-left:auto}
