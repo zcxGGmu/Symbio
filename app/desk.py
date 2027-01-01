@@ -26,7 +26,7 @@ def ident(k):
     check(isinstance(k,str) and re.fullmatch('[a-f0-9]{16}',k),'编号错误。')
     return k
 def folder(group,k):
-    check(group in ['任务','经验','评价'],'分类错误。')
+    check(group in ['任务','经验','评价','协作计划'],'分类错误。')
     return root()/group/ident(k)
 def versions(group,k):
     return sorted(folder(group,k).glob('[0-9]'*6+'.json'))
@@ -538,10 +538,12 @@ def _write_backup(base,tmp):
     from hub import store as hub_store
     entries={}
     with zipfile.ZipFile(tmp,'x',zipfile.ZIP_DEFLATED) as z:
-        for group in ('任务','经验','评价','导出','会话','布局','原生会话','review','创作'):
+        for group in ('任务','经验','评价','协作计划','导出','会话','布局','原生会话','review','创作'):
             for f in sorted((base/group).rglob('*')):
                 if not f.is_file() or f.name.startswith('.') or f.is_symlink():continue
                 if f.suffix not in ('.json','.md','.zstd') and not (group=='review' and f.suffix in ('.pdf','.zip','.img')):continue
+                if group=='协作计划' and (f.resolve()!=base.resolve()/f.relative_to(base) or
+                    not re.fullmatch(r'协作计划/[a-f0-9]{16}/[0-9]{6}\.json',str(f.relative_to(base)))):continue
                 if group=='创作':
                     import production
                     if not production.DOC.fullmatch(str(f.relative_to(base))) or f.parent.is_symlink():continue
@@ -623,6 +625,9 @@ def action(d):
     ZONE.practice=d.get('practice') is True
     try:
         op=d['op']
+        if isinstance(op, str) and op.startswith('team'):
+            import firefly_team
+            return firefly_team.action(d)
         if isinstance(op, str) and op.startswith('hub'):
             from hub import api as hub_api
             return hub_api.action(d)
