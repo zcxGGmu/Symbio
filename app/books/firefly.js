@@ -173,6 +173,15 @@ function FireflyBooks({btn,icon,escape,repeat,pressed,formats,material}){
      <div class="ff-other">${more}</div>
     </section>`
  }
+ function journalHeader(o,due){
+   const n=o.rows.filter(r=>!r.kind).length,maps=o.rows.filter(r=>r.kind==='map').length
+   const numbers=[[new Set(o.rows.map(r=>r.version)).size,'本书'],[o.rows.length-n-maps,'条摘记'],[maps,'张地图'],[n,'篇研读']]
+   return `<section class="ff-summary"><div><h1>阅读足迹</h1>
+     <p>有记录的在读书籍　·　${escape(o.today)}</p></div>
+     <div class="ff-num">${numbers.map(([number,label])=>`<span><b>${number}</b>${label}</span>`).join('')}</div>
+     ${due.length?btn('jRecall-'+due[0].index,'今日回想 · '+due.length+icon('forward',15),'soft'):''}
+     </section>`
+ }
  const css=`
 
  :host([data-helix=on]){--ff-accent:var(--lh-primary);--ff-ink:var(--lh-body);--ff-mute:var(--lh-dim);--ff-border:var(--lh-line);--ff-field:var(--lh-field)}
@@ -323,6 +332,25 @@ function FireflyBooks({btn,icon,escape,repeat,pressed,formats,material}){
  .ff-reader .review .ff-warning{margin:12px 0;padding:10px;border:1px solid currentColor;color:#ffe4ac;border-radius:6px}
  :host([data-helix=on]) .ff-reader .review .questionBox{background:radial-gradient(ellipse at 80% 52%,#16455e,transparent 75%),#0b2537}
  :host([data-helix=on]) .ff-reader .review .questionBox .where{color:#82f3dc}
+ .ff-log .ff-summary,.ff-log .ff-num{display:flex;gap:20px;align-items:center;flex-wrap:wrap}
+ .ff-log .ff-summary{padding:22px 30px;color:#edfcff;border:1px solid #215368;border-radius:15px;
+   background:radial-gradient(ellipse at 90% 80%,#1c5367,transparent 55%),linear-gradient(106deg,#103348,#071a2b)}
+ .ff-log .ff-summary h1{font-size:calc(24px + var(--fd));letter-spacing:.04em}
+ .ff-log .ff-summary p{color:#bed4e4;font-size:calc(12px + var(--fd));margin-top:7px}
+ .ff-log .ff-summary .ff-num{margin-left:auto;gap:clamp(15px,4cqw,70px)}
+ .ff-num span{font:calc(13px + var(--fd)) var(--lh-font);color:#b6cfdd}
+ .ff-num b{display:block;font:500 calc(30px + var(--fd)) var(--lh-font);color:#9dfbf0;margin-bottom:4px}
+ .ff-log .jFilters{padding-top:7px;gap:clamp(10px,2cqw,28px)}
+ .ff-log .jRows{background:var(--lh-surface);padding:0 24px}
+ .ff-log .jRow .jSpine{width:42px;height:42px;color:var(--ff-accent);border:1px solid var(--ff-border);background:var(--ff-field);box-shadow:none;border-radius:10px}
+ .ff-log .jRow[data-kind=map] .jSpine{color:#7799ef}
+ .ff-log .jRow[data-kind=highlight] .jSpine{color:var(--ocher)}
+ .ff-log .jRow .jRowText strong{font:550 calc(16px + var(--fd))/1.6 var(--lh-font)}
+ .ff-log .jRow .jRowText small{font-size:calc(12px + var(--fd))}
+ .ff-thought button{margin-top:8px;margin-right:14px}
+ :host([data-helix=on]) .studyDesk .jPaper{border-radius:12px}
+ :host([data-helix=on]) .studyDesk .jEvidence{background:var(--lh-surface);border-radius:12px}
+ :host([data-helix=on]) .studyDesk .jVersion.jCurrent{background:var(--lh-field);border-color:var(--ff-border)}
  `
- return {shelf,cards,css,typography,rememberType,contents,filterContents,questions,guide}
+ return {shelf,cards,css,typography,rememberType,contents,filterContents,questions,guide,journalHeader}
 }

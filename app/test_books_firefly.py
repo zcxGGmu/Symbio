@@ -29,7 +29,8 @@ def run():
     allowed = {'state', 'observationList', 'boardOpen', 'bookLibrary', 'bookImportPreview',
                'bookImport', 'bookOpen', 'bookMarkSave', 'bookProgressSave', 'bookArchive',
                'reviewList', 'knowledgeList', 'bookThoughts', 'bookGuidePreview', 'bookGuideGenerate',
-               'bookLocate', 'bookRecordSave'}
+               'bookLocate', 'bookRecordSave', 'bookOutcomes', 'bookOutcomeOpen',
+               'bookOutcomeSave', 'bookRecallOpen', 'bookRecordOpen'}
 
     def practice(data):
         if data['op'] in allowed and (data['op'] in ('state', 'observationList') or data['practice'] is True):

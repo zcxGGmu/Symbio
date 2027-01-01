@@ -928,7 +928,8 @@ const BookReader=(()=>{
        c.thought?`<p class="keptThought">${escape(c.thought)}</p>`:''}
      ${study&&!c.edit&&c.thought&&w.book.item.format!=='retelling'?`<div class="ff-thought">
        ${btn('ffThought',icon('star',14)+' 预览核对我的想法')}
-       <p>仅此操作会将这条想法的前 120 字与划线一起列入预览。确认后才发送。</p></div>`:''}
+       ${btn('ffWrite',icon('note',14)+' 用想法写研读')}
+       <p>核对时会预览想法的前 120 字与划线，确认后才发送。写研读只创建本机草稿。</p></div>`:''}
      <div class="lensBox"><b>${icon('star',17)} 带着这句读</b>
        ${w.book.item.format==='retelling'?'<p>转述只用于提出待核问题。</p>':
          `<div class="lenses">${lenses.map(([label,question],i)=>btn('lens-'+i,label,'','',pressed(w.question===question))).join('')}</div>`}
@@ -1625,7 +1626,7 @@ const BookReader=(()=>{
    const rows=o.rows.filter(r=>{
      const book=o.books.get(r.version)
      return (!o.edition||r.version===o.edition)&&
-       (o.filter==='due'?r.due&&r.due<=o.today:o.filter==='pending'?r.pending:
+       (o.filter==='stream'?true:o.filter==='due'?r.due&&r.due<=o.today:o.filter==='pending'?r.pending:
         o.filter==='map'?r.kind==='map':o.filter==='ink'?['highlight','pageNote'].includes(r.kind):!r.kind)&&
        [book.title,book.author,book.edition,r.question,r.thought].join(' ').toLowerCase().includes(o.term.trim().toLowerCase())
    })
@@ -1635,7 +1636,7 @@ const BookReader=(()=>{
      const label=r.kind==='map'?(r.demo?'地图 · 离线示例':'AI 阅读地图'):r.kind==='highlight'?'划线':r.kind?'手记':
        (r.linked?'关联地图':'研读')+' · '+r.count+' 版'
      const title=r.question||r.thought||(r.anchors[0].page?pageRange(r.anchors):pageRef({anchor:r.anchors[0],ordinal:Number(r.anchors[0].block.slice(1))}))
-     return `<section class="jRow">
+     return `<section class="jRow" data-kind="${r.kind||'study'}">
        <div class="jSpine">${icon(r.kind==='map'?'map':r.kind?'note':'book',20)}</div>
        ${btn('jOpen-'+r.index,`<small>${escape(item.title)}　·　${escape(item.edition)}　/　${label}</small>
          <strong>${escape(title)}</strong><small>${dateText(r.updated)}${r.pending?'　·　<span>尚待核对</span>':''}${r.due?'　·　'+(due?'到期可回想':r.due+' 回想'):''}</small>`,'jRowText')}
@@ -1647,11 +1648,13 @@ const BookReader=(()=>{
  }
  function journalHome(o){
    const due=o.rows.filter(r=>r.due&&r.due<=o.today).sort((a,b)=>a.due.localeCompare(b.due))
-   const categories=[['all','全部研读'],['due','到期回想'],['pending','待核'],['map','AI 地图'],['ink','划线与手记']]
-   return `<div class="jWrap jHome">
+   const categories=o.firefly?[['stream','全部成果'],['ink','划线与手记'],['map','阅读地图'],['all','我的研读'],['pending','待核'],['due','到期回想']]:
+     [['all','全部研读'],['due','到期回想'],['pending','待核'],['map','AI 地图'],['ink','划线与手记']]
+   return `<div class="jWrap jHome${o.firefly?' ff-log':''}">
+    ${o.firefly?fly.journalHeader(o,due):`
     <div class="jHero"><div class="where">${icon('star',16)} 阅读手记　/　${o.today.replaceAll('-',' · ')}</div>
       <h1>${due.length?'今天有 '+due.length+' 个问题值得回想':'研读成果'}</h1>
-      ${due.length?btn('jRecall-'+due[0].index,'开始合书回想 '+icon('forward',15),'soft'):'<p>从原句出发，留下自己的判断。合上书，再回答一次。</p>'}${journalArt()}</div>
+      ${due.length?btn('jRecall-'+due[0].index,'开始合书回想 '+icon('forward',15),'soft'):'<p>从原句出发，留下自己的判断。合上书，再回答一次。</p>'}${journalArt()}</div>`}
     <div class="jFilters">${categories.map(([k,name])=>btn('jFilter-'+k,name,'','',pressed(o.filter===k))).join('')}</div>
     <div class="jSearch"><label>${icon('search',16)}<input type="search" data-field="termJournal" placeholder="搜索书名、问题或想法" aria-label="检索研读成果" value="${escape(o.term)}"></label>
     <select data-jselect="edition" aria-label="按书筛选"><option value="">全部在读书籍</option>${[...o.books.values()].map(t=>`<option value="${t.version}" ${o.edition===t.version?'selected':''}>${escape(t.title+' · '+t.edition)}</option>`).join('')}</select>
@@ -4186,7 +4189,7 @@ const BookReader=(()=>{
    const journalKey=item=>({book:item.book,version:item.version,editionRev:item.rev})
    const journalRef=(item,r)=>({...journalKey(item),id:r.id,rev:r.rev})
    const leaveJournal=o=>!o?.dirty||window.confirm('还有未保存的研读内容，确定放弃？')
-   function journalList(filter='all',edition=''){
+   function journalList(filter=inStudy(local)?'stream':'all',edition=''){
      return send('bookOutcomes',{},data=>{
        const books=new Map(local.items.filter(t=>!t.archived).map(t=>[t.version,t]))
        const rows=[...data.items,...data.links].filter(r=>books.has(r.version)).sort((a,b)=>b.updated-a.updated)
@@ -4198,11 +4201,13 @@ const BookReader=(()=>{
    }
    function journalNew(w,key){
      const map=key==='jFromMap'?w.atlas:null
-     const paragraphs=map?map.paragraphs:key==='jFromClip'?w.clip.anchors.map(a=>sliceRow(rowAt(w,spanId(w,a)),a)):materialRows(w)
+     const fromThought=key==='ffWrite'
+     const paragraphs=map?map.paragraphs:fromThought||key==='jFromClip'?w.clip.anchors.map(a=>sliceRow(rowAt(w,spanId(w,a)),a)):materialRows(w)
      if(!paragraphs.length)return
      const companion=map?{question:map.question,demo:offline(map.runtime),nodes:map.nodes,doubts:map.nodes.filter(n=>n.doubt).map(n=>n.id)}:null
      local.journal={mode:'new',fromReader:true,item:w.book.item,paragraphs,companion,mapId:map?.recordId||'',
-       question:map?.question||w.question||'',judgment:'',pending:'',due:'',dirty:false}
+       question:map?.question||w.question||'',judgment:fromThought?w.clip.thought:'',pending:'',due:'',dirty:fromThought}
+     if(fromThought)local.journal.notice='已将划线想法带入「我的判断」。补上研读问题，核对后再保存。'
      draw('question')
    }
    function journalDetail(o,data,notice=''){
@@ -4223,14 +4228,14 @@ const BookReader=(()=>{
    }
    function journalStart(key){
      const w=local.read
-     if(['jFromMap','jFromClip','jFromRows'].includes(key))return journalNew(w,key)
+     if(['jFromMap','jFromClip','jFromRows','ffWrite'].includes(key))return journalNew(w,key)
      if(key==='jReturn'&&local.backToJournal){
        local.journal=local.backToJournal
        local.journal.fromReader=true
        delete local.backToJournal
        return draw('jStart')
      }
-     return journalList(key==='jToday'?'due':'all',w?.book.version||'')
+     return journalList(key==='jToday'?'due':undefined,w?.book.version||'')
    }
    function journalExit(){
      delete local.journal
@@ -4406,6 +4411,7 @@ const BookReader=(()=>{
    }
    function drawJournal(style,focus){
      const o=local.journal
+     o.firefly=!!inStudy(local)
      const scroll=root.querySelector('.studyDesk .libBody')?.scrollTop
      local.read?.resize?.disconnect()
      wiring.disconnect()
@@ -5977,7 +5983,7 @@ const BookReader=(()=>{
        return draw('rRestore')
      }
      if(!offlineFile&&!l.away&&(key==='routes'||key==='rClip'))return trailStart(key==='rClip')
-     if(!offlineFile&&['jFromMap','jFromRows','jFromClip','jReturn','journal','jToday'].includes(key))return journalStart(key)
+     if(!offlineFile&&['jFromMap','jFromRows','jFromClip','ffWrite','jReturn','journal','jToday'].includes(key))return journalStart(key)
      if(['backShelf','example','epubExample','pdfExample'].includes(key)&&changedForm()&&!window.confirm('材料还没有登记，确定放弃本次输入？'))return
      if(key==='backShelf')return replaceMap(l.read)&&localShelf(true)
      if(!offlineFile&&!l.read){
