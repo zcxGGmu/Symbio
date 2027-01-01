@@ -367,6 +367,37 @@
 [data-helix] #shome #vaContext .ff-result summary{padding:10px 0;font-size:var(--fs-14)}
 [data-helix] #shome #vaContext .ff-result .va-day{padding:7px 0;color:var(--lh-body);font-size:var(--fs-13)}
 [data-helix] #shome #vaContext .ff-result .va-day b{color:var(--lh-text)}
+[data-helix] #shome #vaContext .ff-study{color:var(--lh-body);line-height:1.65}
+[data-helix] #shome #vaContext .ff-study h4{
+ font-size:var(--fs-18);font-weight:550;color:var(--lh-text);margin:8px 0 17px
+}
+[data-helix] #shome #vaContext .ff-study h5{
+ font-size:var(--fs-14);font-weight:540;color:var(--lh-text);margin:21px 0 7px
+}
+[data-helix] #shome #vaContext .ff-study .ff-steps>li{gap:11px}
+[data-helix] #shome #vaContext .ff-study .ff-steps>li:first-child{padding-bottom:15px}
+[data-helix] #shome #vaContext .ff-study .ff-steps b{font-size:var(--fs-15)}
+[data-helix] #shome #vaContext .ff-study .va-hit{
+ border-top:1px solid var(--ff-border);padding:10px 0;font-size:var(--fs-13);color:var(--ff-muted)
+}
+[data-helix] #shome #vaContext .ff-study .va-hit b{font-size:var(--fs-14);color:var(--lh-text)}
+[data-helix] #shome #vaContext .ff-study .va-hit span{color:var(--lh-body);margin-top:5px}
+[data-helix] #shome #vaContext .ff-study :is(summary,a){color:var(--ff-tint)}
+[data-helix] #shome #vaContext .ff-study summary{padding:6px 0}
+[data-helix] #shome #vaContext .ff-study small{
+ display:block;margin:-13px 0 12px;font-size:var(--fs-13);color:var(--ff-muted)
+}
+[data-helix] #shome #vaContext .ff-study .ff-conclusion{
+ color:var(--lh-text);font-size:var(--fs-16);border-left:2px solid var(--ff-key);padding-left:13px
+}
+[data-helix] #shome #vaContext .ff-study .ff-questions{list-style:decimal;margin:0 0 9px 1.5em}
+[data-helix] #shome #vaContext .ff-questions li{padding:2px 0 3px 5px}
+[data-helix] #shome #vaContext .ff-questions li::marker{color:var(--ff-tint)}
+[data-helix] #shome #vaContext .ff-stages li{
+ display:flex;align-items:center;gap:12px;padding:10px 0;border-top:1px solid var(--ff-border)
+}
+[data-helix] #shome #vaContext .ff-stages em{color:var(--ff-muted);font:14px ui-monospace,monospace}
+[data-helix] #shome #vaContext .ff-stages li.is-active{color:var(--ff-tint)}
 @media(max-width:1060px),(max-height:740px){
  [data-helix] #shome #vaContext .ff-exec-head{padding-bottom:8px}
  [data-helix] #shome #vaContext .ff-exec-actions{padding-top:9px}

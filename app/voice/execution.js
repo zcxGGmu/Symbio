@@ -1,10 +1,11 @@
-// A plan is a view of the current voice turn. Only runPlan invokes the tools.
+// Render the current turn without starting any tools or granting consent.
 // Read counts are checkpoints from that request, never estimates from elapsed time.
-const executionBusy=run=>run?.state==='weather'||run?.state==='reading'
+const executionBusy=run=>run?.state==='weather'||run?.state==='reading'||run?.state==='research'
 const cancelPlanPhrase=text=>/^(取消执行|取消计划|停止执行)$/.test(text.replace(/[^\p{L}\p{N}]/gu,''))
 function stopExecution(s){
  const run=s.execution
  if(!run||run.state==='cancelled')return
+ if(run.kind==='study')return stopStudy(s,run)
  const pending=run.state==='review'
  run.state='cancelled'
  run.reason=pending?'未开始查询。':run.plan.weather&&!run.checking?
@@ -37,11 +38,13 @@ async function readPlan(s,turn,run,data){
  try{return await result}finally{clearInterval(timer)}
 }
 
-const executionLabels={review:'待确认',weather:'查询天气',reading:'执行中',done:'已完成',failed:'未完成',cancelled:'已取消'}
+const executionLabels={review:'待确认',weather:'查询天气',reading:'执行中',research:'研究中',done:'已完成',failed:'未完成',cancelled:'已取消'}
 function executionTitle(run){
+ if(run.kind==='study')return '联合研究'
  return run.checking?'核对跟进来源':run.plan.weather?'天气与工作安排':run.plan.mode==='priorities'?'今日优先级':'跨场景简报'
 }
 function executionActions(s,run){
+ if(run.kind==='study')return studyActions(run)
  const {plan,state,result}=run
  if(state==='review')return '<button data-va="stopPlan">取消</button><button data-va="runPlan" class="ff-primary">'+
    (plan.weather?'确认联网执行':'确认执行')+'</button>'
@@ -85,6 +88,7 @@ function executionResult(card){
    planLog(card)+'</div>'
 }
 function executionNote(run){
+ if(run.kind==='study')return studyNote(run)
  if(run.state==='done')return run.result.rows.length?'跟进前会复核记录，保存草稿需另行确认。':'重新核对可以查看最新进度。'
  if(run.state==='failed'||run.state==='cancelled')return '重新查看计划不会自动执行。'
  return run.plan.weather&&!run.checking?
@@ -92,6 +96,7 @@ function executionNote(run){
    '只读核对，不修改任务。发送给模型前会另行确认。'
 }
 function executionBody(s,run){
+ if(run.kind==='study')return studyBody(s,run)
  const {state,plan,result,reason}=run
  const total=result?.steps.length??(plan.scenes.length+2+Number(!!plan.weather))
  const completed=result?total:(run.scenesRead==null?0:1+run.scenesRead)+Number(!!run.forecastReady)
@@ -127,8 +132,9 @@ function paintExecution(root,s,aside){
    context.parentElement.scrollTop=0
  }
  const body=panel.querySelector('.ff-exec-body')
- if(body&&body.dataset.read!==String(run.scenesRead)){
-   body.dataset.read=String(run.scenesRead)
+ const revision=String(run.kind==='study'?run.stages?.length:run.scenesRead)
+ if(body&&body.dataset.read!==revision){
+   body.dataset.read=revision
    const top=body.scrollTop
    body.innerHTML=executionBody(s,run)
    body.scrollTop=top

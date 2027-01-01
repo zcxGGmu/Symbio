@@ -303,7 +303,8 @@ function paint(){
  $('vaText').placeholder=s?.mic?'直接说话，或输入文字':s?'输入文字，按回车发送':firefly?'输入问题，或点麦克风说话':'点击粒子环说话，或输入问题'
  const item=s?.item,records=item?.records||[]
  $('vaStandby').hidden=!!s
- const aside=studyAside(s)
+ const inPanel=s?.execution?.kind==='study'&&document.documentElement.hasAttribute('data-helix')
+ const aside=inPanel?'':studyAside(s)
  $('vaWelcome').hidden=!!aside
  $('vaStudyAside').hidden=!aside
  $('vaStudyAside').innerHTML=aside
@@ -399,6 +400,13 @@ function mount(ctx){
      const {plan,fromModel}=session.execution
      interrupt()
      offerPlan(session,plan,fromModel)
+   }
+   if(op==='reviewStudy'&&session?.execution?.kind==='study'&&['failed','cancelled'].includes(session.execution.state)){
+     const query=session.execution.query
+     interrupt()
+     session.execution=null;session.card=''
+     phase('thinking');deadline(session,37000)
+     offerStudy(session,session.turn,query)
    }
    if(op==='cut')interrupt()
    if(op==='mic'){

@@ -11,6 +11,7 @@ async function run(){
  const origin='http://127.0.0.1:'+Number(process.argv[2])
  const errors=[],requests=[]
  let delay=false,release,fail=false,count=0
+ let holdStudy=false,studyRequest='',failStudy=false
  const calls=op=>requests.filter(r=>r.op===op)
  page.on('pageerror',e=>{errors.push(e.message);console.error(e.message)})
  await page.route('**/*',async route=>{
@@ -28,6 +29,20 @@ async function run(){
      if(delay)await new Promise(resolve=>{release=resolve})
    }
    if(op==='voiceProgress'&&delay)return send({plan:{scenesRead:count,sceneCount:9}})
+   if(op==='voiceStudyRun'){
+     if(failStudy)return route.fulfill({status:400,json:{error:'研究授权已失效，请重新核对。'}})
+     if(holdStudy){
+       studyRequest=data.request
+       const held=new Promise(resolve=>{release=resolve})
+       const response=await route.fetch()
+       await held
+       return route.fulfill({response})
+     }
+   }
+   if(op==='voiceProgress'&&holdStudy&&data.request===studyRequest){
+     const stages=['检索公开资料','第 1 轮 · 选择公开原文','读取第 1 篇公开原文']
+     return send({step:stages.at(-1),stages})
+   }
    return route.continue()
  })
  await page.addInitScript(()=>{
@@ -209,11 +224,88 @@ async function run(){
    await wait('[data-va=formalDraft]')
    assert.match(await page.innerText('#vaContext'),/未保存/)
    await click('end')
+   // The local server substitutes both the search service and model. Hold
+   // their finished reply to exercise client-side cancellation independently.
+   await ask('联合研究我的自选股')
+   await wait('[data-va=startStudy]')
+   assert.equal(calls('voiceStudyRun').length,0)
+   assert.match(await page.innerText('.ff-study'),/合成产业建设记录/)
+   assert.match(await page.innerText('.ff-study'),/近七天/)
+   assert.match(await page.innerText('.ff-study'),/Exa/)
+   await shot('study-review')
+   await page.setViewportSize({width:815,height:622})
+   assert.ok(await fits())
+   await shot('study-815')
+   await page.setViewportSize({width:1440,height:900})
+   await click('stopStudy')
+   await state('cancelled')
+   assert.match(await page.innerText('.ff-study'),/未启动/)
+   assert.equal(calls('voiceStudyRun').length,0)
+   await click('reviewStudy')
+   await state('review')
+   assert.equal(calls('voiceStudyPreview').length,2)
+   holdStudy=true
+   await click('startStudy')
+   await wait('.ff-stages .is-active')
+   assert.equal(await page.locator('.ff-stages li').count(),3)
+   await shot('study-running')
+   await click('togglePlan')
+   await click('stopStudy')
+   await click('togglePlan')
+   await state('cancelled')
+   assert.match(await page.innerText('.ff-study'),/无法撤回/)
+   assert.equal(calls('voiceCancel').at(-1).request,studyRequest)
+   const late=page.waitForResponse(r=>r.url()===origin+'/api'&&r.request().postDataJSON().op==='voiceStudyRun')
+   holdStudy=false;release();release=null
+   await (await late).finished()
+   await state('cancelled')
+   assert.equal(await page.locator('.ff-conclusion').count(),0)
+   await ask('确认联合研究')
+   await wait('#vaCaption:has-text("重新核对研究范围")')
+   assert.equal(calls('voiceStudyRun').length,1)
+
+   await ask('联合研究我的自选股')
+   await wait('[data-va=startStudy]')
+   failStudy=true
+   await click('startStudy')
+   await state('failed')
+   assert.match(await page.innerText('.ff-study'),/授权已失效/)
+   failStudy=false
+   await click('reviewStudy')
+   await state('review')
+   assert.equal(calls('voiceStudyRun').length,2)
+   await click('startStudy')
+   await state('done')
+   assert.notEqual(calls('voiceStudyRun').at(-1).ticket,calls('voiceStudyRun').at(-2).ticket)
+   assert.equal(await page.locator('.ff-questions li').count(),3)
+   assert.match(await page.innerText('.ff-study'),/订单何时交付/)
+   assert.equal(await page.getAttribute('.ff-study a','href'),'https://example.org/news')
+   assert.ok(await fits())
+   await shot('study-done')
+   await page.click('.ff-study summary:has-text("研究过程")')
+   assert.equal(await page.locator('.ff-stages li').count(),4)
+   await click('studyDraft')
+   await wait('[data-va=formalDraft]')
+   assert.match(await page.innerText('#vaContext'),/未保存/)
+   await click('end')
+   await ask('联合研究海上风电')
+   await state('review')
+   assert.match(await page.innerText('.ff-study'),/不限日期/)
+   assert.match(await page.innerText('.ff-study'),/只参考公开原文/)
+   assert.doesNotMatch(await page.innerText('.ff-study'),/合成产业/)
+   await click('focus')
+   await wait('#ffReading')
+   assert.equal(await page.locator('[data-va=startStudy]').count(),0)
+   await click('togglePlan')
+   await ask('取消执行')
+   await state('cancelled')
+   assert.equal(calls('voiceStudyRun').length,3)
+   await click('end')
    assert.equal(calls('voiceTaskSave').length,0)
    assert.equal(calls('voiceSend').length,0)
    assert.equal(await page.evaluate(()=>out.some(p=>p.mic||p.op==='authorize')),false)
    assert.deepEqual(errors,[])
-   console.log('OK: scope, consent, real receipts, follow-up checks, cancellation, late replies, retries and weather consent')
+   console.log('OK: scope, consent, receipts, follow-up checks, cancellation, late replies, retries, weather and research')
  }catch(error){
    console.error(await page.locator('#vaContext').innerText({timeout:600}).catch(()=>'no card'))
    await shot('failure')
