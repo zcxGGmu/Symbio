@@ -258,6 +258,12 @@ async function run(){
    assert.ok(!bridge.some(b=>['ask','speak'].includes(b.op)))
    await back()
    console.log('OK: explicit memory commands close voice, no speech or model calls, optional draft saves only a candidate')
+   const spoken=calls.length
+   await ask('播报每日简报')
+   await page.waitForFunction(()=>window.bridgeCalls.some(b=>b.op==='speak'&&b.text.includes('今日重点')))
+   assert.ok(!calls.slice(spoken).some(op=>['voicePreview','voiceSend','aiPanelSend'].includes(op)))
+   await click('[data-va=end]')
+   await wait('#vaDesk[data-phase=idle]')
    const ideas=()=>calls.filter(o=>o==='voiceIdeas').length
    await page.evaluate(async()=>{
      const {items:[item]}=await api('bookLibrary',{scene:'read'})

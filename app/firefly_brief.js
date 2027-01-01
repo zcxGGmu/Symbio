@@ -612,5 +612,11 @@ const FireflyBrief=(()=>{
    if(source)root.innerHTML=empty('当前连接了正式工作台。简报只读取语音版本机库。')+button('local','打开语音版本机库')
    else{root.textContent='正在核对本机记录…';run('refresh')}
  }
- return {mount,watch,budgetRequest,confirmed}
+ const priorities=state=>snapshot(state).ranks.first.map(r=>r.t)
+ function spoken(state){
+   const {due,recent,reviews,ranks}=snapshot(state)
+   const focus=ranks.first.map(({t},i)=>(i+1)+'，'+t.title.slice(0,24)).join('。')
+   return `${state.practice?'练习区。':''}今天到期或逾期的任务有${due.length}项。昨天以来有${recent.length}项更新。${reviews?'有'+reviews+'条记忆待回看。':''}${focus?'今日重点。'+focus+'。':'还没有优先事项。'}`
+ }
+ return {mount,watch,budgetRequest,confirmed,priorities,spoken}
 })()

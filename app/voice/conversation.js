@@ -235,6 +235,25 @@ async function answer(raw,authorizeScope=null){
  const disabled=()=>end(S?.hubAccess==='readonly'?'本区仅供查看项目进度 · 麦克风关闭':'本区未开启个人中枢 · 麦克风关闭',true)
  const repeatBrief=s.hubBrief&&actionOf(text,false)==='repeat'
  s.hubBrief=false
+ const repeatDaily=s.dailyBrief&&actionOf(text,false)==='repeat'
+ s.dailyBrief=false
+ if(document.documentElement.hasAttribute('data-helix')&&(repeatDaily||/^(?:播报|朗读|读一下)(?:我的)?(?:今天的?|今日|每日|早间)简报$/.test(words))){
+   if(desk.source||!desk.current()||s.zone!==practice||document.hidden||document.querySelector('dialog[open]'))
+     return end('请返回本机资料区的首页核对简报。',true)
+   const turn=s.turn
+   s.heard=text;s.preview=s.proposal=s.continuous=s.work=s.study=s.draft=s.lookup=s.retry=null
+   s.card=s.stream='';s.sentences=null;s.route='本机每日简报'
+   phase('thinking');deadline(s,20000)
+   try{
+     const state=await api('state',{},s.zone)
+     if(!current(s,turn))return
+     if(state.practice!==s.zone||practice!==s.zone||desk.source||document.hidden||document.querySelector('dialog[open]'))
+       return end('资料区或页面已变化，请重新核对。',true)
+     s.dailyBrief=true
+     return speak(FireflyBrief.spoken(state),null,false)
+   }catch{if(current(s,turn))end('简报读取失败，请刷新后重试。',true)}
+   return
+ }
  const focusRequest=/^(?:打开|查看|调整|看看)?(?:我的)?(?:今天的?|今日)(?:重点|前三项|最重要的三件事)$/.test(words)
  const budget=typeof FireflyBrief!=='undefined'&&FireflyBrief.budgetRequest(text)
  const evening=/^(?:打开|看看|查看|开始)?(?:晚间回顾|今天的?回顾|今天完成了什么|今日复盘)$/.test(words)

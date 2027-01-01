@@ -641,15 +641,18 @@ function taskRow(t){
    jump(t.scene,html(sc(t.scene)),'htag','进入'+sc(t.scene),tint(t.scene))+'</div>'
 }
 function taskPanel(){
+ const brief=document.documentElement.hasAttribute('data-helix')&&(practice||!window.VoiceA?.sourceId())
+ if(taskFilter===3&&!brief)taskFilter=0
  const ts=S.tasks.filter(t=>t.at?.slice(0,10)===S.today||(progress(t)&&t.due&&t.due<=S.today))
- const shown=ts.filter(t=>!taskFilter||(taskFilter===1?progress(t):ready(t)))
- shown.sort((a,b)=>Number(progress(b))-Number(progress(a))||(a.due||'9999').localeCompare(b.due||'9999'))
- const tabs=['全部','待办','已完成'].map((v,i)=>local('filter',v,'',i,'','aria-pressed="'+(taskFilter===i)+'"')).join('')
+ const shown=taskFilter===3?FireflyBrief.priorities(S):ts.filter(t=>!taskFilter||(taskFilter===1?progress(t):ready(t)))
+ if(taskFilter!==3)shown.sort((a,b)=>Number(progress(b))-Number(progress(a))||(a.due||'9999').localeCompare(b.due||'9999'))
+ const tabs=['全部','待办','已完成',...(brief?['重点']:[])].map((v,i)=>local('filter',v,'',i,'','aria-pressed="'+(taskFilter===i)+'"')).join('')
  return `<div class="hhead"><h2 title="今日有更新的任务，以及到期或逾期的在办任务">${I('tasks')}今日任务</h2>
  <span class="hnum">${ts.filter(ready).length} / ${ts.length}</span>${space}
  <div class="hsegment">${tabs}</div>${mini('tasks','search','搜索全部任务')}${act('new',I('plus'),'hi','','新建任务')}</div>
- <div>${shown.length?shown.slice(0,4).map(taskRow).join(''):blank(['今天还没有任务','今天没有待办任务','今天还没有已验收的任务'][taskFilter],'calendar')}</div>
- ${S.tasks.length>shown.slice(0,4).length?local('tasks','查看全部 '+S.tasks.length+' 项任务'+I('right'),'hlink'):''}`
+ <div>${shown.length?shown.slice(0,4).map(taskRow).join(''):blank(['今天还没有任务','今天没有待办任务','今天还没有已验收的任务','暂无优先事项'][taskFilter],'calendar')}</div>
+ ${taskFilter===3?local('brief','查看依据与调整'+I('right'),'hlink','focus'):
+   S.tasks.length>shown.slice(0,4).length?local('tasks','查看全部 '+S.tasks.length+' 项任务'+I('right'),'hlink'):''}`
 }
 
 function show(title,ic,body){
@@ -799,7 +802,7 @@ function handle(button){
  case 'close':$('hmodal').close();break
  case 'theme':Appearance.toggle();break
  case 'personal':personal();break
- case 'brief':openBrief();break
+ case 'brief':openBrief(key);break
  case 'hub':openHub();break
  case 'changes':openProjects('changes');break
  case 'plan':openProjects('plan');break
@@ -852,7 +855,11 @@ function mount(){
  $('openSettings').innerHTML=I('gear')+'<span>设置</span><kbd aria-hidden="true">⌘,</kbd>'
  $('hmanage').innerHTML=I('sliders')
  const modal=$('hmodal')
- modal.addEventListener('close',()=>{if(!modal.open)modal.replaceChildren()})
+ modal.addEventListener('close',()=>{
+   if(modal.open)return
+   if($('fbBrief')&&taskFilter===3&&$('htaskpanel')&&view==='home'&&!scene)$('htaskpanel').innerHTML=taskPanel()
+   modal.replaceChildren()
+ })
  modal.addEventListener('click',e=>{
    if(e.target===modal||e.target.closest('[data-act]'))modal.close()
  })
