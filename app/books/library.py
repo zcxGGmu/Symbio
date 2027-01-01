@@ -266,6 +266,32 @@ def shelf(d):
         return result
 
 
+def _thoughts(db):
+    """Reader-authored thoughts only. Never load source text, anchors or a generated map."""
+    if _ready(db):
+        yield from db.execute("""SELECT e.book,e.version,e.title,e.edition,e.rev AS editionRev,
+            m.chapter,m.id,m.rev,m.thought,m.updated FROM marks m JOIN editions e USING(version)
+            WHERE e.archived=0 AND m.kind IN ('highlight','pageNote') AND trim(m.thought)<>''
+            ORDER BY m.updated DESC,m.rowid DESC""")
+
+
+def find_thoughts(d):
+    _check(set(d) == _BASE | {'q'})
+    query = _text(d, 'q', 160, required=True).casefold().split()
+    rows = []
+    with _database(d) as db:
+        for row in _thoughts(db):
+            body = (row['title']+' '+row['thought']).casefold()
+            if all(term in body for term in query):
+                if len(rows) == 40:
+                    return dict(items=rows, more=True)
+                text = row['thought']
+                start = max(0, text.casefold().find(query[0])-26)
+                snippet = ('…' if start else '')+text[start:start+126]+('…' if start+126 < len(text) else '')
+                rows.append(dict({k:row[k] for k in row.keys() if k!='thought'}, snippet=snippet))
+    return dict(items=rows, more=False)
+
+
 def _text(d, name, size, required=False):
     value = d.get(name, '')
     _check(isinstance(value, str) and len(value) <= size and (not required or value.strip())

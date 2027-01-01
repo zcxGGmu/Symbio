@@ -40,6 +40,25 @@ class Reading(unittest.TestCase):
         return self.call('bookMarkSave', **{**self.base, 'kind':'highlight',
                                           'anchors':[self.second], **extra})['mark']
 
+    def test_thought_search_keeps_editions_private_and_returns_live_targets(self):
+        mark = self.save(thought='A'*150+'海潮 IDEA')
+        hit, = self.call('bookThoughts', q='idea 海岸')['items']
+        self.assertEqual((hit['id'], hit['rev'], hit['version'], hit['chapter']),
+                         (mark['id'], mark['rev'], self.item['version'], 'c1'))
+        self.assertIn('海潮', hit['snippet'])
+        self.assertNotIn('thought', hit)
+        self.assertNotIn('anchors', hit)
+        self.assertNotIn('水位上升', str(hit))
+        self.assertEqual(self.call('bookThoughts', q='海潮', practice=True)['items'], [])
+        for bad in ('', '   ', 'a'*161, True):
+            with self.assertRaises(ValueError):
+                self.call('bookThoughts', q=bad)
+        self.save(id=mark['id'], rev=1, thought='潮汐新想法')
+        self.assertEqual(self.call('bookThoughts', q='潮汐')['items'][0]['rev'], 2)
+        self.assertEqual(self.call('bookThoughts', q='海潮')['items'], [])
+        self.call('bookArchive', book=hit['book'], version=hit['version'], rev=1, archived=True)
+        self.assertEqual(self.call('bookThoughts', q='潮汐'), dict(items=[], more=False))
+
     def test_exact_excerpt_preview_and_absolute_citation(self):
         g = dict(schema=1, view='map', edges=[], missing=[], nodes=[
             dict(id='n1', kind='observation', text='看水位', detail='读者选取了水位变化。',
