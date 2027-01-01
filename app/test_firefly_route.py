@@ -2,6 +2,8 @@
 from datetime import timedelta
 from unittest.mock import patch
 import unittest
+import time
+import threading
 
 import desk
 import firefly_route as route
@@ -30,6 +32,89 @@ class Routes(unittest.TestCase):
 
     def decide(self,run,choice='approve',note='优先说明观测条件',**extra):
         return self.act(run,choice=choice,note=note,confirmed=True,**extra)
+
+    def wait_worker(self,run):
+        for _ in range(300):
+            if not route._drivers:
+                return self.refresh(run)
+            time.sleep(.01)
+        self.fail('Worker still running')
+
+    def test_background_work_stays_in_zone_and_stops_at_review_and_model(self):
+        self.call('knowledgeAdd',scene='review',title='潮位练习',body='仅在练习区')
+        stages = self.plan()['spec']['stages']
+        stages[1].update(date=route.today(),model=True)
+        run = self.create(stages=stages,sources=['knowledge'])
+        with self.assertRaises(ValueError):
+            self.act(run,'Run')
+        with patch.object(desk.engine,'generate',side_effect=AssertionError) as model:
+            run = self.wait_worker(self.act(run,'Run',confirmed=True))
+            self.assertEqual(run['phase'],'review')
+            self.assertIn('仅在练习区',run['steps']['merge']['text'])
+            run = self.decide(run)
+            self.assertEqual(run['phase'],'draft')
+            ready = self.wait_worker(self.act(run,'Run',confirmed=True))
+            self.assertEqual(ready['timeline']['state'],'model')
+            self.assertEqual(ready['steps']['video']['attempts'],0)
+            self.assertEqual(ready['phase'],'paused')
+            self.assertFalse((desk.DATA/'协作计划').exists())
+            model.assert_not_called()
+
+    def test_future_worker_is_revocable_and_never_sends_early(self):
+        run = self.decide(self.finish(self.control(self.create(),'start')))
+        queued = self.act(run,'Run',confirmed=True)
+        self.assertEqual(queued['timeline']['state'],'scheduled')
+        try:
+            with self.assertRaises(ValueError):
+                self.step(queued,'brief')
+            with self.assertRaises(ValueError):
+                self.act(queued,'Run',confirmed=True)
+            self.assertEqual(queued['steps']['brief']['attempts'],0)
+        finally:
+            self.control(queued,'pause')
+        self.assertEqual(self.wait_worker(queued)['phase'],'paused')
+
+    def test_virtual_clock_releases_only_the_preapproved_round(self):
+        run = self.decide(self.finish(self.control(self.create(),'start')))
+        clock = [route.today()]
+        def wake(token):
+            clock[0] = route.due(run)
+            return token.is_set()
+        with patch.object(route,'today',side_effect=lambda:clock[0]), patch.object(route,'wait_for_date',side_effect=wake):
+            result = self.wait_worker(self.act(run,'Run',confirmed=True))
+        self.assertEqual(result['phase'],'review')
+        self.assertEqual(result['steps']['merge']['attempts'],1)
+
+    def test_resume_after_server_restart_keeps_completed_nodes(self):
+        run = self.control(self.create(),'start')
+        self.step(run,'brief')
+        with patch.object(desk.ZONE,'practice',True):
+            saved = route.team.load(run['id'])
+            saved['autonomous']=True
+            saved['steps']['analysis'].update(status='running',attempts=1)
+            route.team.save(saved)
+        orphan = self.refresh(run)
+        self.assertEqual(orphan['phase'],'paused')
+        self.assertFalse(route._drivers)
+        result = self.wait_worker(self.act(orphan,'Run',confirmed=True))
+        self.assertEqual(result['phase'],'review')
+        self.assertEqual(result['steps']['brief']['attempts'],1)
+        self.assertEqual(result['steps']['analysis']['attempts'],2)
+
+    def test_pause_mid_batch_drops_late_result(self):
+        held,release = threading.Event(),threading.Event()
+        def wait(*args):
+            held.set()
+            release.wait(4)
+            return {'text':'不可并入成果'}
+        with patch.object(route.team.roles,'execute',side_effect=wait):
+            r = self.act(self.create(),'Run',confirmed=True)
+            self.assertTrue(held.wait(2))
+            self.call('teamPause',id=r['id'],wave=r['wave'])
+            release.set()
+            result = self.wait_worker(r)
+        self.assertEqual(result['phase'],'paused')
+        self.assertNotIn('不可并入成果',str(result))
 
     def test_preview_is_bound_to_scope_dates_and_order(self):
         p = self.plan()

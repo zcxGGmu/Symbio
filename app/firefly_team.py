@@ -159,6 +159,9 @@ def reset(run, key):
 
 
 def stop(run):
+    if 'route' in run:
+        import firefly_route
+        firefly_route.interrupt(run)
     for key, step in run['steps'].items():
         event = _live.get(job(run,key))
         if event:
@@ -173,6 +176,11 @@ def visible(run):
     if 'route' in run:
         import firefly_route
         run['timeline'] = firefly_route.describe(run)
+        if run['phase']=='running' and run.get('autonomous') and not run['timeline']['active']:
+            run['phase']='paused'
+            for key,step in run['steps'].items():
+                if step['status']=='running':
+                    reset(run,key)
     if run['phase']=='running':
         for k,step in run['steps'].items():
             if step['status']=='running' and job(run,k) not in _live:
@@ -190,7 +198,7 @@ def visible(run):
     return run
 
 
-def control(d):
+def control(d, *, autonomous=False):
     run = current(d)
     cmd = d.get('command')
     phase = run['phase']
@@ -198,8 +206,10 @@ def control(d):
     if 'route' in run:
         import firefly_route
         check(cmd!='accept', '请记录本轮验收结论。')
-        if cmd in ('start','restart','retry'):
+        if cmd in ('start','restart','retry') and not autonomous:
             check(firefly_route.due(run)<=firefly_route.today(), '未到本轮推进日期，请先改期。')
+        if cmd not in ('pause','cancel'):
+            check(not firefly_route.active(run), '当前正在自主推进，请先暂停。')
     if cmd == 'pause':
         check(phase=='running', '当前没有运行中的步骤。')
         stop(run)
@@ -232,7 +242,10 @@ def control(d):
             roles.validate(run)
         stop(run)
         run['phase']='running'
-        entry(run, {'start':'开始或继续执行','restart':'按原范围重新执行','retry':'重做此步骤和后续工作'}[cmd],
+        if 'route' in run:
+            run['autonomous']=autonomous
+        entry(run, '本人授权本机自主推进本轮' if autonomous else
+              {'start':'开始或继续执行','restart':'按原范围重新执行','retry':'重做此步骤和后续工作'}[cmd],
               d['key'] if cmd=='retry' else '')
     elif cmd == 'accept':
         check(phase=='review' and d.get('confirmed') is True, '请先核对交付件和引用。')
@@ -281,11 +294,15 @@ def generate(run, key, d, event):
     return dict(text=text, model=context['model'], backend=context['backend'])
 
 
-def run_step(d):
+def run_step(d, *, worker=None):
     key = d['key']
     with desk.LOCK:
         run = load(d['id'])
         check(run['phase']=='running' and d['wave']==run['wave'], '协作已经暂停或更新。')
+        if run.get('autonomous'):
+            import firefly_route
+            check(worker and firefly_route.active(run) is worker and firefly_route.due(run)<=firefly_route.today()
+                  and key not in run['spec'].get('models',[]), '本轮由本机服务推进，请先暂停。')
         step = run['steps'].get(key)
         check(step and step['status']=='waiting' and ready(run,key), '步骤已领取，或前置工作尚未完成。')
         use_model = key in run['spec'].get('models', []) and d.get('local') is not True

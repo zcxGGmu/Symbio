@@ -1,4 +1,6 @@
 """Milestones share the versioned team journal. One append publishes a whole checkpoint."""
+from concurrent.futures import ThreadPoolExecutor
+import threading
 import desk
 import firefly_team as team
 from desk import check, clean
@@ -63,8 +65,101 @@ def due(run):
 
 def describe(run):
     route = run['route']
+    working = run['phase']=='running' and bool(active(run))
+    waiting = any(run['steps'][k]['status']=='waiting' and team.ready(run,k)
+                  for k in run['spec'].get('models',[]))
+    state = run['phase']
+    if working:
+        state = 'scheduled' if due(run)>today() else 'working'
+    elif state=='running' and run.get('autonomous'):
+        state = 'paused'
+    if state=='paused' and waiting:
+        state = 'model'
+    if state=='draft' and due(run)<=today():
+        state = 'ready'
     return dict(index=route['index'], total=len(route['spec']['stages']), date=due(run),
-                today=today(), goal=route['spec']['goal'])
+                today=today(), goal=route['spec']['goal'], active=working, state=state)
+
+
+# An in-process grant lives only for this exact local wave. Restarting the
+# service never re-arms a future read or repeats a provider request.
+_drivers = {}
+
+
+def active(run):
+    return _drivers.get(team.job(run,''))
+
+
+def interrupt(run):
+    token = active(run)
+    if token:
+        token.set()
+
+
+def local_step(args, token):
+    desk.ZONE.practice = args['practice']
+    try:
+        return team.run_step(args, worker=token)
+    finally:
+        del desk.ZONE.practice
+
+
+def wait_for_date(token):
+    return token.wait(60)
+
+
+def drive(start, token):
+    desk.ZONE.practice = start['practice']
+    identity = team.job(start,'')
+    try:
+        while due(start)>today():
+            if wait_for_date(token):
+                return
+        with ThreadPoolExecutor(4) as pool:
+            while not token.is_set():
+                with desk.LOCK:
+                    run = team.load(start['id'])
+                    if team.job(run,'')!=identity or run['phase']!='running' or token.is_set():
+                        return
+                    keys = [k for k,s in run['steps'].items() if s['status']=='waiting'
+                            and team.ready(run,k) and k not in run['spec'].get('models',[])]
+                    if not keys:
+                        team.stop(run)
+                        run['phase']='paused'
+                        team.entry(run,'轮到模型步骤，等待本人预览与确认')
+                        team.save(run)
+                        return
+                futures = [pool.submit(local_step, dict(practice=start['practice'],id=run['id'],
+                                                       wave=run['wave'],key=k),token) for k in keys]
+                for future in futures:
+                    future.result()
+    except Exception:
+        # Losing a worker must never allow a partial batch to advance.
+        with desk.LOCK:
+            run = team.load(start['id'])
+            if team.job(run,'')==identity and run['phase']=='running':
+                team.stop(run)
+                run['phase']='paused'
+                team.entry(run,'本机执行中断，请检查并继续')
+                team.save(run)
+    finally:
+        with desk.LOCK:
+            _drivers.pop(identity,None)
+        del desk.ZONE.practice
+
+
+def launch(run,d):
+    check(d.get('confirmed') is True and len(_drivers)<8, '请确认本轮自主推进，最多同时开启八轮。')
+    check(describe(run)['state'] in ('paused','draft','ready'), '请先处理当前决策或执行中的步骤。')
+    current = team.control(dict(id=run['id'],rev=run['rev'],command='start'),autonomous=True)
+    token = threading.Event()
+    _drivers[team.job(current,'')] = token
+    try:
+        threading.Thread(target=drive,args=(current,token),name='Firefly-local',daemon=True).start()
+    except Exception:
+        _drivers.pop(team.job(current,''))
+        raise
+    return current
 
 
 def checkpoint(run, index):
@@ -78,6 +173,9 @@ def checkpoint(run, index):
 
 
 def decide(run, d):
+    if run['phase']=='running' and run.get('autonomous') and not active(run):
+        team.stop(run)
+        run['phase']='paused'
     route = run['route']
     index = route['index']
     cmd = d.get('choice')
@@ -123,7 +221,9 @@ def action(d):
         else:
             run = team.current(d)
             check('route' in run, '请选择长期协作。')
-            if op=='teamRouteDecision':
+            if op=='teamRouteRun':
+                run = launch(run,d)
+            elif op=='teamRouteDecision':
                 run = decide(run,d)
             elif op=='teamRouteHistory':
                 run = checkpoint(run,d['index'])
