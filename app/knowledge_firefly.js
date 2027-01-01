@@ -101,7 +101,7 @@ const KnowledgeFirefly=(()=>{
        const words=query.toLowerCase().split(/\s+/)
        const hit=(...parts)=>words.every(w=>parts.some(s=>String(s||'').toLowerCase().includes(w)))
        const results=await Promise.allSettled([call(x,'List',{q:query}),api('bookThoughts',{scene:'read',q:query},zone),
-         api('reviewList',{scene:'review'},zone),api('state',{},zone)])
+         api('reviewList',{scene:'review',forReuse:true},zone),api('state',{},zone)])
        if(!ready(n))return
        const [vault,books,notes,state]=results.map(r=>r.value)
        const found=[]
@@ -147,7 +147,7 @@ const KnowledgeFirefly=(()=>{
              if(!S.tasks.some(t=>t.id===r.id&&t.rev===r.rev&&t.scene===r.scene&&!t.blocked))throw Error('任务已变更，请重新查找。')
            }
            if(kind==='note'){
-             const fresh=await api('reviewList',{scene:'review'},zone)
+             const fresh=await api('reviewList',{scene:'review',forReuse:true},zone)
              if(!fresh.notes.some(t=>t.id===r.id&&t.rev===r.rev&&!t.archived&&t.evidenceCurrent!==false))throw Error('复盘已变更，请重新查找。')
            }
            if(!ready(n))return

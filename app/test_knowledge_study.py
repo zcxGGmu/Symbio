@@ -62,6 +62,21 @@ class Study(Store):
         self.update(changed,state='研读中')
         self.assertFalse(self.call('Read',id=item['id'])['runs'][0]['current'])
 
+    def test_ignored_dependency_keeps_history_but_excludes_reuse(self):
+        view=self.call('Preview',**self.input)
+        run=self.call('Study',ticket=view['ticket'],**self.input)['run']
+        item=self.call('Read',id=self.a['id'])
+        ref=dict(study.pointer(item),kind='knowledge',run=run['id'])
+        self.call('Experiment',basis=ref,question='检索',plan='固定材料',id=item['id'],rev=item['rev'])
+        request=dict(op='reviewList',scene='review')
+        self.assertEqual(len(review.action(dict(request,forReuse=True))['notes']),1)
+        self.update(self.b,state='已忽略')
+        history=self.call('Read',id=item['id'])
+        self.assertFalse(history['runs'][0]['current'])
+        self.assertFalse(history['experiments'][0]['valid'])
+        self.assertEqual(len(review.action(request)['notes']),1)
+        self.assertEqual(review.action(dict(request,forReuse=True))['notes'],[])
+
     def test_ticket_and_late_output(self):
         ticket=self.call('Preview',**self.input)['ticket']
         self.route['info']['model']='changed'

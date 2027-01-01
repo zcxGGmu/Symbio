@@ -214,19 +214,19 @@ def details(item):
                 audit['statisticalNote']=knowledge_audit.statistical_note(audit['summary'],audit['issues'])
         for ref in v.get('sources',[]):
             try:
-                source(ref)
+                source(ref,strict=True)
                 ref['current']=True
             except (KeyError,ValueError,TypeError,OSError):
                 ref['current']=False
     for run in item.get('runs',[]):
         try:
-            run_for(item,run['id'])
+            run_for(item,run['id'],strict=True)
             run['current']=True
         except (KeyError,ValueError,TypeError,OSError):
             run['current']=False
     for comparison in item.get('comparisons',[]):
         try:
-            for ref in comparison['refs']:excerpt(source(ref),ref['quote'],ref['offset'])
+            for ref in comparison['refs']:excerpt(source(ref,strict=True),ref['quote'],ref['offset'])
             comparison['current']=True
         except (KeyError,ValueError,TypeError,OSError):
             comparison['current']=False
@@ -237,7 +237,7 @@ def details(item):
             n=review.load(p)
             ref=n.get('research')
             if ref and ref['id']==item['id']:
-                experiments.append(dict(n,valid=review.current(ref) and n['topic']=='agents'))
+                experiments.append(dict(n,valid=review.current(ref,strict=True) and n['topic']=='agents'))
         except (KeyError,ValueError,TypeError,OSError):
             continue
     return dict(item,experiments=sorted(experiments,key=lambda n:n['at'],reverse=True))

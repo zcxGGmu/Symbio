@@ -84,8 +84,13 @@ def action(data, research=None, evidence=None, *, assigned_id=None):
                 continue
             try:
                 note = load(path)
+                if data.get('forReuse') is True and any(
+                    field in note and not current(note[field], strict=True)
+                    for field in ('evidence', 'research')
+                ):
+                    continue
                 if 'evidence' in note:
-                    note['evidenceCurrent'] = current(note['evidence'])
+                    note['evidenceCurrent'] = data.get('forReuse') is True or current(note['evidence'])
                 rows.append(note)
             except (KeyError, ValueError, TypeError, OSError):
                 bad += 1
