@@ -96,6 +96,26 @@ class Plans(PlanEditor):
         with patch('hub.tasks.load', side_effect=OSError):
             self.assertTrue(self.trial(projects=[], scenes=['read'])['partial'])
 
+    def test_selected_tasks_preserve_order_scope_and_version(self):
+        self.prepare()
+        rows = [self.task('read', title='独立阅读'+str(i)) for i in range(3)]
+        picks = [dict(kind='pick', item=t['id'], rev=t['rev']) for t in rows[:2]]
+        costs = [dict(kind='estimate', item=t['id'], minutes=20) for t in rows[:2]]
+
+        def trial(items):
+            return self.trial(projects=[], scenes=['read'], constraints=items+costs)
+
+        for invalid in (picks+[picks[0]], picks+[dict(picks[0], item=self.source['id'])],
+                        [dict(picks[0], rev=99), picks[1]]):
+            with self.assertRaises(ValueError):
+                trial(invalid)
+        result = trial(picks[::-1])
+        self.assertNotIn(rows[2]['id'], str(result))
+        self.assertEqual([s['item'] for s in result['ready']], [t['id'] for t in rows[1::-1]])
+        self.assertFalse(self.current(['read']))
+        self.call('hubPlanCommit', **self.ticket(result))
+        self.assertEqual(len(self.current(['read'])['slots']), 2)
+
     def test_scope_validation_and_unknown_constraints(self):
         self.prepare()
         for args in (dict(projects=['a'*16]), dict(scenes=['missing']), dict(minutes=True),

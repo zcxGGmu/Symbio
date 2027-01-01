@@ -221,7 +221,8 @@ def build(view, as_of, *, minutes=None, prefer='', locks=None, estimates=None):
         node = nodes[key]
         due = bool(node['review'] and node['review'] <= today)
         return (not node['risk'], node['latest'], key[0] != prefer, node['rank'],
-                -len(node['children']), not due, STATES[node['row']['state']], ORDER[key[0]], key[2])
+                -len(node['children']), view.get('selection', {}).get(node['item'], FAR),
+                not due, STATES[node['row']['state']], ORDER[key[0]], key[2])
 
     heap, left, planned = [], {}, {}
     for key, node in nodes.items():

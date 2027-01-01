@@ -28,10 +28,17 @@ def clock():
 
 def options(d):
     prefer, locks, estimates = '', [], {}
+    selected = {}
     constraints = d['constraints']
     require(isinstance(constraints, list) and len(constraints) <= 500)
     for c in constraints:
-        if c['kind'] == 'prefer':
+        if c['kind'] == 'pick':
+            schema.keys(c, 'kind item rev')
+            schema.identifier(c['item'])
+            schema.integer(c['rev'], 1)
+            require(c['item'] not in selected)
+            selected[c['item']] = c['rev']
+        elif c['kind'] == 'prefer':
             schema.keys(c, 'kind scene')
             require(not prefer and c['scene'] in desk.SCENES)
             prefer = c['scene']
@@ -43,7 +50,7 @@ def options(d):
             schema.identifier(c['item'])
             require(c['kind'] == 'estimate' and c['item'] not in estimates)
             estimates[c['item']] = c['minutes']
-    return dict(prefer=prefer, locks=locks, estimates=estimates, minutes=d['minutes'])
+    return dict(prefer=prefer, locks=locks, estimates=estimates, minutes=d['minutes'], selected=selected)
 
 
 def inputs(d, state, snapshot):
@@ -126,7 +133,15 @@ def calculate(d, state, snapshot, at):
     require(isinstance(projects, list) and len(set(projects)) == len(projects) and
             set(projects) <= {p['id'] for p in page['projects']}, CHANGED)
     page['projects'] = [p for p in page['projects'] if p['id'] in projects]
-    proposal = planner.build(page, at, **options(d))
+    config = options(d)
+    selected = config.pop('selected')
+    if selected:
+        rows = {row['id']:row for row in page.get('standalone', []) if row['availability']=='available'}
+        require(all(k in rows and rows[k]['version']['rev']==rev for k,rev in selected.items()),
+                '独立任务已变化或已关联项目，请返回简报刷新后重选。')
+        page['standalone'] = [rows[k] for k in selected]
+        page['selection'] = {k:i for i,k in enumerate(selected)}
+    proposal = planner.build(page, at, **config)
     current = latest(state, page['today'])
     version = current['version'] if current else 0
     record = dict(version=version+1, rev=1, baseDigest=digest, slots=[], alternatives=[],
