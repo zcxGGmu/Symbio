@@ -203,6 +203,7 @@ function DailyPlan({root,ask,active,find,input,value,field,button,bar,actions,hi
    if(cmd==='plan-confirm'){
      if(!preview?.confirmation)throw Error('请先重新试算。')
      const {requestId,confirmation,planVersion}=preview
+     const submitted=preview,zone=practice
      try{
        await ask('hubPlanCommit',{requestId,confirmation,expectedPlanVersion:planVersion})
      }catch(e){
@@ -215,6 +216,7 @@ function DailyPlan({root,ask,active,find,input,value,field,button,bar,actions,hi
          actions(button('refresh','刷新核对'),button('plan-confirm','重试同一请求','',true))
        return
      }
+     if(document.documentElement.hasAttribute('data-helix'))FireflyBrief.confirmed(zone,submitted)
      preview=null
      if(active())return refresh()
      return

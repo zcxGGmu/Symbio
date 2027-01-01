@@ -1,7 +1,7 @@
 'use strict'
 // A local, read-only snapshot. Source links are checked again before navigation.
 const FireflyBrief=(()=>{
- const tabs={today:'今日概览',focus:'今日重点',changes:'近期变化',links:'关联发现',plan:'时间安排',alerts:'建议与提醒'}
+ const tabs={today:'今日概览',focus:'今日重点',changes:'近期变化',links:'关联发现',plan:'时间安排',evening:'晚间回顾',alerts:'建议与提醒'}
  const storeKey=(what,zone)=>'symbio.firefly.brief.v1.'+(zone?'practice.':'local.')+what
  function read(what,zone){
    try{return JSON.parse(localStorage.getItem(storeKey(what,zone)))||{}}catch{return {}}
@@ -45,6 +45,7 @@ const FireflyBrief=(()=>{
  }
  function rank(x){
    const {s,active,today}=x,saved=read('focus',s.practice)
+   const carry=read('next',s.practice)
    const edit=saved.day===today?saved:{day:today,pins:[],later:[],order:[],votes:{}}
    const rows=active.map(t=>{
      const key=token(t),why=[],refs=[]
@@ -52,6 +53,7 @@ const FireflyBrief=(()=>{
      const add=(n,reason)=>{score+=n;why.push(reason)}
      if(t.due&&t.due<=today)add(t.due<today?75:64,dueText(t,today))
      else if(t.due&&t.due<=shift(today,2))add(33,'两天内到期')
+     if(carry.day===today&&carry.items?.includes(key))add(35,'昨晚选入今日草稿')
      if(t.state==='待验收')add(24,'等待本人验收')
      else if(t.state==='进行中')add(15,'正在进行')
      if(t.next)add(8,'已有下一步')
@@ -283,7 +285,7 @@ const FireflyBrief=(()=>{
  async function material(kind,zone,q){
    const query={scene:'review'}
    if(kind==='book'){
-     const data=await api('bookThoughts',{scene:'read',q},zone)
+     const data=q?await api('bookThoughts',{scene:'read',q},zone):await api('bookThoughtsToday',{scene:'read'},zone)
      return data.items.map(m=>({kind,row:m,title:m.title,detail:m.snippet,date:dateOf(m.updated),q,more:data.more}))
    }
    if(kind==='vault'){
@@ -387,6 +389,49 @@ const FireflyBrief=(()=>{
    $('fbTotal').textContent=issue||items.length+' 项 · 预计 '+sum+' 分钟 · '+(sum>minutes?'超出 '+(sum-minutes):'富余 '+(minutes-sum))+' 分钟'
    return {issue,minutes,items,day:x.today,start,end,prefer:$('fbPrefer').value}
  }
+ // Record only local standalone IDs after an acknowledged plan commit. Project slots
+ // may have separate grants and must never be reconstructed from task titles.
+ function confirmed(zone,proposal){
+   const items=proposal.ready.filter(r=>!r.projects.length).map(r=>({id:r.item,rev:r.version.rev}))
+   try{write('intent',zone,{day:proposal.asOf.slice(0,10),version:proposal.planVersion+1,items})}
+   catch{toast('计划已保存，本机无法记录晚间对照清单。')}
+ }
+ function evening(x){
+   const {s,today,accepted,active}=x
+   const plan=read('intent',s.practice),carry=read('next',s.practice)
+   const intent=s.hubAccess==='full'&&plan.day===today?plan.items||[]:[]
+   const planned=intent.map(r=>({r,t:x.tasks.find(t=>t.id===r.id)})).filter(v=>v.t)
+   const done=x.tasks.filter(t=>accepted?.some(r=>r.id===t.id))
+   const changed=active.filter(t=>dayOf(t)===today&&!intent.some(r=>r.id===t.id))
+   const goals=s.memories.filter(m=>m.active&&m.kind==='目标'&&done.some(t=>relevant(t,m)))
+   const pending=x.alerts.filter(a=>a.type==='judgment')
+   const compare=planned.map(({r,t})=>row(t,'计划 v'+r.rev+(r.rev===t.rev?' · 版本未变':' → 当前 v'+t.rev),t.state)).join('')
+   const completed=done.map(t=>{
+     const a=accepted.find(r=>r.id===t.id)
+     return `<div class="fb-tools fb-done">${row(t,t.proof,'验收 v'+a.acceptedRev)}${button('candidate','提炼记忆候选',t.id)}</div>`
+   }).join('')
+   const library=(kind,title)=>{
+     const rows=x[kind]
+     const suffix=rows?.some(a=>a.more)?' · 前 40 条':''
+     return heading(title,button('daily',rows?'刷新':'仅本次读取',kind))+
+       (rows?'<small>'+rows.length+' 条'+suffix+'</small>'+rows.map((a,i)=>button('dailyHit',`<span><b>${html(a.title)}</b>
+       <small>${html(a.detail)}</small></span>↗`,kind+'-'+i,'class="fb-row"')).join(''):'')
+   }
+   return heading('今天通过验收',accepted?done.length+' 项':'核对记录中')+
+     (completed||empty(accepted?'还没有今天验收且当前仍有效的任务。':'正在比对任务版本…'))+
+     (goals.length?heading('涉及的目标')+goals.map(m=>button('reference',html(m.topic)+' ↗',m.id)).join(' '):'')+
+     heading('计划与实际',planned.length?'本机确认的第 '+plan.version+' 版 · 仅可见独立任务':'')+
+     (compare||empty('没有可对照的本机确认记录。项目和受限来源不在本页推算。'))+
+     (changed.length?heading('今天更新的其他在办任务',changed.length+' 项')+changed.map(t=>row(t,t.step,t.state)).join(''):'')+
+     (pending.length?heading('需要核对的判断',button('tab','查看反馈','alerts'))+pending.map(a=>button('reference',html(a.source.topic),a.source.id)).join(' '):'')+
+     library('vault','今天首次收录的知识资料')+library('book','今天保存或更新的读书想法')+
+     heading('明日准备',shift(today,1))+
+     '<small>勾选后留作明日排序参考。仅保留本机编号和版本，不改复查日，不会写入正式计划。</small>'+
+     `<div id="fbNext">${active.map(t=>{
+       const chosen=carry.day===shift(today,1)?carry.items.includes(token(t)):intent.some(r=>r.id===t.id)||x.ranks.first.some(r=>r.t.id===t.id)
+       return `<label><input type="checkbox" data-next="${html(token(t))}" ${chosen?'checked':''}>${html(t.title)}</label>`
+     }).join('')}</div>`+(active.length?button('next','保留明日草稿'):empty('当前没有需要顺延的任务。'))
+ }
  function mount(root,initial){
    const zone=practice,source=localSource(),dialog=$('hmodal')
    const target=initial?.tab||initial
@@ -394,16 +439,23 @@ const FireflyBrief=(()=>{
    const valid=()=>root.isConnected&&dialog.open&&view==='home'&&!scene&&practice===zone&&localSource()===source
    const close=()=>dialog.close()
    function render(message=''){
-     const content={today:overview,changes,focus,links,alerts:alertPanel,plan:planning}
+     const content={today:overview,changes,focus,links,alerts:alertPanel,plan:planning,evening}
      root.innerHTML=banner(x)+`<nav>${Object.entries(tabs).map(([k,v])=>button('tab',v,k,'aria-pressed="'+(tab===k)+'"')).join('')}
        ${button('refresh',icon('refresh',15)+' 刷新')}</nav><div id="fbStatus" role="status">${html(message)}</div>`+content[tab](x)
      if(tab==='plan')budget(x)
+   }
+   async function review(){
+     const tasks=x.tasks.filter(t=>ready(t)&&dayOf(t)===x.today).map(ptr)
+     const rows=tasks.length?await api('acceptedToday',{day:x.today,tasks},zone):[]
+     if(valid())x.accepted=rows
    }
    async function load(message=''){
      const s=await api('state',{},zone)
      if(!valid()||s.practice!==zone)return
      x=snapshot(s)
      x.draft=initial
+     if(tab==='evening')await review()
+     if(!valid())return
      render(message)
    }
    async function perform(action,key){
@@ -411,6 +463,7 @@ const FireflyBrief=(()=>{
      if(!x)return
      if(action==='tab'||action==='changes'){
        tab=action==='changes'?'changes':key
+       if(tab==='evening'){root.parentElement.scrollTop=0;return load()}
        render();root.parentElement.scrollTop=0
        return
      }
@@ -436,10 +489,37 @@ const FireflyBrief=(()=>{
        if(!same())return
        x=next;render();return
      }
+     if(action==='daily'){
+       const rows=await material(key,zone)
+       if(valid()){x[key]=rows.filter(a=>a.date===x.today);render()}
+       return
+     }
      const draft=action==='trial'?budget(x):null
      if(draft?.issue)throw Error(draft.issue)
      const fresh=await api('state',{},zone)
      if(!valid()||fresh.practice!==zone)return
+     if(['candidate','dailyHit','next'].includes(action)){
+       if(fresh.today!==x.today)throw Error('日期已变化，请刷新。')
+       const allowed=scopedState(fresh,preferences(zone))
+       if(action==='next'){
+         const items=[...root.querySelectorAll('[data-next]:checked')].map(el=>el.dataset.next)
+         if(items.some(k=>!allowed.tasks.some(t=>progress(t)&&token(t)===k)))throw Error('任务已变化，请刷新后重新选择。')
+         write('next',zone,{day:shift(x.today,1),items})
+         $('fbStatus').textContent='已保留 '+items.length+' 项，明天会作为排序依据。'
+         return
+       }
+       if(action==='dailyHit'){
+         const [kind,index]=key.split('-'),a=x[kind][Number(index)]
+         if(!await verify(a,allowed,zone,{}))throw Error('来源已变化，请重新读取。')
+         if(!valid())return
+         close();return navigate(a)
+       }
+       const t=allowed.tasks.find(t=>t.id===key&&ready(t)&&x.accepted.some(a=>a.id===key&&a.rev===t.rev))
+       if(!t)throw Error('验收记录已变化，请刷新后核对。')
+       S=fresh;applySceneOrder();close()
+       return memoryForm({scene:t.scene,sources:[ptr(t)],kind:'经验',pin:false,topic:t.title.slice(0,65),
+         rule:(t.fix||t.next||'').slice(0,250),raw:t.proof,rawLabel:'核验依据',evidence:'已验收任务 · '+t.id+' v'+t.rev},'task',{stay:true})
+     }
      if(draft||action==='projects'){
        if(fresh.hubAccess!=='full')throw Error('规划权限已变化，请刷新。')
        const allowed=scopedState(fresh,preferences(zone))
@@ -489,7 +569,7 @@ const FireflyBrief=(()=>{
      try{await perform(action,key)}
      catch(error){
        if(valid()){
-         if(!x)root.innerHTML='<div id="fbStatus" role="alert"></div>'+button('refresh','重试')
+         if(!$('fbStatus'))root.innerHTML='<div id="fbStatus" role="alert"></div>'+button('refresh','重试')
          $('fbStatus').textContent=error.message
        }else if(!dialog.open)toast(error.message)
      }finally{working=false}
@@ -510,5 +590,5 @@ const FireflyBrief=(()=>{
    if(source)root.innerHTML=empty('当前连接了正式工作台。简报只读取语音版本机库。')+button('local','打开语音版本机库')
    else{root.textContent='正在核对本机记录…';run('refresh')}
  }
- return {mount,watch,budgetRequest}
+ return {mount,watch,budgetRequest,confirmed}
 })()
