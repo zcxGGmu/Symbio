@@ -1,4 +1,4 @@
-from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer as _ThreadingHTTPServer
 from pathlib import Path
 import codecs,json,secrets,sys,os,http.client
 # The embedded interpreter starts in isolated mode. Only load the packaged app.
@@ -83,6 +83,12 @@ ASSETS={
     '/study':('../docs/system-blueprint.html','text/html'),
     '/projects':('../docs/github-project-comparison.html','text/html')
 }
+
+class ThreadingHTTPServer(_ThreadingHTTPServer):
+    # Older Python builds queue only five connections. A desktop reload can
+    # otherwise drop a required script while earlier requests are accepted.
+    request_queue_size=max(64,_ThreadingHTTPServer.request_queue_size)
+
 
 class Local(BaseHTTPRequestHandler):
     def log_message(self,*args): pass

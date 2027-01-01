@@ -15,6 +15,26 @@ from unittest.mock import patch
 import desk
 import server
 
+class DesktopStartup(unittest.TestCase):
+    def test_pending_desktop_assets_survive_a_busy_accept_loop(self):
+        # Queue the initial requests before accepting any, as during a reload.
+        assets=['/appearance.js','/visuals.js','/home.js','/helix.js','/home.css','/helix.css']
+        with server.ThreadingHTTPServer(('127.0.0.1',0),server.Local) as httpd:
+            httpd.timeout=2
+            clients=[]
+            for path in assets*2:
+                conn=http.client.HTTPConnection('127.0.0.1',httpd.server_port,timeout=2)
+                self.addCleanup(conn.close)
+                conn.request('GET',path)
+                clients.append((path,conn))
+            for _ in clients:
+                httpd.handle_request()
+            for path,conn in clients:
+                with conn.getresponse() as response:
+                    self.assertEqual(response.status,200,path)
+                    self.assertEqual(response.read().decode(),(server.BASE/server.ASSETS[path][0]).read_text(encoding='utf-8'),path)
+
+
 class SymbioInterface(unittest.TestCase):
     def setUp(self):
         folder=tempfile.TemporaryDirectory()
