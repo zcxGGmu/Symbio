@@ -487,6 +487,7 @@ function follow(where){
  observer.disconnect()
  Observation.mount(dashboard?$('hobserve'):null,practice,show)
  HomeAttention.mount(dashboard?$('hAttention'):null,practice)
+ HelixDesk.watchDashboard(dashboard?$('hcontent'):null,refreshSummary)
  watchLanding()
  if(dashboard&&$('hlake')){
    observer.observe($('hlake'))
@@ -538,14 +539,51 @@ function historyItem(id,i){
  return task?act('open',body,'hentry',task.id,'继续任务 · '+task.title,tint(id)):
    jump(id,body,'hentry','进入'+sc(id),tint(id))
 }
-function dashboard(){
- taskFilter=0
+function resumeCards(){
+ const cards=[...new Set([...recent(),'review','read','video',...sceneKeys()])].filter(id=>Object.hasOwn(S.scenes,id)).slice(0,3)
+ return cards.map(historyItem).join('')
+}
+function refreshSummary(){
+ const focused=document.activeElement,group=focused?.closest('#htaskpanel,#hresume,#hoverview')
+ const replace=(node,body)=>{
+   const top=node.scrollTop
+   node.innerHTML=body;node.scrollTop=top
+ }
+ replace($('htaskpanel'),taskPanel())
+ replace($('hresume'),resumeCards())
+ replace($('hoverview').lastElementChild,overview())
+ if(group){
+   const same=[...group.querySelectorAll('button')].find(b=>b.dataset.act===focused.dataset.act&&
+     b.dataset.home===focused.dataset.home&&b.dataset.key===focused.dataset.key&&b.className===focused.className)
+   same?.focus({preventScroll:true})
+ }
+ const label=document.querySelector('#hcontent .ff-due')
+ if(label)label.outerHTML=HelixDesk.attentionLabel()
+ $('hinbox').classList.toggle('hbubble',inbox().length>0)
+ $('hinbox').title='协作箱'+(inbox().length?' · '+inbox().length+' 项待处理':'')
+ $('personalLinks')?.querySelector('[data-key=mail]')?.classList.toggle('hbubble',inbox().length>0)
+ if($('vaCount'))$('vaCount').textContent=String(S.tasks.filter(t=>ready(t)&&t.scene==='video').length)
+ const {day,week,greet}=calendar()
+ const date=document.querySelector('#vaWelcome .va-date'),time=document.querySelector('#hcontent .hdate time')
+ if(date){
+   date.textContent=day+' · '+week
+   document.querySelector('#vaWelcome h1').firstChild.textContent=greet
+ }else if(time){
+   time.dateTime=S.today;time.textContent=day;time.parentNode.lastChild.textContent=week
+   document.querySelector('#hcontent .hsplash h1').textContent=greet+'，欢迎回来'
+ }
+}
+function calendar(){
  const date=new Date(S.today+'T12:00:00'),hour=new Date().getHours()
  const day=date.toLocaleDateString('zh-CN',{year:'numeric',month:'long',day:'numeric'})
  const week=date.toLocaleDateString('zh-CN',{weekday:'long'})
  const greet=hour<5?'夜深了':hour<11?'早上好':hour<14?'中午好':hour<18?'下午好':'晚上好'
+ return {day,week,greet}
+}
+function dashboard(){
+ taskFilter=0
+ const {day,week,greet}=calendar()
  const ids=recent()
- const cards=[...new Set([...ids,'review','read','video',...sceneKeys()])].filter(id=>Object.hasOwn(S.scenes,id)).slice(0,3)
  const full=S.hubAccess==='full',readable=full||S.hubAccess==='readonly'
  const more=(full?local('plan',I('calendar')+'每日规划','hlink'):'')+
    (readable?local('projects',I('tasks')+(full?'目标与项目':'项目只读查看'),'hlink')+local('hub',I('layers')+'项目进度','hlink'):'')+
@@ -564,7 +602,7 @@ function dashboard(){
  </button>`:local('changes',I('inbox')+'<strong>待处理中心</strong>'+
     (HelixDesk.attentionLabel()||'本机任务需单独打开')+space+I('right'),'ff-attention','','','id="ffAttention" aria-haspopup="dialog"')}
  <section class="hsection">${heading(I('clock')+(ids.length?'继续工作':'快速开始'),more)}
-  <div id="hresume" class="hresume${Settings.get('layout')==='list'?' hlist':''}">${cards.map(historyItem).join('')}</div>
+  <div id="hresume" class="hresume${Settings.get('layout')==='list'?' hlist':''}">${resumeCards()}</div>
  </section>
  <div class="hlower"><section id="htaskpanel" class="hbox">${taskPanel()}</section>
   <section id="hoverview" class="hbox">${heading(I('layers')+'工作概览',local('personal','个人空间'+I('right'),'hlink'))}<div>${overview()}</div></section>

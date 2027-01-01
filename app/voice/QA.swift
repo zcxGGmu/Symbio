@@ -211,6 +211,33 @@ extension SymbioVoice{
       }
       await pause(0.6)
       await snap("done")
+      if firefly {
+        _=await js("""
+          if (practice) {
+            void (async()=>{
+              await api('save',{scene:'review',title:'研究核实 · 潮线变化',state:'待验收',
+                step:S.scenes.review.steps[0],fields:['练习样例','','',''],due:S.today},true)
+              window.dispatchEvent(new Event('pageshow'))
+            })()
+          }
+          true
+          """)
+        await wait("document.querySelector('.ff-due')?.innerText.includes('待验收 1')")
+        await snap("dashboard-native")
+        _=await js("document.querySelector('.hfind').click();true")
+        await wait("!!document.getElementById('hquery')")
+        _=await js("document.getElementById('hquery').value='研究核实';document.getElementById('hquery').dispatchEvent(new Event('input'));true")
+        await wait("document.querySelector('#hresults [data-act=open]')?.innerText.includes('潮线变化')")
+        await pause(0.45)
+        await snap("search-native")
+        _=await js("document.getElementById('hmodal').close();true")
+        await pause(0.25)
+        _=await js("document.querySelector('#hAttention,#ffAttention').click();true")
+        await wait("!!document.querySelector('#ffDue [data-due-row]')")
+        await snap("attention-native")
+        _=await js("document.getElementById('hmodal').close();true")
+        trace("firefly","dashboard")
+      }
       trace("end",live.running,live.mic,await js("document.querySelector('.soul').dataset.pose"))
       NSApp.terminate(nil)
     }

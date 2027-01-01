@@ -180,7 +180,7 @@ function markup({day,week,greet,icon}){
    <div id="vaWelcome" class="va-left">
     <div class="va-over"><i></i>SYMBIO <b>/</b> 共生中枢</div>
     <h1>${greet}<span>，<br>欢迎回来</span></h1><div class="va-date">${day} · ${week}</div>
-    <div id="vaTasks"><button data-va="agenda">今日优先级 ↗</button><button data-va="ideas" hidden>阅读选题 ↗</button>${tasks.length?' · '+html(clip(tasks[0].title,12)):''}</div>
+    <div id="vaTasks"><button data-va="agenda">今日优先级 ↗</button><button data-va="ideas" hidden>阅读选题 ↗</button><button data-va="returnResult" hidden></button>${tasks.length?' · '+html(clip(tasks[0].title,12)):''}</div>
     <div class="va-actions">
       <button type="button" class="va-fill" data-act="new">${icon('plus')}新建任务</button>
       <button type="button" data-act="addmem">${icon('pen')}记录记忆</button>
@@ -272,7 +272,14 @@ function paint(){
  if(!root||!desk)return
  const s=session,phase=chat.phase,el=key=>root.querySelector(`[data-va="${key}"]`)
  const firefly=!!root.querySelector('.firefly')
- el('ideas').hidden=!document.documentElement.hasAttribute('data-helix')
+ const helix=document.documentElement.hasAttribute('data-helix')
+ const run=s?.execution
+ const resume=helix&&run?.minimized&&run.state==='done'&&['ideas','study'].includes(run.kind)
+ el('ideas').hidden=!helix||resume
+ el('agenda').hidden=!!resume
+ el('returnResult').hidden=!resume
+ el('returnResult').textContent=resume?(run.kind==='study'?'研究结果 · '+run.result.sources.length+' 个来源':
+   '阅读选题 · '+run.result.rows.length+' 条想法')+' ↗':''
  const idle=stage?.previewing?'流萤预览':firefly?'流萤待机':'粒子环待机'
  const labels={idle,prepare:'准备中',rising:'正在汇聚',speaking:firefly?'流萤在说':'共生在说',buffering:'准备播报',reply:s?.typing?'文字回复':s?.mic?'我在听':'等待文字回复',thinking:'正在思考',falling:'正在收环'}
  root.dataset.phase=phase
@@ -392,7 +399,7 @@ function mount(ctx){
      paint()
      if(op==='readMore')$('ffTurns').focus({preventScroll:true})
    }
-   if(op==='togglePlan'&&session?.execution){
+   if((op==='togglePlan'||op==='returnResult')&&session?.execution){
      session.execution.minimized=!session.execution.minimized
      paint()
      root.querySelector('[data-va=togglePlan]')?.focus({preventScroll:true})

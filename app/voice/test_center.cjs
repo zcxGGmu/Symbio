@@ -10,6 +10,7 @@ async function run(){
  page.on('requestfailed',r=>console.error(r.postDataJSON()?.op,r.failure()?.errorText))
  const origin='http://127.0.0.1:'+Number(process.argv[2])
  const errors=[],calls=[],notices=[]
+ let holdState=false,releaseState
  page.on('response',r=>{if(r.url().endsWith('.js')&&!r.ok())errors.push(r.url()+' '+r.status())})
  page.on('response',r=>{
    if(r.url()!==origin+'/api'||r.ok())return
@@ -23,6 +24,12 @@ async function run(){
    if(r.request().url()===origin+'/api'){
      const body=r.request().postDataJSON()
      calls.push(body.op)
+     if(holdState&&body.op==='state'&&body.practice){
+       holdState=false
+       const response=await r.fetch()
+       await new Promise(resolve=>{releaseState=resolve})
+       return r.fulfill({response})
+     }
      if(body.op==='voiceModels')return r.fulfill({json:{groups:[]}})
      if(body.op==='knowledgeList'&&body.q==='缓慢')await new Promise(resolve=>setTimeout(resolve,800))
    }
@@ -156,6 +163,40 @@ async function run(){
    await wait('#ffDue [data-due-row]')
    await key('Escape')
    console.log('OK: task grouping, safe version checks, project inbox and local-only access')
+   await wait('#hAttention .ff-due:has-text("任务 4 项")')
+   holdState=true
+   await page.evaluate(async()=>{
+     window.voiceBefore=$('vaDesk')
+     await api('save',{scene:'invest',title:'研究核实 · 海风',state:'进行中',
+       step:S.scenes.invest.steps[0],fields:['','','',''],due:S.today})
+     window.dispatchEvent(new Event('pageshow'))
+   })
+   for(let i=0;!releaseState&&i<100;i++)await page.waitForTimeout(30)
+   assert.ok(releaseState,'Expected a practice dashboard request')
+   await page.fill('#vaText','还在写的内容')
+   releaseState();releaseState=null
+   await page.waitForTimeout(400)
+   assert.equal(await page.locator('#htaskpanel:has-text("研究核实")').count(),0)
+   assert.equal(await page.inputValue('#vaText'),'还在写的内容')
+   await wait('#hAttention .ff-due:has-text("任务 4 项")')
+   await page.fill('#vaText','')
+   await click('[data-home=filter][data-key="1"]')
+   await page.evaluate(()=>window.dispatchEvent(new Event('pageshow')))
+   await wait('#htaskpanel:has-text("研究核实")')
+   await wait('#hAttention .ff-due:has-text("任务 5 项")')
+   assert.equal(await page.evaluate(()=>voiceBefore===$('vaDesk')),true)
+   await wait('[data-home=filter][data-key="1"][aria-pressed=true]')
+   await shot('dashboard')
+   await page.evaluate(async()=>{
+     const item=S.tasks.find(t=>t.title==='研究核实 · 海风')
+     await api('save',{...item,title:'补充海风观测依据'})
+     // A modal can synchronize the global state without touching its backdrop.
+     await sync()
+     window.dispatchEvent(new Event('pageshow'))
+   })
+   await wait('#htaskpanel:has-text("补充海风观测依据")')
+   assert.equal(await page.evaluate(()=>voiceBefore===$('vaDesk')),true)
+   console.log('OK: dashboard refresh defers during typing and keeps the live stage and task filter')
    const ask=async text=>{await page.fill('#vaText',text);await page.press('#vaText','Enter')}
    const ideas=()=>calls.filter(o=>o==='voiceIdeas').length
    await page.evaluate(async()=>{
@@ -184,6 +225,10 @@ async function run(){
    assert.match(await page.innerText('.ff-ideas'),/相似标题 · 灵感收集/)
    assert.doesNotMatch(await page.innerText('#vaCaption'),/光线不同|风向变化|固定镜头/)
    await shot('ideas')
+   await click('[data-va=togglePlan]')
+   await wait('[data-va=returnResult]:has-text("3 条想法")')
+   await click('[data-va=returnResult]')
+   await wait('.ff-ideas')
    await page.evaluate(()=>api('bookMarkSave',{...window.lastMark,thought:'改用特写展示海上的风向变化。'}))
    await click('[data-va=ideaDraft][data-target=video]')
    await wait('[data-state=failed]:has-text("已变化")')
@@ -212,6 +257,6 @@ async function run(){
    console.error(errors,notices,calls.slice(-24),await page.locator('#notice,#knPage').allTextContents())
    await shot('failure')
    throw e
- }finally{await browser.close()}
+ }finally{releaseState?.();await browser.close()}
 }
 run().catch(e=>{console.error(e);process.exitCode=1})

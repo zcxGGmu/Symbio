@@ -172,7 +172,7 @@
  }
  [data-helix] #shome #hcontent:has(#vaDesk) #hoverview .hline>.hmuted{grid-column:1/-1;white-space:normal}
  [data-helix] #shome #hcontent:has(#vaDesk) #hoverview .hline>.ic{display:none}
- [data-helix] #shome #hcontent:has(#vaDesk) #hAttention{grid-column:1/-1;order:1;margin:0}
+ [data-helix] #shome #hcontent:has(#vaDesk) :is(#hAttention,#ffAttention){grid-column:1/-1;grid-row:2;margin:0}
  [data-helix] #shome #hcontent:has(#vaDesk) .hfoot{grid-column:1/-1;order:2}
  [data-helix][data-theme=light] #shome #hcontent #vaDesk{
    --glow:#087299;--copy:#385970;--line:var(--lh-line);color:var(--lh-text)

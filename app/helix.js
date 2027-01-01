@@ -201,5 +201,53 @@ function mountQueue(dialog,leave=()=>true){
  }
  refresh()
 }
-return {search,attentionLabel,queuePanel,mountQueue}
+// Refresh local summaries without rebuilding the voice stage or losing a draft.
+let unwatch
+function watchDashboard(root,render){
+ unwatch?.()
+ if(!root)return
+ const zone=practice,controller=new AbortController(),{signal}=controller
+ let timer,seq=0
+ const current=()=>!signal.aborted&&root.isConnected&&active()&&view==='home'&&!scene&&practice===zone&&
+   (zone||!window.VoiceA?.sourceId())
+ const quiet=()=>current()&&!document.hidden&&!busy&&!pending&&!backingUp&&!dirty&&!Chat.running()&&
+   !document.querySelector('dialog[open]')&&!document.activeElement?.matches('input,textarea,select,[contenteditable=true]')&&
+   !$('vaText')?.value&&(!$('vaDesk')||$('vaDesk').dataset.phase==='idle')
+ function queue(wait){
+   clearTimeout(timer)
+   if(current()&&!document.hidden)timer=setTimeout(check,wait)
+ }
+ const version=state=>JSON.stringify([state.today,state.patterns.length,state.votes.length,state.tasks.map(t=>[t.id,t.rev,t.blocked]),
+   state.memories.map(m=>[m.id,m.rev,m.effective]),state.letters.map(h=>[h.id,h.rev,h.effective])])
+ // Some dialogs call sync() without rebuilding the underlying dashboard.
+ let displayed=version(S)
+ async function check(){
+   if(!quiet())return queue(15000)
+   const before=S,id=++seq
+   try{
+     const fresh=await api('state',{},zone)
+     if(id!==seq||S!==before||fresh.practice!==zone||!quiet())return
+     const next=version(fresh)
+     if(next!==displayed||next!==version(S)){
+       for(const k of ['today','tasks','memories','patterns','letters','votes'])S[k]=fresh[k]
+       render()
+       displayed=next
+     }
+   }catch{/* Leave the last verified dashboard intact and retry on the next wake. */}
+   finally{if(id===seq)queue(60000)}
+ }
+ function wake(){seq++;queue(180)}
+ for(const event of ['focus','pageshow','symbio-interface'])window.addEventListener(event,wake,{signal})
+ for(const event of ['visibilitychange','close'])document.addEventListener(event,wake,{signal,capture:true})
+ document.addEventListener('focusout',e=>{
+   if(e.target.matches('input,textarea,select,[contenteditable=true]'))wake()
+ },{signal})
+ const phase=new MutationObserver(changes=>{
+   if($('vaDesk')?.dataset.phase==='idle'&&changes.some(c=>c.oldValue!=='idle'))wake()
+ })
+ if($('vaDesk'))phase.observe($('vaDesk'),{attributes:true,attributeFilter:['data-phase'],attributeOldValue:true})
+ unwatch=()=>{controller.abort();phase.disconnect();clearTimeout(timer)}
+ queue(60000)
+}
+return {search,attentionLabel,queuePanel,mountQueue,watchDashboard}
 })()
