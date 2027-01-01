@@ -1,5 +1,5 @@
 'use strict'
-// Visual layer for the existing reader. No storage, network or model access.
+// Local presentation for the existing reader. Persist only numeric typesetting preferences.
 function FireflyBooks({btn,icon,escape,repeat,pressed,formats,material}){
  const meter=(n)=>`<span class="ff-meter"><i style="width:${n}%"></i></span>`
  const percent=(t,p)=>p?Math.min(100,Math.round(100*p.position/t.paragraphCount)):0
@@ -27,16 +27,23 @@ function FireflyBooks({btn,icon,escape,repeat,pressed,formats,material}){
  }
  const palette=[['#123342','#206671','#b4ffec'],['#24213f','#494580','#f0d5ff'],['#1d2834','#90583f','#ffdfa4'],
    ['#161f41','#285d8c','#b1e5ff'],['#0e3436','#427458','#ecf5b0'],['#391f35','#994b61','#ffd0be']]
+ const coverSeed=text=>Array.from(text).reduce((a,c)=>(a*31+c.codePointAt(0))>>>0,7)
  function binding(t){
-   const seed=Array.from(t.title).reduce((a,c)=>(a*31+c.codePointAt(0))>>>0,7)
+   const seed=coverSeed(t.title)
    const design=(seed>>>8)%palette.length
-   const [dark,light,ink]=palette[[1,2,4,3,5,0][design]]
+   // Keep the same jacket in the shelf, search results and chapter rail, regardless of sort order.
+   const alternate=coverSeed([t.title,t.author,t.edition].join('/'))>>>31
+   const [dark,light,ink]=palette[[1,2,4,3,5,0][(design+alternate)%palette.length]]
    const x=28+seed%53
    const print=()=>{
      if(design===2)return repeat(15,i=>`<path transform="rotate(${i*24} 64 51)" d="M64 51 Q31 37 64 6 Q97 37 64 51" stroke="currentColor" stroke-width=".47" opacity=".82"/>`)
      if(design===1)return repeat(34,i=>`<path d="M-2 ${54+i}C34 ${81-i} 32 ${i*2-36} 66 ${34+i*1.75} S96 ${20+i} 124 ${24+i*1.5}" stroke="currentColor" stroke-width=".6" opacity=".85"/>`)
      if(design===0)return `<circle cx="61" cy="47" r="16" fill="currentColor"/>`+
        repeat(18,i=>`<ellipse transform="rotate(${i*7-91} 61 47)" cx="61" cy="47" rx="52" ry="20" stroke="currentColor" stroke-width=".45"/><circle cx="${(i*13)%115}" cy="${i*31%92}" r=".8" fill="currentColor"/>`)
+     if(design===4&&alternate)return `<circle cx="${x}" cy="27" r="12" fill="currentColor"/>
+       <path d="M0 27H120 M0 33H120" stroke="currentColor" stroke-width=".45"/>
+       ${repeat(20,i=>`<path d="M0 ${37+i*3} Q28 ${48+i} 61 ${40+i*2.3} T120 ${43+i*3}" stroke="currentColor" stroke-width=".6" opacity=".78"/>`)}
+       <path d="M23 94 39 40H42L35 94M86 94 81 40H84L99 94" fill="currentColor" opacity=".72"/>`
      if(design===4)return `<circle cx="${x}" cy="25" r="13" fill="currentColor"/>`+
        repeat(27,i=>`<path d="M0 ${57+i*2}l30 -24 10 8 36 -26 24 36 20 -16" stroke="currentColor" opacity=".82" stroke-width=".56"/>`)
      return `
@@ -48,7 +55,7 @@ function FireflyBooks({btn,icon,escape,repeat,pressed,formats,material}){
      <small>${escape(formats[t.format])}</small>
      <strong>${escape(t.title)}</strong>
      <svg aria-hidden="true" viewBox="0 0 120 94" fill="none">
-       ${print()}
+       <g transform="${alternate?'translate(120 0) scale(-1 1)':'scale(1)'}">${print()}</g>
      </svg>
    </div>`
  }
