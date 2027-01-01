@@ -14,7 +14,8 @@ const ReviewDesk=(()=>{
    const p=data||{},recent=Array.isArray(p.recent)?p.recent.filter(valid).slice(0,40):[]
    const positions=Object.fromEntries(Object.entries(p.positions||{}).filter(([id,v])=>valid(id)&&Number.isFinite(v)&&v>=0).slice(-60))
    return {recent,positions,desk:p.desk===true,topic:p.topic,last:p.last,source:p.source===true,peer:p.peer,
-     booksOpen:p.booksOpen!==false,filesOpen:p.filesOpen!==false,chat:p.chat!==false,compact:p.compact===true,
+     booksOpen:p.booksOpen!==false,filesOpen:p.filesOpen!==false,chat:p.chat!==false,
+     compact:p.compact===true||p.compact===undefined&&document.documentElement?.dataset?.helix!==undefined,
      mode:['focus','pair'].includes(p.mode)?p.mode:'desk',tab:['recent','star'].includes(p.tab)?p.tab:'all',
      ...Object.fromEntries(Object.keys(sizes).map(k=>[k,clamp(k,p[k])]))}
  }

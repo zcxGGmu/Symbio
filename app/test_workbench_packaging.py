@@ -11,6 +11,7 @@ class WorkbenchPackaging(unittest.TestCase):
         files = runpy.run_path(str(BASE/'packaging/build.py'))['APP_FILES']
         self.assertEqual(len(files), len(set(files)))
         self.assertIn('helix.css', files)
+        self.assertTrue({'knowledge_firefly.js','knowledge_firefly.css'} <= set(files))
         self.assertTrue({'home.js', 'home.css', 'hub.js', 'hub.css', 'plan.js', 'commitments.js', 'commitments.css', 'lanhuan.css', 'orbit.js', 'orbit.css', 'observation.py', 'observation.js'} <= set(files))
         for name in files:
             path = BASE/name

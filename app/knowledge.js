@@ -75,8 +75,10 @@ const Knowledge=(()=>{
    x.hidden=!!actions.host
    document.body.classList.add('kn-mode')
    const host=actions.host||$('notebook')
+   if(typeof KnowledgeFirefly!=='undefined'&&document.documentElement.hasAttribute('data-helix'))
+     x.hub=KnowledgeFirefly.connect(x,{button,call,live:()=>current===x,read,render,list,clear,visible,nextPage,update,action})
    host.innerHTML=`<div id="kn"><div class="kn-bar">
-   ${button('kbHome','今日收集','rss','','on')}${button('shelf','知识目录','hide')}<b id="kdCurrent">知识书架</b><div class="kn-spacer"></div>
+   ${x.hub?button('fhHome','知识中枢','knowledge'):''}${button('kbHome','今日收集','rss','',x.hub?'':'on')}${button('shelf','知识目录','hide')}<b id="kdCurrent">知识书架</b><div class="kn-spacer"></div>
    ${button('theme','全局外观设置','sun','','only')}${button('font','字号','','','kn-font')}
    ${button('focus','专注')}${button('side','资料属性','board')}${button('feeds','订阅','rss')}
    ${button('kvOpen','视频 / 博客')}${button('add','收集','plus','','kn-primary')}</div>
@@ -190,7 +192,7 @@ const Knowledge=(()=>{
      return
    }
    const recent=x.rows.find(r=>r.id===saved.last&&!['已忽略','已撤回'].includes(r.state))
-   if(x.brief&&x.status.config?.focus&&!saved.last&&!x.folder){
+   if(!x.hub&&x.brief&&x.status.config?.focus&&!saved.last&&!x.folder){
      await x.brief.home()
    }else if(recent){
      x.filter='全部'
@@ -210,7 +212,7 @@ const Knowledge=(()=>{
    if(target==='directory')return action(x,'shelf')
    if(target==='collect')return startCollection(x)
    const {id,folder}=target
-   if(x.brief&&!id&&!folder&&!target.shelf)return x.brief.home()
+   if(!x.hub&&x.brief&&!id&&!folder&&!target.shelf)return x.brief.home()
    x.briefHome=false
    const request=++x.request,filtered=!!x.q
    resetFilters(x)
@@ -501,9 +503,11 @@ const Knowledge=(()=>{
    x.editor=null
    x.actions.follow?.(x.doc,x.folder)
    const rows=chosen(x).filter(r=>KnowledgeDesk.contains(r,x.folder)),r=x.doc
+   x.hub?.toolbar()
    if(!r){
      x.reading.sync()
      if(x.brief?.ready())return x.brief.page()
+     if(x.hub)return x.hub.collection(rows)
      $('knPage').innerHTML=`<div class="kn-paper"><div class="kn-caption">${x.folder?button('root','全部目录','back'):'知识收集　 /　'+today()}</div><h1>${html(x.folder||(x.q?'搜索结果':x.tab==='最近'?'最近更新':x.filter==='全部'?'全部资料':x.filter))}</h1>
        ${x.folder?'<div class="kd-ask">'+button('gather','找前沿资料','search')+(rows.length?button('report','总结这个目录','chat')+button('illustrate','写图文笔记','write','','on'):'')+(x.status?.config?.tracks?.[x.folder]?button('tracked','跟踪候选 · '+(x.status.counts?.[x.folder]||0),'rss'):button('watch','持续跟踪','rss'))+'</div>':''}
        ${x.bad?'<p>有 '+x.bad+' 条记录无法读取，原件已保留。</p>':''}
@@ -875,6 +879,7 @@ const Knowledge=(()=>{
  }
  async function action(x,a,k,folder){
    if(!['plans','tasks','research','approve','reject'].includes(a))x.plans?.unfollow()
+   if(x.hub&&a.startsWith('fh'))return x.hub.run(a,k)
    if(a==='resultFile'||a==='resultFolder')return locateResult(x,a==='resultFile',k,folder)
    if(a==='rules')return x.rules(k||x.folder)
    if(a==='decisions')return x.decisions.open()

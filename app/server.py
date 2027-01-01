@@ -63,6 +63,8 @@ ASSETS={
     '/knowledge_changes.js':('knowledge_changes.js','application/javascript'),
     '/knowledge_sharing.js':('knowledge_sharing.js','application/javascript'),
     '/knowledge_outcomes.js':('knowledge_outcomes.js','application/javascript'),
+    '/knowledge_firefly.js':('knowledge_firefly.js','application/javascript'),
+    '/knowledge_firefly.css':('knowledge_firefly.css','text/css'),
     '/knowledge.js':('knowledge.js','application/javascript'),
     '/knowledge.css':('knowledge.css','text/css'),
     '/review_desk.js':('review_desk.js','application/javascript'),

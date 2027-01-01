@@ -1,0 +1,82 @@
+/* Scoped to the desktop reading workspace. Both side rails keep their existing resize handles. */
+[data-helix] #shome.rv-scene.kn-mode{
+ --lh-bg:inherit;--lh-field:inherit;--lh-panel:inherit;--lh-layer:inherit;--lh-text:inherit;--lh-body:inherit;
+ --lh-rail:inherit;--lh-nav:inherit;--lh-current:inherit;--lh-active:inherit;--lh-dim:inherit;--lh-warm:inherit;
+ --lh-line:inherit;--lh-rule:inherit;--lh-hover:inherit;--lh-selected:inherit;--lh-ice:inherit;--lh-on:inherit;
+ --rv-head:var(--lh-field);--rv-gradient:linear-gradient(110deg,var(--lh-active),var(--lh-ice));--rv-active:var(--lh-current);
+ --deep:var(--lh-active);--body-text:var(--lh-body);--rail-bg:var(--lh-rail);--bg:var(--lh-bg);--gold:var(--lh-warm);
+ --base:var(--lh-panel);--field:var(--lh-field);--line:var(--lh-rule);--ink:var(--lh-text);
+ --sub:var(--lh-dim);--accent:var(--lh-active);--on-accent:var(--lh-on);--pale:var(--lh-selected);
+ --muted-bg:var(--lh-hover);--paper:var(--lh-panel);--wash:var(--lh-bg);--muted:var(--lh-dim);--tint:var(--lh-selected)
+}
+[data-helix][data-theme=light] #shome.rv-scene.kn-mode :is(#boardbar,#studio,#pop){color-scheme:light}
+[data-helix] #shome.rv-workspace.kn-mode{display:flex;flex-direction:column;height:100dvh;overflow:hidden}
+[data-helix] #shome.kn-mode :is(#rvCenter,#rvBooks,#rvFiles,#knPage){background:var(--lh-panel);border-color:var(--lh-rule)}
+[data-helix] #shome.kn-mode :is(#rvBooks,#rvFiles){background:var(--lh-rail)}
+[data-helix] #shome.kn-mode :is(.rv-railhead,#kn .kn-bar){background:var(--lh-field);color:var(--lh-text);border-color:var(--lh-rule)}
+[data-helix] #shome #kn .kn-bar #kdCurrent,[data-helix] #shome #kn .kn-bar:not([data-section=reader]) :is([data-kn=font],[data-kn=side]){display:none}
+[data-helix] #shome #kn .kn-bar button{border-radius:8px;gap:6px}
+[data-helix] #shome #kn button.kn-primary{background:var(--lh-active);color:var(--lh-on)}
+[data-helix] #shome #kn .kn-bar button.on{background:var(--lh-current);color:var(--lh-active)}
+[data-helix] #shome #kn .kn-paper{padding:24px clamp(18px,5cqw,56px) 86px;color:var(--lh-body)}
+[data-helix] #shome #kn .kn-paper>h1{font:600 calc(1.6 * var(--read))/1.48 var(--lh-font);color:var(--lh-text);margin:16px 0 10px}
+[data-helix] #shome #kn .kn-callout{border:1px solid var(--lh-rule);border-left:3px solid var(--lh-active);background:var(--lh-field);border-radius:6px}
+[data-helix] #shome #kn #knBody{line-height:1.94;color:var(--lh-body)}
+[data-helix] #shome.kn-mode #boardbar .rv-switch .selected,
+[data-helix] #shome.kn-mode #rvDesk #rvFilters .selected{background:var(--lh-selected);color:var(--lh-active)}
+[data-helix] #shome.kn-mode input::placeholder{color:var(--lh-dim)}
+[data-helix][data-theme=light] #shome.kn-mode{--cream:#fff0db;--rust:#aa3d31;--rose:#ffe8e6}
+[data-helix] #knPage{container:fh / size}
+#kn .fh-hub{max-width:1140px;margin:auto;padding:clamp(14px,3cqw,32px) clamp(14px,3.5cqw,38px) 56px;color:var(--lh-text);font:var(--fs-14)/1.55 var(--lh-font)}
+#kn .fh-hub header{position:relative;overflow:hidden;border-radius:14px;background:radial-gradient(ellipse at 80% 40%,var(--lh-selected),transparent 70%),var(--lh-field);border:1px solid var(--lh-line);padding:20px 24px}
+#kn .fh-hub header>div{position:relative;width:59%}
+#kn .fh-hub .fh-art{position:absolute;height:104%;width:50%;inset:-2% -3% auto auto;color:var(--lh-active);pointer-events:none}
+#kn .fh-hub header small{display:flex;align-items:center;gap:7px;color:var(--lh-active);font-size:var(--fs-13)}
+#kn .fh-hub header h1{color:var(--lh-text);margin:6px 0 16px;font-size:clamp(23px,3.7cqw,32px);line-height:1.32;letter-spacing:.035em}
+#shome #kn .fh-hub header button[data-kn=fhHome]{padding:0;color:var(--lh-active);min-height:21px}
+#kn #fhFind{display:flex;gap:9px;align-items:center;border-radius:9px;border:1px solid var(--lh-line);background:var(--lh-panel);color:var(--lh-dim);padding:4px 5px 4px 12px}
+#kn #fhFind:focus-within{border-color:var(--lh-active)}
+#kn #fhFind input{height:32px;min-width:0;flex:1;padding:0;background:none;border:0;box-shadow:none;outline:none;color:var(--lh-text);font-size:var(--fs-14)}
+#shome #kn #fhFind button{min-height:31px;border-radius:6px;background:var(--lh-selected);color:var(--lh-ice);padding:4px 14px}
+#kn .fh-nav,#kn .fh-filters{display:flex;gap:9px;flex-wrap:wrap;align-items:center}
+#kn .fh-nav{margin-top:14px}
+#shome #kn .fh-nav button{flex:1 0 auto;gap:8px;font-size:var(--fs-14);color:var(--lh-body);background:var(--lh-field);border:1px solid var(--lh-rule);border-radius:9px;padding:11px 9px}
+#shome #kn .fh-nav button svg{color:var(--lh-ice)}
+#kn .fh-filters{margin-top:20px;border-bottom:1px solid var(--lh-rule);gap:4px;padding-bottom:10px}
+#shome #kn .fh-filters button{color:var(--lh-dim);padding:6px 10px;font-size:var(--fs-14);border-radius:8px}
+#shome #kn .fh-filters button.on{background:var(--lh-selected);color:var(--lh-active)}
+#kn #fhKind{margin-left:auto;width:auto;max-width:120px;background:var(--lh-field);border:1px solid var(--lh-rule);color:var(--lh-body);height:32px;border-radius:7px;padding:2px 10px;font-size:var(--fs-13)}
+#shome #kn button.fh-row{width:100%;text-align:left;justify-content:flex-start;border-radius:0;border-bottom:1px solid var(--lh-rule);display:flex;align-items:center;gap:15px;padding:14px 6px;color:var(--lh-dim)}
+#shome #kn button.fh-row:hover,#shome #kn .fh-nav button:hover,#shome #kn .fh-filters button:hover{background:var(--lh-hover);color:var(--lh-active)}
+#kn .fh-row i{width:39px;height:44px;display:grid;place-items:center;border-radius:6px 11px 6px 6px;background:var(--lh-selected);color:var(--lh-ice);flex:none}
+#kn .fh-row i[data-type=个人笔记],#kn .fh-row i[data-type=研究报告]{background:var(--lh-current);color:var(--lh-active)}
+#kn .fh-row i[data-type=视频],#kn .fh-row i[data-type=实测]{background:color-mix(in srgb,var(--lh-warm) 11%,transparent);color:var(--lh-warm)}
+#kn .fh-row>span{display:block;min-width:0;flex:1}
+#kn .fh-row :is(strong,small){display:block;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;line-height:1.65}
+#kn .fh-row strong{color:var(--lh-text);font-size:var(--fs-16);font-weight:560}
+#kn .fh-row strong svg{color:var(--lh-warm);margin-right:6px}
+#kn .fh-row :is(time,small,em){font:var(--fs-13)/1.75 var(--lh-font);color:var(--lh-dim)}
+#kn .fh-row em.pending{color:var(--lh-warm)}
+#kn .fh-empty{padding:40px 0;text-align:center;color:var(--lh-dim)}
+#kn .fh-empty h2{font-size:var(--fs-16);font-weight:500;margin:12px 0}
+@container fh (max-width:620px){
+ #kn .fh-hub header{padding:16px}
+ #kn .fh-hub header>div{width:auto}
+ #kn .fh-hub .fh-art{height:75%;right:0;width:43%}
+ #kn .fh-row time,#kn .fh-row>svg{display:none}
+ #kn .fh-nav{gap:5px}
+ #shome #kn .fh-nav button{font-size:var(--fs-13);padding:8px;gap:4px}
+}
+@container fh (max-width:430px){
+ #shome #kn .fh-nav button{flex-basis:44%}
+ #kn .fh-row em,#kn .fh-hub .fh-art{display:none}
+ #shome #kn button.fh-row{gap:9px}
+}
+@container fh (max-height:480px){
+ #kn .fh-hub{padding:14px 18px 36px}
+ #kn .fh-hub header{padding:12px 16px}
+ #kn .fh-hub header h1{font-size:var(--fs-20);margin:4px 0 9px}
+ #kn .fh-nav,#kn .fh-filters{margin-top:9px}
+ #shome #kn .fh-nav button{padding:6px}
+ #shome #kn button.fh-row{padding:8px 5px}
+}
