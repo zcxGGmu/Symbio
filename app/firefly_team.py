@@ -117,8 +117,12 @@ def save(run):
 
 def summary(run):
     steps = run['steps']
-    return {**{k:run[k] for k in ('id', 'rev', 'at', 'phase', 'practice')}, 'title':run['spec']['goal'][:80],
+    item = {**{k:run[k] for k in ('id', 'rev', 'at', 'phase', 'practice')}, 'title':run['spec']['goal'][:80],
             'count':len(steps), 'done':sum(s['status']=='done' for s in steps.values())}
+    if 'route' in run:
+        import firefly_route
+        item.update(route=firefly_route.describe(run))
+    return item
 
 
 def listing():
@@ -166,6 +170,9 @@ def stop(run):
 
 def visible(run):
     run = deepcopy(run)
+    if 'route' in run:
+        import firefly_route
+        run['timeline'] = firefly_route.describe(run)
     if run['phase']=='running':
         for k,step in run['steps'].items():
             if step['status']=='running' and job(run,k) not in _live:
@@ -188,6 +195,11 @@ def control(d):
     cmd = d.get('command')
     phase = run['phase']
     check(phase not in ('cancelled','accepted'), '本次协作已结束。')
+    if 'route' in run:
+        import firefly_route
+        check(cmd!='accept', '请记录本轮验收结论。')
+        if cmd in ('start','restart','retry'):
+            check(firefly_route.due(run)<=firefly_route.today(), '未到本轮推进日期，请先改期。')
     if cmd == 'pause':
         check(phase=='running', '当前没有运行中的步骤。')
         stop(run)
@@ -362,6 +374,9 @@ def export_accepted(d):
 def action(d):
     check(type(d.get('practice')) is bool, '请核对协作资料区。')
     op = d['op']
+    if op.startswith('teamRoute'):
+        import firefly_route
+        return firefly_route.action(d)
     if op == 'teamPlan':
         return proposal(d['spec'])
     if op == 'teamModels':
@@ -405,6 +420,7 @@ def action(d):
                 entry(run, '已确认分工与资料范围')
             else:
                 old = current(d)
+                check('route' not in old, '请从里程碑调整长期协作。')
                 check(old['phase'] in ('draft', 'paused', 'review', 'failed'), '请先暂停协作再修改方向。')
                 run.update(id=old['id'], rev=old['rev'], wave=old['wave']+1, log=old['log'])
                 entry(run, '已修改目标或范围，重新分工')
