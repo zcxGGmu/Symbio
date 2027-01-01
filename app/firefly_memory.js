@@ -112,6 +112,7 @@ const FireflyMemory=(()=>{
        <div class="fm-actions">
        ${m.effective==='候选'?button('approve','批准',m.id,'primary'):''}
        ${m.status==='候选'?button('reject','驳回',m.id):''}
+       ${m.basis?button('sourceView','查看当前原文',m.id):''}
        ${button('history','依据与版本',m.id)+button('revise','修订',m.id)}
        ${m.status==='有效'?button('retire','停用',m.id,'danger'):''}</div>`
    }

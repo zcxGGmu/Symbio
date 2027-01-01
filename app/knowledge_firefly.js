@@ -213,12 +213,17 @@ const KnowledgeFirefly=(()=>{
    function studyBar(){
      return `<div class="fh-study"><b>${icon('knowledge',16)} 流萤研读</b>
        ${b('semantic','相关原文','search')+b('study','归纳证据','','synthesis')+b('compare','多篇对照','','contrast')+b('study','寻找反例','','limits')}
+       ${b('fhQuestion','记为在研问题')}
        ${x.doc.runs?.length?b('fhRuns','研读记录 · '+x.doc.runs.length):''}
        ${b('fhNext','转为行动','next')}</div>`
    }
    async function run(a,k){
      if(!active())return
      if(a==='fhLinks')return links()
+     if(a==='fhQuestion'){
+       guard()
+       return KnowledgeOutcomes.open(x,call,'question')
+     }
      if(a==='fhNext')return nextSteps()
      if(a==='fhSearch')return x.semantic({query:$('fhFind').querySelector('input').value.trim()})
      if(a==='fhRuns')return $('ksRuns')?.scrollIntoView({block:'start'})
