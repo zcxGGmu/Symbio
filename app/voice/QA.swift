@@ -237,6 +237,32 @@ extension SymbioVoice{
         await snap("attention-native")
         _=await js("document.getElementById('hmodal').close();true")
         trace("firefly","dashboard")
+        _=await js("""
+          if (practice) {
+            void (async()=>{
+              const data={scene:'read',title:'潮汐与时间',author:'苏澄',edition:'初版',format:'md',synthetic:true,
+                text:'# 海岸的清晨\\n第一缕光落在潮间带，暗色的岩石渐渐显出轮廓。\\n沿着栈桥向北走，可以看见浅滩上的白色浪线。每隔一会儿，它就要换一个位置。\\n# 观察潮线\\n水位上升的时候，岸边的标记先是模糊，然后消失在浪花下面。\\n每一次记录，都要注明时间和观测位置。只有这样，才知道两次测量能否直接比较。\\n风会改变水面，月亮也会。把每天的观测放在一起，细小的差别便有了节奏。'}
+              const {confirmation}=await api('bookImportPreview',data,true)
+              const {item}=await api('bookImport',{...data,confirmation},true)
+              const ref={scene:'read',book:item.book,version:item.version,chapter:'c2'}
+              const book=await api('bookOpen',ref,true)
+              await api('bookProgressSave',{...ref,editionRev:item.rev,revision:book.revision,rev:0,anchor:book.paragraphs[1].anchor},true)
+              window.qaBooks=()=>document.getElementById('books')?.firstElementChild?.shadowRoot
+              await doAction('workspace','read')
+            })()
+          }
+          true
+          """)
+        await wait("window.qaBooks?.()?.querySelector('.ff-hero h2')?.textContent==='潮汐与时间'")
+        await snap("books-native")
+        _=await js("window.qaBooks().querySelector('.ff-hero .ff-primary').click();true")
+        await wait("window.qaBooks()?.querySelector('.folio')?.innerText.includes('水位上升')")
+        _=await js("window.qaBooks().querySelector('[data-do=ffSection]').click();true")
+        await wait("window.qaBooks()?.querySelectorAll('.ff-guide .ff-fragment').length===3")
+        await snap("reader-native")
+        _=await js("void doAction('home');true")
+        await wait("document.querySelector('#vaDesk')?.dataset.phase==='idle'&&document.querySelector('.soul')?.dataset.pose==='ring'")
+        trace("firefly","reading")
       }
       trace("end",live.running,live.mic,await js("document.querySelector('.soul').dataset.pose"))
       NSApp.terminate(nil)
