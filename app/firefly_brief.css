@@ -36,3 +36,10 @@
 #shome #fbBrief .fb-tools button{font-size:var(--fs-12);padding:5px 10px}
 #shome #fbBrief .fb-tools button:disabled{opacity:.4}
 #shome #fbBrief .fb-tools [data-fb=yes]{margin-left:auto}
+#shome #fbBrief .fb-access{margin:14px 0;gap:20px}
+#shome #fbBrief label{display:flex;align-items:center;gap:7px;color:var(--lh-body);font-size:var(--fs-13)}
+#shome #fbBrief input:not([type=checkbox]){border:1px solid var(--lh-line);background:var(--lh-field);color:var(--lh-text);padding:8px 10px;border-radius:8px;min-width:0}
+#shome #fbBrief input[type=checkbox]{width:15px;height:15px;accent-color:var(--lh-active)}
+#shome #fbBrief #fbQuery{flex:1}
+#shome #fbBrief :is(.fb-terms,#fbHits .fb-tools){margin:12px 0}
+#shome #fbBrief #fbHits .fb-row small{white-space:normal;word-break:break-word}

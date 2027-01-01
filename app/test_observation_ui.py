@@ -16,7 +16,8 @@ def run(preview=False, smoke=False, *, handler=server.Local, client=None, scene_
     original = desk.action
     extra = {'makerProfileGet', 'reviewList', 'bookOpen', 'aiPanelOpen', 'investStore'} if scene_reads else set()
     if client and client.name == 'test_firefly_brief.cjs':
-        extra.update({'aiPanelOpen'})
+        extra.update({'aiPanelOpen', 'bookLibrary', 'bookOutcomes', 'bookImportPreview', 'bookImport', 'bookOpen',
+                      'bookMarkSave', 'reviewSave', 'knowledgeAdd', 'knowledgeList', 'reviewList', 'knowledgeRead'})
     if client and client.name == 'test_firefly_memory.cjs':
         extra.update({'history', 'version', 'aiPanelOpen', 'hubProjectOpen', 'hubProjectClose',
                       'hubChanges', 'hubProjectList'})
