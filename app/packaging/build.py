@@ -62,7 +62,7 @@ investment/research_versions.py investment/simulation.py investment/stability.py
 investment/validation.py
 hub/__init__.py hub/api.py hub/tasks.py hub/store.py hub/schema.py hub/commitments.py hub/edits.py hub/links.py
 hub/planner.py hub/plans.py hub/evidence.py hub/creative.py hub/relay.py hub/changes.py hub/decisions.py
-books/__init__.py books/entry.js books/archive.py books/backup.py books/comparison.py books/dispatch.py
+books/__init__.py books/entry.js books/firefly.js books/archive.py books/backup.py books/comparison.py books/dispatch.py
 books/epub.py books/genres.py books/library.py books/outcomes.py books/pdf.py books/records.py
 books/reports.py books/roundtable.py books/routes.py books/search.py books/shore.epub books/mist.pdf
 ai_providers/__init__.py ai_providers/codex.py ai_providers/dsh.py ai_providers/knowledge.py ai_providers/panel.py ai_providers/panel.js ai_providers/panel.css

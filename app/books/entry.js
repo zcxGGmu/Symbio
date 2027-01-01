@@ -1040,12 +1040,14 @@ const BookReader=(()=>{
    const term=f.term.trim().toLowerCase()
    const items=l.items.map((item,i)=>({item,i,pos:l.positions[item.version]}))
      .filter(({item,pos})=>item.archived===l.archive&&(!f.state||(f.state==='started'?!!pos:!pos))&&
+       (!inStudy(l)||!f.format||item.format===f.format)&&
        [item.title,item.author,item.translator,item.edition,formats[item.format]].some(v=>v?.toLowerCase().includes(term)))
    if(f.order==='recent')items.sort((a,b)=>(b.pos?.updated||0)-(a.pos?.updated||0))
    return items
  }
  function libraryCards(l){
    const items=shelfOrder(l)
+   if(inStudy(l))return fly.cards(l,items)
    const grid=l.filters.grid
    if(!items.length)return `<div class="emptyShelf">${l.items.some(i=>i.archived===l.archive)?'没有匹配的书籍，请修改搜索词或阅读状态。':
      l.archive?'归档后可在这里恢复或核对删除范围。':l.offline?'选择「试读合成样本」，预览《潮汐手记》的章节与段落。':'还没有在读材料。先添加一份合成文本，或录入纸书短摘。'}</div>`
@@ -3045,10 +3047,13 @@ const BookReader=(()=>{
     </div></div></div>`
  }
 
+ const fly=typeof FireflyBooks==='function'?FireflyBooks({btn,icon,escape,repeat,pressed,formats,material}):null
+ const inStudy=l=>fly&&!l.offline&&document.documentElement.dataset.helix!==undefined
  function localDesk(l,pending,failure){
    const w=l.read
-   const body=w?localReader(l,pending,failure):l.backups?backups(l):l.removal?deletion(l):l.preview?inspectImport(l):l.form?intake(l):catalogue(l)
    const sub=w||l.form||l.preview||l.removal||l.backups
+   if(!sub&&inStudy(l))return fly.shelf(l,libraryCards(l),pending,failure)
+   const body=w?localReader(l,pending,failure):l.backups?backups(l):l.removal?deletion(l):l.preview?inspectImport(l):l.form?intake(l):catalogue(l)
    return `<div class="desk lib">
     <header class="libBar">${btn(sub?'backShelf':'exitLibrary',icon('back',16)+(l.away?' 返回路线':sub?' 书库':' 返回共读'),'link')}
      ${w?`${btn('toc',icon('list',17)+' 目录','pane miniToc','',pressed(w.toc))}<strong>${escape(w.book.title)}</strong>
@@ -3075,7 +3080,7 @@ const BookReader=(()=>{
    // Keep imported books outside the resumable shop exercise. A fresh mount
    // never inherits text, model tickets or selected paragraphs from another zone.
    let local=null
-   const filters={term:'',state:'',order:'recent',grid:true,scroll:0}
+   const filters={term:'',state:'',format:'',order:'recent',grid:true,scroll:0}
    const unsavedMap=w=>!!w?.atlas?.saveKey
    const replaceMap=w=>!unsavedMap(w)||window.confirm('共读地图还没有保存。继续会丢失这张地图，确定继续？')
    const changedThought=c=>c?.edit&&c.draft!==c.thought
@@ -5960,7 +5965,17 @@ const BookReader=(()=>{
      if(l.read)return readerAction(key,l.read)
      const [cmd,num]=key.split('-'),i=Number(num),item=l.items[i]
      if(root.querySelector('.stacks'))filters.scroll=root.querySelector('.libBody').scrollTop
-     if(key==='active'||key==='archived'){l.archive=key==='archived';filters.scroll=0;return draw(key)}
+     if(key==='board')return components?.()
+     if(key==='retryShelf')return localShelf(true)
+     if(key==='resetShelf'){
+       Object.assign(filters,{term:'',state:'',format:'',scroll:0})
+       return draw(l.archive?'archived':'active')
+     }
+     if(['active','archived','started','new'].includes(key)){
+       l.archive=key==='archived';filters.scroll=0
+       if(inStudy(l))filters.state=['started','new'].includes(key)?key:''
+       return draw(key)
+     }
      if(key==='jackets'||key==='rows'){filters.grid=key==='jackets';return draw(key)}
      if(cmd==='open')return readLocal(item)
      if(['epubExample','pdfExample'].includes(key)&&!offlineFile){
@@ -6238,7 +6253,7 @@ const BookReader=(()=>{
    }
    function draw(focus){
      if(signal.aborted)return
-     const style=`<style>${css}</style>`
+     const style=`<style>${css}${fly&&!offlineFile?fly.css:''}</style>`
      if(local)return drawLocal(style,focus)
      if(!practice){
        root.innerHTML=style+welcome()
@@ -6672,7 +6687,7 @@ const BookReader=(()=>{
          showClip(w,anchors)
          return draw('position')
        }
-       if(['order','state'].includes(e.target.dataset.filter)){
+       if(['order','state','format'].includes(e.target.dataset.filter)){
          filters[e.target.dataset.filter]=e.target.value
          root.querySelector('.shelfEntries').innerHTML=libraryCards(local)
          return
@@ -6699,10 +6714,14 @@ const BookReader=(()=>{
      shell.dataset.theme=theme||'light'
      shell.dataset.ui=ui==='lanhuan'?'lanhuan':'classic'
      shell.dataset.skin=document.documentElement.dataset.skin||''
+     const active=!!fly&&!offlineFile&&document.documentElement.dataset.helix!==undefined
+     const changed=(shell.dataset.helix==='on')!==active
+     shell.dataset.helix=active?'on':'off'
+     if(changed&&local&&!pending&&root.querySelector('.stacks'))draw()
    }
    const themeObserver=new MutationObserver(syncTheme)
    syncTheme()
-   themeObserver.observe(document.documentElement,{attributes:true,attributeFilter:['data-theme','data-ui','data-skin']})
+   themeObserver.observe(document.documentElement,{attributes:true,attributeFilter:['data-theme','data-ui','data-skin','data-helix']})
    const wiring=new ResizeObserver(()=>{
      const atlas=local?local.read?.atlas:s?.atlas
      if(!signal.aborted&&!local?.report&&!local?.listen&&!local?.genre&&!local?.dispatch&&!local?.journal&&!local?.trail&&atlas)connect(root.querySelector('.constellation'),atlas)
@@ -6732,6 +6751,7 @@ const BookReader=(()=>{
      const item=request('bookImport',{...tide(),scene:'read',synthetic:true,confirmation:'example'},true).item
      readLocal(item,'c1',{demoInk:true})
    }else if(offlineFile&&startLibrary)localShelf(true)
+   else if(inStudy({offline:offlineFile}))localShelf(true)
    else if(practice)openChapter()
    function locateDispatch(id,rev){
      if(offlineFile||signal.aborted)return

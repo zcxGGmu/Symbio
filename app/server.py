@@ -44,6 +44,7 @@ ASSETS={
     '/invest_filings.js':('invest_filings.js','application/javascript'),
     '/invest_brief.js':('invest_brief.js','application/javascript'),
     '/books/entry.js':('books/entry.js','application/javascript'),
+    '/books/firefly.js':('books/firefly.js','application/javascript'),
     '/maker.js':('maker.js','application/javascript'),
     '/maker.css':('maker.css','text/css'),
     '/':('index.html','text/html'),

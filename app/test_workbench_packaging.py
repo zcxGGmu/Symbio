@@ -15,7 +15,7 @@ class WorkbenchPackaging(unittest.TestCase):
         for name in files:
             path = BASE/name
             self.assertTrue(path.is_file() and path.resolve() == path, name)
-        expected = {'books/entry.js', 'books/shore.epub', 'books/mist.pdf'}
+        expected = {'books/entry.js', 'books/firefly.js', 'books/shore.epub', 'books/mist.pdf'}
         for package in ('investment', 'books', 'hub'):
             expected.update(str(p.relative_to(BASE)) for p in (BASE/package).glob('*.py')
                             if not p.name.startswith(('test_', '.')))
