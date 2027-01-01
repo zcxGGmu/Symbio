@@ -63,6 +63,37 @@ const Knowledge=(()=>{
    document.body.classList.remove('kn-focus','kn-mode')
    desktopState()
  }
+ function fireflyEnabled(){
+   return typeof KnowledgeFirefly!=='undefined'&&document.documentElement.hasAttribute('data-helix')
+ }
+ function connectHub(x){
+   return KnowledgeFirefly.connect(x,{button,call,live:()=>current===x,read,render,list,clear,visible,nextPage,update,action})
+ }
+ globalThis.addEventListener?.('symbio-interface',()=>{
+   const x=current,bar=x&&$('kn')?.querySelector('.kn-bar')
+   if(!bar||!!x.hub===fireflyEnabled())return
+   if(!x.hub){
+     x.hub=connectHub(x)
+     bar.insertAdjacentHTML('afterbegin',button('fhHome','知识中枢','knowledge'))
+     x.hub.toolbar()
+   }else{
+     x.hub=null
+     bar.querySelector('[data-kn=fhHome]').remove()
+     delete bar.dataset.section
+     const daily=bar.querySelector('[data-kn=kbHome]')
+     daily.classList.add('on')
+     daily.removeAttribute('aria-pressed')
+   }
+   if(!x.doc){
+     if(!x.brief?.ready())page(x)
+     return
+   }
+   // Keep the active editor, selection and unsaved text intact.
+   const tools=$('knPage').querySelectorAll('.kn-facts,.kn-tools,.fh-study')
+   if(!tools.length)return
+   tools[0].insertAdjacentHTML('beforebegin',readingTools(x,x.doc,snap(x),x.v===x.doc.version))
+   for(const el of tools)el.remove()
+ })
  function open(zone,actions){
    if(current?.zone===zone&&$('kn'))return
    close()
@@ -75,8 +106,7 @@ const Knowledge=(()=>{
    x.hidden=!!actions.host
    document.body.classList.add('kn-mode')
    const host=actions.host||$('notebook')
-   if(typeof KnowledgeFirefly!=='undefined'&&document.documentElement.hasAttribute('data-helix'))
-     x.hub=KnowledgeFirefly.connect(x,{button,call,live:()=>current===x,read,render,list,clear,visible,nextPage,update,action})
+   if(fireflyEnabled())x.hub=connectHub(x)
    host.innerHTML=`<div id="kn"><div class="kn-bar">
    ${x.hub?button('fhHome','知识中枢','knowledge'):''}${button('kbHome','今日收集','rss','',x.hub?'':'on')}${button('shelf','知识目录','hide')}<b id="kdCurrent">知识书架</b><div class="kn-spacer"></div>
    ${button('theme','全局外观设置','sun','','only')}${button('font','字号','','','kn-font')}

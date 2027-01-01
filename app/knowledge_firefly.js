@@ -46,7 +46,8 @@ const KnowledgeFirefly=(()=>{
      </button>`
    }
    function collection(rows){
-     const all=x.rows.filter(available).filter(r=>KnowledgeDesk.contains(r,x.folder))
+     const all=x.rows.filter(available).filter(r=>(x.kind==='全部类型'||r.kind===x.kind)&&KnowledgeDesk.contains(r,x.folder))
+     const filtered=x.q||x.kind!=='全部类型'||x.filter!=='全部'||all.length
      const count=k=>all.filter(r=>k==='全部'||(k==='已收藏'?r.star:k==='待复查'?due(r):r.state===k)).length
      const title=x.q?'检索结果':x.folder||'个人知识中枢'
      const subset=ranges.includes(x.filter)?rows.filter(available):rows
@@ -66,8 +67,8 @@ const KnowledgeFirefly=(()=>{
          <select aria-label="中枢资料类型" id="fhKind">${$('knKind').innerHTML}</select></div>
        ${x.bad?`<p>有 ${x.bad} 条记录无法读取，原件已保留。</p>`:''}
        <div class="fh-rows">${subset.length?visible(x,subset).map(row).join('')+nextPage(x,subset):
-         `<div class="fh-empty">${icon('knowledge',34)}<h2>${x.q||all.length||x.folder?'没有符合条件的资料':'从一份资料开始'}</h2>
-          ${x.q||all.length?b('fhHome','清除筛选','back'):''}${b('add','收集资料','plus','','kn-primary')}</div>`}</div>
+         `<div class="fh-empty">${icon('knowledge',34)}<h2>${filtered||x.folder?'没有符合条件的资料':'从一份资料开始'}</h2>
+          ${filtered?b('fhHome','清除筛选','back'):''}${b('add','收集资料','plus','','kn-primary')}</div>`}</div>
      </div>`
      $('fhKind').value=x.kind
      $('fhKind').onchange=e=>{$('knKind').value=e.target.value;$('knKind').onchange()}
