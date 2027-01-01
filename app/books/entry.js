@@ -1705,6 +1705,7 @@ const BookReader=(()=>{
      ${h.pending?`<small>仍待核对</small><p>${escape(h.pending)}</p>`:''}
      ${journalReview(h.review,i)}</section>`
  }
+ const studyDestinations={inspiration:'灵感收集',invest:'投资研究',video:'视频制作'}
  function journalVersions(o){
    const h=o.detail.history
    const pick=(k,label)=>`<label>${label}<select aria-label="${label}" data-jselect="${k}">${h.map((v,i)=>`<option value="${i}" ${o[k]===i?'selected':''}>第 ${i+1} 版 · ${studyKind[v.kind]}</option>`).join('')}</select></label>`
@@ -1719,6 +1720,10 @@ const BookReader=(()=>{
      <div class="jVersions ${o.compare?'jPair':''}">
      ${o.compare?`<div>${pick('before','对照版本')+journalVersion(h[o.before],o.before)}</div>`:''}
      <div>${h.length>1?pick('entry','查看版本'):''}${journalVersion(h[o.entry],o.entry,true)}</div></div>
+     ${o.firefly?`<section class="ff-handoff">
+       <b>继续使用这条判断</b><small>以第 ${o.entry+1} 版起草协作函，核对后再发送。</small>
+       <div>${Object.entries(studyDestinations).map(([id,label])=>btn('ffShare-'+id,label+' '+icon('arrow',14),'soft')).join('')}</div>
+     </section>`:''}
      <div class="jActions jManage"><small>${o.detail.due?'下次回想　'+o.detail.due:'尚未安排回想'}</small>
      ${btn('jPlan','安排回想','link')+btn('jRemove','删除研读','link danger')}</div>`
  }
@@ -4286,6 +4291,8 @@ const BookReader=(()=>{
        return journalList()
      }
      if(cmd==='jFilter'){o.filter=index;return draw()}
+     if(cmd==='ffShare'&&o.firefly&&o.mode==='detail'&&Object.hasOwn(studyDestinations,index))
+       return dispatchStart('xJournal',index)
      if(cmd==='jRecall'||cmd==='jOpen'){
        const r=o.rows[i]
        o.item=o.books.get(r.version)
@@ -5117,7 +5124,7 @@ const BookReader=(()=>{
      if(focus==='tAsk')root.querySelector('[data-field="t-ask"]')?.focus({preventScroll:true})
    }
 
-   function dispatchStart(key){
+   function dispatchStart(key,destination){
      const l=local,source=key==='xJournal'?l.journal.detail:key==='xDuo'?l.trail.duo:key==='xTable'?l.trail.table:null
      const kind={xJournal:'outcome',xDuo:'pair',xTable:'table'}[key]
      if(source&&source.dirty){failure='请先保存当前修订，再发起协作。';return draw()}
@@ -5128,14 +5135,14 @@ const BookReader=(()=>{
        if(!source)return
        const item=x.items.find(v=>v.kind===kind&&v.id===source.id&&v.rev===source.rev)
        if(!item){failure='记录已变化，请重新选择研读。';return}
-       dispatchOpen(x,item,kind==='outcome'?l.journal.entry+1:item.count)
+       dispatchOpen(x,item,kind==='outcome'?l.journal.entry+1:item.count,destination)
      })
    }
-   function dispatchOpen(x,item,entry){
+   function dispatchOpen(x,item,entry,destination){
      const ref={id:item.id,kind:item.kind,rev:item.rev,entry}
      return send('bookDispatchOpen',ref,source=>{
-       Object.assign(x,{mode:'write',source,item,entry,ref,part:'question',index:source.rows.length?0:-1,
-         to:x.to||'review',named:false,include:false,preview:null,proof:null})
+       Object.assign(x,{mode:'write',source,item,entry,ref,part:destination?'judgment':'question',index:source.rows.length?0:-1,
+         to:destination||x.to||'review',named:false,include:false,preview:null,proof:null})
        dispatchReset(x)
        return 'xStart'
      })

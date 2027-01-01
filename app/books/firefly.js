@@ -351,6 +351,11 @@ function FireflyBooks({btn,icon,escape,repeat,pressed,formats,material}){
  :host([data-helix=on]) .studyDesk .jPaper{border-radius:12px}
  :host([data-helix=on]) .studyDesk .jEvidence{background:var(--lh-surface);border-radius:12px}
  :host([data-helix=on]) .studyDesk .jVersion.jCurrent{background:var(--lh-field);border-color:var(--ff-border)}
+ .ff-handoff{margin:19px 0 12px;border-top:1px solid var(--ff-border);padding-top:18px}
+ .ff-handoff b{color:var(--ink);font-weight:600}
+ .ff-handoff small{display:block;margin:6px 0 12px;color:var(--shade)}
+ .ff-handoff>div{display:flex;flex-wrap:wrap;gap:9px}
+ .ff-handoff button{display:inline-flex;align-items:center;gap:6px}
  `
  return {shelf,cards,css,typography,rememberType,contents,filterContents,questions,guide,journalHeader}
 }

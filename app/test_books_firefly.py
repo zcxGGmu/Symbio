@@ -30,7 +30,8 @@ def run():
                'bookImport', 'bookOpen', 'bookMarkSave', 'bookProgressSave', 'bookArchive',
                'reviewList', 'knowledgeList', 'bookThoughts', 'bookGuidePreview', 'bookGuideGenerate',
                'bookLocate', 'bookRecordSave', 'bookOutcomes', 'bookOutcomeOpen',
-               'bookOutcomeSave', 'bookRecallOpen', 'bookRecordOpen'}
+               'bookOutcomeSave', 'bookRecallOpen', 'bookRecordOpen',
+               'bookDispatches', 'bookDispatchOpen', 'bookLetterPreview'}
 
     def practice(data):
         if data['op'] in allowed and (data['op'] in ('state', 'observationList') or data['practice'] is True):
