@@ -3922,13 +3922,16 @@ const BookReader=(()=>{
    },{signal})
 
 
+   const thoughtPrompt='请根据划线核对我的想法，区分依据和推测。我的想法是「'
+   // Saved maps keep their original question. A private thought belongs to that request alone.
+   const reusableQuestion=q=>q.startsWith(thoughtPrompt)?'':q
    function localPreview(w,thought=''){
      const paragraphs=thought?w.clip.anchors.map(a=>sliceRow(rowAt(w,spanId(w,a)),a)):materialRows(w)
      if(!paragraphs.length){failure=isPdf(w)?'请先选页或划选文字。':'请先点段号选取一至六段材料。';return draw()}
      if(inStudy(local)&&paragraphs.some(p=>!withinSearch(p.anchor,w.finder?.until))){
        failure='选文超过「读到此处」范围，请调整选文或阅读上限。';return draw()
      }
-     const question=thought?'请根据划线核对我的想法，区分依据和推测。我的想法是「'+Array.from(thought.replace(/\s+/g,' ')).slice(0,120).join('')+'」':
+     const question=thought?thoughtPrompt+Array.from(thought.replace(/\s+/g,' ')).slice(0,120).join('')+'」':
        w.question.trim()||(isPdf(w)?pageQuestions[0]:chapterCount(paragraphs)>1?crossQuestions[0]:w.book.item.format==='retelling'?'要核对这段转述，还需要查哪些材料？':'哪些是直接观察，哪些是推断？还需要查证什么？')
      if(!thought)w.question=question
      w.panel=false;w.toc=false
@@ -3975,7 +3978,7 @@ const BookReader=(()=>{
        if(isPdf(w))atlas.plates=w.plates
        if(isEpub(w))atlas.plates=w.plates={...w.plates,...data.plates}
        w.toc=w.panel=w.showMarks=w.focus=w.showResults=false
-       w.clip=null;w.question=question;w.source=paragraphs[0].ordinal
+       w.clip=null;w.question=reusableQuestion(question);w.source=paragraphs[0].ordinal
        setMaterials(w,paragraphs)
      }else{
        w.study={question,paragraphs}
@@ -4211,7 +4214,7 @@ const BookReader=(()=>{
      if(!paragraphs.length)return
      const companion=map?{question:map.question,demo:offline(map.runtime),nodes:map.nodes,doubts:map.nodes.filter(n=>n.doubt).map(n=>n.id)}:null
      local.journal={mode:'new',fromReader:true,item:w.book.item,paragraphs,companion,mapId:map?.recordId||'',
-       question:map?.question||w.question||'',judgment:fromThought?w.clip.thought:'',pending:'',due:'',dirty:fromThought}
+       question:map?reusableQuestion(map.question):w.question||'',judgment:fromThought?w.clip.thought:'',pending:'',due:'',dirty:fromThought}
      if(fromThought)local.journal.notice='已将划线想法带入「我的判断」。补上研读问题，核对后再保存。'
      draw('question')
    }

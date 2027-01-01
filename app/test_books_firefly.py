@@ -14,8 +14,9 @@ from ai_mock import mock_text
 
 
 def map_reply(route, prompt):
-    assert '补记观测' not in prompt
-    passages = json.loads(prompt.splitlines()[-1])['passages']
+    payload = json.loads(prompt.splitlines()[-1])
+    passages = payload['passages']
+    assert ('补记观测' in prompt) == (len(passages) == 1)
     nodes = [dict(id='n'+str(i), kind='observation', text=title,
                   detail=p['text'], ask='如何核实观察条件？',
                   refs=[dict(source=p['source'], quote=p['text'][:8])])
@@ -51,7 +52,7 @@ def run():
         try:
             subprocess.run(['node', Path(__file__).with_suffix('.cjs'), str(http.server_port)],
                            check=True, timeout=90)
-            assert model.call_count == 1
+            assert model.call_count == 2
         finally:
             http.shutdown()
             worker.join()
