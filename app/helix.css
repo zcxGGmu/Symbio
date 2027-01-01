@@ -32,3 +32,154 @@
 [data-helix] #shome #vaDesk #vaForm{border-color:#30617b;background:linear-gradient(105deg,#0a2134,#091c2b)}
 [data-helix] #shome #vaDesk #vaForm:focus-within{border-color:var(--glow)}
 [data-helix] #shome #vaDesk #vaMeter i{background:var(--glow)}
+
+/* Keep the task list, history and voice session in their original DOM locations.
+   Shared tracks let the same task filters and scene links flank the active stage. */
+@media(min-width:790px){
+ [data-helix] #shome #hcontent:has(>#vaDesk){
+   --ff-row:clamp(510px,calc(100dvh - 236px),920px);
+   --ff-pad:clamp(14px,2.6vw,52px);
+   --ff-intro:clamp(86px,12vh,128px);
+   --ff-actions:96px;
+   --ff-notice:clamp(196px,26vh,254px);
+   --ff-cols:minmax(0,1fr) minmax(0,2.12fr) minmax(0,1fr);
+   display:grid;grid-template-columns:var(--ff-cols);grid-template-rows:var(--ff-row);
+   padding:0 var(--ff-pad) 14px;max-width:1860px;margin:auto;column-gap:1.7vw;
+   background:radial-gradient(ellipse at 50% 33%,#061322,#01060d 38%,#071722 98%);
+   color:#e8f4ff;
+ }
+ [data-helix][data-theme=light] #shome #hcontent:has(>#vaDesk){background:var(--lh-bg);color:var(--lh-text)}
+ [data-helix] #shome #hcontent #vaDesk{
+   grid-area:1/1/2/-1;display:grid;grid-template-columns:var(--ff-cols);column-gap:inherit;
+   grid-template-rows:minmax(0,1fr) auto auto;min-height:0;box-shadow:none;
+   background:transparent;border-radius:0;container-type:normal
+ }
+ [data-helix] #shome #hcontent #vaDesk:after{display:none}
+ [data-helix] #shome #hcontent #vaDesk:before{background-size:97px 73px;opacity:.54}
+ [data-helix] #shome #hcontent #vaDesk :is(.va-left,.va-right,#vaHost,#vaChat,.va-foot){
+   position:relative;inset:auto;transform:none;width:auto;height:auto;max-width:none;max-height:none;min-height:0
+ }
+ [data-helix] #shome #hcontent .hlower{display:contents}
+ [data-helix] #shome #hcontent #vaHost{grid-area:1/2;margin:10px -3% 0}
+ [data-helix] #shome #hcontent #vaChat{grid-area:2/2;gap:4px}
+ [data-helix] #shome #hcontent #vaForm{width:96%;max-width:740px;padding:7px 10px;gap:8px;border-radius:40px}
+ [data-helix] #shome #hcontent #vaForm input{font-size:var(--fs-15)}
+ [data-helix] #shome #hcontent #vaDesk .va-foot{grid-area:3/2;margin:9px 2% 18px;gap:8px;min-height:30px}
+ [data-helix] #shome #hcontent #vaDesk .va-foot :is(#vaModel,#vaLocal,[data-va=revoke],[data-va=motion]){
+   position:static;max-width:40%;font-size:12px
+ }
+ [data-helix] #shome #hcontent #vaDesk .va-sound{margin-left:auto;flex:none;gap:6px}
+ [data-helix] #shome #hcontent #vaDesk .va-sound [data-va=motion]{max-width:none}
+ [data-helix] #shome #hcontent #vaWelcome{
+   grid-area:1/1/4/2;display:flex;flex-direction:column;align-items:start;padding-bottom:18px
+ }
+ [data-helix] #shome #hcontent #vaDesk :is(.va-over,#vaWelcome h1 span){display:none}
+ [data-helix] #shome #hcontent #vaDesk h1{margin:clamp(17px,3vh,40px) 0 6px;font-size:clamp(24px,2.3vw,38px)}
+ [data-helix] #shome #hcontent #vaDesk .va-date{font-size:var(--fs-13)}
+ [data-helix] #shome #hcontent #vaTasks{font-size:0;margin:auto 0 10px}
+ [data-helix] #shome #hcontent #vaTasks button{font-size:var(--fs-13)}
+ [data-helix] #shome #hcontent #vaWelcome .va-actions{display:grid;width:100%;grid-template-columns:1fr 1fr;gap:6px}
+ [data-helix] #shome #hcontent #vaWelcome .va-actions button{padding:9px 3px;font-size:var(--fs-12);gap:4px}
+ [data-helix] #shome #hcontent #vaStudyAside{grid-area:1/1/4/2;align-self:stretch;overflow:auto;padding:18px 0}
+ [data-helix] #shome #hcontent #vaDesk .va-right{
+   grid-area:1/3/4/4;align-self:end;height:var(--ff-notice);overflow:auto;
+   padding:12px 0 10px;border:0;border-top:1px solid var(--line);border-radius:0;
+   box-shadow:none;background:none
+ }
+ [data-helix] #shome #hcontent #vaDesk .va-toolbar{border:none;padding:0}
+ [data-helix] #shome #hcontent #vaDesk .va-about{margin:6px 0 2px}
+ [data-helix] #shome #hcontent #vaDesk #vaStandby button{margin-top:5px;padding:5px 2px}
+ [data-helix] #shome #hcontent #vaDesk #vaStandby p{line-height:1.5}
+ [data-helix] #shome #hcontent #vaDesk:not([data-phase=idle]) .va-right{height:100%;padding:22px 0;border:none}
+
+ [data-helix] #shome #hcontent:has(#vaDesk) .hbox{background:none;border:0;padding:0;border-radius:0;box-shadow:none}
+ [data-helix] #shome #hcontent:has(#vaDesk) #htaskpanel{
+   grid-area:1/1;z-index:1;margin:var(--ff-intro) 0 var(--ff-actions);overflow:auto
+ }
+ [data-helix] #shome #hcontent:has(#vaDesk) .hhead h2{font-weight:560;font-size:var(--fs-16);white-space:nowrap}
+ [data-helix] #shome #hcontent:has(#vaDesk) .hhead h2>.ic{display:none}
+ [data-helix] #shome #hcontent:has(#vaDesk) .hhead h2:before{
+   content:'';height:1em;width:2px;background:var(--lh-active);box-shadow:0 0 8px var(--lh-active)
+ }
+ [data-helix] #shome #hcontent:has(#vaDesk) #htaskpanel .hhead{gap:4px;border:0}
+ [data-helix] #shome #hcontent:has(#vaDesk) #htaskpanel .hnum{padding:0 3px;color:var(--lh-active);background:none}
+ [data-helix] #shome #hcontent:has(#vaDesk) #htaskpanel .hsegment{
+   order:2;flex-basis:100%;background:none;gap:12px;border:0;padding:0
+ }
+ [data-helix] #shome #hcontent:has(#vaDesk) #htaskpanel .hsegment button{
+   padding:4px 1px;border-radius:0;box-shadow:none;background:none;border-bottom:2px solid transparent
+ }
+ [data-helix] #shome #hcontent:has(#vaDesk) #htaskpanel .hsegment [aria-pressed=true]{border-color:currentColor}
+ [data-helix] #shome #hcontent:has(#vaDesk) .htask{
+   display:grid;grid-template-columns:24px minmax(0,1fr);grid-template-rows:auto auto;
+   min-height:clamp(50px,8.6vh,94px);gap:0 5px;border:0;align-content:start
+ }
+ [data-helix] #shome #hcontent:has(#vaDesk) .htask .hopen{grid-area:1/2/3/3;display:grid;gap:2px;padding:5px 0;grid-template-columns:minmax(0,1fr)}
+ [data-helix] #shome #hcontent:has(#vaDesk) .htask .htime{max-width:56%;justify-self:end;color:var(--lh-dim)}
+ [data-helix] #shome #hcontent:has(#vaDesk) .htask .htag{grid-area:1/2/3/3;align-self:end;justify-self:start;z-index:1;max-width:48%;overflow:hidden;padding:0 0 5px;border-radius:0;background:none}
+ [data-helix] #shome #hcontent:has(#vaDesk) .htask .hcheck{align-self:start;grid-area:1/1}
+ [data-helix] #shome #hcontent:has(>#vaDesk)>.hsection{
+   grid-area:1/3;z-index:1;margin:clamp(18px,3vh,36px) 0 var(--ff-notice);
+   display:flex;flex-direction:column;overflow:auto
+ }
+ [data-helix] #shome #hcontent:has(#vaDesk) .hsection .hhead{flex-wrap:wrap;gap:5px 9px;margin:0 0 8px}
+ [data-helix] #shome #hcontent:has(#vaStudyAside:not([hidden])) #htaskpanel,
+ [data-helix] #shome #hcontent:has(#vaDesk:not([data-phase=idle]))>.hsection{display:none}
+ [data-helix] #shome #hcontent:has(#vaDesk) .hsection .hhead h2{width:auto}
+ [data-helix] #shome #hcontent:has(#vaDesk) .hsection .hhead:has([data-home=projects])::before{
+   content:'';order:1;flex-basis:100%;height:0
+ }
+ [data-helix] #shome #hcontent:has(#vaDesk) .hsection .hhead [data-home=history]{order:0}
+ [data-helix] #shome #hcontent:has(#vaDesk) .hsection .hhead :is([data-home=plan],[data-home=hub],[data-home=projects]){
+   order:1;font:var(--lh-minor);color:var(--lh-dim)
+ }
+ [data-helix] #shome #hcontent:has(#vaDesk) .hsection .hhead .hlink .ic{display:none}
+ [data-helix] #shome #hcontent:has(#vaDesk) #hresume{display:flex;flex:1;flex-direction:column;gap:0}
+ [data-helix] #shome #hcontent:has(#vaDesk) #hresume .hentry{
+   flex:1;border-radius:0;box-shadow:none;border:0;border-top:1px solid var(--lh-rule);
+   background:none;gap:10px;padding:8px 0;min-height:60px
+ }
+ [data-helix] #shome #hcontent:has(#vaDesk) #hresume .hentry:hover{background:var(--lh-hover);transform:none}
+ [data-helix] #shome #hcontent:has(#vaDesk) #hresume:not(.hlist) .orb-art{width:clamp(36px,4vw,70px);height:auto}
+ [data-helix] #shome #hcontent:has(#vaDesk) #hresume .hmuted{display:none}
+ [data-helix] #shome #hcontent:has(#vaDesk) #hresume .hdesc strong{font:var(--lh-copy)}
+ [data-helix] #shome #hcontent:has(#vaDesk) #hoverview{
+   grid-column:1/-1;display:flex;align-items:center;border-top:1px solid var(--lh-line);padding:20px 0
+ }
+ [data-helix] #shome #hcontent:has(#vaDesk) #hoverview .hhead{flex-direction:column;align-items:start;width:15%;border:none}
+ [data-helix] #shome #hcontent:has(#vaDesk) #hoverview>div:not(.hhead){flex:1;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));padding:0}
+ [data-helix] #shome #hcontent:has(#vaDesk) #hoverview :is(div,.hline):before{display:none}
+ [data-helix] #shome #hcontent:has(#vaDesk) #hoverview .hline{
+   display:grid;grid-template-columns:18px 1fr;border-left:1px solid var(--lh-rule);border-radius:0;
+   gap:4px 8px;justify-content:start;padding-left:clamp(10px,1.8vw,34px)
+ }
+ [data-helix] #shome #hcontent:has(#vaDesk) #hoverview .hline>.hmuted{grid-column:1/-1;white-space:normal}
+ [data-helix] #shome #hcontent:has(#vaDesk) #hoverview .hline>.ic{display:none}
+ [data-helix] #shome #hcontent:has(#vaDesk) #hAttention{grid-column:1/-1;order:1;margin:0}
+ [data-helix] #shome #hcontent:has(#vaDesk) .hfoot{grid-column:1/-1;order:2}
+ [data-helix][data-theme=light] #shome #hcontent #vaDesk{
+   --glow:#087299;--copy:#385970;--line:var(--lh-line);color:var(--lh-text)
+ }
+ [data-helix][data-theme=light] #shome #hcontent #vaDesk :is(h1,#hobserve,#vaStandby b,.va-about,#vaCaption,#vaHeard,#vaStandby button,.va-foot button){
+   color:var(--lh-text);text-shadow:none
+ }
+ [data-helix][data-theme=light] #shome #hcontent #vaDesk :is(#vaContext,#vaStudyAside){
+   background:#091d31;color:#d4e8f5;border-radius:10px;padding:12px
+ }
+ [data-helix][data-theme=light] #shome #hcontent #vaDesk #vaContext:empty{display:none}
+ [data-helix][data-theme=light] #shome #hcontent #vaDesk #vaStandby [data-va=arm]{
+   background:var(--lh-current);color:var(--lh-active);border-color:var(--lh-line)
+ }
+ [data-helix][data-theme=light] #shome #hcontent #vaHost canvas{filter:brightness(.62) saturate(1.6)}
+ [data-helix] #shome #hcontent #hoverview .hline .hstamp .ic{color:var(--hue)}
+ [data-helix] #shome #hcontent #hresume .hentry .hgo{position:static;align-self:center}
+ [data-helix] #shome #hcontent #hresume .hentry .hdesc strong{font-size:var(--fs-15)}
+}
+@media(min-width:790px) and (max-width:1060px){
+ [data-helix] #shome #hcontent:has(>#vaDesk){--ff-pad:14px;--ff-cols:minmax(0,1fr) minmax(0,1.9fr) minmax(0,1fr)}
+ [data-helix] #shome #hcontent #vaWelcome .va-actions button .ic,
+ [data-helix] #shome #hcontent:has(#vaDesk) #hresume .hgo{display:none}
+ [data-helix] #shome #hcontent:has(#vaDesk) .hsection .hhead{gap:3px 6px}
+ [data-helix] #shome #hcontent:has(#vaDesk) .hsection .hhead .hlink{font-size:11px}
+ [data-helix] #shome #hcontent #vaDesk .va-foot{margin-inline:0}
+}

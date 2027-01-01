@@ -72,10 +72,11 @@ if __name__ == '__main__':
         Source(settings).select(base64.b64encode(str(root).encode()).decode(), remember=True)
         VoiceTest.fixture=Source(settings)
         server.ThreadingHTTPServer.voice_tools=LocalCards(VoiceTest.fixture)
-        orbit = sys.argv[1:] == ['--orbit']
-        client = 'test_orbit.cjs' if orbit else 'test_ui.cjs'
-        test_observation_ui.run(handler=VoiceTest, client=HERE/client, scene_reads=orbit)
-        if not orbit:
+        suites = {'--orbit': 'test_orbit.cjs', '--helix': 'test_helix.cjs'}
+        client = suites.get(sys.argv[1] if len(sys.argv) == 2 else '', 'test_ui.cjs')
+        layout = client != 'test_ui.cjs'
+        test_observation_ui.run(handler=VoiceTest, client=HERE/client, scene_reads=layout)
+        if not layout:
             with patch.object(desk, 'DATA', root):
                 task, = [t for t in desk.journal().tasks.values() if t['title']=='研究核实 · 合成产业']
                 assert task['scene']=='invest' and task['state']=='待处理' and task['rev']==1
