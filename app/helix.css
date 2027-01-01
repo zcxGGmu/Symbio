@@ -408,3 +408,50 @@
  [data-helix] #shome #vaContext .ff-scenes li{padding:5px;min-height:28px;font-size:var(--fs-12);gap:4px}
  [data-helix] #shome #vaContext .ff-result li{gap:8px}
 }
+
+/* Keyboard search keeps the query and selection visible while scrolling long lists. */
+[data-helix] #shome #hmodal:has(#ffFind){
+ width:min(720px,92vw);background:var(--lh-panel);color:var(--lh-text);border:1px solid var(--lh-line);
+ box-shadow:0 22px 90px #01091570;border-radius:18px
+}
+[data-helix] #shome #hmodal:has(#ffFind) .hdtop{display:none}
+[data-helix] #shome #hmodal:has(#ffFind) .hbody{padding:0;overflow:hidden}
+[data-helix] #shome #ffFind{display:flex;flex-direction:column;height:min(624px,84dvh);font-size:var(--fs-14)}
+[data-helix] #shome #ffFind .ff-query{
+ display:flex;align-items:center;gap:12px;padding:15px 20px;border-bottom:1px solid var(--lh-rule)
+}
+[data-helix] #shome #ffFind .ff-query>.ic{width:22px;height:22px;color:var(--lh-active)}
+[data-helix] #shome #hmodal #ffFind #hquery{
+ flex:1;background:none;font-size:var(--fs-18);height:34px;padding:0;color:var(--lh-text);outline:none;box-shadow:none;border:none
+}
+[data-helix] #shome #ffFind .ff-query span{font-size:var(--fs-12);color:var(--lh-dim)}
+[data-helix] #shome #ffFind .ff-query button{
+ border:1px solid var(--lh-line);font:12px system-ui;color:var(--lh-dim);padding:3px 6px;border-radius:5px
+}
+[data-helix] #shome #ffFind .ff-filters{display:flex;gap:6px;padding:13px 16px;flex-wrap:wrap}
+[data-helix] #shome #ffFind .ff-filters button{padding:5px 12px;font-size:var(--fs-13);color:var(--lh-dim)}
+[data-helix] #shome #ffFind .ff-filters button[aria-pressed=true]{background:var(--lh-current);color:var(--lh-active)}
+[data-helix] #shome #ffFind #hresults{flex:1;min-height:0;overflow:auto;padding:0 12px 10px;overscroll-behavior:contain}
+[data-helix] #shome #ffFind #hresults button{
+ display:flex;align-items:center;gap:12px;width:100%;padding:10px 13px;text-align:left;color:var(--lh-body);border-radius:10px
+}
+[data-helix] #shome #ffFind #hresults button[aria-selected=true]{background:var(--lh-selected);color:var(--lh-text)}
+[data-helix] #shome #ffFind #hresults i{
+ flex:none;display:grid;place-items:center;border:1px solid var(--lh-rule);border-radius:10px;
+ width:35px;height:35px;color:var(--lh-ice);background:var(--lh-field)
+}
+[data-helix] #shome #ffFind #hresults i .ic{width:18px;height:18px}
+[data-helix] #shome #ffFind #hresults button span{flex:1}
+[data-helix] #shome #ffFind #hresults :is(b,small){display:block;overflow:hidden;text-overflow:ellipsis;font-weight:500}
+[data-helix] #shome #ffFind #hresults b{font-size:var(--fs-15)}
+[data-helix] #shome #ffFind #hresults mark{background:none;color:var(--lh-active)}
+[data-helix] #shome #ffFind #hresults :is(em,small){color:var(--lh-dim);font-size:var(--fs-12);font-weight:400;font-style:normal}
+[data-helix] #shome #ffFind #hresults small{margin-top:3px}
+[data-helix] #shome #ffFind #hresults button>.ic{visibility:hidden}
+[data-helix] #shome #ffFind #hresults [aria-selected=true]>.ic{visibility:visible;color:var(--lh-active)}
+[data-helix] #shome #ffFind .ff-nohit{display:grid;place-items:center;gap:14px;color:var(--lh-dim);padding:12% 10px}
+[data-helix] #shome #ffFind .ff-nohit .ic{width:30px;height:30px}
+[data-helix] #shome #ffFind .ff-hints{
+ display:flex;align-items:center;justify-content:space-between;padding:13px 23px;border-top:1px solid var(--lh-rule);
+ font-size:var(--fs-12);color:var(--lh-dim)
+}

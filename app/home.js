@@ -651,6 +651,9 @@ function personal(){
    act('zone',row('layers','amber',$('zone').title,practice?'当前在练习区':'当前在正式库'),'hline'))
 }
 function search(onlyTasks){
+ if(!onlyTasks&&document.documentElement.hasAttribute('data-helix')){
+   return HelixDesk.search({show,I,recent,recentTask,scenes,destinations,tools})
+ }
  show(onlyTasks?'任务记录':'全局搜索','search',
    `<div class="hfilters"><input type="search" class="hinput" id="hquery" autofocus aria-label="输入关键词" placeholder="${onlyTasks?'搜索任务名称、材料或反馈':'搜索场景、任务、复盘笔记和长期记忆'}">
    ${onlyTasks?'<select class="hinput" id="hstate" aria-label="筛选任务状态">'+options(['全部状态',...S.states])+'</select>':''}</div>

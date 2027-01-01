@@ -585,6 +585,17 @@ async function doAction(a,k){
    handleMail(a,k);break
  case 'addmem':memoryForm({kind:k||'经验'});break
  case 'reviewNote':if(leave()&&leaveWorkspace())await Review.locate({kind:'note',id:k});break
+ case 'findBook':case 'findKnowledge':{
+   const zone=practice
+   if(!leave()||await flushWorkspace()==='saving'||zone!==practice||!await sync({navigate:true}))break
+   if(a==='findKnowledge')await Review.locate({kind:'knowledge',id:k})
+   else{
+     scene='read';filter=keyword='';home()
+     if(!BookDesk.active())BookDesk.back()
+     BookDesk.locateEdition(JSON.parse(k))
+   }
+   break
+ }
  case 'revise':memoryForm(m,'revise');break
  case 'sourceView':if(leave()&&leaveWorkspace())await Review.locate(m.basis);break
  case 'history':await historyOf(m);break

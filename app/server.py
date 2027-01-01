@@ -15,6 +15,7 @@ PROJECT_FILTER='sha256-pden4FSyAd0piudGPPnC5bNrjGnJSz2GB2dmQMX0e8s='
 ASSETS={
     '/observation.js':('observation.js','application/javascript'),
     '/home.js':('home.js','application/javascript'),
+    '/helix.js':('helix.js','application/javascript'),
     '/hub.js':('hub.js','application/javascript'),
     '/plan.js':('plan.js','application/javascript'),
     '/inbox.js':('inbox.js','application/javascript'),

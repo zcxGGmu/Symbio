@@ -15,6 +15,10 @@ import server
 def run(preview=False, smoke=False, *, handler=server.Local, client=None, scene_reads=False):
     original = desk.action
     extra = {'makerProfileGet', 'reviewList', 'bookOpen', 'aiPanelOpen', 'investStore'} if scene_reads else set()
+    if scene_reads and client and client.name == 'test_center.cjs':
+        extra.update({'bookLibrary', 'bookThoughts', 'bookImportPreview', 'bookImport', 'bookProgressSave',
+                      'bookMarkSave', 'reviewSave', 'knowledgeAdd', 'knowledgeList', 'knowledgeEnter',
+                      'knowledgeRead', 'knowledgeStatus'})
 
     def limited_action(data):
         if data.get('op') in ('state', 'hubAttention') or (data.get('practice') is True and data.get('op') in {
@@ -27,7 +31,7 @@ def run(preview=False, smoke=False, *, handler=server.Local, client=None, scene_
             patch.object(desk.engine, 'status', return_value=dict(configured=False, error='离线测试')), \
             patch.object(native_host, 'heartbeat', return_value=dict(online=True)), \
             patch.object(native_host, 'open_frame', side_effect=ValueError('练习区不连接外部服务。')), \
-            patch.object(desk, 'action', limited_action), \
+            patch('knowledge_assets.schedule'), patch.object(desk, 'action', limited_action), \
             server.ThreadingHTTPServer(('127.0.0.1', 0), handler) as http:
         worker = threading.Thread(target=http.serve_forever, daemon=True)
         worker.start()

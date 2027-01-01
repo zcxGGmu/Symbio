@@ -32,7 +32,8 @@ const BookDesk=(()=>{
    custom=true;home()
  }
  function back(){if(scene==='read'&&!busy&&leave()){custom=false;home()}}
- return {register,route,open,components,back,closeState,locateDispatch:(id,rev)=>reader?.locateDispatch?.(id,rev),active:()=>shown,available:()=>!!mount}
+ return {register,route,open,components,back,closeState,locateDispatch:(id,rev)=>reader?.locateDispatch?.(id,rev),
+   locateEdition:target=>reader?.locateEdition(target),active:()=>shown,available:()=>!!mount}
 })()
 
 // One offline chapter. Only the practice zone mounts its sample data.
@@ -3317,6 +3318,14 @@ const BookReader=(()=>{
      const key={book:item.book,version:item.version,chapter}
      return send('bookOpen',{...key,history:true},data=>{
        const book=readChapter(data,key)
+       if(move?.target){
+         const t=move.target
+         if(book.item.rev!==t.editionRev||book.item.archived)throw Error('书籍版本已变化，请重新搜索。')
+         if(t.id){
+           move.mark=book.marks?.find(m=>m.id===t.id&&m.rev===t.rev&&m.chapter===chapter)
+           if(!move.mark)throw Error('阅读想法已变化，请重新搜索。')
+         }
+       }
        const w=makeSession(book)
        w.journals=!offlineFile
        if(move?.results)check(book.item.rev===item.rev)
@@ -6734,7 +6743,17 @@ const BookReader=(()=>{
        return 'xStart'
      })
    }
-   return {closeState,locateDispatch}
+   function locateEdition(target){
+     if(offlineFile||signal.aborted)return
+     localShelf()
+     return send('bookLibrary',{},data=>{
+       local.items=data.items;local.positions=data.positions||{};local.dueCount=data.dueCount||0
+       const item=data.items.find(t=>!t.archived&&t.book===target.book&&t.version===target.version&&t.rev===target.editionRev)
+       if(!item)throw Error('书籍版本已变化，请重新搜索。')
+       readLocal(item,target.chapter,{target})
+     })
+   }
+   return {closeState,locateDispatch,locateEdition}
  }
 
  const css=`

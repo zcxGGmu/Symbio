@@ -75,6 +75,7 @@ if __name__ == '__main__':
         VoiceTest.fixture=Source(settings)
         server.ThreadingHTTPServer.voice_tools=LocalCards(VoiceTest.fixture)
         suites = {'--orbit': 'test_orbit.cjs', '--helix': 'test_helix.cjs', '--execution': 'test_execution.cjs'}
+        suites['--center'] = 'test_center.cjs'
         client = suites.get(sys.argv[1] if len(sys.argv) == 2 else '', 'test_ui.cjs')
         layout = client != 'test_ui.cjs'
         with patch.dict(server.ASSETS, desktop.FIREFLY_ASSETS):
