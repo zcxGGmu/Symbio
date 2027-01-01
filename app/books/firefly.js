@@ -100,6 +100,43 @@ function FireflyBooks({btn,icon,escape,repeat,pressed,formats,material}){
        ${btn('exitLibrary',l.practice?'共读练习':'共读导览')+btn('board','组件画布')}</footer>
     </div></div></div>`
  }
+ const typeKey='symbio.helix.typesetting.v1'
+ function typography(){
+   try{
+     const {size,face,measure,leading,paper}=JSON.parse(localStorage.getItem(typeKey))
+     if(Number.isInteger(size)&&size>=15&&size<=30&&[face,measure,leading,paper].every(n=>[0,1,2].includes(n)))
+       return {size,face,measure,leading,paper}
+   }catch{}
+   return {}
+ }
+ function rememberType({size,face,measure,leading,paper=0}){
+   try{localStorage.setItem(typeKey,JSON.stringify({size,face,measure,leading,paper}))}catch{}
+ }
+ function contents(l,picker,selected){
+   const b=l.read.book,t=b.item
+   const counts=new Map()
+   for(const m of b.marks)counts.set(m.chapter,(counts.get(m.chapter)||0)+1)
+   return `<aside class="left indexPane ff-toc" aria-label="书籍目录">
+     <div class="ff-volume">${binding(t)}<div><h2>${escape(t.title)}</h2><p>${escape(t.author||formats[t.format])}</p><small>${escape(t.edition)}</small></div></div>
+     ${picker}
+     <div class="chapters"><div class="libRow"><b>目录</b><small>${b.contents.length} 节</small></div>
+     ${b.contents.length>6?`<label class="ff-find">${icon('search',15)}<input data-field="sectionQuery" type="search" aria-label="筛选章节" placeholder="查找章节"></label><small hidden class="ff-miss">没有匹配的章节</small>`:''}
+     ${b.contents.map((c,i)=>{
+       const current=b.chapter===c.chapter,n=counts.get(c.chapter)
+       return btn('section-'+i,`<small>${String(i+1).padStart(2,'0')}</small><span>${escape(c.heading)}</span>
+         ${selected.has(c.chapter)?icon('star',14):n?`<em title="${n} 条摘记">${icon('note',12)}${n}</em>`:''}`,
+         'chapter'+(current?' current':''),'',pressed(current))
+     }).join('')}</div></aside>`
+ }
+ function filterContents(root,value){
+   const term=value.trim().toLocaleLowerCase()
+   let hits=0
+   for(const b of root.querySelectorAll('.ff-toc .chapter')){
+     b.hidden=!b.querySelector('span').textContent.toLocaleLowerCase().includes(term)
+     if(!b.hidden)hits++
+   }
+   root.querySelector('.ff-miss').hidden=hits>0
+ }
  const css=`
 
  :host([data-helix=on]){--ff-accent:var(--lh-primary);--ff-ink:var(--lh-body);--ff-mute:var(--lh-dim);--ff-border:var(--lh-line);--ff-field:var(--lh-field)}
@@ -172,6 +209,56 @@ function FireflyBooks({btn,icon,escape,repeat,pressed,formats,material}){
   .ff-study .ff-nav{gap:4px}.ff-study .ff-tabs{width:100%}.ff-study .ff-filter label{flex:1}
   .ff-study .ff-filter label input{min-width:0;flex:1}.ff-study .ff-hero>div{width:60%}.ff-sky{width:46%}
  }
+
+ :host([data-helix=on]) .ff-reader{--ff-surface:var(--lh-surface);--ff-reading:var(--paper);--ff-line:var(--ff-border)}
+ :host([data-helix=on][data-theme=dark]) .ff-reader{--ff-surface:#081622;--ff-reading:#0d1d29}
+ :host([data-helix=on]) .ff-reader .libBar{background:var(--ff-surface);min-height:53px;padding:7px 18px;gap:9px}
+ :host([data-helix=on]) .ff-reader .libBar button{padding:7px 9px;border-radius:7px}
+ :host([data-helix=on]) .ff-reader .libBar strong{font-size:calc(15px + var(--fd));font-weight:550;letter-spacing:.035em}
+ :host([data-helix=on]) .ff-reader .libBar button:hover{background:var(--mist)}
+ :host([data-helix=on]) .ff-reader .typePanel{background:var(--ff-surface);border-color:var(--ff-border);box-shadow:0 16px 38px #00101d33}
+ :host([data-helix=on]) .ff-reader :is(.indexPane,.right){background:var(--ff-surface)}
+ .ff-reader .ff-toc{padding:20px 15px}
+ .ff-volume{display:flex;align-items:center;gap:14px;margin:7px 4px 20px}
+ .ff-volume .ff-book{width:64px;flex:none}
+ .ff-volume .ff-book small,.ff-volume .ff-book strong{display:none}
+ .ff-volume .ff-book svg{bottom:12%}
+ .ff-volume>div:last-child{min-width:0}
+ .ff-volume :is(p,small,h2){display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin:0}
+ .ff-volume h2{font:600 calc(16px + var(--fd))/1.5 var(--lh-font)}
+ .ff-reader .ff-toc .ff-volume p{margin:5px 0 0}
+ .ff-toc .chapters{border-top:1px solid var(--ff-border);padding-top:12px}
+ .ff-toc .chapters .libRow{padding:0 8px}
+ .ff-toc .chapters .chapter{gap:10px;padding:10px 8px;min-height:40px;width:100%;display:flex;align-items:center;border-radius:6px}
+ .ff-toc .chapter span{flex:1}
+ .ff-toc .chapter em{display:flex;align-items:center;gap:3px;font:11px ui-monospace,monospace;opacity:.91}
+ .ff-toc .chapter small{font:11px ui-monospace,monospace}
+ .ff-toc .chapter.current{background:var(--mist);color:var(--ff-accent);box-shadow:inset 2px 0 var(--ff-accent)}
+ .ff-toc .chapters [hidden]{display:none}
+ .ff-toc .ff-find{display:flex;align-items:center;gap:7px;border-radius:6px;padding:8px;border:1px solid var(--ff-border)}
+ .ff-toc .chapters .ff-find input{min-width:0;width:100%;background:none;border:0;box-shadow:none;padding:0;margin:0;font:inherit;color:inherit}
+ :host([data-helix=on]) .ff-reader .readingColumn:has(.folio){--paper:var(--ff-reading);background:var(--paper)}
+ :host([data-helix=on]) .ff-reader[data-paper="1"] .readingColumn:has(.folio){
+   --paper:#f8f3e6;--text:#362f23;--shade:#554732;--pine:#215c58;--jade:#18736b;--mist:#d8e9df;--muted:#78654f;
+   --ground:#fff;--bloom:#e0eee5;--rule:#ddd2bb;--warm:#f1deb7;--ocher:#7a4805;color:var(--text);color-scheme:light}
+ :host([data-helix=on]) .ff-reader[data-paper="2"] .readingColumn:has(.folio){
+   --paper:#10151f;--text:#dce2ec;--shade:#b6c2d5;--pine:#8ee1dc;--jade:#7bdcd5;--mist:#213b48;--muted:#9cabc3;
+   --ground:#0c1720;--bloom:#16303e;--rule:#2b3546;--warm:#4b3820;--ocher:#ffcf8b;color:var(--text);color-scheme:dark}
+ :host([data-helix=on]) .ff-reader .readingColumn .folio{padding:31px clamp(25px,3.4cqw,52px) 50px;color:var(--text)}
+ :host([data-helix=on]) .ff-reader .folioTitle{margin:clamp(28px,4vh,44px) 0 15px;font-size:calc(30px + var(--fd));letter-spacing:.08em}
+ :host([data-helix=on]) .ff-reader .bookRule{margin:0 auto 22px;--goldline:var(--pine);width:68px;opacity:.75}
+ :host([data-helix=on]) .ff-reader .folio .textLine{padding:10px 13px 10px 5px;margin-block:4px;color:var(--text)}
+ :host([data-helix=on]) .ff-reader .folio .textLine p{color:inherit}
+ :host([data-helix=on]) .ff-reader .markPara:not([aria-pressed=true]):not(:hover){font:11px ui-monospace,monospace;border-color:transparent;color:var(--muted);background:none}
+ :host([data-helix=on]) .ff-reader .textLine:hover .markPara{border-color:var(--rule)}
+ :host([data-helix=on]) .ff-reader .focused .folio{padding-top:5vh}
+ :host([data-helix=on]) .ff-reader .focused :is(.markPara,.lineButtons){opacity:0}
+ :host([data-helix=on]) .ff-reader .focused :is(.textLine,.folioTitle):is(:hover,:focus-within) :is(.markPara,.lineButtons),
+ :host([data-helix=on]) .ff-reader .focused .chosen .markPara{opacity:1}
+ @container book-surface (max-width:850px){
+  :host([data-helix=on]) .ff-reader .libBar{gap:3px;padding-inline:8px}
+  :host([data-helix=on]) .ff-reader .libBar button{padding-inline:5px}
+ }
  `
- return {shelf,cards,css}
+ return {shelf,cards,css,typography,rememberType,contents,filterContents}
 }

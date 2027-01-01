@@ -1345,6 +1345,7 @@ const BookReader=(()=>{
    if(isPdf(l.read))return pdfIndex(l)
    const w=l.read,b=w.book,t=b.item
    const selectedSections=isEpub(w)?new Set(materialRows(w).map(p=>p.anchor.chapter)):new Set()
+   if(inStudy(l))return fly.contents(l,versionPicker(l),selectedSections)
    return `<aside class="left indexPane" aria-label="书籍目录">${jacket(t)}
       <h2>${escape(t.title)}</h2><p>${material(t)}</p>
       ${versionPicker(l)}
@@ -1355,8 +1356,8 @@ const BookReader=(()=>{
  }
  const bookmarkIcon=(on)=>`<svg aria-hidden="true" width="17" height="19" viewBox="0 0 20 22" fill="${on?'currentColor':'none'}" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M4 2h12v18l-6-4-6 4z"/></svg>`
  const bookmarkAt=(w,id)=>w.book.marks.find(m=>m.kind==='bookmark'&&sameSpan(m.anchors[0],rowAt(w,id)?.anchor))
- const defaultType=()=>({face:0,size:20,leading:1,measure:1})
- function typePanel(w){
+ const defaultType=()=>({face:0,size:20,leading:1,measure:1,paper:0})
+ function typePanel(w,l){
    const opt=(name,values)=>`<div class="switch">${values.map((v,i)=>btn(name+'-'+i,v,'','',pressed(w.type[name]===i))).join('')}</div>`
    return `<div class="typePanel" role="dialog" aria-label="阅读排版">
      <div class="libRow"><b>阅读排版</b>${btn('fontDefault','恢复默认','link')+btn('font',icon('close',16),'pane','收起排版')}</div>
@@ -1364,6 +1365,7 @@ const BookReader=(()=>{
      <div class="libRow">字号<div class="switch">${btn('size-0','A−','','减小字号')}<b>${w.type.size}</b>${btn('size-1','A+','','增大字号')}</div></div>
      <div class="libRow">行距 ${opt('leading',['紧凑','舒适','宽松'])}</div>
      <div class="libRow">版心 ${opt('measure',['窄','中','宽'])}</div>
+     ${inStudy(l)?'<div class="libRow">纸色 '+opt('paper',['跟随','柔纸','墨夜'])+'</div>':''}
    </div>`
  }
  function pageTools(w){
@@ -3054,7 +3056,7 @@ const BookReader=(()=>{
    const sub=w||l.form||l.preview||l.removal||l.backups
    if(!sub&&inStudy(l))return fly.shelf(l,libraryCards(l),pending,failure)
    const body=w?localReader(l,pending,failure):l.backups?backups(l):l.removal?deletion(l):l.preview?inspectImport(l):l.form?intake(l):catalogue(l)
-   return `<div class="desk lib">
+   return `<div class="desk lib${w?' ff-reader':''}" data-paper="${w?.type?.paper||0}">
     <header class="libBar">${btn(sub?'backShelf':'exitLibrary',icon('back',16)+(l.away?' 返回路线':sub?' 书库':' 返回共读'),'link')}
      ${w?`${btn('toc',icon('list',17)+' 目录','pane miniToc','',pressed(w.toc))}<strong>${escape(w.book.title)}</strong>
        ${pageTools(w)}
@@ -3063,7 +3065,7 @@ const BookReader=(()=>{
        ${w.review?'':btn('panel',icon('star',16)+(w.panel?' 读材料':w.view==='map'?' 伴读解析':' AI 共读 · '+materialRows(w).length),'ask miniPanel')}`:
        `<strong>${l.practice?'练习区':'正式区'}　/　书籍阅读</strong>${!sub&&!l.offline?trailButton()+journalButton()+dispatchButton()+btn('backups',icon('shield',16)+' 备份与恢复','soft'):'<small>'+(l.offline?'离线示例':'本机试用')+'</small>'}`}
     </header>
-    ${w?.font?typePanel(w):''}
+    ${w?.font?typePanel(w,l):''}
     ${failure&&!w?.review?`<div class="alert" role="alert">${escape(failure)} ${btn('dismissError','知道了','link')}</div>`:''}
     ${pending&&!w?.review?'<div role="status" class="libProgress">正在本机核对…</div>':''}
     ${w?body:`<div class="libBody">${body}</div>`}${w&&!w.review&&w.view==='source'?penTools(w):''}</div>`
@@ -3116,6 +3118,7 @@ const BookReader=(()=>{
      const railScroll=root.querySelector('.pdfRail')?.scrollTop
      const horizontal=main?.scrollLeft
      const scrollForm=root.querySelector('.libBody')?.scrollTop
+     const pageY=window.scrollY
      wiring.disconnect()
      root.innerHTML=style+localDesk(local,pending,failure)
      const w=local.read
@@ -3157,6 +3160,8 @@ const BookReader=(()=>{
      }
      else if(focus==='question')root.querySelector('#readerQuestion')?.focus()
      else if(focus)q(focus)?.focus({preventScroll:true})
+     // Center citations inside the reader without moving its toolbar under the desktop header.
+     if(w&&inStudy(local)&&window.scrollY!==pageY)window.scrollTo(0,pageY)
    }
 
    function pdfTurn(w,i){
@@ -3655,7 +3660,7 @@ const BookReader=(()=>{
      w.findMessage='';w.hits=[]
      root.querySelector('.foundLines')?.remove()
    }
-   const typePrefs=defaultType(),positionRequests=new Map()
+   const typePrefs={...defaultType(),...(inStudy({offline:offlineFile})?fly.typography():{})},positionRequests=new Map()
    function bookmark(w,id){
      const prior=bookmarkAt(w,id)
      if(prior)return removeInk(w,prior)
@@ -3752,7 +3757,8 @@ const BookReader=(()=>{
      }
      if(cmd==='fontDefault')Object.assign(typePrefs,defaultType())
      if(cmd==='size')typePrefs.size=Math.max(15,Math.min(30,typePrefs.size+(id?1:-1)))
-     if(['leading','face','measure'].includes(cmd))typePrefs[cmd]=id
+     if(['leading','face','measure','paper'].includes(cmd))typePrefs[cmd]=id
+     if(inStudy(local)&&cmd!=='font'&&cmd!=='focusMode')fly.rememberType(typePrefs)
      if(w.clip)w.clip.tools=false
      draw(cmd==='font'?'font':'')
      if(near&&cmd!=='font')root.querySelector('#line'+near)?.scrollIntoView({block:'nearest'})
@@ -4042,7 +4048,7 @@ const BookReader=(()=>{
        return
      }
      if(recordOps.includes(cmd))return recordAction(w,cmd,num)
-     if(['font','fontDefault','face','leading','measure','size','focusMode'].includes(cmd))return changePage(w,cmd,id)
+     if(['font','fontDefault','face','leading','measure','size','focusMode','paper'].includes(cmd))return changePage(w,cmd,id)
      w.font=false
      if(key==='resume')return returnToBook(w)
      if(key==='resumeHere'){
@@ -6601,6 +6607,7 @@ const BookReader=(()=>{
          }
          return
        }
+       if(key==='sectionQuery')return fly.filterContents(root,e.target.value)
        if(key==='catalogQuery'){
          filters.term=e.target.value
          const list=root.querySelector('.shelfEntries')
