@@ -102,7 +102,10 @@ def execute(key, run):
                     '\n\n材料与分析\n'+steps['analysis']['text']+
                     '\n\n继续核对\n逐项回查原始日期、适用范围及反例。尚未核对的内容仅作研究线索。')
     if key == 'video':
-        points = [f"{i:02}  {summary(c)}" for i,c in enumerate(cards[:4],1)]
+        # Take one from each selected source before filling the remaining slots.
+        by_source = [steps[k]['cards'] for k in spec['sources']]
+        picks = [group[i] for i in range(4) for group in by_source if len(group)>i]
+        points = [f"{i:02}  {summary(c)}" for i,c in enumerate(picks[:4],1)]
         opening = cards[0]['title'] if cards else topic
         return dict(text='选题 · 如何理解「'+topic+'」？\n\n开场\n从「'+clip(opening,70)+'」提出一个可验证的问题。'+
                     '\n\n分段与取材\n'+('\n'.join(points) or '待补充案例与出处。')+
@@ -121,7 +124,7 @@ def execute(key, run):
         if missing:
             issues.append('未命中：'+'、'.join(missing))
         for k in ['analysis',*spec['outputs']]:
-            used = set(re.findall(r'\[[A-Za-z]+\d+\]', steps[k]['text']))
+            used = set(re.findall(r'\[[KRT]\d+\]', steps[k]['text']))
             desk.check(not used-allowed, '出现无效引用，请重做对应步骤。')
             label = next(r['label'] for r in run['roles'] if r['key']==k)
             checks.append(f'{label}引用了 {len(used)} 条来源。')
@@ -131,4 +134,7 @@ def execute(key, run):
         return dict(text='\n'.join(checks), issues=issues)
     desk.check(key=='merge', '无法识别的协作环节。')
     sections = [steps[k]['text'] for k in spec['outputs']]
+    analysis = steps['analysis']['text']
+    if not any(analysis in text for text in sections):
+        sections.append('分析依据\n'+analysis)
     return dict(text='\n\n'.join(sections+['核验记录\n'+steps['verify']['text']]))

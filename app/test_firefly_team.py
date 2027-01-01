@@ -107,6 +107,18 @@ class Teams(unittest.TestCase):
             self.assertEqual(run['steps']['tasks']['cards'],[])
             journal.problem.assert_not_called()
 
+    def test_video_keeps_each_source_and_analysis_without_misreading_document_codes(self):
+        for i in range(4):
+            self.call('knowledgeAdd',scene='review',title=f'潮位样本 {i}',body=f'第 {i} 天。参见 [ISO9001] 与 [A1]。')
+        self.call('save',scene='review',title='潮位复查',state='进行中',fields=['','','',''],
+                  step=desk.SCENES['review']['steps'][0])
+        run = self.finish(self.control(self.create(sources=['knowledge','tasks'],scenes=['review'],
+                                                   outputs=['video','actions']),'start'))
+        self.assertEqual(run['phase'],'review')
+        self.assertIn('[T1]',run['steps']['video']['text'])
+        self.assertIn('[K4]',run['steps']['merge']['text'])
+        self.assertIn(run['steps']['analysis']['text'],run['steps']['merge']['text'])
+
     def test_late_callback_after_pause_or_cancel_is_ignored(self):
         for cmd in ('pause','cancel'):
             run = self.control(self.create(), 'start')
