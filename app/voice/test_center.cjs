@@ -208,6 +208,18 @@ async function run(){
    assert.equal(await page.inputValue('#mrule'),'读书时先让我说完自己的想法。')
    await wait('#vaDesk[data-phase=idle]')
    await click('#cancel')
+   for(const [phrase,kind,note] of [
+     ['请，帮我记住我的判断是水位影响觅食。','判断','水位影响觅食。'],
+     ['记住我的长期目标。下周完成观察笔记。','目标','下周完成观察笔记。'],
+     ['给我记住我的目标就是整理资料','目标','整理资料'],
+     ['记下，夏日黄昏的光线。','经验','夏日黄昏的光线。']
+   ]){
+     await ask(phrase)
+     await wait('#mrule')
+     assert.equal(await page.inputValue('#kind'),kind)
+     assert.equal(await page.inputValue('#mrule'),note)
+     await click('#cancel')
+   }
    assert.equal(calls.slice(start).includes('propose'),false)
    await ask('记住我的在研问题是潮汐如何改变湿地生态？')
    await wait('#mtopic')
@@ -215,8 +227,10 @@ async function run(){
    assert.equal(await page.isChecked('#mpin'),false)
    await page.fill('#mex','不同时段不能直接比较。')
    await shot('memory-draft')
+   await page.selectOption('#memScope','')
    await click('#ok')
    await wait('#fmDetail:has-text("潮汐如何改变湿地生态") [data-act=approve]')
+   assert.equal(await page.evaluate(()=>S.memories.find(m=>m.topic.includes('潮汐如何改变湿地生态')).scope||''),'')
    await back()
    await ask('打开个人记忆')
    await wait('#fmSchedule[aria-pressed=false]')

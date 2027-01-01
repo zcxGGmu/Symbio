@@ -205,10 +205,14 @@ function memoryCommand(text){
  const phrase=text.replace(/\s+/gu,'').replace(/[。！？，.!?,]+$/u,'').replace(/^(?:请)?(?:帮我|给我)?/,'')
  if(/^(?:打开|看看|查看|进入)(?:我的)?(?:长期记忆|个人记忆|记忆库)$/.test(phrase))return {}
  if(/^(?:(?:打开|看看|查看)(?:我的)?(?:记忆提醒|回看安排|记忆回看)|今天有什么记忆要回看)$/.test(phrase))return {scheduled:true}
- const match=text.match(/^(?:请\s*)?(?:帮我\s*)?(?:记住|记下)[，,：:\s]*(?:我的?)?(长期目标|目标|个人偏好|偏好|在研问题|判断)(?:是|为|[，,：:\s]|$)[，,：:\s]*(.*)$/u)
- if(!match)return
- const [,name,note]=match
- const kind=name.endsWith('偏好')?'偏好':name==='判断'?'判断':'目标'
+ // Dictation can insert punctuation between the request, category and content.
+ const request=text.replace(/^(?:(?:流萤|请你?|帮我|给我|麻烦你)[\s，,。.!！：:]*)+/u,'')
+ const capture=request.match(/^(?:记住|记下(?!来)|记一下)(?:一下)?[\s，,。.!！：:]*(.*)$/u)
+ if(!capture||/^(?:它|这[一条组个件事]*)[。！.!]?$/.test(capture[1]))return
+ const label=capture[1].match(/^(?:我(?:的)?[\s，,。.:：]*)?(长期目标|目标|个人偏好|偏好|在研问题|判断)[\s，,。.!！：:]*(?:就是|是|为)?[\s，,。.!！：:]*/u)
+ const name=label?.[1]||''
+ const note=capture[1].slice(label?.[0].length||0).trim()
+ const kind=name.endsWith('偏好')?'偏好':name==='判断'?'判断':name?'目标':preferenceCommand(request)?'偏好':'经验'
  return {draft:{scene:'review',scope:name==='在研问题'?'knowledge':'',kind,pin:false,
    topic:Array.from(note).slice(0,40).join(''),rule:note.length<=250?note:'',
    raw:note,rawLabel:'本次输入',evidence:'本人在流萤对话中提出'}}

@@ -282,7 +282,7 @@ function memoryForm(m={},mode='new',{stay=false}={}){
  ${revision&&m.decisionReview&&m.effective==='来源待核'?'<p>请从决策复盘重新核对并提炼。</p>':revision&&m.basis&&m.effective==='来源待核'?'<p>依据已变化，请从现版原文另行提炼。</p>':revision&&m.effective==='来源待核'?'<div class="checks"><label><input type="checkbox" id="rebase">已核对当前来源任务，同意重新绑定它们的已验收版本</label></div>':''}
  <small>提交后等待你批准。修订将立即暂停旧版，历史可追溯。</small></div>`,'提交候选',async()=>{
    if(!val('mtopic'))throw Error('请填写主题。')
-   const data={basis:m.basis,scope:$('memScope')?.value||m.scope,scene:$('mscene')?val('mscene'):preset,topic:val('mtopic'),rule:val('mrule'),except:val('mex'),tags:val('mtags'),evidence:val('mev'),pin:$('mpin').checked,until:val('mdate'),kind:val('kind')}
+   const data={basis:m.basis,scope:$('memScope')?.value??m.scope,scene:$('mscene')?val('mscene'):preset,topic:val('mtopic'),rule:val('mrule'),except:val('mex'),tags:val('mtags'),evidence:val('mev'),pin:$('mpin').checked,until:val('mdate'),kind:val('kind')}
    const result=revision?await api('decide',{...data,...ptr(m),status:'候选',note:val('mnote'),rebase:$('rebase')?.checked})
      :await api('propose',{...data,...(mode==='task'?{task:src[0].id,rev:src[0].rev}:{sources:src,decisionReview:m.decisionReview,pattern:m.pattern,observationRevision:m.observationRevision})})
    await sync()
