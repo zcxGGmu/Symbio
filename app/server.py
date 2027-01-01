@@ -18,6 +18,8 @@ ASSETS={
     '/helix.js':('helix.js','application/javascript'),
     '/firefly_memory.js':('firefly_memory.js','application/javascript'),
     '/firefly_memory.css':('firefly_memory.css','text/css'),
+    '/firefly_brief.js':('firefly_brief.js','application/javascript'),
+    '/firefly_brief.css':('firefly_brief.css','text/css'),
     '/hub.js':('hub.js','application/javascript'),
     '/plan.js':('plan.js','application/javascript'),
     '/inbox.js':('inbox.js','application/javascript'),

@@ -179,7 +179,7 @@ function markup({day,week,greet,icon}){
    <aside id="vaStudyAside" class="va-left" hidden></aside>
    <div id="vaWelcome" class="va-left">
     <div class="va-over"><i></i>SYMBIO <b>/</b> 共生中枢</div>
-    <h1>${greet}<span>，<br>欢迎回来</span></h1><div class="va-date">${day} · ${week}</div>
+    <h1>${greet}<span>，<br>欢迎回来</span></h1><div class="va-date">${day} · ${week}</div><button type="button" class="fb-entry" data-home="brief">每日简报 ↗</button>
     <div id="vaTasks"><button data-va="agenda">今日优先级 ↗</button><button data-va="ideas" hidden>阅读选题 ↗</button><button data-va="returnResult" hidden></button>${tasks.length?' · '+html(clip(tasks[0].title,12)):''}</div>
     <div class="va-actions">
       <button type="button" class="va-fill" data-act="new">${icon('plus')}新建任务</button>

@@ -202,6 +202,10 @@ async function run(){
    const ask=async text=>{await page.fill('#vaText',text);await page.press('#vaText','Enter')}
    const start=calls.length
    await page.evaluate(()=>{window.bridgeCalls=[]})
+   await ask('打开每日简报')
+   await wait('#fbBrief nav')
+   await wait('#vaDesk[data-phase=idle]')
+   await page.keyboard.press('Escape')
    await ask('请帮我记住我的偏好：读书时先让我说完自己的想法。')
    await wait('#mrule')
    assert.equal(await page.inputValue('#kind'),'偏好')

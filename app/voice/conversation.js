@@ -235,6 +235,12 @@ async function answer(raw,authorizeScope=null){
  const disabled=()=>end(S?.hubAccess==='readonly'?'本区仅供查看项目进度 · 麦克风关闭':'本区未开启个人中枢 · 麦克风关闭',true)
  const repeatBrief=s.hubBrief&&actionOf(text,false)==='repeat'
  s.hubBrief=false
+ if(document.documentElement.hasAttribute('data-helix')&&/^(?:打开|查看|看看|显示)?(?:我的)?(?:今天的?|今日|每日|早间|工作)?简报$/.test(words)){
+   if(!desk.current()||s.zone!==practice||document.hidden||document.querySelector('dialog[open]'))
+     return end('请返回当前资料区的首页。',true)
+   end('请在本机核对简报 · 麦克风关闭',true)
+   return Home.openBrief()
+ }
  const memory=memoryCommand(text)
  if(memory){
    if(desk.source)return end('当前连接其他工作台，请先切回本机库再管理记忆。',true)

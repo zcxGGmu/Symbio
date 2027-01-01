@@ -593,6 +593,7 @@ function dashboard(){
   <div><div class="hflex hdate">${I('calendar')}<time datetime="${S.today}">${day}</time><span>·</span>${week}</div>
    <h1>${greet}，欢迎回来</h1>
    <div class="hbuttons">${act('new',I('plus')+'新建任务','hbtn hmain')}${act('addmem',I('pen')+'记录记忆','hbtn')}
+   ${local('brief',I('calendar')+'每日简报','hbtn fb-entry')}
    <button type="button" class="hbtn" id="hobserve" aria-haspopup="dialog"><span aria-hidden="true" class="horbit"></span>共生观察<span aria-live="polite"></span></button></div>
   </div>
  </section>`}
@@ -656,6 +657,11 @@ function show(title,ic,body){
  dialog.innerHTML=`<section class="hdialog"><div class="hdtop hflex">${I(ic)}<h2 id="hcaption">${title}</h2>${space}
   ${mini('close','close','关闭')}</div><div class="hbody">${body}</div></section>`
  if(!dialog.open)dialog.showModal()
+}
+function openBrief(tab){
+ if(!S||view!=='home'||scene||!document.documentElement.hasAttribute('data-helix')||document.querySelector('dialog[open]'))return
+ show('每日简报','calendar','<div id="fbBrief"></div>')
+ FireflyBrief.mount($('fbBrief'),tab)
 }
 function openProjects(tab='projects'){
  if(!S||view!=='home'||scene||document.querySelector('dialog[open]'))return
@@ -793,6 +799,7 @@ function handle(button){
  case 'close':$('hmodal').close();break
  case 'theme':Appearance.toggle();break
  case 'personal':personal();break
+ case 'brief':openBrief();break
  case 'hub':openHub();break
  case 'changes':openProjects('changes');break
  case 'plan':openProjects('plan');break
@@ -884,5 +891,5 @@ function mount(){
  new MutationObserver(refreshMotion).observe(document.documentElement,{attributes:true,attributeFilter:['class']})
  theme()
 }
-return {mount,dashboard,follow,navigation,prepare,dismissRail,openHub,openProjects}
+return {mount,dashboard,follow,navigation,prepare,dismissRail,openHub,openProjects,openBrief}
 })()

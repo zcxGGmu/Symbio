@@ -15,6 +15,8 @@ import server
 def run(preview=False, smoke=False, *, handler=server.Local, client=None, scene_reads=False):
     original = desk.action
     extra = {'makerProfileGet', 'reviewList', 'bookOpen', 'aiPanelOpen', 'investStore'} if scene_reads else set()
+    if client and client.name == 'test_firefly_brief.cjs':
+        extra.update({'aiPanelOpen'})
     if client and client.name == 'test_firefly_memory.cjs':
         extra.update({'history', 'version', 'aiPanelOpen', 'hubProjectOpen', 'hubProjectClose',
                       'hubChanges', 'hubProjectList'})
@@ -54,5 +56,6 @@ if __name__ == '__main__':
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument('--preview', action='store_true', help='Open an isolated interactive practice window')
     mode.add_argument('--smoke', action='store_true', help='Check preview with real timers, then close')
+    mode.add_argument('--brief', dest='client', action='store_const', const=Path(__file__).with_name('test_firefly_brief.cjs'))
     mode.add_argument('--memory', dest='client', action='store_const', const=Path(__file__).with_name('test_firefly_memory.cjs'))
     run(**vars(parser.parse_args()))
