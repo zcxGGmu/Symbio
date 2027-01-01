@@ -40,6 +40,15 @@ class Reading(unittest.TestCase):
         return self.call('bookMarkSave', **{**self.base, 'kind':'highlight',
                                           'anchors':[self.second], **extra})['mark']
 
+    def test_today_thoughts_are_limited_to_active_personal_notes(self):
+        mark = self.save(thought='观察潮汐变化')
+        hit, = self.call('bookThoughtsToday')['items']
+        self.assertEqual((hit['id'], hit['snippet']), (mark['id'], '观察潮汐变化'))
+        self.assertFalse({'thought', 'anchors', 'text'} & hit.keys())
+        self.assertEqual(self.call('bookThoughtsToday', practice=True)['items'], [])
+        self.call('bookArchive', book=hit['book'], version=hit['version'], rev=1, archived=True)
+        self.assertEqual(self.call('bookThoughtsToday')['items'], [])
+
     def test_thought_search_keeps_editions_private_and_returns_live_targets(self):
         mark = self.save(thought='A'*150+'海潮 IDEA')
         hit, = self.call('bookThoughts', q='idea 海岸')['items']

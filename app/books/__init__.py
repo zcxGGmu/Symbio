@@ -735,6 +735,7 @@ ACTIONS = {
     'bookEpubInspect': lambda d: _library().epub.inspect(d),
     'bookLibrary': lambda d: _library().shelf(d),
     'bookThoughts': lambda d: _library().find_thoughts(d),
+    'bookThoughtsToday': lambda d: _library().find_thoughts(d, today=True),
     'bookImportPreview': lambda d: _library().ingest(d),
     'bookImport': lambda d: _library().ingest(d),
     'bookArchive': lambda d: _library().manage(d),

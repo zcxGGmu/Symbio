@@ -76,6 +76,24 @@ def current_task(d,j):
     ensure_task(t,j)
     return t
 
+def accepted_today(d):
+    """Identify current acceptances, excluding edits to previously accepted work."""
+    j=journal()
+    check(d.get('day')==j.today and isinstance(d.get('tasks'),list),'请刷新简报，重新核对日期。')
+    result=[]
+    for ref in d['tasks']:
+        task=current_task(ref,j)
+        if task['state']!='已验收' or task['at'][:10]!=j.today:continue
+        first=task
+        for rev in range(task['rev']-1,0,-1):
+            previous=read('任务',task['id'],rev)
+            if previous['state']!='已验收':break
+            first=previous
+            if first['at'][:10]!=j.today:break
+        if first['at'][:10]==j.today:
+            result.append(dict(id=task['id'],rev=task['rev'],acceptedRev=first['rev']))
+    return result
+
 def context(t):
     j=journal()
     ensure_task(t,j)
@@ -682,6 +700,7 @@ def action(d):
             if op=='state':
                 from hub import access
                 return dict(snapshot(), hubAccess=access(ZONE.practice))
+            if op=='acceptedToday':return accepted_today(d)
             if op=='observationList':
                 import observation
                 check(type(d.get('practice')) is bool,'请核对观察资料区。')

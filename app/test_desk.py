@@ -16,6 +16,21 @@ class LocalDeskTest(unittest.TestCase):
         return dict(op='save',scene=scene,title='练习',fields=[SCENES[scene]['example'],'','',''],state='待处理',step=SCENES[scene]['steps'][0])
     def accepted(self):
         return action(dict(self.payload(),state='已验收',text='核对完成',checks=[0,1,2],proof='原始记录与结果一致'))
+    def test_evening_review_only_counts_new_acceptances(self):
+        t=self.accepted()
+        edit=action(dict(t,op='save',due=date.today().isoformat()))
+        check=dict(op='acceptedToday',day=date.today().isoformat(),tasks=[dict(id=t['id'],rev=edit['rev'])])
+        self.assertEqual(action(check),[dict(id=t['id'],rev=edit['rev'],acceptedRev=t['rev'])])
+        read=desk.read
+        def earlier(group,key,rev=0):
+            row=read(group,key,rev)
+            if rev==t['rev']:row['at']='2020-01-01T12:00:00'
+            return row
+        with patch.object(desk,'read',side_effect=earlier):
+            self.assertEqual(action(check),[])
+        with self.assertRaises(ValueError):
+            action(dict(check,tasks=[dict(id=t['id'],rev=t['rev'])]))
+
     def candidate(self):
         t=self.accepted()
         return action({'op':'propose','task':t['id'],'rev':t['rev'],'rule':'先检查样音','except':'无声片段'})

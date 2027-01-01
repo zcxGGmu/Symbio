@@ -275,18 +275,21 @@ def _thoughts(db):
             ORDER BY m.updated DESC,m.rowid DESC""")
 
 
-def find_thoughts(d):
-    _check(set(d) == _BASE | {'q'})
-    query = _text(d, 'q', 160, required=True).casefold().split()
+def find_thoughts(d, *, today=False):
+    _check(set(d) == (_BASE if today else _BASE | {'q'}))
+    query = [] if today else _text(d, 'q', 160, required=True).casefold().split()
+    day = time.localtime()[:3]
     rows = []
     with _database(d) as db:
         for row in _thoughts(db):
+            if today and time.localtime(row['updated']//1000000)[:3] != day:
+                continue
             body = (row['title']+' '+row['thought']).casefold()
             if all(term in body for term in query):
                 if len(rows) == 40:
                     return dict(items=rows, more=True)
                 text = row['thought']
-                start = max(0, text.casefold().find(query[0])-26)
+                start = 0 if today else max(0, text.casefold().find(query[0])-26)
                 snippet = ('…' if start else '')+text[start:start+126]+('…' if start+126 < len(text) else '')
                 rows.append(dict({k:row[k] for k in row.keys() if k!='thought'}, snippet=snippet))
     return dict(items=rows, more=False)
