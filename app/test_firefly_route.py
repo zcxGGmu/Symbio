@@ -85,6 +85,22 @@ class Routes(unittest.TestCase):
         self.assertEqual(result['phase'],'review')
         self.assertEqual(result['steps']['merge']['attempts'],1)
 
+    def test_interrupted_desktop_can_reschedule_without_replaying_a_batch(self):
+        run = self.control(self.create(),'start')
+        self.step(run,'brief')
+        with patch.object(route,'SESSION','another-server'):
+            after = self.refresh(run)
+            self.assertEqual(after['phase'],after['timeline']['state'])
+            self.assertEqual(after['phase'],'paused')
+            with self.assertRaises(ValueError):
+                self.step(run,'analysis')
+            saved = self.decide(after,'defer',date=route.today())
+            self.assertGreater(saved['wave'],run['wave'])
+            ready = self.finish(self.control(saved,'start'))
+            self.assertEqual(ready['steps']['brief']['attempts'],1)
+            with self.assertRaises(ValueError):
+                self.decide(ready,'defer',date=route.today())
+
     def test_resume_after_server_restart_keeps_completed_nodes(self):
         run = self.control(self.create(),'start')
         self.step(run,'brief')

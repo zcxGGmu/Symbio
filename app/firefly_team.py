@@ -175,13 +175,16 @@ def visible(run):
     run = deepcopy(run)
     if 'route' in run:
         import firefly_route
-        run['timeline'] = firefly_route.describe(run)
-        if run['phase']=='running' and run.get('autonomous') and not run['timeline']['active']:
-            run['phase']='paused'
-            for key,step in run['steps'].items():
-                if step['status']=='running':
-                    reset(run,key)
-    if run['phase']=='running':
+        with desk.LOCK:
+            if firefly_route.interrupted(run):
+                run = load(run['id'])
+                if firefly_route.interrupted(run):
+                    run['phase']='paused'
+                    for key,step in run['steps'].items():
+                        if step['status']=='running':
+                            reset(run,key)
+            run['timeline'] = firefly_route.describe(run)
+    elif run['phase']=='running':
         for k,step in run['steps'].items():
             if step['status']=='running' and job(run,k) not in _live:
                 reset(run,k)
@@ -206,6 +209,9 @@ def control(d, *, autonomous=False):
     if 'route' in run:
         import firefly_route
         check(cmd!='accept', '请记录本轮验收结论。')
+        if cmd in ('start','restart','retry'):
+            firefly_route.recover(run)
+            phase = run['phase']
         if cmd in ('start','restart','retry') and not autonomous:
             check(firefly_route.due(run)<=firefly_route.today(), '未到本轮推进日期，请先改期。')
         if cmd not in ('pause','cancel'):
@@ -244,6 +250,7 @@ def control(d, *, autonomous=False):
         run['phase']='running'
         if 'route' in run:
             run['autonomous']=autonomous
+            run['session']=firefly_route.SESSION
         entry(run, '本人授权本机自主推进本轮' if autonomous else
               {'start':'开始或继续执行','restart':'按原范围重新执行','retry':'重做此步骤和后续工作'}[cmd],
               d['key'] if cmd=='retry' else '')
@@ -299,8 +306,10 @@ def run_step(d, *, worker=None):
     with desk.LOCK:
         run = load(d['id'])
         check(run['phase']=='running' and d['wave']==run['wave'], '协作已经暂停或更新。')
-        if run.get('autonomous'):
+        if 'route' in run:
             import firefly_route
+            check(not firefly_route.interrupted(run), '服务已重启，请确认继续本轮。')
+        if run.get('autonomous'):
             check(worker and firefly_route.active(run) is worker and firefly_route.due(run)<=firefly_route.today()
                   and key not in run['spec'].get('models',[]), '本轮由本机服务推进，请先暂停。')
         step = run['steps'].get(key)
@@ -419,6 +428,9 @@ def action(d):
         with desk.LOCK:
             run = current(d)
             key = d['key']
+            if 'route' in run:
+                import firefly_route
+                check(not run.get('autonomous') and not firefly_route.interrupted(run), '请确认继续本轮后再预览。')
             check(run['phase']=='running' and key in run['steps'] and ready(run,key)
                   and run['steps'][key]['status']=='waiting', '请先核对当前分工和前置进度。')
         roles.validate(run)

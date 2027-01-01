@@ -118,7 +118,7 @@ function FireflyRoute({btn,main,tools,hint,lines,checks,selected,sources,outputs
    }
    if(!['running'].includes(r.phase)){
      buttons.push(btn('revise','调整并重做'))
-     if(!r.stale&&r.phase!=='failed')buttons.push(btn('defer','改期'))
+     if(!r.stale&&['draft','paused'].includes(r.phase))buttons.push(btn('defer','改期'))
    }
    buttons.push(btn('cancel','终止项目','','ft-danger'))
    if(!owner)buttons.push(btn('refresh','刷新'))

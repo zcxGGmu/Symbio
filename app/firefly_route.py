@@ -63,6 +63,25 @@ def due(run):
     return route['spec']['stages'][route['index']]['date']
 
 
+SESSION = desk.uid()
+
+
+def interrupted(run):
+    if run['phase']!='running':
+        return False
+    if run.get('autonomous'):
+        return not active(run)
+    return run.get('session')!=SESSION or any(step['status']=='running' and team.job(run,key) not in team._live
+                                              for key,step in run['steps'].items())
+
+
+def recover(run):
+    if interrupted(run):
+        team.stop(run)
+        run['phase']='paused'
+        team.entry(run,'上轮执行中断，已保留完成的步骤')
+
+
 def describe(run):
     route = run['route']
     working = run['phase']=='running' and bool(active(run))
@@ -71,7 +90,7 @@ def describe(run):
     state = run['phase']
     if working:
         state = 'scheduled' if due(run)>today() else 'working'
-    elif state=='running' and run.get('autonomous'):
+    elif interrupted(run):
         state = 'paused'
     if state=='paused' and waiting:
         state = 'model'
@@ -187,15 +206,13 @@ def changes(run):
 
 
 def decide(run, d):
-    if run['phase']=='running' and run.get('autonomous') and not active(run):
-        team.stop(run)
-        run['phase']='paused'
     route = run['route']
     index = route['index']
     cmd = d.get('choice')
     check(d.get('confirmed') is True and run['phase'] in ('draft','review','paused','failed'), '请暂停后确认本轮决定。')
     note = clean(d.get('note',''),360)
     if cmd=='defer':
+        check(run['phase'] in ('draft','paused'), '待验收或失败的里程碑请先核对结果。')
         date = date_value(d.get('date'))
         check(date>=today(), '请选择今天或之后的日期。')
         for stage in route['spec']['stages'][index:]:
@@ -258,10 +275,12 @@ def action(d):
         else:
             run = team.current(d)
             check('route' in run, '请选择长期协作。')
+            if op in ('teamRouteLink','teamRouteDecision'):
+                recover(run)
             if op in ('teamRouteLink','teamRouteInspect'):
                 return project(run,d)
             if op=='teamRouteRun':
-                run = launch(run,d)
+                return team.visible(launch(run,d))
             elif op=='teamRouteDecision':
                 run = decide(run,d)
             elif op=='teamRouteHistory':
