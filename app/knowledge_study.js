@@ -129,6 +129,14 @@ const Research=(()=>{
    const others=all.rows.filter(p=>p.id!==r.id&&!p.pending&&!p.repoVersion&&p.coverage!=='仅标题'&&!['已忽略','已撤回'].includes(p.state))
    if(prompt&&r.question)others.sort((a,b)=>Number(b.question===r.question)-Number(a.question===r.question))
    const parts=[]
+   const requirePair=()=>{
+     if(prompt&&compare&&new Set(parts.map(p=>p.item.id)).size<2)
+       throw Error('多篇对照需要至少两份不同材料，请添加一份对照选段。')
+   }
+   const resetPreview=()=>{
+     $('ksLocalNote').hidden=true
+     $('ksCompare').textContent=''
+   }
    let seq=0
    const selection=getSelection()
    const selected=quote||($('knBody').contains(selection.anchorNode)?selection.toString().trim():'')||x.reading.snapshot()?.quote||''
@@ -143,6 +151,7 @@ const Research=(()=>{
        <div class="row"><button type="button" class="ksChoose">定位原文</button>${id>1?'<button type="button" class="ksRemove">移除</button>':''}</div>
        <div class="ksFull" hidden><small>选中下方任意连续文字，再点击「使用选段」。</small><pre tabindex="0">${html(v.body)}</pre><button type="button">使用选段</button></div>`
      $('ksParts').append(box)
+     resetPreview()
      const full=box.querySelector('.ksFull')
      box.querySelector('.ksChoose').onclick=()=>{full.hidden=!full.hidden}
      full.querySelector('button').onclick=()=>{
@@ -150,9 +159,9 @@ const Research=(()=>{
        if(!full.querySelector('pre').contains(s.anchorNode)||!s.toString().trim())return alert('请先选择连续原文。')
        const quote=s.toString().trim()
        if(quote.length>8000)return alert('选段超过 8000 字。')
-       $('ksText'+id).value=quote;full.hidden=true
+       $('ksText'+id).value=quote;full.hidden=true;resetPreview()
      }
-     if(id>1)box.querySelector('.ksRemove').onclick=()=>{parts.splice(parts.indexOf(one),1);box.remove()}
+     if(id>1)box.querySelector('.ksRemove').onclick=()=>{parts.splice(parts.indexOf(one),1);box.remove();resetPreview()}
    }
    modal(`<div class="stack"><h2>${compare?'对照阅读':'选择研读材料'}</h2>
      ${select('ksProvider','本次研读后端',['DSH','Codex'],Board.knowledgeCodex()?'Codex':'DSH')}
@@ -168,13 +177,15 @@ const Research=(()=>{
        ${field('ksReason','现状、差异与复查条件','',3,'保留当时的判断，核对另一篇材料或实验后可再做一版对照。','text',2400)}
        <button type="button" id="ksSaveLocal">保存本机对照</button>
      </div></div>`,'预览发送内容',async()=>{
-       if(prompt&&compare&&new Set(parts.map(p=>p.item.id)).size<2)throw Error('多篇对照需要至少两份不同材料，请添加一份对照选段。')
+       requirePair()
        const d={...ptr(r),question:val('ksQuery'),parts:parts.map(p=>({...pointer(p.item),quote:val('ksText'+p.id)}))}
        if(val('ksProvider')==='Codex')Object.assign(d,AiPanel.knowledgeOptions(x.zone))
        const preview=await call(x,'Preview',d)
        if($('pop').open&&x.doc===r&&practice===x.zone&&$('ksParts')===container)confirmRead(x,r,d,preview,call,done)
      })
    const container=$('ksParts')
+   container.oninput=resetPreview
+   $('ksQuery').oninput=resetPreview
    add(r,version(r).body.includes(selected)?selected:'')
    $('ksAppend').onclick=async()=>{
      if(parts.length>=4)return alert('最多选择 4 段。')
@@ -186,6 +197,7 @@ const Research=(()=>{
      }catch(err){alert(err.message)}
    }
    $('ksLocal').onclick=()=>{
+     try{requirePair()}catch(err){$('ksCompare').textContent=err.message;return}
      $('ksCompare').innerHTML='<h3>本机对照 · 未发送</h3><div class="ks-pair">'+parts.map(p=>
        '<div><b>'+html(version(p.item).title)+'</b><p>'+html(val('ksText'+p.id))+'</p></div>').join('')+'</div>'
      $('ksLocalNote').hidden=false
@@ -194,6 +206,8 @@ const Research=(()=>{
    $('ksSaveLocal').onclick=async e=>{
      e.target.disabled=true
      try{
+       requirePair()
+       if($('ksLocalNote').hidden)throw Error('选段已变化，请重新对照。')
        await call(x,'Compare',{...ptr(r),question:val('ksQuery'),decision:val('ksDecision'),note:val('ksReason'),
          parts:parts.map(p=>({...pointer(p.item),quote:val('ksText'+p.id)}))})
        if(e.target.isConnected)$('pop').close()
