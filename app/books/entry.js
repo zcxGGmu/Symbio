@@ -3427,7 +3427,7 @@ const BookReader=(()=>{
      return send('bookArchive',{...stateRef(item),archived:!item.archived},data=>{
        updateEdition(data.item)
        if(open)readLocal(data.item)
-       else localShelf()
+       else localShelf(inStudy(local))
      })
    }
    function parseImport(commit=false){
@@ -6091,7 +6091,7 @@ const BookReader=(()=>{
        return send('bookDelete',{...stateRef(item),confirmation},data=>{
          check(data.deleted===item.version)
          l.items=l.items.filter(t=>t.version!==item.version)
-         localShelf()
+         localShelf(inStudy(local))
        })
      }
    }
