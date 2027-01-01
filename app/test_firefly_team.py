@@ -214,6 +214,38 @@ class Teams(unittest.TestCase):
             self.assertTrue(work.result()['discarded'])
         self.assertNotIn('取消后才返回',str(self.refresh(run)))
 
+    def test_export_rechecks_acceptance_scope_version_and_existing_files(self):
+        task = self.call('save',scene='review',title='潮位复查',state='进行中',fields=['','','',''],
+                         step=desk.SCENES['review']['steps'][0])
+        run = self.finish(self.control(self.create(sources=['tasks'],scenes=['review']),'start'))
+        args = dict(id=run['id'],rev=run['rev'],confirmed=True)
+        with self.assertRaises(ValueError):
+            self.call('teamExport',**args)
+        run = self.control(run,'accept',confirmed=True)
+        args.update(rev=run['rev'])
+        for invalid in [dict(confirmed=False),dict(practice=False),dict(rev=run['rev']-1)]:
+            with self.assertRaises(ValueError):
+                self.call('teamExport',**{**args,**invalid})
+        path = Path(self.call('teamExport',**args)['path'])
+        self.assertEqual(path.parent,desk.DATA/'练习区'/'导出'/'team')
+        data = path.read_text(encoding='utf-8')
+        for part in ('本人验收通过','[T1]',task['id'],'来源索引',run['id']):
+            self.assertIn(part,data)
+        self.assertEqual(self.call('teamExport',**args)['path'],str(path))
+        path.write_text('用户批注',encoding='utf-8')
+        with self.assertRaises(ValueError):
+            self.call('teamExport',**args)
+        self.assertEqual(path.read_text(encoding='utf-8'),'用户批注')
+        path.unlink()
+        path.symlink_to(self.root/'outside')
+        with self.assertRaises(ValueError):
+            self.call('teamExport',**args)
+        path.unlink()
+        desk.action(dict(task,op='save',practice=True,title='内容已变化'))
+        with self.assertRaises(ValueError):
+            self.call('teamExport',**args)
+        self.assertFalse(path.exists())
+
     def test_versioned_plan_and_restore(self):
         from restore_backup import restore
         run = self.create(sources=['knowledge','tasks'], scenes=['read'])

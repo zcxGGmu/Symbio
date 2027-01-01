@@ -322,6 +322,43 @@ def run_step(d):
             _live.pop(token,None)
 
 
+def export_accepted(d):
+    run = current(d)
+    check(run['phase']=='accepted' and d.get('confirmed') is True, '请先验收成果并确认导出。')
+    roles.validate(run)
+    version = f"{run['id']}-v{run['rev']}"
+    zone = '练习区' if run['practice'] else '本机工作台'
+    lines = ['# 流萤协作成果', '', f"{zone} · {version} · {run['at']}", '']
+
+    # Keep notes, excerpts and model replies inert even in a Markdown renderer with HTML enabled.
+    def block(title, body):
+        lines.extend(['## '+title, ''])
+        lines.extend('    '+line for line in body.splitlines())
+        lines.append('')
+
+    block('协作目标', run['spec']['goal'])
+    block('交付件与核验', run['steps']['merge']['text'])
+    refs = []
+    for card in roles.references(run):
+        ref = ' · '.join(f'{key}={val}' for key,val in card['ref'].items())
+        refs.append(f"{card['marker']} {card['label']} · {card['title']}\n{ref}")
+    block('来源索引', '\n\n'.join(refs) or '没有匹配来源')
+    labels = {r['key']:r['label'] for r in run['roles']}
+    block('执行记录', '\n'.join('  '.join([e['at'], labels.get(e['key'],''), e['event']]) for e in run['log']))
+    content = '\n'.join(lines).encode('utf-8')
+    folder = desk.root()/'导出'/'team'
+    file = folder/(version+'.md')
+    check(not any(p.is_symlink() for p in (folder.parent,folder,file)), '请核对本机导出目录。')
+    folder.mkdir(parents=True,exist_ok=True)
+    if file.exists():
+        check(file.is_file() and file.stat().st_size==len(content) and file.read_bytes()==content,
+              '导出文件已更改，已保留本机版本。')
+    else:
+        with file.open('xb') as out:
+            out.write(content)
+    return dict(path=str(file))
+
+
 def action(d):
     check(type(d.get('practice')) is bool, '请核对协作资料区。')
     op = d['op']
@@ -359,6 +396,8 @@ def action(d):
     with desk.LOCK:
         if op == 'teamList':
             return listing()
+        if op == 'teamExport':
+            return export_accepted(d)
         if op in ('teamCreate', 'teamRevise'):
             run = build(d)
             if op == 'teamCreate':

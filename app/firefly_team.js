@@ -63,6 +63,7 @@ const FireflyTeam=(()=>{
  }
  function actions(r,owner){
    const phase=r.phase,buttons=[]
+   if(phase==='accepted'&&!r.stale)buttons.push(main('export','导出 Markdown'))
    if(!['accepted','cancelled'].includes(phase)){
      if(phase==='running')buttons.push(btn('pause','暂停'))
      if(r.stale)buttons.push(main('restart','重新核对来源'))
@@ -207,12 +208,13 @@ const FireflyTeam=(()=>{
    }
    function review(action,key){
      const notes={cancel:'取消后保留已完成步骤和执行记录，不能继续本次协作。',
+       export:'文件会保留交付件中的摘录、来源编号与执行记录。导出到当前资料区后，原资料变化不会自动撤回文件。',
        restart:'重新读取当前授权范围并重做所有步骤，之前的模型授权不会复用。',
        retry:'将重新执行「'+title(run,key)+'」和依赖它的步骤，其他已完成结果会保留。',
        accept:'请核对全部交付件和来源。验收后本次协作将锁定，原任务、记忆和项目状态不会改变。'}
      if(action==='accept'){focus='merge';render()}
      $('ftApproval').innerHTML=`<div class="ft-note">${html(notes[action])}
-       ${tools(btn('dismiss','返回'),main('confirm','确认'+({accept:'验收',cancel:'取消协作',retry:'重做',restart:'重新执行'})[action],action))}</div>`
+       ${tools(btn('dismiss','返回'),main('confirm','确认'+({export:'导出',accept:'验收',cancel:'取消协作',retry:'重做',restart:'重新执行'})[action],action))}</div>`
      approval={action,key};$('ftApproval').scrollIntoView({block:'nearest'})
    }
    async function models(key){
@@ -286,8 +288,14 @@ const FireflyTeam=(()=>{
        select(next);return
      }
      if(action==='start'||action==='pause')return control(action)
-     if(['accept','retry','cancel','restart'].includes(action))return review(action,key)
+     if(['accept','retry','cancel','restart','export'].includes(action))return review(action,key)
      if(action==='dismiss'){approval=null;render();return}
+     if(action==='confirm'&&approval?.action==='export'&&key==='export'){
+       const {path}=await call('teamExport',{id:run.id,rev:run.rev,confirmed:true})
+       approval=null
+       $('ftApproval').innerHTML='<div class="ft-note">已导出到本机'+lines(path)+'</div>'
+       return
+     }
      if(action==='confirm'&&approval?.action===key)return control(key,{confirmed:true,key:approval.key})
      if(action==='models')return models(key)
      if(action==='preview')return preview()
