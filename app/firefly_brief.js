@@ -361,6 +361,7 @@ const FireflyBrief=(()=>{
      `<div class="fb-tools fb-access">
      <label>净可用分钟<input type="number" id="fbMinutes" min="1" max="1440" value="${x.draft?.minutes||120}"></label>
      <label>优先场景<select id="fbPrefer"><option value="">按重点顺序</option>${options}</select></label>
+     <label>开始<input type="time" id="fbOrigin" value="${new Date().toTimeString().slice(0,5)}"></label>
      <label>留空时段<input type="time" id="fbStart"></label><label>至<input type="time" id="fbEnd"></label></div>
      ${prefs.slice(0,2).map(m=>button('reference','偏好 · '+html(m.topic)+' ↗',m.id)).join(' ')}
      ${heading('选择独立任务','按今日重点预选 · 每项暂估 30 分钟')}
@@ -370,8 +371,26 @@ const FireflyBrief=(()=>{
        <span>${html(t.title)}<small>${html(sc(t.scene))} · ${html(why.join(' · ')||t.state)}</small></span></label>
        <label><input type="number" aria-label="第 ${i+1} 项估时" min="1" max="1440" value="30">分钟</label></div>`).join('')||empty('暂无可选择的在办任务。')}</div>
      <div class="fb-tools fb-access"><b id="fbTotal" role="status"></b>
-     ${x.s.hubAccess==='full'?button('trial','进入每日规划试算')+button('projects','按项目规划'):'当前资料区仅可核算时间，未开启项目计划写入。'}</div>
+     ${x.s.hubAccess==='full'?button('trial','进入每日规划试算')+button('projects','按项目规划'):'当前资料区可预览，未开启项目计划写入。'}</div>
+     <section id="fbTimeline"></section>
      <small>试算会按实际剩余时间、时区和项目限制重新核对。只有在每日规划中确认后才会保存。</small>`
+ }
+ function timeline(x,draft){
+   const {origin,prefer,items,minutes,start,end}=draft
+   const minute=t=>Number(t.slice(0,2))*60+Number(t.slice(3))
+   const clock=n=>String(Math.floor(n/60)).padStart(2,'0')+':'+String(n%60).padStart(2,'0')
+   const ordered=[...items].sort((a,b)=>Number(b.scene===prefer)-Number(a.scene===prefer))
+   let remaining=minutes
+   const spans=start?[[minute(origin),minute(start)],[Math.max(minute(end),minute(origin)),1440]]:[[minute(origin),1440]]
+   const names=new Map(x.active.map(t=>[t.id,t.title]))
+   const rows=ordered.map(item=>{
+     const span=spans.find(([a,b])=>b-a>=item.minutes)
+     const from=span?.[0],fits=span&&remaining>=item.minutes
+     if(fits){remaining-=item.minutes;span[0]+=item.minutes}
+     return {from:fits?from:Infinity,label:!fits?(item.minutes>remaining?'预算不足':'时段不足'):clock(from)+' – '+clock(span[0]),title:names.get(item.id)}
+   }).sort((a,b)=>a.from-b.from)
+   return heading('本机预览','按填写的起点和估时排布 · 未检查项目依赖')+
+     rows.map(r=>`<div class="fb-slot"><b>${r.label}</b>${html(r.title)}</div>`).join('')
  }
  function budget(x){
    const minutes=Number($('fbMinutes').value),items=[]
@@ -380,14 +399,17 @@ const FireflyBrief=(()=>{
      const estimate=Number(el.closest('.fb-pick').querySelector('[type=number]').value)
      items.push({id,rev,scene,minutes:estimate})
    }
-   const start=$('fbStart').value,end=$('fbEnd').value
+   const start=$('fbStart').value,end=$('fbEnd').value,origin=$('fbOrigin').value
    const sum=items.reduce((n,t)=>n+t.minutes,0)
    const valid=n=>Number.isInteger(n)&&n>=1&&n<=1440
    const issue=!items.length?'请至少选择一项任务。':
      !valid(minutes)||items.some(t=>!valid(t.minutes))?'分钟数应为 1 至 1440 的整数。':
+     !origin?'请填写开始时间。':
      (start||end)&&(!start||!end||end<=start)?'请核对同一天的留空时段。':''
    $('fbTotal').textContent=issue||items.length+' 项 · 预计 '+sum+' 分钟 · '+(sum>minutes?'超出 '+(sum-minutes):'富余 '+(minutes-sum))+' 分钟'
-   return {issue,minutes,items,day:x.today,start,end,prefer:$('fbPrefer').value}
+   const draft={issue,minutes,items,day:x.today,start,end,origin,prefer:$('fbPrefer').value}
+   $('fbTimeline').innerHTML=issue?'':timeline(x,draft)
+   return draft
  }
  // Record only local standalone IDs after an acknowledged plan commit. Project slots
  // may have separate grants and must never be reconstructed from task titles.

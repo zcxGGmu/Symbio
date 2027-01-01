@@ -69,3 +69,6 @@
 #shome #fbBrief .fb-access :is(select,input[type=time]){width:auto;appearance:auto}
 #shome #fbBrief nav{position:sticky;top:0;z-index:2;background:var(--lh-panel);padding:5px 0}
 #shome #fbBrief #fbNext{margin-bottom:16px}
+#shome #fbBrief .fb-slot{display:flex;align-items:baseline;gap:20px;border-top:1px solid var(--lh-rule);padding:8px 0}
+#shome #fbBrief .fb-slot b{min-width:112px;color:var(--lh-active);font-variant-numeric:tabular-nums}
+#shome #fbBrief #fbTimeline{margin-bottom:12px}

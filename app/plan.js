@@ -54,6 +54,7 @@ function DailyPlan({root,ask,active,find,input,value,field,button,bar,actions,hi
      '<div class="cmForm"><div class="cmPair">'+field('planMinutes','本次剩余分钟','', 'number')+
      select('prefer','同等时限下优先',[['','按目标顺序'],...sceneOptions()])+'</div>'+
      expand('参与规划的项目（'+pool.length+'）与独立任务',
+       (draft?hint('最早开始 '+draft.origin+'，已过去的时段不会重新排入。'):'')+
        (pool.map(p=>pick('planProject',p.id,p.title,!draft)).join('')||hint('暂无参与规划的项目。'))+
        (draft?hint('仅限简报勾选的独立任务。可在下方修改估时，项目需另行勾选。')+
          draft.items.map(t=>hint((labels[t.id]||'不在独立任务范围，请从项目规划')+' · '+t.minutes+' 分钟')).join(''):
@@ -142,6 +143,7 @@ function DailyPlan({root,ask,active,find,input,value,field,button,bar,actions,hi
    if(Array.from(root.querySelectorAll('#dayPlan input')).some(el=>!el.validity.valid))throw Error('请核对输入的时刻和整分钟数。')
    const constraints=[]
    if(selection)for(const t of selection.items)constraints.push({kind:'pick',item:t.id,rev:t.rev})
+   if(selection?.origin&&selection.origin!=='00:00')constraints.push({kind:'lock',start:'00:00',end:selection.origin})
    if(value('prefer'))constraints.push({kind:'prefer',scene:value('prefer')})
    if(value('lockStart')||value('lockEnd'))constraints.push({kind:'lock',start:value('lockStart'),end:value('lockEnd')})
    for(const el of root.querySelectorAll('.dpEstimates input')){
