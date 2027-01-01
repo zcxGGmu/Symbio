@@ -129,6 +129,64 @@ class Teams(unittest.TestCase):
         self.assertEqual(run['steps']['brief']['attempts'],1)
         self.assertEqual(run['steps']['video']['attempts'],2)
 
+    def model_setup(self):
+        from ai_providers import codex
+        import os
+        cli = self.root/'synthetic-cli'
+        cli.touch()
+        for p in [patch.object(desk.engine,'_tickets',{}),patch.dict(os.environ,CODEX_HOME=str(self.root)),
+                  patch.object(codex,'executable',return_value=cli),
+                  patch.object(codex.CodexBackend,'complete',autospec=True,return_value='待验证的合成分析')]:
+            mock = p.start()
+            self.addCleanup(p.stop)
+        run = self.control(self.create(models=['analysis']),'start')
+        self.step(run,'brief')
+        run = self.refresh(run)
+        args = dict(id=run['id'],rev=run['rev'],wave=run['wave'],key='analysis',
+                    backend='codex',model=codex.MODELS[0],effort='medium')
+        preview = self.call('teamPreview',**args)
+        self.assertIn(self.spec['notes'],preview['prompt'])
+        return run, args, preview['ticket'], mock
+
+    def test_no_model_without_exact_preview_and_invalid_markers_rejected(self):
+        run,args,ticket,mock = self.model_setup()
+        with self.assertRaises(ValueError):
+            self.call('teamStep',**args)
+        mock.assert_not_called()
+        mock.return_value = '伪造的出处 [K7]'
+        self.call('teamStep',**args,confirmed=True,ticket=ticket)
+        failed = self.refresh(run)
+        self.assertEqual(failed['phase'],'failed')
+        self.assertNotIn('伪造的出处',str(failed))
+        run = self.control(failed,'retry',key='analysis')
+        args.update(rev=run['rev'],wave=run['wave'])
+        self.call('teamStep',**args,confirmed=True,ticket=ticket)
+        self.assertEqual(mock.call_count,1)
+        run = self.control(self.refresh(run),'retry',key='analysis')
+        args.update(rev=run['rev'],wave=run['wave'])
+        mock.return_value='新的合成分析'
+        fresh = self.call('teamPreview',**args)
+        self.call('teamStep',**args,confirmed=True,ticket=fresh['ticket'])
+        result = self.finish(run)
+        self.assertIn('新的合成分析',result['steps']['merge']['text'])
+        self.assertNotIn(fresh['ticket'],str(result))
+        self.assertEqual(mock.call_count,2)
+
+    def test_cancellation_reaches_provider_and_drops_response(self):
+        run,args,ticket,mock = self.model_setup()
+        started = threading.Event()
+        def blocked(backend,*a,**kw):
+            started.set()
+            self.assertTrue(backend.cancel.wait(4))
+            return '取消后才返回'
+        mock.side_effect=blocked
+        with ThreadPoolExecutor(1) as pool:
+            work=pool.submit(self.call,'teamStep',**args,confirmed=True,ticket=ticket)
+            self.assertTrue(started.wait(2))
+            self.control(self.refresh(run),'pause')
+            self.assertTrue(work.result()['discarded'])
+        self.assertNotIn('取消后才返回',str(self.refresh(run)))
+
     def test_versioned_plan_and_restore(self):
         from restore_backup import restore
         run = self.create(sources=['knowledge','tasks'], scenes=['read'])
