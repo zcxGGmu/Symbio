@@ -103,6 +103,48 @@ async function run(){
    await press('fhHome')
    await wait('.fh-row:nth-child(6)')
    console.log('OK: empty state, filters, local full-text search, folder, focus, daily collection and desktop layouts')
+   await page.evaluate(async()=>{
+     const data={scene:'read',title:'海岸观测手记',author:'苏澄',edition:'初版',format:'md',synthetic:true,
+       text:'# 海岸\n清晨的水位较低。\n候鸟飞向远处的沙洲。'}
+     const {confirmation}=await api('bookImportPreview',data)
+     const {item}=await api('bookImport',{...data,confirmation})
+     const ref={scene:'read',book:item.book,version:item.version,chapter:'c1'}
+     const book=await api('bookOpen',ref)
+     await api('bookMarkSave',{...ref,editionRev:item.rev,rev:0,revision:book.revision,
+       kind:'highlight',anchors:[book.paragraphs.at(-1).anchor],thought:'潮线旁的鸟群需要定点观察。'})
+     await api('reviewSave',{scene:'review',note:{topic:'reading',title:'潮线考察复盘',date:S.today,
+       body:'下次也记录天气。',star:false,archived:false,rev:0}})
+     for(const [scene,title] of [['invest','潮线变化与港口运营'],['video','潮线上的一天']])
+       await api('save',{scene,title,step:S.scenes[scene].steps[0],state:'进行中',fields:['','','','']})
+   })
+   await open(5)
+   const count=()=>calls.filter(c=>c.op==='bookThoughts').length
+   const before=count()
+   await press('fhLinks')
+   assert.equal(await page.inputValue('#fhTerm'),'潮线如何影响候鸟觅食？')
+   assert.equal(count(),before)
+   await click('#fhLookup')
+   await wait('#fhHits [data-type=knowledge]:has-text("同一问题")')
+   await page.fill('#fhTerm','潮线')
+   await page.press('#fhTerm','Enter')
+   for(const title of ['海岸观测手记','潮线考察复盘','潮线上的一天','潮线变化与港口运营'])
+     await wait('#fhHits button:has-text("'+title+'")')
+   await shot('links')
+   await page.evaluate(r=>api('knowledgeUpdate',{scene:'review',id:r.id,rev:r.rev,patch:{star:true}}),records[3])
+   await click('#fhHits button:has-text("海岸步行记录")')
+   await wait('#fhState:has-text("资料已变更")')
+   await click('#fhLookup')
+   await click('#fhHits button:has-text("海岸步行记录")')
+   await wait('#knBody:has-text("重复观测")')
+   await press('fhHome')
+   await wait('.fh-row:nth-child(6)')
+   console.log('OK: explicit same-question lookups link notes, local book thoughts, investment and creative tasks')
+   await press('fhLinks')
+   await page.fill('#fhTerm','潮线')
+   await click('#fhLookup')
+   await click('#fhHits [data-type=book]')
+   await wait('#books .keptThought:has-text("鸟群需要定点")')
+   assert.equal(calls.filter(r=>r.op.endsWith('Generate')||r.op==='aiPanelSend').length,0)
    assert.deepEqual(errors,[])
  }catch(e){
    console.error(calls.slice(-15).map(r=>r.op),await page.innerText('body').then(t=>t.slice(-460)))

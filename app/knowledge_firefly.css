@@ -80,3 +80,13 @@
  #shome #kn .fh-nav button{padding:6px}
  #shome #kn button.fh-row{padding:8px 5px}
 }
+#shome #pop .fh-links{gap:12px}
+#fhLinks>div:first-of-type{display:flex;gap:10px}
+#fhLinks input{min-width:0;flex:1}
+#shome #pop #fhHits{display:flex;flex-direction:column;max-height:48vh;overflow:auto}
+#shome #pop #fhHits button{width:100%;display:flex;align-items:center;gap:16px;min-height:66px;flex:none;text-align:left;white-space:normal;background:none;border-radius:0;border:0;border-bottom:1px solid var(--lh-rule);color:var(--lh-text);padding:10px}
+#shome #pop #fhHits button:hover{background:var(--lh-hover)}
+#shome #pop #fhHits button>small{color:var(--lh-active);min-width:5em}
+#fhHits span{display:grid;flex:1;min-width:0;gap:4px;overflow-wrap:anywhere}
+#fhHits span small{color:var(--lh-dim);font-weight:400}
+#fhHits svg{flex:none}

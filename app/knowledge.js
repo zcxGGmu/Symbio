@@ -482,6 +482,7 @@ const Knowledge=(()=>{
      (r.pending===x.v?button('keepCurrent','保留当前版 v'+r.version):'')
    else{
      main=(research.main||'')+(article?button('notebook','整理成笔记','write'):'')+
+       (x.hub&&article&&!r.pending?button('fhLinks','同题线索','compare'):'')+
        button('star',r.star?'取消收藏':'收藏','star','',r.star?'only on':'only')
      more=button('edit','整理','write')+button('state',r.state)+button('rules','持续关注','rss')+
        (article&&!v.origin?.archive?button('outcomes','转化成果'):'')+
@@ -581,6 +582,7 @@ const Knowledge=(()=>{
    const request=++x.request
    const doc=await call(x,'Read',{id})
    if(x!==current||request!==x.request)return
+   if(resume.verify&&!resume.verify(doc))return
    if(resume.passive&&(x.doc!==resume.passive||$('knBody')?.dataset.draft==='yes'||!$('kdPreview').hidden))return
    x.briefHome=false
    x.returnTo=resume.back||null

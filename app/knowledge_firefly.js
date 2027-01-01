@@ -59,7 +59,7 @@ const KnowledgeFirefly=(()=>{
         <button type="submit">搜索</button></form></div>
        </header>
        <div class="fh-nav">
-         ${b('semantic','语义关联','search')+b('research','研究专题','folder')+b('plans','研究计划','tune')+b('decisions','决策复盘','compare')}
+         ${b('fhLinks','同题线索','compare')+b('semantic','语义关联','search')+b('research','研究专题','folder')+b('plans','研究计划','tune')+b('decisions','决策复盘','refresh')}
        </div>
        ${x.folder?`<div class="fh-nav">${b('gather','查找资料','search')+(rows.length?b('report','总结目录','chat')+b('illustrate','图文笔记','write'):'')+(x.status?.config?.tracks?.[x.folder]?b('tracked','跟踪候选','rss'):b('watch','持续跟踪','rss'))}</div>`:''}
        <div class="fh-filters">${labels.map(k=>b('fhPick',k+(ranges.includes(k)?' '+count(k):''),'',k,x.filter===k?'on':'')).join('')}
@@ -78,8 +78,94 @@ const KnowledgeFirefly=(()=>{
        $('knQuery').value=q;$('knQuery').dispatchEvent(new Event('input'))
      }
    }
+   // Results are local pointers. Never send the matches to the assistant or grant new access.
+   function links(){
+     guard()
+     const doc=x.doc,zone=x.zone
+     const initial=doc?.question||$('fhFind')?.querySelector('input').value||x.q
+     modal(`<div class="stack fh-links" id="fhLinks">
+       <h2>同题线索</h2><small>在${zone?'练习区':'正式库'}查找知识、读书想法、复盘和任务。仅在本机展示，不会加入 AI 对话。</small>
+       <div><input id="fhTerm" type="search" maxlength="160" aria-label="问题或关键词" placeholder="输入关键词，用空格分开" value="${html(initial.length<=160?initial:'')}">
+       <button type="button" id="fhLookup">查找</button></div>
+       <small id="fhState" role="status">可用较短的关键词寻找不同场景下的相关记录。</small>
+       <div id="fhHits"></div></div>`)
+     const root=$('fhLinks'),term=$('fhTerm'),status=$('fhState'),hits=$('fhHits')
+     let seq=0
+     const ready=n=>active()&&x.doc===doc&&root.isConnected&&$('pop').open&&n===seq
+     const matches=ref=>doc&&ref?.id===doc.id&&ref.version===doc.version&&(ref.epoch||1)===(doc.epoch||1)
+     async function search(){
+       const query=term.value.trim(),n=++seq
+       hits.replaceChildren()
+       if(!query){status.textContent='请先输入问题或关键词。';return}
+       status.textContent='正在核对本机资料…'
+       const words=query.toLowerCase().split(/\s+/)
+       const hit=(...parts)=>words.every(w=>parts.some(s=>String(s||'').toLowerCase().includes(w)))
+       const results=await Promise.allSettled([call(x,'List',{q:query}),api('bookThoughts',{scene:'read',q:query},zone),
+         api('reviewList',{scene:'review'},zone),api('state',{},zone)])
+       if(!ready(n))return
+       const [vault,books,notes,state]=results.map(r=>r.value)
+       const found=[]
+       const add=(kind,row,label,title,detail,linked=false)=>found.push({kind,row,label,title,detail,linked})
+       for(const r of vault?.rows||[])if(available(r)&&r.id!==doc?.id)
+         add('knowledge',r,r.question===query?'同一问题':'知识库',r.title,r.subject+' · v'+r.version)
+       for(const m of books?.items||[])add('book',m,'读书想法',m.title,m.snippet)
+       for(const r of notes?.notes||[]){
+         const linked=matches(r.evidence)||matches(r.research)
+         if(!r.archived&&r.evidenceCurrent!==false&&(linked||hit(r.title,r.body)))
+           add('note',r,'个人复盘',r.title||'未命名笔记',Review.scopeName(r.topic)+' · '+r.date,linked)
+       }
+       const scenes={invest:'投资任务',video:'视频选题',inspiration:'灵感收集',media:'创作任务',review:'复盘任务'}
+       if(state?.practice===zone)for(const t of state.tasks){
+         const linked=t.basis?.kind==='knowledge'&&matches(t.basis)
+         if(scenes[t.scene]&&!t.blocked&&(linked||hit(t.title,t.next,t.step,...t.fields)))
+           add('task',t,scenes[t.scene],t.title,t.state+' · '+t.step,linked)
+       }
+       found.sort((a,b)=>Number(b.linked)-Number(a.linked))
+       const partial=results.some(r=>r.status==='rejected')||vault?.bad||notes?.unreadable
+       status.textContent=(found.length?found.length+' 条线索，按来源或关键词匹配':'没有匹配的线索')+
+         (books?.more?' · 读书想法仅显示前 40 条':'')+(partial?' · 部分资料无法读取':'')
+       hits.innerHTML=found.map((r,i)=>`<button type="button" data-hit="${i}" data-type="${r.kind}">
+         <small>${r.label}</small><span><b>${html(r.title)}</b><small>${r.linked?'引用当前版本 · ':''}${html(r.detail)}</small></span>${icon('next',15)}</button>`).join('')
+       hits.onclick=async e=>{
+         const target=e.target.closest('[data-hit]')
+         if(!target||!ready(n)||busy)return
+         const {row:r,kind}=found[Number(target.dataset.hit)]
+         try{
+           guard()
+           if(kind==='knowledge'){
+             return await read(x,r.id,{verify:current=>{
+               if(!ready(n))return false
+               if(!available(current)||current.rev!==r.rev)throw Error('资料已变更，请重新查找。')
+               $('pop').close()
+               return true
+             }})
+           }
+           if(await flushWorkspace()==='saving')throw Error('请等待当前内容保存完成。')
+           if(!ready(n))return
+           if(kind==='task'){
+             await sync({zone})
+             if(!S.tasks.some(t=>t.id===r.id&&t.rev===r.rev&&t.scene===r.scene&&!t.blocked))throw Error('任务已变更，请重新查找。')
+           }
+           if(kind==='note'){
+             const fresh=await api('reviewList',{scene:'review'},zone)
+             if(!fresh.notes.some(t=>t.id===r.id&&t.rev===r.rev&&!t.archived&&t.evidenceCurrent!==false))throw Error('复盘已变更，请重新查找。')
+           }
+           if(!ready(n))return
+           $('pop').close()
+           const {book,version,editionRev,chapter,id,rev}=r
+           if(kind==='book')return await doAction('findBook',JSON.stringify({book,version,editionRev,chapter,id,rev}))
+           await doAction(kind==='task'?'open':'reviewNote',id)
+         }catch(err){if(ready(n))status.textContent=err.message;else if(active())toast(err.message)}
+       }
+     }
+     term.oninput=()=>{seq++;hits.replaceChildren();status.textContent='回车查找当前关键词。'}
+     term.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();search()}}
+     $('fhLookup').onclick=search
+     term.focus();term.select()
+   }
    async function run(a,k){
      if(!active())return
+     if(a==='fhLinks')return links()
      if(a==='fhHome'){
        guard()
        const request=++x.request
