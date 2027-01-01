@@ -222,6 +222,7 @@ function watchDashboard(root,render){
  const quiet=()=>current()&&!document.hidden&&!busy&&!pending&&!backingUp&&!dirty&&!Chat.running()&&
    !document.querySelector('dialog[open]')&&!document.activeElement?.matches('input,textarea,select,[contenteditable=true]')&&
    !$('vaText')?.value&&(!$('vaDesk')||$('vaDesk').dataset.phase==='idle')
+ const badge=FireflyBrief.watch(root,signal,quiet,current)
  function queue(wait){
    clearTimeout(timer)
    if(current()&&!document.hidden)timer=setTimeout(check,wait)
@@ -242,6 +243,7 @@ function watchDashboard(root,render){
        render()
        displayed=next
      }
+     badge?.()
    }catch{/* Leave the last verified dashboard intact and retry on the next wake. */}
    finally{if(id===seq)queue(60000)}
  }

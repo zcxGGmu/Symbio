@@ -1,7 +1,7 @@
 'use strict'
 // A local, read-only snapshot. Source links are checked again before navigation.
 const FireflyBrief=(()=>{
- const tabs={today:'今日概览',focus:'今日重点',changes:'近期变化',links:'关联发现'}
+ const tabs={today:'今日概览',focus:'今日重点',changes:'近期变化',links:'关联发现',alerts:'建议与提醒'}
  const storeKey=(what,zone)=>'symbio.firefly.brief.v1.'+(zone?'practice.':'local.')+what
  function read(what,zone){
    try{return JSON.parse(localStorage.getItem(storeKey(what,zone)))||{}}catch{return {}}
@@ -17,13 +17,23 @@ const FireflyBrief=(()=>{
    d.setUTCDate(d.getUTCDate()+n)
    return d.toISOString().slice(0,10)
  }
- function snapshot(s){
+ const types={risk:'风险提醒',opportunity:'机会发现',judgment:'判断复查',goal:'目标提醒',pattern:'工作改进'}
+ function preferences(zone){
+   return {mode:'balanced',from:'22:00',to:'08:00',cap:2,hours:24,off:[],excluded:[],hold:{},...read('settings',zone)}
+ }
+ function scopedState(s,p){
+   const ok=t=>!p.excluded.includes(t.scene)
+   return {...s,tasks:s.tasks.filter(ok),memories:s.memories.filter(ok),patterns:s.patterns.filter(ok)}
+ }
+ function snapshot(state){
+   const prefs=preferences(state.practice),s=scopedState(state,prefs)
    const today=s.today,yesterday=shift(today,-1),tasks=s.tasks.filter(t=>!t.blocked)
    const active=tasks.filter(progress).sort(byDue)
    const due=active.filter(t=>t.due&&t.due<=today)
    const recent=tasks.filter(t=>dayOf(t)>=yesterday&&dayOf(t)<=today).sort((a,b)=>b.at.localeCompare(a.at))
-   const x={s,today,yesterday,tasks,active,due,recent,reviews:FireflyMemory.dueCount(s)}
+   const x={s,today,yesterday,tasks,active,due,recent,reviews:FireflyMemory.dueCount(s),prefs}
    x.ranks=rank(x)
+   x.alerts=suggestions(x)
    return x
  }
  const token=t=>t.id+'.'+t.rev
@@ -142,6 +152,127 @@ const FireflyBrief=(()=>{
    <h2>${due.length?'有 '+due.length+' 项任务需要留意':'今天没有到期压力'}</h2>
    <span>从 ${yesterday.slice(5)} 至今，${recent.length} 项任务有更新。按最近修改时间统计。</span></header>`
  }
+ function suggestions({s,tasks,due,today,prefs}){
+   const out=[]
+   function add(type,source,why,refs=[]){
+     const topic=type+'.'+source.id,key=topic+'.'+source.rev
+     if(prefs.off.includes(type)||prefs.hold[key]>=today)return
+     out.push({type,key,topic,source,why,refs})
+   }
+   for(const t of due)add('risk',t,dueText(t,today)+' · '+t.state)
+   for(const t of tasks)if(t.state==='待验收'&&!t.proof&&!due.includes(t))add('risk',t,'待验收，尚未写下核验依据。')
+   for(const m of s.memories.filter(m=>m.active)){
+     const same=tasks.filter(t=>relevant(t,m))
+     if(m.kind==='目标'&&dayOf(m)<=shift(today,-14)&&!same.some(t=>dayOf(t)>shift(today,-14))){
+       add('goal',m,'近 14 天未找到同范围的引用或标题匹配更新。可以核对目标，或为它安排时间。',same.slice(0,1))
+     }
+     if(m.kind==='判断'){
+       const votes=s.votes.filter(v=>v.memory===m.id&&v.version===m.rev&&v.result==='有误')
+       const refs=tasks.filter(t=>t.scene===m.scene&&votes.some(v=>v.task===t.id&&v.taskRev===t.rev))
+       if(refs.length)add('judgment',m,'关联任务有「有误」反馈，请对照原判断复查。',refs)
+     }
+     for(const tag of (m.tags||'').split(/[\s,，、]+/).filter(k=>k.length>=2)){
+       const hits=tasks.filter(t=>t.title.toLowerCase().includes(tag.toLowerCase()))
+       if(new Set(hits.map(t=>t.scene)).size>=2){
+         add('opportunity',m,'不同场景的任务标题都含有标签「'+tag+'」，可以一起核对。',hits)
+         break
+       }
+     }
+   }
+   for(const p of s.patterns){
+     const rows=tasks.filter(t=>p.sources.some(r=>r.id===t.id&&r.rev===t.rev))
+     if(rows.length>=2)add('pattern',rows[0],rows.length+' 项任务出现「'+p.topic+'」。可比较修订方式。',rows.slice(1))
+   }
+   return out
+ }
+ function alertPanel(x){
+   const p=x.prefs
+   const checks=(entries,list,key)=>Object.entries(entries).map(([k,v])=>`<label><input type="checkbox" data-${key}="${html(k)}" ${list.includes(k)?'':'checked'}>${html(v.name||v)}</label>`).join('')
+   const control=(key,label,attrs)=>`<label>${label}<input id="fb-${key}" value="${html(p[key])}" ${attrs}></label>`
+   const modes={quiet:'安静 · 仅主动查看',balanced:'平衡 · 首页提示数量',active:'主动 · 空闲时在首页提醒'}
+   const entry=a=>`<article class="fb-rank"><small>${types[a.type]}</small>
+     ${a.source.topic?button('reference',html(a.source.topic)+' ↗',a.source.id):row(a.source,a.source.state,'打开任务')}
+     <p>${html(a.why)}</p>${a.refs.map(t=>row(t,t.state,'核对记录')).join('')}
+     <div class="fb-tools">${button('hold','明天再看',a.key)}${button('ignore','忽略此版本',a.key)}${button('off','关闭'+types[a.type],a.type)}</div></article>`
+   return `<details id="fbSettings"><summary>提醒设置　·　${modes[p.mode]}　↘</summary>
+     <div class="fb-tools fb-access"><select id="fbMode" aria-label="主动程度">${Object.entries(modes).map(([k,v])=>`<option value="${k}" ${k===p.mode?'selected':''}>${v}</option>`).join('')}</select>
+       ${control('from','免打扰开始','type="time"')}${control('to','结束','type="time"')}</div>
+     <div class="fb-tools">${control('cap','每天最多提醒几次','type="number" min="1" max="10"')}
+       ${control('hours','同一话题间隔（小时）','type="number" min="1" max="168"')}</div>
+     <small>开始和结束相同表示全天允许。主动模式只在首页空闲时显示文字，不调用模型或麦克风。</small>
+     ${heading('允许参与简报的任务与记忆场景')}<div class="fb-tools fb-access">${checks(x.s.scenes,p.excluded,'scene-opt')}</div>
+     ${heading('允许的建议类型')}<div class="fb-tools fb-access">${checks(types,p.off,'type-opt')}</div>
+     <div class="fb-tools">${button('settings','确认保存设置')}${button('reset','恢复暂缓与忽略的建议')}</div></details>
+     ${heading('值得关注',x.alerts.length+' 条')}
+     ${x.alerts.map(entry).join('')||empty('当前范围内没有待提醒的建议。')}`
+ }
+ function saveSettings(root,x,action,key){
+   const p=preferences(x.s.practice)
+   if(action==='settings'){
+     const excluded=selector=>[...root.querySelectorAll('[data-'+selector+']:not(:checked)')].map(c=>c.getAttribute('data-'+selector))
+     for(const k of ['from','to','cap','hours']){
+       const input=$('fb-'+k)
+       if(!input.value||!input.checkValidity())throw Error('请核对免打扰时段、每日次数（1–10）和话题间隔（1–168 小时）。')
+       p[k]=input.type==='number'?Number(input.value):input.value
+     }
+     p.mode=$('fbMode').value;p.excluded=excluded('scene-opt');p.off=excluded('type-opt')
+   }else if(action==='reset')p.hold={}
+   else if(action==='off')p.off=[...new Set([...p.off,key])]
+   else p.hold[key]=action==='hold'?x.today:'9999-12-31'
+   write('settings',x.s.practice,p)
+   window.dispatchEvent(new Event('firefly-settings'))
+ }
+ function silent(p,now){
+   const time=now.toTimeString().slice(0,5)
+   return p.from<=p.to?time>=p.from&&time<p.to:time>=p.from||time<p.to
+ }
+ // This lives only as long as the current home view. No OS notifications or voice session.
+ function watch(root,signal,quiet,current){
+   const entry=root.querySelector('.fb-entry')
+   if(!entry||!current())return
+   let last=Date.now(),timer,shown=false
+   const clear=()=>{$('fbNudge')?.remove();clearTimeout(timer)}
+   function badge(){
+     if(!current())return
+     const p=preferences(practice)
+     const n=p.mode==='quiet'||silent(p,new Date())?0:snapshot(S).alerts.length
+     entry.dataset.count=n||''
+     entry.title=n?'有 '+n+' 条建议待查看':'打开每日简报'
+   }
+   function prompt(){
+     if(!current()||!quiet()||!document.hasFocus()||shown||Date.now()-last>120000)return
+     const x=snapshot(S),p=x.prefs,now=new Date()
+     if(p.mode!=='active'||silent(p,now)||x.today!==dateOf(now.getTime()*1000))return
+     const log=read('reminders',practice),count=log.day===x.today?log.count:0
+     const a=x.alerts.find(a=>now-(log.sent?.[a.topic]||0)>=p.hours*3600000)
+     if(!a||count>=p.cap)return
+     try{write('reminders',practice,{day:x.today,count:count+1,sent:{...log.sent,[a.topic]:now.getTime()}})}catch{return}
+     shown=true
+     const tip=document.createElement('aside')
+     tip.id='fbNudge';tip.setAttribute('role','status')
+     tip.innerHTML=`<strong>${types[a.type]}</strong><span>${html(a.why)}</span>${button('view','查看依据')+button('hold','明天再看')+button('hide','关闭')}`
+     tip.onclick=e=>{
+       const action=e.target.closest('button')?.dataset.fb
+       if(!action||!current())return
+       clear()
+       if(action==='view')Home.openBrief('alerts')
+       if(action==='hold')saveSettings(root,x,action,a.key)
+     }
+     root.append(tip)
+     timer=setTimeout(clear,18000)
+   }
+   function wake(e){
+     if(e?.target instanceof Element&&e.target.closest('#fbNudge'))return
+     clear();last=Date.now()
+     if(e?.type!=='blur'&&current()&&preferences(practice).mode==='active')timer=setTimeout(prompt,8500)
+   }
+   for(const event of ['pointerdown','keydown','focusin','visibilitychange','close'])document.addEventListener(event,wake,{capture:true,signal})
+   for(const event of ['focus','blur'])window.addEventListener(event,wake,{signal})
+   for(const event of ['firefly-settings','storage'])window.addEventListener(event,e=>{badge();wake(e)},{signal})
+   signal.addEventListener('abort',clear)
+   badge();wake()
+   return badge
+ }
  const catalogs={book:'读书想法',vault:'知识资料',note:'复盘笔记'}
  const available=r=>!r.trashed&&!r.pending&&!['已忽略','已撤回'].includes(r.state)
  const usableNote=r=>!r.archived&&r.evidenceCurrent!==false
@@ -223,7 +354,7 @@ const FireflyBrief=(()=>{
    const valid=()=>root.isConnected&&dialog.open&&view==='home'&&!scene&&practice===zone&&localSource()===source
    const close=()=>dialog.close()
    function render(message=''){
-     const content={today:overview,changes,focus,links}
+     const content={today:overview,changes,focus,links,alerts:alertPanel}
      root.innerHTML=banner(x)+`<nav>${Object.entries(tabs).map(([k,v])=>button('tab',v,k,'aria-pressed="'+(tab===k)+'"')).join('')}
        ${button('refresh',icon('refresh',15)+' 刷新')}</nav><div id="fbStatus" role="status">${html(message)}</div>`+content[tab](x)
    }
@@ -244,6 +375,10 @@ const FireflyBrief=(()=>{
      if(action==='due')return $('fbDue').scrollIntoView({block:'nearest'})
      if(['pin','later','up','down','yes','no'].includes(action)){
        adjust(x,action,key);render();return
+     }
+     if(['settings','reset','hold','ignore','off'].includes(action)){
+       saveSettings(root,x,action,key)
+       return load(action==='settings'?'设置已保存。':'已更新建议，可在提醒设置中恢复。')
      }
      if(action==='term'){$('fbQuery').value=key;$('fbQuery').focus();x.link=null;$('fbHits').replaceChildren();return}
      if(action==='lookup'){
@@ -311,5 +446,5 @@ const FireflyBrief=(()=>{
    if(source)root.innerHTML=empty('当前连接了正式工作台。简报只读取语音版本机库。')+button('local','打开语音版本机库')
    else{root.textContent='正在核对本机记录…';run('refresh')}
  }
- return {mount}
+ return {mount,watch}
 })()
