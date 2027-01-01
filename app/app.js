@@ -267,6 +267,7 @@ function memoryForm(m={},mode='new',{stay=false}={}){
  const preset=m.scene||scene
  const src=m.sources||[]
  modal(`<div class="stack"><h2>${revision?'修订并重新送审':'记录一条长期记忆'}</h2>
+ ${mode==='voice'?'<p>已结束对话。这里只带入本次输入，请核对场景与内容，补充例外后再提交。批准后可在对应范围内匹配起草。</p>':''}
  ${m.raw?`<details><summary>${m.rawLabel?html(m.rawLabel):mode==='chat'?'对话原文':mode==='note'?'笔记原文':'DSH 复盘初稿'} · 核对后再提交</summary><pre>${html(m.raw)}</pre></details>`:''}
  ${src.length?`<div class="tip">依据　${src.map((p,i)=>html(m.sourceTitles?.[i]||getTask(p.id)?.title||p.id)+' v'+p.rev).join('、')}</div>`:''}
  <div class="duo">${revision||src.length||mode==='chat'||mode==='note'||m.basis?`<label>场景<p>${sc(preset)}</p></label>`:sceneInput('mscene',preset)}${select('kind','类别',S.kinds,m.kind||'经验')}</div>
@@ -276,7 +277,7 @@ function memoryForm(m={},mode='new',{stay=false}={}){
  ${field('mex','例外、适用条件或反证',m.except,2,'什么情况应当忽略或推翻？','text',170)}
  ${field('mev','来源或个人依据'+(src.length?'（可选）':''),m.evidence,2,'凭什么采纳这条信息？','text',320)}
  <div class="duo">${field('mtags','匹配词',m.tags,0,'用空格或逗号分隔','text',100)}${field('mdate','复查日 · 留空长期有效',m.until===undefined?plusDays(90):m.until,0,'','date')}</div>
- <div class="checks"><label><input id="mpin" type="checkbox" ${m.pin||(!revision&&m.kind==='目标')?'checked':''}>常驻，优先参与适用范围内的匹配</label></div>
+ <div class="checks"><label><input id="mpin" type="checkbox" ${(m.pin??(!revision&&m.kind==='目标'))?'checked':''}>常驻，优先参与适用范围内的匹配</label></div>
  ${revision?field('mnote','本次修订的原因','',2,'记录错误、例外或续期依据','text',260):''}
  ${revision&&m.decisionReview&&m.effective==='来源待核'?'<p>请从决策复盘重新核对并提炼。</p>':revision&&m.basis&&m.effective==='来源待核'?'<p>依据已变化，请从现版原文另行提炼。</p>':revision&&m.effective==='来源待核'?'<div class="checks"><label><input type="checkbox" id="rebase">已核对当前来源任务，同意重新绑定它们的已验收版本</label></div>':''}
  <small>提交后等待你批准。修订将立即暂停旧版，历史可追溯。</small></div>`,'提交候选',async()=>{

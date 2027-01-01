@@ -199,6 +199,20 @@ function actionOf(message,hasItem){
  if(/为什么(提醒|找|这么|是|会|你)?|哪[些两几二个项条次份]|什么依据|证据|根据什么|看一下|是什么问题|哪两个|^原因|^(好[的呀啊吧嘞]?|嗯嗯?|行|可以[呀啊]?|要|想|说吧|是的|听听|你说|看看)$/.test(k))return 'why'
  return 'ask'
 }
+// Resolve only explicit memory commands locally, before any model history or speech.
+function memoryCommand(text){
+ if(!document.documentElement.hasAttribute('data-helix'))return
+ const phrase=text.replace(/\s+/gu,'').replace(/[。！？，.!?,]+$/u,'').replace(/^(?:请)?(?:帮我|给我)?/,'')
+ if(/^(?:打开|看看|查看|进入)(?:我的)?(?:长期记忆|个人记忆|记忆库)$/.test(phrase))return {}
+ if(/^(?:(?:打开|看看|查看)(?:我的)?(?:记忆提醒|回看安排|记忆回看)|今天有什么记忆要回看)$/.test(phrase))return {scheduled:true}
+ const match=text.match(/^(?:请\s*)?(?:帮我\s*)?(?:记住|记下)[，,：:\s]*(?:我的?)?(长期目标|目标|个人偏好|偏好|在研问题|判断)(?:是|为|[，,：:\s]|$)[，,：:\s]*(.*)$/u)
+ if(!match)return
+ const [,name,note]=match
+ const kind=name.endsWith('偏好')?'偏好':name==='判断'?'判断':'目标'
+ return {draft:{scene:'review',scope:name==='在研问题'?'knowledge':'',kind,pin:false,
+   topic:Array.from(note).slice(0,40).join(''),rule:note.length<=250?note:'',
+   raw:note,rawLabel:'本次输入',evidence:'本人在流萤对话中提出'}}
+}
 async function answer(raw,authorizeScope=null){
  const s=session, text=String(raw).trim().slice(0,280)
  if(!s?.ready||!text)return
@@ -217,6 +231,23 @@ async function answer(raw,authorizeScope=null){
  const disabled=()=>end(S?.hubAccess==='readonly'?'本区仅供查看项目进度 · 麦克风关闭':'本区未开启个人中枢 · 麦克风关闭',true)
  const repeatBrief=s.hubBrief&&actionOf(text,false)==='repeat'
  s.hubBrief=false
+ const memory=memoryCommand(text)
+ if(memory){
+   if(desk.source)return end('当前连接其他工作台，请先切回本机库再管理记忆。',true)
+   if(!desk.current()||s.zone!==practice||document.hidden||document.querySelector('dialog[open]'))
+     return end('请返回当前资料区的首页。',true)
+   end('请在本机核对记忆 · 麦克风关闭',true)
+   if(memory.draft)return memoryForm(memory.draft,'voice')
+   const owner=desk
+   try{
+     const state=await api('state',{},s.zone)
+     if(desk!==owner||!owner.current()||owner.source||practice!==s.zone||state.practice!==s.zone||
+       session||document.hidden||document.querySelector('dialog[open]')||$('vaText')?.value)return
+     S=state;applySceneOrder()
+     return FireflyMemory.open('',!!memory.scheduled)
+   }catch{toast('读取记忆失败，请从个人空间重试。')}
+   return
+ }
  if(/^(?:打开|查看|看看|进入|显示)?(?:我的)?(?:待处理中心|项目待办|项目变化|重排建议|待确认事项|项目提醒)$/.test(words)||
     /^(?:为什么这个项目还不能完成|这个项目卡在哪儿?|哪些项目需要复核|查看今天的变化)$/.test(words)){
    if(unavailable()&&!(document.documentElement.hasAttribute('data-helix')&&words.endsWith('待处理中心')))return disabled()

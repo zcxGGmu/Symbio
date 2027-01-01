@@ -41,7 +41,9 @@ async function run(){
    }).observe(document.getElementById('notice'),{childList:true}))
    localStorage.setItem('symbio.interface.v1','helix')
    localStorage.setItem('symbio.voice.still','1')
-   window.webkit={messageHandlers:{voice:{postMessage({id,op}){
+   window.bridgeCalls=[]
+   window.webkit={messageHandlers:{voice:{postMessage({id,op,text}){
+     window.bridgeCalls.push({op,text})
      queueMicrotask(()=>{
        if(op==='begin')VoiceA.signal(id,'ready',{mic:false,aec:false})
        if(op==='speak')VoiceA.signal(id,'playing',true)
@@ -198,6 +200,36 @@ async function run(){
    assert.equal(await page.evaluate(()=>voiceBefore===$('vaDesk')),true)
    console.log('OK: dashboard refresh defers during typing and keeps the live stage and task filter')
    const ask=async text=>{await page.fill('#vaText',text);await page.press('#vaText','Enter')}
+   const start=calls.length
+   await page.evaluate(()=>{window.bridgeCalls=[]})
+   await ask('请帮我记住我的偏好：读书时先让我说完自己的想法。')
+   await wait('#mrule')
+   assert.equal(await page.inputValue('#kind'),'偏好')
+   assert.equal(await page.inputValue('#mrule'),'读书时先让我说完自己的想法。')
+   await wait('#vaDesk[data-phase=idle]')
+   await click('#cancel')
+   assert.equal(calls.slice(start).includes('propose'),false)
+   await ask('记住我的在研问题是潮汐如何改变湿地生态？')
+   await wait('#mtopic')
+   assert.equal(await page.inputValue('#memScope'),'knowledge')
+   assert.equal(await page.isChecked('#mpin'),false)
+   await page.fill('#mex','不同时段不能直接比较。')
+   await shot('memory-draft')
+   await click('#ok')
+   await wait('#fmDetail:has-text("潮汐如何改变湿地生态") [data-act=approve]')
+   await back()
+   await ask('打开个人记忆')
+   await wait('#fmSchedule[aria-pressed=false]')
+   await back()
+   await ask('查看记忆提醒')
+   await wait('#fmSchedule[aria-pressed=true]')
+   assert.equal(calls.slice(start).filter(o=>o==='propose').length,1)
+   assert.ok(!calls.slice(start).some(o=>['decide','voicePreview','voiceSend','voiceIdeas','aiPanelSend'].includes(o)))
+   const bridge=await page.evaluate(()=>window.bridgeCalls)
+   assert.ok(bridge.filter(b=>b.op==='end').length>=4)
+   assert.ok(!bridge.some(b=>['ask','speak'].includes(b.op)))
+   await back()
+   console.log('OK: explicit memory commands close voice, no speech or model calls, optional draft saves only a candidate')
    const ideas=()=>calls.filter(o=>o==='voiceIdeas').length
    await page.evaluate(async()=>{
      const {items:[item]}=await api('bookLibrary',{scene:'read'})
