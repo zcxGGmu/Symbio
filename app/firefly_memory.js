@@ -80,8 +80,10 @@ const FireflyMemory=(()=>{
      ${ready?`<p>${prompt}</p><button data-review="done">已回看</button>${!m.until||m.until>S.today?'<button data-review="later">明天再看</button>':''}`:''}
      <small role="status"></small></div>`
  }
- function open(selected='',scheduled=false){
-   const ms=scoped(S.memories),zone=practice
+ function open(selected='',scheduled=false,filterScene=selected&&$('fmScene')?.value||''){
+   // Filtering personal memory must not navigate into a workspace widget.
+   if(selected&&getMemory(selected)?.scene!==filterScene)filterScene=''
+   const ms=S.memories.filter(m=>!filterScene||m.scene===filterScene),zone=practice
    let group=0,key=selected,shown,plan
    const plans=new Map(ms.map(m=>[m.id,schedule(m,zone)]).filter(([,p])=>p))
    const pool=scheduled?ms.filter(m=>plans.has(m.id)):ms
@@ -93,7 +95,7 @@ const FireflyMemory=(()=>{
      </header>
      <div class="fm-groups">${groups.map(([label,symbol],i)=>`<button data-group="${i}" aria-pressed="${!i}">${icon(symbol)}${label}<b>${i?pool.filter(m=>category(m)===i).length:pool.length}</b></button>`).join('')}</div>
      <div class="fm-filter"><input id="find" type="search" placeholder="搜索主题、内容、匹配词或来源" aria-label="搜索记忆">
-       <select id="fmScene" aria-label="场景">${['',...Object.keys(S.scenes)].map(s=>`<option value="${s}" ${s===scene?'selected':''}>${html(sc(s))}</option>`).join('')}</select>
+       <select id="fmScene" aria-label="场景">${['',...Object.keys(S.scenes)].map(s=>`<option value="${s}" ${s===filterScene?'selected':''}>${html(sc(s))}</option>`).join('')}</select>
        <select id="kindsel" aria-label="类别">${options(['全部类别',...S.kinds])}</select>
        <select id="eff" aria-label="状态">${options(['全部状态','候选','有效','自动暂停','已到期','来源待核','停用','驳回'])}</select>
      </div>
@@ -112,7 +114,8 @@ const FireflyMemory=(()=>{
        <small>${scheduled?(ready.has(m.id)?'待回看':'下次 · '+plans.get(m.id).next):html(m.rule)}</small></button>`).join('')||
        `<div class="fm-empty">${icon('rules',30)}<p>${ms.length?'没有匹配的记忆':'还没有记忆'}</p>${ms.length?'<button data-clear>清除筛选</button>':''}</div>`
      focus(rows.find(m=>m.id===key)||rows[0])
-     list.querySelector('[aria-current=true]')?.scrollIntoView({block:'nearest'})
+     const current=list.querySelector('[aria-current=true]')
+     if(current)list.scrollTop+=current.getBoundingClientRect().top-list.getBoundingClientRect().top
    }
    function focus(m){
      shown=m;plan=plans.get(m?.id)
@@ -183,7 +186,7 @@ const FireflyMemory=(()=>{
          else localStorage.removeItem(name)
        }catch{throw Error('本机无法保存回看安排，请检查存储设置。')}
        S=fresh;applySceneOrder()
-       open(scheduled&&action==='done'?'':m.id,scheduled)
+       open(scheduled&&action==='done'?'':m.id,scheduled,filterScene)
        toast(next?'下次回看 · '+next:action==='done'?'已完成回看，记忆内容保持不变。':'已取消回看安排。')
      }
      if(action==='set'){
@@ -216,10 +219,10 @@ const FireflyMemory=(()=>{
      const b=e.target.closest('button')
      if(!b||zone!==practice)return
      if(b.dataset.review||b.dataset.signal)return change(b)
-     if(b.id==='fmSchedule')return open('',!scheduled)
+     if(b.id==='fmSchedule')return open('',!scheduled,filterScene)
      if(b.hasAttribute('data-fm-new')){
        const research=group===2
-       memoryForm({kind:['经验','目标','目标','偏好','判断'][group],scene:research?'review':scene||'review',scope:research?'knowledge':''})
+       memoryForm({kind:['经验','目标','目标','偏好','判断'][group],scene:research?'review':filterScene||'review',scope:research?'knowledge':''})
        if(research)$('mtopic').placeholder='在研问题将作为「个人复盘 · 知识收集」的目标保存'
      }
      if(b.dataset.mem)focus(ms.find(m=>m.id===b.dataset.mem))
@@ -233,11 +236,11 @@ const FireflyMemory=(()=>{
    }
    $('find').oninput=render
    $('eff').onchange=$('kindsel').onchange=render
-   $('fmScene').onchange=()=>{scene=$('fmScene').value;open('',scheduled)}
+   $('fmScene').onchange=()=>open('',scheduled,$('fmScene').value)
    render()
  }
  globalThis.addEventListener?.('symbio-interface',()=>{
-   if(typeof view!=='undefined'&&view==='rules'&&!!$('fmDesk')!==document.documentElement.hasAttribute('data-helix'))rules()
+   if(typeof view!=='undefined'&&view==='rules'&&!scene&&!!$('fmDesk')!==document.documentElement.hasAttribute('data-helix'))rules()
  })
  return {open,dueCount,prefix}
 })()

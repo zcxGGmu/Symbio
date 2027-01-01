@@ -286,13 +286,17 @@ function memoryForm(m={},mode='new',{stay=false}={}){
    const result=revision?await api('decide',{...data,...ptr(m),status:'候选',note:val('mnote'),rebase:$('rebase')?.checked})
      :await api('propose',{...data,...(mode==='task'?{task:src[0].id,rev:src[0].rev}:{sources:src,decisionReview:m.decisionReview,pattern:m.pattern,observationRevision:m.observationRevision})})
    await sync()
-   if(!stay&&!BookDesk.active()){dirty=false;scene=data.scene;rules(result.id)}
+   if(!stay&&!BookDesk.active()){
+     dirty=false
+     if(scene||!document.documentElement.hasAttribute('data-helix'))scene=data.scene
+     rules(result.id)
+   }
    toast('已保存候选，批准后才会用于起草')
  })
  if($('mscene'))$('mscene').onchange=()=>$('scopeSlot').hidden=val('mscene')!=='review'
 }
 function rules(selected=''){
- if(typeof FireflyMemory!=='undefined'&&document.documentElement.hasAttribute('data-helix'))return FireflyMemory.open(selected)
+ if(!scene&&typeof FireflyMemory!=='undefined'&&document.documentElement.hasAttribute('data-helix'))return FireflyMemory.open(selected)
  const ms=scoped(S.memories)
  setMain(heading('长期记忆','有来源，可修订，可撤回',button('addmem','＋ 记录记忆','','primary'))+scopeBar()+
  `<section class="panel"><div class="line"><h2>${sc(scene)}　${tag(ms.filter(m=>m.active).length+' 条生效')}</h2><small>先按场景隔离，再综合关键词、常驻设置和已验收反馈，最多引用 5 条</small></div>
