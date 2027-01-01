@@ -36,7 +36,7 @@ class LocalCards(Tools):
                  patch('voice.research.run', side_effect=[dict(rows=[hit], checked='2026-12-30'),
                        dict(hit, summary='模拟资料显示，新生产线进入了试产阶段。')]):
                 return super().handle(data)
-        if data['op'] not in ('voiceWorkspace', 'voicePlan', 'voiceTaskPreview', 'voiceTaskSave') or not (data.get('practice') is True or data.get('source')):
+        if data['op'] not in ('voiceWorkspace', 'voicePlan', 'voiceIdeas', 'voiceTaskPreview', 'voiceTaskSave') or not (data.get('practice') is True or data.get('source')):
             raise ValueError('仅可查询练习区。')
         return super().handle(data)
 

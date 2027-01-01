@@ -2,6 +2,7 @@
 from contextlib import closing, contextmanager
 import hashlib
 import json
+import re
 import sqlite3
 
 import desk
@@ -161,6 +162,49 @@ def collect(scene, query, zone, journal):
     return tasks[:1]+extra[:2]+pending[:1]+tasks[1:]+extra[2:]+pending[1:]
 
 
+def reading_ideas(zone, journal):
+    """Explicit local comparison. Ordinary scene, plan and model requests never call this."""
+    from books import library
+    from itertools import islice
+    with library._database(dict(scene='read', practice=zone)) as db:
+        marks = [dict(m) for m in islice(library._thoughts(db), 3)]
+    # Only compare independent active task titles. A common phrase is a clue, not proof of duplication.
+    titles = sorted((t['scene'], t['title'], t['id'], t['rev']) for t in journal.tasks.values()
+                    if t['scene'] in ('inspiration', 'video') and t['state'] in desk.STATES[:3]
+                    and independent(t) and not journal.problem(t))
+    def phrases(text):
+        return {word[i:i+4] for word in re.findall(r'[\w]{4,}', text.casefold()) for i in range(len(word)-3)}
+    indexed = [(scene, title, phrases(title)) for scene, title, _, _ in titles]
+    rows = []
+    for m in marks:
+        text = short(m['thought'], 180)
+        terms = phrases(text)
+        matches = []
+        for scene in ('inspiration', 'video'):
+            best = max(((len(terms & keys), title) for target,title,keys in indexed if target == scene),
+                       default=(0, ''))
+            if best[0]:
+                matches.append(dict(scene=scene, title=short(best[1], 50)))
+        contrast = re.search('对照|比较|对比|差异|前后|变化|区别|两种|反差', text)
+        visual = re.search('镜头|拍摄|画面|特写|照片|影像|场景|演示|图解|实验', text)
+        question = re.search('为什么|如何|怎么|能否|是否|[？?]', text)
+        if contrast:
+            angle, reason = '对照短片', '有可比较的变化。用同一视角展示两种情况，再解释差异。'
+        elif visual:
+            angle, reason = '现场演示', '有具体画面线索。先展示结果，再拆解过程。'
+        elif question:
+            angle, reason = '问题解说', '有明确提问。用问题开场，补充一个可核实的例子。'
+        else:
+            angle, reason = '保留灵感', '缺少明确问题或画面线索，先补一个能拍出来的例子。'
+        duplicate = any(r['scene']=='video' for r in matches)
+        score = 2*bool(visual)+2*bool(contrast)+bool(question)
+        rows.append(dict(title=short(m['title'], 64), edition=short(m['edition'], 32), chapter=m['chapter'],
+                         thought=text, angle=angle, reason=reason, matches=matches,
+                         priority='先核对已有视频' if duplicate else '可试拍' if score>=2 else '待补充'))
+    revision = hashlib.sha256(json.dumps([zone, marks, titles], sort_keys=True).encode()).hexdigest()
+    return dict(rows=rows, revision=revision)
+
+
 def snapshot(data, zone):
     return snapshots([data], zone)[0]
 
@@ -173,6 +217,8 @@ def snapshots(queries, zone, *, before_read=None):
         try:
             desk.check(not desk.DATA.is_symlink() and not desk.root().is_symlink(), '资料区路径异常。')
             journal = None if all(q.get('scene') == 'knowledge' for q in queries) else load_journal()
+            if queries == [dict(scene='read', ideas=True)]:
+                return [reading_ideas(zone, journal)]
             if len(queries) == 1 and queries[0].get('study') is True:
                 from . import study
                 return [study.local(queries[0], zone)]

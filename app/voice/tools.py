@@ -96,6 +96,15 @@ class Tools:
             if op == 'voicePlan':
                 return flows.execute(data.get('plan'), data, self.source, cancel, self.forecast(data),
                                      progress=plan_progress)
+            if op == 'voiceIdeas':
+                if data.get('confirmed') is not True:
+                    raise ValueError('请先核对阅读想法的使用范围。')
+                card, = scenes.cards([dict(scene='read', ideas=True)], data, self.source)
+                if cancel.is_set():
+                    raise ValueError('整理已取消。')
+                if 'revision' in data and data['revision'] != card['revision']:
+                    raise ValueError('读书想法或关联任务已变化，请重新整理。')
+                return card
             if op == 'voiceWorkspace':
                 query = dict(scene=data.get('scene'), query=data.get('query', ''))
                 return scenes.cards([query], data, self.source)[0]

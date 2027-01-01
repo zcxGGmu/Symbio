@@ -213,7 +213,7 @@ class Local(BaseHTTPRequestHandler):
                 if not source:raise ValueError('当前工作台没有连接已有资料。')
                 result=source.read(data)
             elif hasattr(self.server,'voice_tools') and data['op'] in (
-                    'voicePlan','voiceWorkspace','voiceWeather','voiceCancel','voiceModels','voicePreview','voiceSend','voiceProgress',
+                    'voicePlan','voiceWorkspace','voiceIdeas','voiceWeather','voiceCancel','voiceModels','voicePreview','voiceSend','voiceProgress',
                     'voiceSearch','voiceRead','voiceStudyPreview','voiceStudyRun','voiceTaskPreview','voiceTaskSave'):
                 result=self.server.voice_tools.handle(data)
             elif data['op']=='nativeOpen':result=native_host.open_frame(data,'http://'+self.origin())

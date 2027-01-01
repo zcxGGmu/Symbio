@@ -45,6 +45,58 @@ class SceneTest(unittest.TestCase):
         self.assertFalse(snapshot(dict(scene='read'), False)['rows'])
         self.assertEqual(desk.root(), desk.DATA)
 
+    def test_idea_comparison_is_explicit_scoped_and_revalidated(self):
+        from voice.tools import Tools
+        from voice.test_source import Source, select
+        tool = Tools()
+        def request(**args):
+            return tool.handle(dict(dict(request='c'*32, practice=True, op='voiceIdeas', confirmed=True), **args))
+        with self.assertRaisesRegex(ValueError, '先核对'):
+            request(confirmed=False)
+        self.assertFalse(request()['rows'])
+        self.assertFalse(desk.DATA.exists())
+        def seed(zone):
+            def book(op, **kw):
+                return desk.action(dict(op='book'+op, practice=zone, scene='read', **kw))
+            src = dict(title='潮线', edition='初稿', format='md', synthetic=True,
+                       text='私人原文甲。\n私人原文乙。\n私人原文丙。\n私人原文丁。')
+            item = book('Import', **src, confirmation=book('ImportPreview', **src)['confirmation'])['item']
+            key = dict(book=item['book'], version=item['version'], chapter='c1')
+            opened = book('Open', **key)
+            for i, thought in enumerate(['旧想法', '留作以后', '为什么潮水会上升？', '定点镜头对照潮位变化']):
+                book('MarkSave', **key, editionRev=1, rev=0, revision=opened['revision'],
+                     anchors=[opened['paragraphs'][i]['anchor']], kind='highlight', thought=thought)
+        seed(True)
+        first = request()
+        self.assertEqual([r['angle'] for r in first['rows']], ['对照短片','问题解说','保留灵感'])
+        self.assertEqual(first['rows'][0]['priority'], '可试拍')
+        self.assertNotIn('私人原文', str(first))
+        self.assertNotIn('旧想法', str(first))
+        self.assertNotIn('定点镜头', str(request(op='voiceWorkspace', scene='read', ideas=True)))
+        self.assertFalse(request(practice=False)['rows'])
+        for scene in ('inspiration','video'):
+            desk.action(dict(op='save', scene=scene, practice=True, title='定点镜头练习', step=desk.SCENES[scene]['steps'][0],
+                             state='进行中', fields=['私人任务材料','','','']))
+        with self.assertRaisesRegex(ValueError, '已变化'):
+            request(revision=first['revision'])
+        result = request()
+        self.assertEqual(result['rows'][0]['priority'], '先核对已有视频')
+        self.assertEqual(len(result['rows'][0]['matches']), 2)
+        self.assertNotIn('私人任务材料', str(result))
+        self.assertEqual(request(revision=result['revision']), result)
+        root = desk.DATA.parent/'本地资料'
+        with patch.object(desk, 'DATA', root):
+            seed(False)
+        source = Source()
+        tool = Tools(source)
+        key = select(source, root)
+        formal = request(practice=False, source=key)
+        self.assertTrue(formal['linked'])
+        self.assertEqual(formal['rows'], first['rows'])
+        select(source, root)
+        with self.assertRaisesRegex(ValueError, '已变化'):
+            request(practice=False, source=key, revision=formal['revision'])
+
     def test_boards_notebook_and_studio_are_progress_not_private_bodies(self):
         from test_studio_content import write, TOPIC, confirm
         from test_board import read, write as save_board
