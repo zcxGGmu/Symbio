@@ -282,15 +282,16 @@ function memoryForm(m={},mode='new',{stay=false}={}){
  <small>提交后等待你批准。修订将立即暂停旧版，历史可追溯。</small></div>`,'提交候选',async()=>{
    if(!val('mtopic'))throw Error('请填写主题。')
    const data={basis:m.basis,scope:$('memScope')?.value||m.scope,scene:$('mscene')?val('mscene'):preset,topic:val('mtopic'),rule:val('mrule'),except:val('mex'),tags:val('mtags'),evidence:val('mev'),pin:$('mpin').checked,until:val('mdate'),kind:val('kind')}
-   if(revision)await api('decide',{...data,...ptr(m),status:'候选',note:val('mnote'),rebase:$('rebase')?.checked})
-   else await api('propose',{...data,...(mode==='task'?{task:src[0].id,rev:src[0].rev}:{sources:src,decisionReview:m.decisionReview,pattern:m.pattern,observationRevision:m.observationRevision})})
+   const result=revision?await api('decide',{...data,...ptr(m),status:'候选',note:val('mnote'),rebase:$('rebase')?.checked})
+     :await api('propose',{...data,...(mode==='task'?{task:src[0].id,rev:src[0].rev}:{sources:src,decisionReview:m.decisionReview,pattern:m.pattern,observationRevision:m.observationRevision})})
    await sync()
-   if(!stay&&!BookDesk.active()){dirty=false;scene=data.scene;rules()}
+   if(!stay&&!BookDesk.active()){dirty=false;scene=data.scene;rules(result.id)}
    toast('已保存候选，批准后才会用于起草')
  })
  if($('mscene'))$('mscene').onchange=()=>$('scopeSlot').hidden=val('mscene')!=='review'
 }
-function rules(){
+function rules(selected=''){
+ if(typeof FireflyMemory!=='undefined'&&document.documentElement.hasAttribute('data-helix'))return FireflyMemory.open(selected)
  const ms=scoped(S.memories)
  setMain(heading('长期记忆','有来源，可修订，可撤回',button('addmem','＋ 记录记忆','','primary'))+scopeBar()+
  `<section class="panel"><div class="line"><h2>${sc(scene)}　${tag(ms.filter(m=>m.active).length+' 条生效')}</h2><small>先按场景隔离，再综合关键词、常驻设置和已验收反馈，最多引用 5 条</small></div>
@@ -319,7 +320,7 @@ async function historyOf(m){
  <small>${html(v.evidence)}　${(v.sources||[]).map(p=>html(p.id)+' v'+p.rev).join('、')}</small></div>`).join('')}
  ${data.length>1?select('restoreTo','要恢复的历史版本',data.slice(1).map(v=>String(v.rev)))+field('restoreWhy','恢复原因','',2,'恢复后重新等待批准','text',260):''}</div>`,data.length>1?'恢复为候选':'',async()=>{
   await api('decide',{...ptr(m),status:'候选',restore:Number(val('restoreTo')),note:val('restoreWhy')})
-  await sync();rules()
+  await sync();rules(m.id)
  })
 }
 function decide(m,a){
@@ -328,7 +329,7 @@ function decide(m,a){
  <p>${sc(m.scene)} · ${m.scene==='review'?Review.scopeName(m.scope)+' · ':''}${html(m.topic)}</p><p>${html(m.rule)}</p><p>例外　${html(m.except)}</p>
  <small>${html(m.evidence)} ${m.sources.map(p=>html(getTask(p.id)?.title||p.id)+' v'+p.rev).join('、')}</small>
  ${a==='approve'?field('until','复查日 · 留空长期有效',m.until,0,'','date'):field('why','说明（可选）','',2,'保留纠错原因','text',260)}</div>`,'确认',async()=>{
-   await api('decide',{...ptr(m),status:state,until:$('until')?.value,note:$('why')?.value||''});await sync();rules()
+   await api('decide',{...ptr(m),status:state,until:$('until')?.value,note:$('why')?.value||''});await sync();rules(m.id)
  })
 }
 function grow(){

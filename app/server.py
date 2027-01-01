@@ -16,6 +16,8 @@ ASSETS={
     '/observation.js':('observation.js','application/javascript'),
     '/home.js':('home.js','application/javascript'),
     '/helix.js':('helix.js','application/javascript'),
+    '/firefly_memory.js':('firefly_memory.js','application/javascript'),
+    '/firefly_memory.css':('firefly_memory.css','text/css'),
     '/hub.js':('hub.js','application/javascript'),
     '/plan.js':('plan.js','application/javascript'),
     '/inbox.js':('inbox.js','application/javascript'),
