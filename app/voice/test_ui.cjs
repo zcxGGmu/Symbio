@@ -301,13 +301,18 @@ async function run(){
    await press('[data-va=end]')
    await page.evaluate(()=>VoiceA.library('off'))
    assert.doesNotMatch(await page.innerText('#vaDesk'),/配乐盖过了人声/)
-   const requests=[]
+   const requests=[],polls=[]
    let condition='ok',release,scope='stable',proposal
    await page.route('**/api',async r=>{
      const body=r.request().postDataJSON()
      if(!body.op.startsWith('voice'))return r.fallback()
      if(body.op==='voiceModels')return r.fulfill({json:{groups}})
      if(body.op==='voiceWorkspace'&&body.practice&&body.scene==='preferences')return r.continue()
+     // A progress poll can arrive after the send and before the proposal is drawn.
+     if(body.op==='voiceProgress'){
+       polls.push(body)
+       return r.fulfill({json:{partial:'流式草稿'}})
+     }
      requests.push(body)
      if(body.op==='voicePlan'&&body.plan.weather){
        assert.equal(body.forecastId,'verified')
@@ -322,7 +327,6 @@ async function run(){
        rows:[{title:'潮汐观测簿',detail:'读到第 8 段，共 26 段'}]}})
      if(body.op==='voicePreview')return r.fulfill({json:{ticket:'single',voiceScope:scope,prompt:body.question,instructions:'测试指令',
        runtime:{provider:'测试服务',model:body.model}}})
-     if(body.op==='voiceProgress')return r.fulfill({json:{partial:'流式草稿'}})
      if(body.op==='voiceSend'){
        if(condition==='slow')await new Promise(resolve=>{release=resolve})
        if(proposal)return r.fulfill({json:{proposal}})
@@ -586,11 +590,15 @@ async function run(){
    assert.ok(release)
    await advance(500)
    await wait('#vaCaption:has-text("流式草稿")')
+   const streaming=requests.at(-1)
+   assert.equal(streaming.op,'voiceSend')
+   assert.ok(polls.some(p=>p.request===streaming.request&&p.practice===streaming.practice))
    await press('[data-va=cut]')
    release()
    await heard('今天星期几')
    await wait('#vaCaption:has-text("本机时间")')
    assert.equal(requests.at(-1).op,'voiceCancel')
+   assert.equal(requests.at(-1).request,streaming.request)
    await press('[data-va=end]')
    await advance(1550)
    condition='ok'
