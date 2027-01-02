@@ -12,6 +12,18 @@ def lookup(kind, spec):
     """Return small, versioned workbench observations, never chapters or private annotations."""
     q = spec['keyword']
     rows = []
+    if kind=='extracts':
+        import firefly_tools
+        counts={'web':0,'file':0}
+        for pointer in spec['extracts']:
+            record=firefly_tools.source(pointer)
+            typ=record['kind']
+            counts[typ]+=1
+            label,letter={'web':('公开网页快照','W'),'file':('本机文件快照','F')}[typ]
+            ref=dict(pointer,checked=record['checked'],locator=record['locator'])
+            rows.append(dict(kind=typ,marker=f'[{letter}{counts[typ]}]',label=label,ref=ref,
+                             title=record['title'],detail=record['text']))
+        return rows
     if kind == 'knowledge':
         import knowledge
         import knowledge_study
@@ -65,7 +77,36 @@ def validate(run):
 
 
 def summary(c):
-    return f"{c['marker']} {clip(c['title'],90)} · {c['detail']}"
+    text=f"{clip(c['title'],90)} · {c['detail']}"
+    # Bracketed codes inside untrusted material are not our citations.
+    text=re.sub(r'\[([KRTWF]\d+)\]',r'［\1］',text)
+    if c['kind'] in ('web','file'):
+        text+='　（读取于 '+c['ref']['checked']+'）'
+    return c['marker']+' '+text
+
+
+def compare(cards):
+    from urllib.parse import urlsplit
+    links=[c for c in cards if c['kind']=='web']
+    out=[]
+    if links:
+        hosts={urlsplit(c['ref']['locator']).hostname for c in links}
+        out.append(f'网页来自 {len(hosts)} 个站点。读取时间只表示快照时间，请回到原文核对发布日期。')
+    local=[c for c in cards if c['kind'] in ('knowledge','reading','file')]
+    def tokens(c):
+        text=c['detail'].lower()
+        return set(re.findall(r'(?=([\u4e00-\u9fff]{3}))',text)) | set(re.findall(r'[a-z0-9]{4,}',text))
+    for page in links:
+        if local:
+            words=tokens(page)
+            matches=[(words&tokens(c),c) for c in local]
+            common,c=max(matches,key=lambda pair:len(pair[0]))
+            if common:
+                out.append(page['marker']+' 与 '+c['marker']+' 都提及「'+'、'.join(sorted(common)[:3])+
+                           '」。请对照原文核实对象、时间与测量方法是否一致。')
+            else:
+                out.append(page['marker']+' 与本机摘录未找到明显共同词，暂不作为相互佐证。')
+    return '\n'.join(out)
 
 
 def execute(key, run):
@@ -90,15 +131,19 @@ def execute(key, run):
             lines.append('上一轮本人决策\n'+run['route']['past'][-1]['note'])
             if spec['sources']:
                 lines.append(changes(run))
-        for kind, label in [('knowledge','文献线索'), ('reading','个人观点，需与文献区分'), ('tasks','当前行动')]:
+        for kind, label in [('web','公开网页摘录'),('file','本机文件摘录'),('knowledge','文献线索'),
+                            ('reading','个人观点，需与文献区分'), ('tasks','当前行动')]:
             group = [c for c in cards if c['kind']==kind]
             if group:
                 lines.append(label+'\n'+'\n'.join(map(summary,group)))
         if missing:
             lines.append('没有匹配记录的分工：'+'、'.join(missing))
-        if not any(c['kind']=='knowledge' for c in cards):
+        contrast=compare(cards) if spec.get('extracts') else ''
+        if contrast:
+            lines.append('交叉核对\n'+contrast)
+        if not any(c['kind'] in ('web','file','knowledge') for c in cards):
             lines.append('缺少可引用的知识资料，不能确认外部事实。')
-        elif any(c['kind']=='reading' for c in cards):
+        elif any(c['kind']=='reading' for c in cards) and any(c['kind']=='knowledge' for c in cards):
             lines.append('交叉核对：'+next(c['marker'] for c in cards if c['kind']=='reading')+
                          ' 的个人理解是否得到 '+next(c['marker'] for c in cards if c['kind']=='knowledge')+' 支持？')
         return dict(text='\n\n'.join(lines))
@@ -129,7 +174,7 @@ def execute(key, run):
         if missing:
             issues.append('未命中：'+'、'.join(missing))
         for k in ['analysis',*spec['outputs']]:
-            used = set(re.findall(r'\[[KRT]\d+\]', steps[k]['text']))
+            used = set(re.findall(r'\[[KRTWF]\d+\]', steps[k]['text']))
             desk.check(not used-allowed, '出现无效引用，请重做对应步骤。')
             label = next(r['label'] for r in run['roles'] if r['key']==k)
             checks.append(f'{label}引用了 {len(used)} 条来源。')

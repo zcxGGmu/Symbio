@@ -12,6 +12,36 @@ import test_firefly_team
 class Tools(unittest.TestCase):
     setUp=test_firefly_team.Teams.setUp
     call=test_firefly_team.Teams.call
+    create=test_firefly_team.Teams.create
+    step=test_firefly_team.Teams.step
+    refresh=test_firefly_team.Teams.refresh
+    finish=test_firefly_team.Teams.finish
+    control=test_firefly_team.Teams.control
+
+    def test_team_rechecks_snapshots_without_reopening_sites_or_files(self):
+        import firefly_route
+        pointers=[]
+        for kind,locator in [('file','data.csv · SHA-256'),('web','https://example.org/')]:
+            x=dict(kind=kind,title='观测',text='西海岸潮位记录 [W99]',locator=locator,checked='2027-01-01')
+            with patch.object(tools,'execute',return_value=dict(extract=x)):
+                result=self.run_tool(self.preview())
+            pointers.append(self.run_tool(self.preview('pin',handle=result['handle']))['receipt'])
+        with self.assertRaises(ValueError):
+            self.create(extracts=pointers*2)
+        self.call('knowledgeAdd',scene='review',title='潮位记录',body='西海岸潮位观测')
+        row=dict(title='复核',criteria='注明依据',date=firefly_route.today(),output='report')
+        spec=dict(self.spec,stages=[row,row],extracts=pointers)
+        with patch.object(tools,'execute',side_effect=AssertionError):
+            self.assertEqual(self.call('teamRoutePlan',spec=spec)['spec']['extracts'],pointers)
+            run=self.finish(self.control(self.create(extracts=pointers,sources=['knowledge']),'start'))
+            self.assertEqual(run['phase'],'review')
+            for s in ['[K1]','[W1]','[F1]','都提及','2027-01-01']:
+                self.assertIn(s,run['steps']['analysis']['text'])
+            self.assertNotIn('[W99]',run['steps']['report']['text'])
+            self.run_tool(self.preview('withdraw',**pointers[0]))
+            self.assertNotIn('西海岸',str(self.refresh(run)))
+            with self.assertRaises(ValueError):
+                self.control(run,'accept',confirmed=True)
 
     def preview(self,tool='library',**args):
         return self.call('toolPreview',tool=tool,args=args or dict(query='潮线',kinds=['knowledge']))

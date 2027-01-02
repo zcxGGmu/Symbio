@@ -34,6 +34,8 @@ def plan(spec):
         rows.append(dict(title=name, criteria=criteria, date=start, output=output, model=model))
     result = {k:base[k] for k in ('goal','keyword','sources','scenes','notes')}
     result['stages'] = rows
+    if base.get('extracts'):
+        result['extracts']=base['extracts']
     return dict(spec=result, signature=team.signature(['route-v1',desk.ZONE.practice,result]))
 
 
@@ -221,6 +223,10 @@ def decide(run, d):
         team.entry(run,'第 %d 轮改期至 %s'%(index+1,date))
     elif cmd=='revise':
         check(note, '请写下调整要求。')
+        if d.get('dropExtracts') is True and 'extracts' in route['spec']:
+            route['spec'].pop('extracts')
+            route['spec']['sources'].remove('extracts')
+            team.entry(run,'本人移除后续轮次的工具摘录')
         route['revision'] = note
         team.entry(run,'本人要求重做第 %d 轮'%(index+1))
         run = create_stage(route,run)
