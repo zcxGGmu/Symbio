@@ -12,7 +12,7 @@ from hub import store as hub_store
 
 CHAT_SCENES='|'.join(map(re.escape,SCENES))
 CODEX_CHAT=re.compile(r'会话/('+CHAT_SCENES+r'|knowledge)/codex-([a-f0-9]{16})\.json')
-ENTRY=re.compile(r'(?:review/[a-f0-9]{16}\.json|(?:任务|经验|评价|协作计划)/[a-f0-9]{16}/[0-9]{6}\.json|会话/(?:'+CHAT_SCENES+r')/[a-f0-9]{16}\.json|导出/[a-z]+/[a-f0-9]{16}-v[1-9][0-9]*\.md)')
+ENTRY=re.compile(r'(?:review/[a-f0-9]{16}\.json|(?:任务|经验|评价|协作计划|工具记录)/[a-f0-9]{16}/[0-9]{6}\.json|会话/(?:'+CHAT_SCENES+r')/[a-f0-9]{16}\.json|导出/[a-z]+/[a-f0-9]{16}-v[1-9][0-9]*\.md)')
 
 def _inventory(pairs):
     entries=dict(pairs)
@@ -73,11 +73,11 @@ def restore(file,output,*,practice=None):
                 data=archive.read(name)
                 if hashlib.sha256(data).hexdigest()!=digest:
                     raise ValueError('文件内容与清单不匹配。')
-                if name.startswith('协作计划/'):
+                if name.startswith(('协作计划/','工具记录/')):
                     run=json.loads(data)
                     if (practice is None or run.get('practice') is not practice or run.get('id')!=name.split('/')[1]
                             or run.get('rev')!=int(Path(name).stem)):
-                        raise ValueError('协作计划的版本或资料区不符，请指定对应的 --formal 或 --practice。')
+                        raise ValueError('协作或工具记录的版本或资料区不符，请指定对应的 --formal 或 --practice。')
                 if name==hub_store.ARCHIVE:
                     hub_store.restore(folder,data,practice)
                     continue
