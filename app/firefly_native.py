@@ -19,6 +19,14 @@ TOOLS = {
 MODE = ''
 _lock = threading.Lock()
 _waiting = {}
+_closing = False
+
+
+def prepare_stop():
+    global _closing
+    with _lock:
+        check(not _waiting,'请先处理系统工具确认，并等候回执。')
+        _closing=True
 
 
 def exports():
@@ -65,6 +73,7 @@ def request(packet):
     ident=secrets.token_hex(16)
     pending=dict(done=threading.Event())
     with _lock:
+        check(not _closing,'应用正在退出，请稍后重试。')
         check(not _waiting,'请先处理上一条系统确认。')
         _waiting[ident]=pending
     try:

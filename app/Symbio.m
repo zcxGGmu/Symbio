@@ -562,8 +562,8 @@ static NSURL *videoDownloadURL(NSString *path) {
 - (void)receive:(NSString *)line task:(NSTask *)task {
     if(self.server!=task)return;
 #ifdef SYMBIO_VOICE
-    if([line hasPrefix:@"FIREFLY "]&&self.loaded&&!self.quitting&&line.length<16384){
-        [FireflySystem handle:[line substringFromIndex:8] reply:^(NSString *result){
+    if([line hasPrefix:@"FIREFLY "]&&line.length<16384){
+        [FireflySystem handle:[line substringFromIndex:8] available:(self.loaded&&!self.quitting) reply:^(NSString *result){
             if(self.server==task&&task.isRunning)
                 [self.control writeData:[result dataUsingEncoding:NSUTF8StringEncoding] error:nil];
         }];

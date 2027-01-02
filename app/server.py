@@ -268,6 +268,8 @@ def prepare_stop():
     import studio_comfy
     studio_comfy.shutdown()
     native_host.stop_all()
+    if 'firefly_native' in sys.modules and sys.modules['firefly_native'].MODE:
+        sys.modules['firefly_native'].prepare_stop()
 
 def supervise(server,commands,notices):
     """Only the parent application controls the lifetime of the desktop store."""

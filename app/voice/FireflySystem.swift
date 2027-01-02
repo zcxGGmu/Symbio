@@ -4,12 +4,16 @@ import EventKit
 
 // Only the parent application's private service pipe can request these operations.
 @objc final class FireflySystem: NSObject {
-    @objc(handle:reply:)
-    static func handle(_ encoded: String, reply: @escaping (String) -> Void) {
+    @objc(handle:available:reply:)
+    static func handle(_ encoded: String, available: Bool, reply: @escaping (String) -> Void) {
         guard let bytes = Data(base64Encoded: encoded),
               let p = try? JSONSerialization.jsonObject(with: bytes) as? [String:Any],
               let id = p["id"] as? String, id.range(of: "^[a-f0-9]{32}$", options:.regularExpression) != nil,
               let tool = p["tool"] as? String, let limit = p["deadline"] as? Double else { return }
+        guard available else {
+            reply("TOOL_RESULT \(id) cancelled\n")
+            return
+        }
         Task { @MainActor in
             #if QA
             let result = "simulated"

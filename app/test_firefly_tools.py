@@ -144,11 +144,17 @@ class Tools(unittest.TestCase):
         import json,base64
         def respond(line,**kwargs):
             packet=json.loads(base64.b64decode(line.split()[1]))
+            with self.assertRaises(ValueError):
+                native.prepare_stop()
             native.reply('TOOL_RESULT other done')
             native.reply('TOOL_RESULT '+packet['id']+' cancelled')
         with patch('builtins.print',side_effect=respond):
             self.assertEqual(native.request(dict(tool='reminder')),'cancelled')
         self.assertFalse(native._waiting)
+        with patch.object(native,'_closing',False):
+            native.prepare_stop()
+            with self.assertRaises(ValueError):
+                native.request(dict(tool='reminder'))
 
     def test_public_queries_pin_exact_dates_and_require_a_separate_read(self):
         from voice import research
