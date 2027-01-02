@@ -86,6 +86,8 @@ async function run(){
    await page.fill('#ftKeyword','潮位')
    await ft('plan');await ft('create');await ft('start')
    await wait('[data-ft=accept]')
+   assert.ok(await page.locator('#ftList b').first().evaluate(el=>
+     el.scrollWidth<=el.clientWidth+1&&el.clientHeight>parseFloat(getComputedStyle(el).lineHeight)*1.5))
    const report=await page.innerText('#ftWork article')
    for(const marker of ['[W1]','[F1]','[K1]','交叉核对'])assert.ok(report.includes(marker),report)
    await click('[data-ft=source][data-value="[W1]"]')

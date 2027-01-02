@@ -429,6 +429,8 @@ extension SymbioVoice{
         trace("firefly","route")
         _=await js("document.getElementById('fxOpen').click();true")
         await wait("practice&&!!document.getElementById('fxLocal')")
+        await wait("Array.from(document.querySelectorAll('#ftList b')).every(el=>el.scrollWidth<=el.clientWidth+1)")
+        await snap("tools-home-native")
         _=await js("document.getElementById('fxLocal').value='潮线';document.querySelector('[data-fx=library]').click();true")
         await wait("!!document.querySelector('[data-fx=run]')")
         _=await js("document.querySelector('[data-fx=run]').click();true")

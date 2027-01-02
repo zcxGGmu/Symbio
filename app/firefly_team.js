@@ -164,6 +164,7 @@ const FireflyTeam=(()=>{
    function sidebar(){
      $('ftList').innerHTML=list.map(item=>btn('open',`<b>${html(item.route?.goal||item.title)}</b>${hint(item.route?route.summary(item.route):phases[item.phase]+'　'+item.done+' / '+item.count)}`,
        item.id,run?.id===item.id?'ft-active':'')).join('')||hint('确认分工后，协作会保存在这里。')
+     for(const b of $('ftList').querySelectorAll('button'))b.title=b.querySelector('b').textContent
    }
    function select(r,prefer){
      if(run?.id!==r.id||!r.steps[focus])focus='brief'

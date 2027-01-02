@@ -23,7 +23,8 @@
 #shome #ftDesk button.ft-danger{color:var(--lh-warm)}
 #shome #ftDesk button:is(:hover,:focus-visible){background:var(--lh-layer);color:var(--lh-ice);border-color:var(--lh-ice)}
 #shome #ftDesk aside button{width:100%}
-#shome #ftDesk #ftList button{display:block;text-align:left;margin-bottom:5px;padding:11px;border-color:transparent}
+#shome #ftDesk #ftList button{display:block;text-align:left;white-space:normal;overflow-wrap:anywhere;margin-bottom:5px;padding:11px;border-color:transparent}
+#shome #ftDesk [data-ft=source]{white-space:normal;max-width:100%;overflow-wrap:anywhere;text-align:left}
 #shome #ftDesk #ftList button b{font-weight:500;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;margin-bottom:5px}
 #shome #ftDesk #ftList button.ft-active{background:var(--lh-current);color:var(--lh-active)}
 #shome #ftDesk :is(textarea,input:not([type=checkbox]),select){box-sizing:border-box;width:100%;min-width:0;padding:10px 12px;background:var(--lh-field);color:var(--lh-text);border:1px solid var(--lh-line);border-radius:9px;font:inherit;resize:vertical}
