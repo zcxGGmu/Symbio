@@ -38,12 +38,21 @@ def validate(data):
     raise ValueError('不支持这项操作。')
 
 
-def search(data, today):
+def search_text(data, today):
     window = data['range']
     earliest = today-timedelta(days=6) if window == 'week' else today
     query = data['query']
     if window != 'all':
         query += ' '+str(earliest)+(' 至 '+str(today) if window == 'week' else '')
+    return query
+
+
+def search(data, today):
+    window = data['range']
+    earliest = today-timedelta(days=6) if window == 'week' else today
+    query = search_text(data,today)
+    if 'approvedQuery' in data and data['approvedQuery'] != query:
+        raise ValueError('查询日期已变化，请重新预览。')
     seen, rows = set(), []
     for hit in web.search(query, 'web'):
         try:
@@ -116,6 +125,8 @@ def read_page(url):
 def run(data, cancel):
     # Give the pinned public-HTTPS adapter and its curl child a single cancellable lifetime.
     params = validate(data)
+    if 'approvedQuery' in data:
+        params['approvedQuery'] = data['approvedQuery']
     if cancel.is_set():
         raise ValueError('已取消。')
     end = time.monotonic()+20
@@ -147,9 +158,12 @@ def run(data, cancel):
 
 if __name__ == '__main__':
     try:
-        request = validate(json.load(sys.stdin))
+        packet = json.load(sys.stdin)
+        request = validate(packet)
         now = datetime.now().astimezone()
         if request['op'] == 'voiceSearch':
+            if 'approvedQuery' in packet:
+                request['approvedQuery'] = packet['approvedQuery']
             result = search(request, now.date())
         else:
             result = read_page(request['url'])

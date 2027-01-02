@@ -35,7 +35,7 @@ def pack(dest, mode):
     files = ['app/'+name for name in manifest['APP_FILES']]
     files += ['app/voice/helix.png','app/voice/firefly.bin']
     files += ['app/voice/desktop.py','app/voice/neural.py','app/voice/source.py','app/voice/linked.py','app/voice/formal.py','app/voice/study.py','app/voice/tools.py','app/voice/models.py','app/voice/scenes.py','app/voice/flows.py',
-              'app/voice/weather.py','app/voice/research.py','dsh-core/dsh_route.py','dsh-core/remote.yml','workspace/AGENTS.md',
+              'app/voice/weather.py','dsh-core/dsh_route.py','dsh-core/remote.yml','workspace/AGENTS.md',
               'docs/system-blueprint.html','docs/github-project-comparison.html']
     files += [f'workspace/.dsh/skills/desk-{name}/SKILL.md' for name in manifest['SCENES']]
     payload = dest/'Resources/payload'

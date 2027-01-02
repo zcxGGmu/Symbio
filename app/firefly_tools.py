@@ -13,6 +13,8 @@ _pending = {}
 _live = {}
 _extracts = {}
 TOOLS = {
+    'search': ('公开搜索','外部发送','向 Exa 发送以下检索词。结果仅作线索，读取原文需要再次确认。已发出的请求无法撤回。'),
+    'page': ('网页摘录','外部发送','访问以下公开 HTTPS 网页，不发送本机材料。提取静态正文中的原句。已发出的请求无法撤回。'),
     'library': ('本机检索','本机只读','在明确选择的知识资料和读书想法中各查找至多四条。'),
     'pin': ('保存摘录','本机写入','将预览的摘录和出处存入当前资料区，可撤回后续引用。'),
     'withdraw': ('撤回引用','撤回授权','停用这份摘录，相关协作会隐藏旧成果。历史版本和已导出的文件仍会保留。'),
@@ -104,6 +106,14 @@ def get(store, token):
 
 def prepare(key,args):
     check(key in TOOLS and isinstance(args,dict),'未知工具。')
+    if key in ('search','page'):
+        from voice import research
+        if key=='search':
+            q=research.validate(dict(op='voiceSearch',query=args['query'],range=args['range']))
+            q['approvedQuery']=research.search_text(q,desk.date.today())
+            return q,q['approvedQuery']
+        q=research.validate(dict(op='voiceRead',url=args['url']))
+        return q,q['url']
     if key=='library':
         query=clean(args['query'],80)
         kinds=args['kinds']
@@ -122,6 +132,14 @@ def prepare(key,args):
 
 
 def execute(key,args,cancel):
+    if key in ('search','page'):
+        from voice import research
+        data=research.run(args,cancel)
+        if key=='search':
+            return data
+        url=research.validate(dict(op='voiceRead',url=data['url']))['url']
+        return dict(extract=dict(kind='web',title=clean(data['title'],100),text=clean(data['summary'],175),
+                                 locator=url,checked=data['checked']))
     if key=='library':
         import firefly_roles
         rows=[]
