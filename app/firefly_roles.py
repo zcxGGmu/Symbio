@@ -76,10 +76,13 @@ def validate(run):
             desk.check(lookup(key, run['spec'])==step['cards'], '关联资料已变化，请重新检索。')
 
 
+def literal(text):
+    """Reserve bracketed citation codes for this round's references."""
+    return re.sub(r'\[([KRTWF]\d+)\]',r'［\1］',text)
+
+
 def summary(c):
-    text=f"{clip(c['title'],90)} · {c['detail']}"
-    # Bracketed codes inside untrusted material are not our citations.
-    text=re.sub(r'\[([KRTWF]\d+)\]',r'［\1］',text)
+    text=literal(f"{clip(c['title'],90)} · {c['detail']}")
     if c['kind'] in ('web','file'):
         text+='　（读取于 '+c['ref']['checked']+'）'
     return c['marker']+' '+text
@@ -112,12 +115,12 @@ def compare(cards):
 def execute(key, run):
     spec, steps = run['spec'], run['steps']
     goal = spec['goal']
-    topic = spec['keyword'] or clip(goal, 46)
+    topic = literal(spec['keyword'] or clip(goal, 46))
     if key == 'brief':
         lines = [f'{i}. {part}' for i,part in enumerate(run['parts'],1)]
         if spec['notes']:
             lines.append('补充条件\n'+spec['notes'])
-        return dict(text='\n'.join(lines))
+        return dict(text=literal('\n'.join(lines)))
     if key in spec['sources']:
         cards = lookup(key, spec)
         return dict(cards=cards, text='\n'.join(map(summary,cards)) or '当前授权范围没有命中。可更换关键词。')
@@ -128,7 +131,7 @@ def execute(key, run):
         lines = [f'围绕「{topic}」找到 {len(cards)} 条可回查记录。']
         if run.get('route',{}).get('past'):
             from firefly_route import changes
-            lines.append('上一轮本人决策\n'+run['route']['past'][-1]['note'])
+            lines.append('上一轮本人决策\n'+literal(run['route']['past'][-1]['note']))
             if spec['sources']:
                 lines.append(changes(run))
         for kind, label in [('web','公开网页摘录'),('file','本机文件摘录'),('knowledge','文献线索'),
@@ -156,15 +159,15 @@ def execute(key, run):
         by_source = [steps[k]['cards'] for k in spec['sources']]
         picks = [group[i] for i in range(4) for group in by_source if len(group)>i]
         points = [f"{i:02}  {summary(c)}" for i,c in enumerate(picks[:4],1)]
-        opening = cards[0]['title'] if cards else topic
+        opening = literal(cards[0]['title']) if cards else topic
         return dict(text='选题 · 如何理解「'+topic+'」？\n\n开场\n从「'+clip(opening,70)+'」提出一个可验证的问题。'+
                     '\n\n分段与取材\n'+('\n'.join(points) or '待补充案例与出处。')+
                     '\n\n收尾\n回到「'+topic+'」，区分已有证据与仍待核实的问题。发布前需确认材料使用权限。')
     if key == 'actions':
         lines = [f"{i}. {part}\n   验收时提供结果和可复核依据。" for i,part in enumerate(run['parts'],1)]
-        return dict(text='行动清单 · '+topic+'\n\n'+'\n'.join(lines)+
+        return dict(text='行动清单 · '+topic+'\n\n'+literal('\n'.join(lines))+
                     '\n\n先决条件\n'+('逐项核对 '+marks if cards else '补足原始材料或明确无需资料的范围。')+
-                    ('\n'+spec['notes'] if spec['notes'] else ''))
+                    ('\n'+literal(spec['notes']) if spec['notes'] else ''))
     if key == 'verify':
         allowed = {c['marker'] for c in cards}
         checks = [f'已核对 {len(cards)} 条来源的当前版本。']

@@ -22,7 +22,7 @@ class Tools(unittest.TestCase):
         import firefly_route
         pointers=[]
         for kind,locator in [('file','data.csv · SHA-256'),('web','https://example.org/')]:
-            x=dict(kind=kind,title='观测',text='西海岸潮位记录 [W99]',locator=locator,checked='2027-01-01')
+            x=dict(kind=kind,title='观测[W97]',text='西海岸潮位记录 [W99]',locator=locator,checked='2027-01-01')
             with patch.object(tools,'execute',return_value=dict(extract=x)):
                 result=self.run_tool(self.preview())
             pointers.append(self.run_tool(self.preview('pin',handle=result['handle']))['receipt'])
@@ -33,11 +33,14 @@ class Tools(unittest.TestCase):
         spec=dict(self.spec,stages=[row,row],extracts=pointers)
         with patch.object(tools,'execute',side_effect=AssertionError):
             self.assertEqual(self.call('teamRoutePlan',spec=spec)['spec']['extracts'],pointers)
-            run=self.finish(self.control(self.create(extracts=pointers,sources=['knowledge']),'start'))
+            run=self.finish(self.control(self.create(extracts=pointers,sources=['knowledge'],
+                            notes='另查 [F3]', outputs=['report','video','actions']),'start'))
             self.assertEqual(run['phase'],'review')
             for s in ['[K1]','[W1]','[F1]','都提及','2027-01-01']:
                 self.assertIn(s,run['steps']['analysis']['text'])
             self.assertNotIn('[W99]',run['steps']['report']['text'])
+            self.assertIn('［W97］',run['steps']['video']['text'])
+            self.assertIn('［F3］',run['steps']['actions']['text'])
             self.run_tool(self.preview('withdraw',**pointers[0]))
             self.assertNotIn('西海岸',str(self.refresh(run)))
             with self.assertRaises(ValueError):
