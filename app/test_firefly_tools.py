@@ -99,10 +99,14 @@ class Tools(unittest.TestCase):
         sheet=document({'xl/workbook.xml':'<root xmlns:r="r"><sheet name="明细" r:id="x"/></root>',
             'xl/_rels/workbook.xml.rels':'<r><link Id="x" Target="worksheets/sheet1.xml"/></r>',
             'xl/sharedStrings.xml':'<sst><si><t>潮位</t></si></sst>',
-            'xl/worksheets/sheet1.xml':'<r><row r="2"><c r="A2" t="s"><v>0</v></c><c r="B2"><f>1+2</f><v>3</v></c></row></r>'})
+            'xl/worksheets/sheet1.xml':('<r><cols><col min="3" max="28" hidden="1"/></cols>'
+                '<row r="2"><c r="A2" t="s"><v>0</v></c><c r="B2"><f>1+2</f><v>3</v></c>'
+                '<c r="AA2"><v>隐藏列</v></c><c r="AC2"><v>可见</v></c></row></r>')})
         text=self.file('测量.xlsx',sheet)['text']
         self.assertIn('明细 · 行 2',text)
         self.assertIn('A2 潮位 | B2 3',text)
+        self.assertIn('AC2 可见',text)
+        self.assertNotIn('隐藏列',text)
         self.assertNotIn('1+2',text)
         with patch('knowledge_pdf.process',return_value=b'{"pages":[{"lines":[["birds"]]}]}'):
             self.assertIn('第 1 页',self.file('x.pdf',b'%PDF-sample')['text'])

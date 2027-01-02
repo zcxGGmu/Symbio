@@ -42,6 +42,20 @@ def words(node):
     return ''.join(x.text or '' for x in node.iter() if x.tag.split('}')[-1]=='t')
 
 
+def hidden_columns(sheet):
+    # Use a difference array so overlapping ranges have bounded cost.
+    ranges=[0]*16386
+    for col in sheet.iterfind('.//{*}cols/{*}col'):
+        if col.get('hidden') in ('true','1'):
+            lo,hi=int(col.get('min','')),int(col.get('max',''))
+            check(1<=lo<=hi<=16384,'工作表隐藏列范围无效。')
+            ranges[lo]+=1
+            ranges[hi+1]-=1
+    for n in range(1,len(ranges)):
+        ranges[n]+=ranges[n-1]
+    return ranges
+
+
 def office(raw,suffix):
     with ZipFile(io.BytesIO(raw)) as z:
         check(len(z.filelist)<=2000 and sum(e.file_size for e in z.filelist)<=32*1024*1024,
@@ -61,14 +75,25 @@ def office(raw,suffix):
             dest=links.get(next((v for k,v in tab.attrib.items() if k.endswith('}id')),None),'')
             if not re.fullmatch(r'worksheets/sheet[0-9]+\.xml',dest):
                 continue
-            for row in xml(z,'xl/'+dest).iterfind('.//{*}row'):
+            sheet=xml(z,'xl/'+dest)
+            hidden=hidden_columns(sheet)
+            for row in sheet.iterfind('.//{*}row'):
                 if row.get('hidden') in ('1','true'):
                     continue
                 cells=[]
                 for cell in row.findall('{*}c'):
+                    address=re.fullmatch(r'([A-Z]{1,3})([1-9][0-9]{0,6})',cell.get('r',''))
+                    if not address or address[2]!=row.get('r') or int(address[2])>1048576:
+                        continue
+                    col=0
+                    for letter in address[1]:
+                        col=col*26+ord(letter)-64
+                    if col>16384 or hidden[col]:
+                        continue
                     kind=cell.get('t')
                     value=cell.findtext('{*}v','')
                     if kind=='s':
+                        check(value.isdecimal() and int(value)<len(strings),'工作表文本编号无效。')
                         value=strings[int(value)]
                     elif kind=='inlineStr':
                         value=words(cell)
