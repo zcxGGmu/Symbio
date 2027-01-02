@@ -562,6 +562,13 @@ static NSURL *videoDownloadURL(NSString *path) {
 - (void)receive:(NSString *)line task:(NSTask *)task {
     if(self.server!=task)return;
 #ifdef SYMBIO_VOICE
+    if([line hasPrefix:@"FIREFLY "]&&self.loaded&&!self.quitting&&line.length<16384){
+        [FireflySystem handle:[line substringFromIndex:8] reply:^(NSString *result){
+            if(self.server==task&&task.isRunning)
+                [self.control writeData:[result dataUsingEncoding:NSUTF8StringEncoding] error:nil];
+        }];
+        return;
+    }
     if([line hasPrefix:@"SOURCE "]&&self.loaded&&!self.quitting){
         [self.board callAsyncJavaScript:@"return await window.VoiceA.library(status)"
                arguments:@{@"status":[line substringFromIndex:7]} inFrame:nil inContentWorld:WKContentWorld.pageWorld

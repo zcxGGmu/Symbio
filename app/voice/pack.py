@@ -68,6 +68,8 @@ def pack(dest, mode):
     info = plistlib.loads(plist.read_bytes())
     info.update(CFBundleName='共生语音工作台', CFBundleDisplayName='Symbio · 深空工作台',
                 CFBundleIdentifier='local.symbio.voiceworkbench.'+mode, LSMinimumSystemVersion='26.0',
+                NSCalendarsWriteOnlyAccessUsageDescription='仅按你确认的标题与时间，向默认日历新增日程。',
+                NSRemindersFullAccessUsageDescription='仅用来将你确认的提醒添加到默认列表，不遍历已有事项。',
                 NSMicrophoneUsageDescription='仅在本次语音对话中使用麦克风，用于本机普通话识别和打断。结束后关闭，不保存录音。',
                 NSSpeechRecognitionUsageDescription='在本机把语音转换为文字，用于当前对话。')
     if mode == 'installed':

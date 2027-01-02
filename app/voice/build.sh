@@ -42,12 +42,12 @@ cflags=()
 if [[ "$mode" == installed ]]; then cflags=(-DSYMBIO_INSTALLED); fi
 if [[ "$mode" == qa ]]; then swiftflags=(-D QA app/voice/QA.swift);cflags=(-DVOICE_QA);fi
 swiftc -swift-version 5 -target arm64-apple-macos26.0 -parse-as-library -module-name Voice -whole-module-optimization \
-  -import-objc-header "$p/src/brain.h" "$p/src/Controller.swift" "$p/src/Hear.swift" app/voice/Bridge.swift app/voice/Narrator.swift \
+  -import-objc-header "$p/src/brain.h" "$p/src/Controller.swift" "$p/src/Hear.swift" app/voice/FireflySystem.swift app/voice/Bridge.swift app/voice/Narrator.swift \
   ${swiftflags[@]+"${swiftflags[@]}"} -emit-objc-header-path "$stage/Voice-Swift.h" -c -o "$stage/voice.o"
 clang -mmacosx-version-min=26.0 -fobjc-arc -DSYMBIO_VOICE ${cflags[@]+"${cflags[@]}"} -I"$stage" -I"$p/src" \
   -fmodules-cache-path="$stage/cache" -c app/Symbio.m -o "$stage/main.o"
 swiftc -target arm64-apple-macos26.0 "$stage/main.o" "$stage/voice.o" "$stage/brain.o" -L"$stage/lib" -lllama -lc++ \
-  -framework Cocoa -framework WebKit -Xlinker -rpath -Xlinker @executable_path/../Frameworks -o "$base/MacOS/Symbio"
+  -framework Cocoa -framework WebKit -framework EventKit -Xlinker -rpath -Xlinker @executable_path/../Frameworks -o "$base/MacOS/Symbio"
 if [[ "$mode" == installed ]]; then
   # build.py adds the runtime and signs the finished bundle.
   mv "$app" "$2"

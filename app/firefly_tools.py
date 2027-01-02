@@ -5,6 +5,7 @@ import time
 from copy import deepcopy
 
 import desk
+import firefly_native as native
 from desk import check, clean
 
 GROUP = '工具记录'
@@ -13,6 +14,7 @@ _pending = {}
 _live = {}
 _extracts = {}
 TOOLS = {
+    **native.TOOLS,
     'file': ('文件摘录','本机只读','只向本机服务提交选中的单个文件。摘录至多六处，不改动原件，不执行脚本或公式。'),
     'search': ('公开搜索','外部发送','向 Exa 发送以下检索词。结果仅作线索，读取原文需要再次确认。已发出的请求无法撤回。'),
     'page': ('网页摘录','外部发送','访问以下公开 HTTPS 网页，不发送本机材料。提取静态正文中的原句。已发出的请求无法撤回。'),
@@ -83,6 +85,7 @@ def catalog():
         except (OSError,ValueError,KeyError,TypeError,AttributeError):
             bad += 1
     return dict(tools=[dict(id=k,label=v[0],kind=v[1],detail=v[2]) for k,v in TOOLS.items()],
+                native=bool(native.MODE),simulated=desk.ZONE.practice or native.MODE=='qa',
                 receipts=sorted(receipts,key=lambda x:x['at'],reverse=True)[:80],
                 sources=sorted(sources,key=lambda x:x['checked'],reverse=True),unreadable=bad,
                 practice=desk.ZONE.practice)
@@ -107,6 +110,12 @@ def get(store, token):
 
 def prepare(key,args):
     check(key in TOOLS and isinstance(args,dict),'未知工具。')
+    if key in native.TOOLS:
+        check(desk.ZONE.practice or native.MODE,'请在流萤桌面应用使用系统工具。')
+        params,summary=native.prepare(key,args)
+        if desk.ZONE.practice or native.MODE=='qa':
+            summary='仅作演练，绝不访问系统应用。\n'+summary
+        return params,summary
     if key=='file':
         import firefly_files
         return firefly_files.preview(args)
@@ -136,6 +145,8 @@ def prepare(key,args):
 
 
 def execute(key,args,cancel):
+    if key in native.TOOLS:
+        return native.run(key,args)
     if key in ('search','page'):
         from voice import research
         data=research.run(args,cancel)
@@ -179,7 +190,7 @@ def run(d,raw=None):
             return dict(receipt=ref(write(row,'完成')))
         write(row,'执行中')
         event=threading.Event()
-        _live[token]=dict(id=row['id'],cancel=event,root=location())
+        _live[token]=dict(id=row['id'],cancel=event,root=location(),key=key)
     try:
         if key=='file':
             import firefly_files
@@ -192,7 +203,9 @@ def run(d,raw=None):
             if 'extract' in result:
                 result['handle']=secrets.token_hex(16)
                 bounded(_extracts,result['handle'],dict(extract=result['extract']),900)
-            return dict(**result,receipt=ref(write(row,'完成')))
+            status='演练' if result.get('simulated') else '未确认结果' if result.get('uncertain') else (
+                '已取消' if result.get('declined') else '完成')
+            return dict(**result,receipt=ref(write(row,status)))
     except Exception as exc:
         with desk.LOCK:
             if _live[token]['root']==location() and row['status']=='执行中':
@@ -237,6 +250,7 @@ def action(d):
             if token in _live:
                 job=_live[token]
                 check(job['root']==location(),'当前资料区不符。')
+                check(job['key'] not in native.TOOLS,'已交给系统处理，请在系统窗口核对。')
                 job['cancel'].set()
             elif token in _pending:
                 get(_pending,token)

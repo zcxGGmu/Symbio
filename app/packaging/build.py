@@ -69,7 +69,7 @@ ai_providers/__init__.py ai_providers/codex.py ai_providers/dsh.py ai_providers/
 desk.py dialogue.py engine.py model_selection.py model-catalog.cjs frame-bridge.js grid.js index.html learning.py
 native_host.py restore_backup.py scenes.py server.py observation.py observation.js home.js home.css hub.js hub.css inbox.js commitments.js commitments.css plan.js lanhuan.css orbit.js orbit.css helix.js helix.css settings.js settings.css appearance.js appearance.css style.css symbio-web.cjs
 firefly_memory.js firefly_memory.css
-firefly_brief.js firefly_brief.css voice/research.py firefly_files.py firefly_tools.py firefly_team.py firefly_route.py firefly_roles.py firefly_route.js firefly_team.js firefly_team.css
+firefly_brief.js firefly_brief.css voice/research.py firefly_native.py firefly_files.py firefly_tools.py firefly_team.py firefly_route.py firefly_roles.py firefly_route.js firefly_team.js firefly_team.css
 symbio.svg verify.py visuals.js knowledge_repository.js knowledge_editor.js knowledge_organize.js knowledge_removal.js knowledge_reading.js knowledge_region.js knowledge_chat.js knowledge_finding.py knowledge_tasks.py knowledge_plans.py knowledge_plan_report.py knowledge_gaps.py knowledge_tasks.js knowledge_plans.js knowledge_outcomes.py knowledge_outcomes.js knowledge_sharing.py knowledge_sharing.js knowledge_changes.py knowledge_impact.py knowledge_changes.js knowledge_rules.py knowledge_rules.js knowledge_research.py knowledge_progress.py knowledge_research.js vendor/marked.min.js vendor/highlight.min.js
 vendor/marked-LICENSE.txt vendor/highlight-LICENSE.txt""".split()
 SCENES = 'review inspiration read invest video career film radar media'.split()

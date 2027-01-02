@@ -75,6 +75,44 @@ class Tools(unittest.TestCase):
             self.assertIn('第 1 页',self.file('x.pdf',b'%PDF-sample')['text'])
         self.assertNotIn('测量.xlsx',str(self.call('toolCatalog')))
 
+    def test_system_tools_are_dry_in_practice_and_single_use_in_desktop(self):
+        import firefly_native as native
+        from datetime import datetime,timedelta
+        when=(datetime.now()+timedelta(days=1)).strftime('%Y-%m-%dT%H:%M')
+        with patch.object(native,'MODE','desktop'), patch.object(native,'request',return_value='done') as send:
+            for name,args in [('calendar',dict(title='私人标题',when=when,minutes=30)),
+                              ('reminder',dict(title='私人标题',when=when)),
+                              ('browser',dict(url='https://example.org/news'))]:
+                p=self.preview(name,**args)
+                self.assertIn('仅作演练',p['summary'])
+                self.assertTrue(self.run_tool(p)['simulated'])
+            send.assert_not_called()
+            with self.assertRaises(ValueError):
+                self.preview('calendar',title='bad',when=when,minutes=-1)
+            with self.assertRaises(ValueError):
+                self.preview('browser',url='file:///private')
+            with self.assertRaises(ValueError):
+                self.preview('finder',path='/tmp')
+            p=self.call('toolPreview',tool='calendar',args=dict(title='私人标题',when=when,minutes=15),practice=False)
+            send.assert_not_called()
+            self.run_tool(p,practice=False)
+            with self.assertRaises(ValueError):
+                self.run_tool(p,practice=False)
+            self.assertEqual(send.call_count,1)
+            self.assertEqual(send.call_args.args[0]['minutes'],15)
+            self.assertNotIn('私人标题',str(self.call('toolCatalog',practice=False)))
+
+    def test_control_reply_is_bound_to_request(self):
+        import firefly_native as native
+        import json,base64
+        def respond(line,**kwargs):
+            packet=json.loads(base64.b64decode(line.split()[1]))
+            native.reply('TOOL_RESULT other done')
+            native.reply('TOOL_RESULT '+packet['id']+' cancelled')
+        with patch('builtins.print',side_effect=respond):
+            self.assertEqual(native.request(dict(tool='reminder')),'cancelled')
+        self.assertFalse(native._waiting)
+
     def test_public_queries_pin_exact_dates_and_require_a_separate_read(self):
         from voice import research
         url='https://example.org/wetlands'

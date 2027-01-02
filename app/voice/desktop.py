@@ -14,6 +14,8 @@ FIREFLY_ASSETS = {
 
 
 def configure(server, http, storage):
+    import firefly_native
+    firefly_native.MODE='qa' if (APP/'voice'/'synthetic').is_file() else 'desktop'
     server.ASSETS.update({
         **FIREFLY_ASSETS,
         '/voice-a.js': ('voice/workbench.js', 'application/javascript'),
@@ -27,7 +29,10 @@ def configure(server, http, storage):
 
 def commands(http, lines):
     for line in lines:
-        if line.startswith(('SOURCE ', 'SOURCE_SAVE ')):
+        if line.startswith('TOOL_RESULT '):
+            import firefly_native
+            firefly_native.reply(line)
+        elif line.startswith(('SOURCE ', 'SOURCE_SAVE ')):
             remember = line.startswith('SOURCE_SAVE ')
             status = http.voice_source.select(line.split(' ', 1)[1].strip(), remember)
             if remember and status == http.voice_source.key:
