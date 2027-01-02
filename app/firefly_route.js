@@ -34,6 +34,7 @@ function FireflyRoute({btn,main,tools,hint,lines,checks,selected,sources,outputs
      <div class="ft-tools">${checks(sources,'ftSource',s.sources)}</div>
      <div class="ft-tools" id="ftScopes" ${s.sources?.includes('tasks')?'':'hidden'}>${checks(scenes,'ftScene',s.scenes)}</div>
      ${hint('不勾选时只用本次输入。每类最多四条，分别取知识短摘录、个人想法、独立任务标题与状态。')}
+     ${FireflyTools.checks(s)}
      <label class="ft-field">检索关键词<input id="frKeyword" maxlength="80" value="${html(s.keyword)}" placeholder="检索资料时至少两个字"></label>
      <label class="ft-field">项目要求<textarea rows="2" id="frNotes" maxlength="800">${html(s.notes)}</textarea></label>
      ${tools(main('routePlan','预览推进计划　→'),hint('不会读取所选资料或开始执行。'))}`
@@ -56,7 +57,7 @@ function FireflyRoute({btn,main,tools,hint,lines,checks,selected,sources,outputs
  }
  function read(){
    return {goal:$('frGoal').value,keyword:$('frKeyword').value,notes:$('frNotes').value,
-     sources:selected('ftSource'),scenes:selected('ftScene'),stages:readStages()}
+     sources:selected('ftSource'),scenes:selected('ftScene'),stages:readStages(),extracts:FireflyTools.read()}
  }
  function preview(s){
    return `<small>长期推进　/　${s.stages.length} 个里程碑</small><h2>${html(s.goal)}</h2>${hint(scope(s))}
@@ -152,6 +153,7 @@ function FireflyRoute({btn,main,tools,hint,lines,checks,selected,sources,outputs
      ${action==='drive'?hint(scope(run.route.spec)):action==='defer'?
        `<input type="date" id="frDate" aria-label="最早推进日期" min="${t.today}" value="${t.date>t.today?t.date:t.today}">`:
        `<label class="ft-field">${action==='approve'?'本轮结论':'本轮调整'}<textarea id="frNote" rows="3" maxlength="360"></textarea></label>`}
+     ${action==='revise'&&run.route.spec.extracts?'<label class="ft-choice"><input id="frDrop" type="checkbox">本轮及后续移除所有工具摘录</label>':''}
      ${tools(btn('dismiss','返回'),main('routeConfirm',({drive:'授权本轮',approve:'确认验收',defer:'确认改期',revise:'确认调整'})[action],action))}</div>`
  }
  function history(r,old,index){

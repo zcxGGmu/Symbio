@@ -1,5 +1,6 @@
 """Explicit UI regression. Run with Node + Playwright and optional CHROMIUM_PATH."""
 import argparse
+from contextlib import nullcontext
 import os
 from pathlib import Path
 import subprocess
@@ -12,12 +13,25 @@ import native_host
 import server
 
 
+def offline_research(request,cancel):
+    row=dict(title='海岸潮位观测（离线演练）',url='https://example.org/coast',date='2026-12-29',host='example.org')
+    if request['op']=='voiceSearch':
+        return dict(rows=[row],source='离线检索',checked='2027-01-01')
+    assert request['url']==row['url']
+    return dict(row,summary='海岸潮位观测需要核对时间与地点。',checked='2027-01-01')
+
+
 def run(preview=False, smoke=False, *, handler=server.Local, client=None, scene_reads=False):
     original = desk.action
     extra = {'makerProfileGet', 'reviewList', 'bookOpen', 'aiPanelOpen', 'investStore'} if scene_reads else set()
     if client and client.name in ('test_firefly_brief.cjs', 'test_helix.cjs', 'test_center.cjs'):
         extra.add('teamList')
-    if client and client.name == 'test_firefly_team.cjs':
+    tools = client and client.name=='test_firefly_tools.cjs'
+    if client and client.name in ('test_helix.cjs','test_center.cjs'):
+        extra.add('toolCatalog')
+    if tools:
+        extra.update({'toolPreview','toolRun','toolSource','toolCatalog','toolCancel'})
+    if tools or client and client.name == 'test_firefly_team.cjs':
         extra.update({'teamRoutePlan','teamRouteCreate','teamRouteRun','teamRouteHistory','teamRouteDecision'})
         extra.update({'teamRouteLink','teamRouteInspect','hubProjectIndex','hubProjectOpen','hubProjectClose',
                       'hubProjectList','hubEditPreview','hubEditCommit','hubPlanCurrent','hubPlanCancel','hubPlanPreview','hubChanges'})
@@ -52,6 +66,7 @@ def run(preview=False, smoke=False, *, handler=server.Local, client=None, scene_
             patch.object(desk.engine, 'status', return_value=dict(configured=False, error='离线测试')), \
             patch.object(native_host, 'heartbeat', return_value=dict(online=True)), \
             patch.object(native_host, 'open_frame', side_effect=ValueError('练习区不连接外部服务。')), \
+            (patch('voice.research.run',side_effect=offline_research) if tools else nullcontext()), \
             patch('knowledge_assets.schedule'), patch.object(desk, 'action', limited_action), \
             server.ThreadingHTTPServer(('127.0.0.1', 0), handler) as http:
         worker = threading.Thread(target=http.serve_forever, daemon=True)
@@ -70,6 +85,7 @@ if __name__ == '__main__':
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument('--preview', action='store_true', help='Open an isolated interactive practice window')
     mode.add_argument('--smoke', action='store_true', help='Check preview with real timers, then close')
+    mode.add_argument('--tools', dest='client', action='store_const', const=Path(__file__).with_name('test_firefly_tools.cjs'))
     mode.add_argument('--team', dest='client', action='store_const', const=Path(__file__).with_name('test_firefly_team.cjs'))
     mode.add_argument('--brief', dest='client', action='store_const', const=Path(__file__).with_name('test_firefly_brief.cjs'))
     mode.add_argument('--memory', dest='client', action='store_const', const=Path(__file__).with_name('test_firefly_memory.cjs'))

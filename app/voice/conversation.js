@@ -237,6 +237,12 @@ async function answer(raw,authorizeScope=null){
  s.hubBrief=false
  const repeatDaily=s.dailyBrief&&actionOf(text,false)==='repeat'
  s.dailyBrief=false
+ if(/^(?:流萤[，,、\s]*)?(?:请)?(?:帮我)?打开(?:流萤)?工具中心[。！？\s]*$/u.test(text)&&document.documentElement.hasAttribute('data-helix')){
+   if(!desk.current()||s.zone!==practice||document.hidden||document.querySelector('dialog[open]'))
+     return end('请返回当前资料区的首页打开工具中心。',true)
+   end('请在工具中心核对操作范围 · 麦克风关闭',true)
+   return Home.openTeam('','','tools')
+ }
  const longProject=text.match(/^(?:流萤[，,、\s]*)?(?:请)?(?:帮我)?(新建|创建|发起|打开|查看|继续)(?:我的)?长期(?:项目|协作)[，,。！？、：:\s]*(.*)$/u)
  if(longProject&&document.documentElement.hasAttribute('data-helix')){
    if(!desk.current()||s.zone!==practice||document.hidden||document.querySelector('dialog[open]'))

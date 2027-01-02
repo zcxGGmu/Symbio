@@ -74,11 +74,24 @@ async function run(){
        const tasks=box('#htaskpanel'),input=box('#vaForm'),links=box('.hsection')
        return [tasks.right<=input.left,links.left>=input.right,
          box('#ftOpen').width>50,box('#ftOpen').right<=box('.hfind').left+1,
+         box('#fxOpen').width>50,box('#fxOpen').right<=box('.hfind').left+1,
          box('#vaWelcome .fb-entry').width>60,box('#vaWelcome .fb-entry').left>=box('#vaWelcome h1').right-1,
          box('.va-right').top>=links.bottom-1,box('#vaTasks').top>=tasks.bottom-1,
          box('#vaText').width>100,document.documentElement.scrollWidth<=innerWidth]
      })
      assert.ok(boxes.every(Boolean),width+' desktop layout '+boxes)
+     await click('#fxOpen')
+     await page.waitForSelector('#fxQuery')
+     if(width===815)await shot('tools-compact')
+     for(const tab of ['research','files','system','records']){
+       await click('[data-fx=tab][data-i='+tab+']')
+       await page.waitForSelector('[data-fx=tab][data-i='+tab+'][aria-pressed=true]')
+       assert.ok(await page.evaluate(()=>['.ft-body','#fxTools','#fxPanel'].every(s=>{
+         const el=document.querySelector(s)
+         return el.scrollWidth<=el.clientWidth+1
+       })),width+' tool center '+tab)
+     }
+     await page.keyboard.press('Escape')
      await click('#ftOpen')
      await page.waitForSelector('#ftGoal')
      assert.ok(await page.evaluate(()=>{
@@ -209,7 +222,7 @@ async function run(){
    page.on('request',r=>{
      if(r.url()===origin+'/api'&&r.method()==='POST'){
        const op=r.postDataJSON()?.op
-       if(['hubAttention','teamList','teamRouteAlerts'].includes(op))checks.push(op)
+       if(['hubAttention','teamList','teamRouteAlerts','toolCatalog'].includes(op))checks.push(op)
      }
    })
    await page.goto(origin)
@@ -217,6 +230,10 @@ async function run(){
    await click('#ftOpen')
    await page.waitForSelector('#ftDesk [data-ft=unlock]')
    assert.equal(await page.locator('#ftGoal').count(),0)
+   await page.keyboard.press('Escape')
+   await click('#fxOpen')
+   await page.waitForSelector('#ftDesk [data-ft=unlock]')
+   assert.equal(await page.locator('#fxTools').count(),0)
    await page.keyboard.press('Escape')
    await click('#vaWelcome .fb-entry')
    await page.waitForSelector('#fbBrief [data-fb=local]')

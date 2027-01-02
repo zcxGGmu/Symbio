@@ -1,0 +1,26 @@
+#shome #hmainbar #fxOpen{display:none}
+[data-helix] #shome #hmainbar #fxOpen:not([hidden]){display:inline-flex;gap:6px;align-items:center;font-size:var(--fs-13);color:var(--lh-body);white-space:nowrap;padding:6px 8px;border:0;background:none}
+[data-helix] #shome #hmainbar #fxOpen:hover{color:var(--lh-active)}
+#shome #ftDesk aside [data-ft=tools]{margin-top:9px;color:var(--lh-active)}
+#shome #ftDesk #fxTools nav{display:flex;flex-wrap:wrap;gap:6px;padding-top:14px;border-bottom:1px solid var(--lh-line)}
+#shome #ftDesk #fxTools nav button{background:none;border:0;border-radius:0;padding:9px 13px 11px;color:var(--lh-dim)}
+#shome #ftDesk #fxTools nav button:is([aria-pressed=true],:hover,:focus-visible){color:var(--lh-active);box-shadow:inset 0 -2px var(--lh-active)}
+#shome #ftDesk .fx-block{background:var(--lh-surface);border-radius:14px;border:1px solid var(--lh-rule);padding:16px 20px;margin-top:15px}
+#shome #ftDesk .fx-block h3{margin:0 0 9px;font-size:var(--fs-15);font-weight:550;color:var(--lh-text)}
+#shome #ftDesk .fx-block .ft-tools:last-child{margin-bottom:0}
+#shome #ftDesk #fxTools :is(.fx-row,.fx-item){display:flex;align-items:center;gap:10px;min-width:0}
+#shome #ftDesk #fxTools .fx-row{margin:10px 0}
+#shome #ftDesk #fxTools .fx-row:last-child{margin-bottom:0}
+#shome #ftDesk #fxTools .fx-row select{max-width:132px}
+#shome #ftDesk #fxTools .fx-row label{flex:1;min-width:0;color:var(--lh-dim);font-size:var(--fs-13);display:grid;gap:5px}
+#shome #ftDesk #fxTools :is(.fx-row,.fx-item) button{white-space:nowrap;flex:none}
+#shome #ftDesk #fxTools .fx-item{padding:12px 0;border-bottom:1px solid var(--lh-rule)}
+#shome #ftDesk #fxTools .fx-item :is(label,span){flex:1;min-width:0}
+#shome #ftDesk #fxTools .fx-item label{display:flex;align-items:center;gap:12px;cursor:pointer}
+#shome #ftDesk #fxTools .fx-item input{flex:none}
+#shome #ftDesk #fxTools .fx-item b{color:var(--lh-active);font-weight:500}
+#shome #ftDesk #fxTools strong{color:var(--lh-warm);font-size:var(--fs-13)}
+#shome #ftDesk #fxTools #fxHits:not(:empty){margin:16px 0}
+#shome #ftDesk #fxTools #fxResult{border:1px solid var(--lh-active);scroll-margin-block:18px}
+#shome #ftDesk #fxTools #fxResult[hidden]{display:none}
+#shome #ftDesk #fxTools [inert]{opacity:.62}

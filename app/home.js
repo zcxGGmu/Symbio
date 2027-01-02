@@ -488,6 +488,7 @@ function follow(where){
  Observation.mount(dashboard?$('hobserve'):null,practice,show)
  HomeAttention.mount(dashboard?$('hAttention'):null,practice)
  if($('ftOpen'))$('ftOpen').hidden=!dashboard
+ if($('fxOpen'))$('fxOpen').hidden=!dashboard
  HelixDesk.watchDashboard(dashboard?$('hcontent'):null,refreshSummary)
  watchLanding()
  if(dashboard&&$('hlake')){
@@ -810,6 +811,7 @@ function handle(button){
  case 'theme':Appearance.toggle();break
  case 'personal':personal();break
  case 'team':openTeam();break
+ case 'tools':openTeam('','','tools');break
  case 'brief':openBrief(key);break
  case 'hub':openHub();break
  case 'changes':openProjects('changes');break

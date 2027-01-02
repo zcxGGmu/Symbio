@@ -33,6 +33,7 @@ const FireflyTeam=(()=>{
      <div class="ft-tools">${checks(sources,'ftSource',spec.sources)}</div>
      <div class="ft-tools" id="ftScopes" ${spec.sources?.includes('tasks')?'':'hidden'}>${checks(scenes,'ftScene',spec.scenes)}</div>
      ${hint('每类最多取四条匹配记录。知识资料使用短摘录，书籍只取个人想法，独立任务只看标题、状态和步骤。')}
+     ${FireflyTools.checks(spec)}
      <label class="ft-field">补充要求<textarea id="ftNotes" maxlength="2000" rows="2" placeholder="可填写受众、限制、希望核实的问题或已有材料">${html(spec.notes)}</textarea></label>
      ${tools(main('plan','预览分工　→'),hint('预览不会读取所选资料或调用模型。'))}`
  }
@@ -47,7 +48,7 @@ const FireflyTeam=(()=>{
    }).join('')}</section>`).join('')}</div>`
  }
  function scope(spec){
-   return [spec.keyword&&'检索「'+spec.keyword+'」',spec.sources.map(k=>sources[k]).join(' · ')||'仅本次输入',
+   return [spec.keyword&&'检索「'+spec.keyword+'」',spec.sources.map(k=>k==='extracts'?'工具摘录 × '+spec.extracts.length:sources[k]).join(' · ')||'仅本次输入',
      spec.scenes.map(sc).join('、')].filter(Boolean).join('　/　')
  }
  function proposal(plan,focus){
@@ -87,7 +88,7 @@ const FireflyTeam=(()=>{
  function stepDetail(r,focus){
    const s=r.steps[focus],role=r.roles.find(v=>v.key===focus)
    const refs=FireflySources(r)
-   const cards=focus in sources?s.cards||[]:refs
+   const cards=r.spec.sources.includes(focus)?s.cards||[]:refs
    const canRedo=!r.stale&&(!r.route||r.timeline.date<=r.timeline.today)&&
      (r.phase==='failed'?s.status==='failed':['review','paused'].includes(r.phase)&&s.status==='done')
    return `<article><div class="ft-line"><b>${role.label}</b>${hint([s.model||'本机',s.attempts?'第 '+s.attempts+' 次执行':''].filter(Boolean).join(' · '))}</div>
@@ -121,7 +122,7 @@ const FireflyTeam=(()=>{
    const zone=practice,dialog=$('hmodal'),source=()=>!practice&&window.VoiceA?.sourceId()||'',linked=source()
    const active=()=>root.isConnected&&dialog.open&&view==='home'&&!scene&&zone===practice&&linked===source()
    let list=[],run=null,plan=null,focus='brief',owner=false,generation=0,gate=false,approval=null,mode='new'
-   let timer
+   let timer,releaseTools
    function observe(){
      clearTimeout(timer)
      const current=run
@@ -141,6 +142,7 @@ const FireflyTeam=(()=>{
      if(r?.phase==='running')return api('teamPause',{id:r.id,wave:r.wave},zone)
    }
    function detach(){
+     releaseTools?.()
      clearTimeout(timer)
      generation++
      if(owner)pause(run)?.catch(()=>{})
@@ -156,7 +158,7 @@ const FireflyTeam=(()=>{
      return response
    }
    function shell(){
-     root.innerHTML=`<aside>${main('new','＋ 新建协作')}${btn('routeNew','＋ 长期项目')}${btn('inbox','项目进度与决策')}<h3>最近协作</h3><div id="ftList"></div></aside>
+     root.innerHTML=`<aside>${main('new','＋ 新建协作')}${btn('routeNew','＋ 长期项目')}${btn('inbox','项目进度与决策')}${btn('tools','工具中心')}<h3>最近协作</h3><div id="ftList"></div></aside>
        <div class="ft-body"><div role="status" id="ftError"></div><section id="ftWork"></section></div>`
    }
    function sidebar(){
@@ -192,11 +194,23 @@ const FireflyTeam=(()=>{
      sidebar();$('ftWork').innerHTML=route.inbox(list)
      root.querySelector('.ft-body').scrollTop=0
    }
+   function openTools(start){
+     const goal=$('ftGoal')?.value||$('frGoal')?.value||''
+     const keyword=$('ftKeyword')?.value||$('frKeyword')?.value||''
+     mode='tools';run=null;approval=null;plan=null
+     sidebar();$('ftWork').innerHTML='<div id="fxTools"></div>'
+     releaseTools=FireflyTools.mount($('fxTools'),{zone,active,call,mark,start,attach(extracts,long){
+       releaseTools();releaseTools=null
+       if(long)editRoute({goal:goal.slice(0,240),keyword,extracts})
+       else editPlan({goal,keyword,extracts})
+     }})
+   }
    async function init(){
      shell()
      const data=await call('teamList')
      list=data.runs
      if(entry==='inbox')inbox()
+     else if(entry==='tools')openTools()
      else if(entry==='route')editRoute({goal,keyword})
      else if(entry)select(await call('teamOpen',{id:entry}))
      else editPlan({goal,keyword})
@@ -286,6 +300,12 @@ const FireflyTeam=(()=>{
      if(r.phase==='running')await control('pause')
      if(!active())return
      const ref=card.ref
+     if(['web','file'].includes(card.kind)){
+       const x=await call('toolSource',{ref:{id:ref.id,rev:ref.rev}})
+       $('ftApproval').innerHTML='<div class="ft-note">'+FireflyTools.extract(x)+tools(btn('dismiss','返回成果'))+'</div>'
+       $('ftApproval').scrollIntoView({block:'nearest'})
+       return
+     }
      if(card.kind==='tasks'){
        const s=await call('state')
        if(!s.tasks.some(t=>t.id===ref.id&&t.rev===ref.rev&&!t.blocked))throw Error('任务已更新，请刷新。')
@@ -298,9 +318,11 @@ const FireflyTeam=(()=>{
    async function act(action,key){
      if(action==='unlock')return init()
      $('ftError').textContent=''
-     if(['open','new','routeNew','routeFrom','inbox'].includes(action)){
+     if(['open','new','routeNew','routeFrom','inbox','tools'].includes(action)){
        if(owner)await control('pause')
+       releaseTools?.();releaseTools=null
        generation++;approval=null
+       if(action==='tools')return openTools(key)
        if(action==='inbox'){list=(await call('teamList')).runs;return inbox()}
        if(action==='routeFrom')return editRoute({goal:(run.route?.spec.goal||run.spec.goal).slice(0,240),keyword:run.spec.keyword})
        if(action==='routeNew')return editRoute({goal:$('ftGoal')?.value.slice(0,240)||'',keyword:$('ftKeyword')?.value||''})
@@ -363,7 +385,7 @@ const FireflyTeam=(()=>{
      if(action==='routeConfirm'&&approval?.action===key){
        const args={id:run.id,rev:run.rev,confirmed:true}
        const next=key==='drive'?await call('teamRouteRun',args):await call('teamRouteDecision',
-         {...args,choice:key,note:$('frNote')?.value||'',date:$('frDate')?.value})
+         {...args,choice:key,note:$('frNote')?.value||'',date:$('frDate')?.value,dropExtracts:$('frDrop')?.checked===true})
        select(next)
        root.querySelector('.ft-body').scrollTop=0
        return
@@ -387,7 +409,7 @@ const FireflyTeam=(()=>{
      }
      if(action==='plan'){
        const spec={goal:$('ftGoal').value,keyword:$('ftKeyword').value,notes:$('ftNotes').value,
-         sources:selected('ftSource'),scenes:selected('ftScene')}
+         sources:selected('ftSource'),scenes:selected('ftScene'),extracts:FireflyTools.read()}
        const picks=selected('ftOutput')
        if(picks.length)spec.outputs=picks
        plan=await call('teamPlan',{spec})
@@ -414,7 +436,7 @@ const FireflyTeam=(()=>{
      if(action==='confirm'&&approval?.action==='export'&&key==='export'){
        const {path}=await call('teamExport',{id:run.id,rev:run.rev,confirmed:true})
        approval=null
-       $('ftApproval').innerHTML='<div class="ft-note">已导出到本机'+lines(path)+'</div>'
+       $('ftApproval').innerHTML='<div class="ft-note">已导出到本机'+lines(path)+tools(btn('tools','在访达中查看','finder'))+'</div>'
        return
      }
      if(action==='confirm'&&approval?.action===key)return control(key,{confirmed:true,key:approval.key})

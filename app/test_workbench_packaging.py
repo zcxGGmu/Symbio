@@ -12,7 +12,7 @@ class WorkbenchPackaging(unittest.TestCase):
         self.assertEqual(len(files), len(set(files)))
         self.assertIn('helix.css', files)
         self.assertTrue({'firefly_memory.js','firefly_memory.css'} <= set(files))
-        self.assertTrue({'firefly_route.js','firefly_team.js','firefly_team.css','firefly_tools.py','firefly_team.py','firefly_route.py','firefly_roles.py'} <= set(files))
+        self.assertTrue({'firefly_tools.js','firefly_tools.css','firefly_route.js','firefly_team.js','firefly_team.css','firefly_tools.py','firefly_team.py','firefly_route.py','firefly_roles.py'} <= set(files))
         self.assertTrue({'firefly_brief.js','firefly_brief.css'} <= set(files))
         self.assertTrue({'knowledge_firefly.js','knowledge_firefly.css'} <= set(files))
         self.assertTrue({'home.js', 'home.css', 'hub.js', 'hub.css', 'plan.js', 'commitments.js', 'commitments.css', 'lanhuan.css', 'orbit.js', 'orbit.css', 'observation.py', 'observation.js'} <= set(files))
