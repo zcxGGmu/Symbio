@@ -13,6 +13,7 @@ _pending = {}
 _live = {}
 _extracts = {}
 TOOLS = {
+    'file': ('文件摘录','本机只读','只向本机服务提交选中的单个文件。摘录至多六处，不改动原件，不执行脚本或公式。'),
     'search': ('公开搜索','外部发送','向 Exa 发送以下检索词。结果仅作线索，读取原文需要再次确认。已发出的请求无法撤回。'),
     'page': ('网页摘录','外部发送','访问以下公开 HTTPS 网页，不发送本机材料。提取静态正文中的原句。已发出的请求无法撤回。'),
     'library': ('本机检索','本机只读','在明确选择的知识资料和读书想法中各查找至多四条。'),
@@ -106,6 +107,9 @@ def get(store, token):
 
 def prepare(key,args):
     check(key in TOOLS and isinstance(args,dict),'未知工具。')
+    if key=='file':
+        import firefly_files
+        return firefly_files.preview(args)
     if key in ('search','page'):
         from voice import research
         if key=='search':
@@ -150,12 +154,13 @@ def execute(key,args,cancel):
     raise ValueError('工具不可用。')
 
 
-def run(d):
+def run(d,raw=None):
     token=d['ticket']
     with desk.LOCK:
         check(set(d)=={'op','practice','ticket','confirmed'} and d['confirmed'] is True,'请确认本次预览。')
         item=get(_pending,token)
         key,args=item['tool'],item['args']
+        check((key=='file')==(raw is not None),'请核对本次工具与文件。')
         check(len(_live)<8,'正在执行多项工具，请稍后重试。')
         _pending.pop(token)
         row=dict(id=desk.uid(),rev=0,practice=d['practice'],tool=key)
@@ -176,7 +181,11 @@ def run(d):
         event=threading.Event()
         _live[token]=dict(id=row['id'],cancel=event,root=location())
     try:
-        result=execute(key,args,event)
+        if key=='file':
+            import firefly_files
+            result=dict(extract=firefly_files.extract(args,raw,event))
+        else:
+            result=execute(key,args,event)
         with desk.LOCK:
             check(not event.is_set(),'本次操作已取消。')
             check(_live[token]['root']==location(),'资料区已变化。')
@@ -194,6 +203,16 @@ def run(d):
     finally:
         with desk.LOCK:
             _live.pop(token,None)
+
+
+def upload(zone_flag,token,raw):
+    check(zone_flag in ('true','false'),'请确认上传资料区。')
+    previous=getattr(desk.ZONE,'practice',False)
+    desk.ZONE.practice=zone_flag=='true'
+    try:
+        return run(dict(op='toolRun',practice=desk.ZONE.practice,ticket=token,confirmed=True),raw)
+    finally:
+        desk.ZONE.practice=previous
 
 
 def action(d):

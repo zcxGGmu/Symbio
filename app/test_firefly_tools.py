@@ -36,6 +36,45 @@ class Tools(unittest.TestCase):
         self.assertEqual(catalog['receipts'][0]['status'],'完成')
         self.assertEqual(self.call('toolCatalog',practice=False)['receipts'],[])
 
+    def file(self,name,body,query='',other=None):
+        import hashlib
+        p=self.preview('file',name=name,size=len(body),digest=hashlib.sha256(body).hexdigest(),query=query)
+        with self.assertRaises(ValueError):
+            self.run_tool(p)
+        return tools.upload('true',p['ticket'],body if other is None else other)['extract']
+
+    def test_single_file_is_content_bound_and_document_text_is_locatable(self):
+        import io, zipfile
+        def document(files):
+            dest=io.BytesIO()
+            with zipfile.ZipFile(dest,'w') as z:
+                for name,xml in files.items():
+                    z.writestr(name,xml)
+            return dest.getvalue()
+        with self.assertRaises(ValueError):
+            self.file('source.md',b'notes',other=b'other')
+        with self.assertRaises(ValueError):
+            self.file('../x.txt',b'notes')
+        self.assertIn('行 2',self.file('x.md','前言\n潮线观测'.encode(),'潮线')['text'])
+        self.assertIn('记录 2',self.file('x.csv',b'col,amount\n"a,b",5','a,b')['text'])
+        with self.assertRaises(ValueError):
+            self.file('x.xlsx',b'bad')
+        xml='<doc xmlns="w"><p><r><t>潮</t><t>线</t></r></p></doc>'
+        self.assertIn('段落 1',self.file('笔记.docx',document({'word/document.xml':xml}),'潮线')['text'])
+        with self.assertRaises(ValueError):
+            self.file('x.docx',document({'word/document.xml':'<!DOCTYPE doc>'+xml}))
+        sheet=document({'xl/workbook.xml':'<root xmlns:r="r"><sheet name="明细" r:id="x"/></root>',
+            'xl/_rels/workbook.xml.rels':'<r><link Id="x" Target="worksheets/sheet1.xml"/></r>',
+            'xl/sharedStrings.xml':'<sst><si><t>潮位</t></si></sst>',
+            'xl/worksheets/sheet1.xml':'<r><row r="2"><c r="A2" t="s"><v>0</v></c><c r="B2"><f>1+2</f><v>3</v></c></row></r>'})
+        text=self.file('测量.xlsx',sheet)['text']
+        self.assertIn('明细 · 行 2',text)
+        self.assertIn('A2 潮位 | B2 3',text)
+        self.assertNotIn('1+2',text)
+        with patch('knowledge_pdf.process',return_value=b'{"pages":[{"lines":[["birds"]]}]}'):
+            self.assertIn('第 1 页',self.file('x.pdf',b'%PDF-sample')['text'])
+        self.assertNotIn('测量.xlsx',str(self.call('toolCatalog')))
+
     def test_public_queries_pin_exact_dates_and_require_a_separate_read(self):
         from voice import research
         url='https://example.org/wetlands'

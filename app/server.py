@@ -198,10 +198,16 @@ class Local(BaseHTTPRequestHandler):
             return self.send(body,kind,nonce=nonce)
         self.send(body,kind)
     def do_POST(self):
-        if self.path not in ('/api','/maker-file','/knowledge-region') or self.headers.get('Host')!=self.origin() or self.headers.get('Origin')!='http://'+self.origin() or not secrets.compare_digest(self.headers.get('X-Local',''),TOKEN):
+        if self.path not in ('/api','/tool-file','/maker-file','/knowledge-region') or self.headers.get('Host')!=self.origin() or self.headers.get('Origin')!='http://'+self.origin() or not secrets.compare_digest(self.headers.get('X-Local',''),TOKEN):
             return self.send({'error':'请从本机控制台重新打开。'},code=403)
         try:
             n=int(self.headers.get('Content-Length',0))
+            if self.path=='/tool-file':
+                import firefly_files, firefly_tools
+                if not 0<n<=firefly_files.LIMIT or self.headers.get('X-Tool-Confirm')!='yes':
+                    raise ValueError('请先核对文件和大小。')
+                return self.send(firefly_tools.upload(self.headers.get('X-Tool-Practice'),
+                                  self.headers.get('X-Tool-Ticket',''),self.rfile.read(n)))
             if self.path=='/maker-file':
                 import production
                 args={k:self.headers.get('X-Maker-'+k,'') for k in ('practice','id','rev','version','slot','ext')}
